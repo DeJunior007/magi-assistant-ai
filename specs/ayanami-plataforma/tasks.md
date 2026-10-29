@@ -141,7 +141,7 @@ Formato: **Lê** · **Escreve** · **Depende de** · **Orçamento** · **Pronto*
   - Pronto: CA-P10 verde.
   - Paralelo: P0.1, P0.2, P0.4, P0.5
 
-- [ ] **P0.4 Vigia: limiares por serviço e webhook** — `vigia.py`: `mem:`/`oom:` por serviço (10 leituras
+- [x] **P0.4 Vigia: limiares por serviço e webhook** — `vigia.py`: `mem:`/`oom:` por serviço (10 leituras
   > 90% do `mem_limit`), disco > 70%, POST a `/v1/ops/alerta?fonte=vigia` (bearer `OPS_WEBHOOK_TOKEN`
   do `.env`) nas causas novas e resoluções; Minecraft só com `VIGIA_MINECRAFT=1`.
   - Lê: spec §9 (parágrafo "Vigia"), DSP7; R0.10; `deploy/ayanami/vigia/vigia.py` (`grep -n "def \|class "` e as funções de causa), `tests/deploy/test_ayanami_vigia.py` (`grep -n "def "`)
@@ -150,6 +150,12 @@ Formato: **Lê** · **Escreve** · **Depende de** · **Orçamento** · **Pronto*
   - Orçamento: ~40k
   - Pronto: CA-P21 verde; testes antigos do vigia verdes (os de Minecraft com `VIGIA_MINECRAFT=1`).
   - Paralelo: P0.1, P0.2, P0.3, P0.5
+  - *Sobras (P0.4):* corpo do webhook do vigia (a spec §9 não fixava): JSON `{causa, tipo, alvo,
+    estado: firing|resolved, texto, ts}` (`tipo`/`alvo` = causa partida no 1º `:`, sem `:` → alvo
+    `node2`); a P2.3 normaliza por ele. Serviço/`mem_limit`/OOM vêm do `docker inspect` (rótulos
+    `com.docker.compose.project=ayanami`, `VIGIA_PROJETO`); sem Minecraft o resumo leva
+    `cpu.ayanami` com todos os núcleos e `minecraft: "desligado"`. A fixture `srv` dos testes antigos
+    ganhou `VIGIA_MINECRAFT=1`.
 
 - [ ] **P0.5 Config, segredos, eventos e cessão** — seções novas da spec §2 em `config.py` e no
   `ayanami.example.toml`; nomes dos segredos no `env.example` e no `Segredos` (frente desligada sem

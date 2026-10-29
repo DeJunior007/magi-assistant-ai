@@ -391,7 +391,8 @@ def srv(tmp_path: Path, rcon: RconFalso):
     docker = DockerFalso()
     (tmp_path / "mc.env").write_text(f"RCON_PASSWORD={SENHA_RCON}\n")
     conf = vigia.ConfServidor.do_env(
-        {"VIGIA_RCON_PORTA": str(rcon.porta), "VIGIA_MC_ENV": str(tmp_path / "mc.env"),
+        {"VIGIA_MINECRAFT": "1", "VIGIA_RCON_PORTA": str(rcon.porta),
+         "VIGIA_MC_ENV": str(tmp_path / "mc.env"),
          "VIGIA_RESUMO": str(tmp_path / "dados" / "servidor.json")},
         proc=proc.raiz, docker=docker)
     return proc, docker, conf
@@ -556,6 +557,161 @@ def test_main_com_servidor_falso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert vigia.main(["--env", str(tmp_path / ".env"), "--estado", str(tmp_path / "v.json"),
                        "--disco", "/"]) == 0
     assert _resumo(conf)["minecraft"]["status"] == "running"
+
+
+
+# ---- P0.4: limiares por serviço, disco 70%, webhook e Minecraft opcional (CA-P21) ----
+
+OPS = "ops-token-falso-de-teste"
+
+
+class RedeOps(Rede):
+    """``Rede`` + ``/v1/ops/alerta`` falso que registra os corpos (e o bearer)."""
+
+    def __init__(self, saude: dict | None = None, ops_status: int = 202) -> None:
+        super().__init__(saude)
+        self.alertas: list[dict] = []
+        self.ops_status = ops_status
+
+    def __call__(self, metodo: str, url: str, corpo: bytes | None, timeout: float,
+                 headers: dict[str, str] | None = None) -> tuple[int, bytes]:
+        if "/v1/ops/alerta" in url:
+            assert metodo == "POST" and url == "http://127.0.0.1:8740/v1/ops/alerta?fonte=vigia"
+            assert headers == {"Authorization": f"Bearer {OPS}", "Content-Type": "application/json"}
+            if self.ops_status == 202:
+                self.alertas.append(json.loads(corpo or b""))
+            return self.ops_status, b"{}"
+        assert headers is None
+        return super().__call__(metodo, url, corpo, timeout)
+
+
+class DockerServicos:
+    """``docker stats``/``inspect`` falsos do compose ``ayanami``; registra os argv."""
+
+    def __init__(self) -> None:
+        self.mem = {"worker-lento": 50.0, "api": 20.0}
+        self.limite = {"worker-lento": 6 * 2 ** 30, "api": 0}
+        self.oom = {"worker-lento": False, "api": False}
+        self.chamadas: list[list[str]] = []
+
+    def __call__(self, argv: list[str]) -> tuple[int, str, str]:
+        self.chamadas.append(argv)
+        if argv[1] == "stats":
+            linhas = [json.dumps({"Name": f"ayanami-{s}-1", "MemPerc": f"{p:.2f}%"})
+                      for s, p in self.mem.items()]
+            linhas.append(json.dumps({"Name": "outro-projeto-1", "MemPerc": "99.00%"}))
+            return 0, "\n".join(linhas) + "\n", ""
+        assert argv[:4] == ["docker", "inspect", "--type", "container"]
+        infos = [{"Name": f"/ayanami-{s}-1", "State": {"OOMKilled": self.oom[s]},
+                  "HostConfig": {"Memory": self.limite[s]},
+                  "Config": {"Labels": {"com.docker.compose.project": "ayanami",
+                                        "com.docker.compose.service": s}}} for s in self.mem]
+        infos.append({"Name": "/outro-projeto-1", "State": {"OOMKilled": True}, "HostConfig": {"Memory": 1},
+                      "Config": {"Labels": {"com.docker.compose.project": "outro",
+                                            "com.docker.compose.service": "x"}}})
+        return 0, json.dumps(infos), ""
+
+
+@pytest.fixture
+def ops(tmp_path: Path):
+    proc = Proc(tmp_path / "proc")
+    docker = DockerServicos()
+    conf = vigia.ConfServidor.do_env({"VIGIA_RESUMO": str(tmp_path / "dados" / "servidor.json")},
+                                     proc=proc.raiz, docker=docker)
+    return docker, conf
+
+
+def _passar_ops(tmp_path: Path, conf, rel: Relogio, rede: RedeOps, disco: float = 10.0) -> list[str]:
+    rede.saude = saude_ok(rel.t)
+    out = vigia.rodar(env={**ENV, "OPS_WEBHOOK_TOKEN": OPS}, estado_path=tmp_path / "vigia.json",
+                      http=rede, relogio=rel, disco=lambda p: disco, discos=["/"], servidor=conf)
+    rel.t += timedelta(minutes=1)
+    return out
+
+
+def test_mem_95_por_10_leituras_um_post_e_9_nenhum(tmp_path: Path, ops) -> None:
+    docker, conf = ops
+    docker.mem["worker-lento"] = 95.0
+    docker.mem["api"] = 99.0  # sem mem_limit: só OOM conta
+    rel, rede = Relogio(), RedeOps()
+    for _ in range(9):
+        assert _passar_ops(tmp_path, conf, rel, rede) == []
+    assert rede.alertas == []
+    assert _passar_ops(tmp_path, conf, rel, rede) == ["mem:worker-lento"]
+    assert len(rede.alertas) == 1
+    a = rede.alertas[0]
+    assert (a["causa"], a["tipo"], a["alvo"], a["estado"]) == (
+        "mem:worker-lento", "mem", "worker-lento", "firing")
+    for _ in range(3):  # continua alto: nenhum POST novo
+        _passar_ops(tmp_path, conf, rel, rede)
+    assert len(rede.alertas) == 1
+    docker.mem["worker-lento"] = 40.0
+    _passar_ops(tmp_path, conf, rel, rede)
+    assert [(x["causa"], x["estado"]) for x in rede.alertas[1:]] == [("mem:worker-lento", "resolved")]
+    r = _resumo(conf)
+    assert r["servicos"]["worker-lento"] == {"mem": 40.0, "mem_limit_mib": 6144, "oom": False}
+    assert "x" not in r["servicos"] and r["minecraft"] == "desligado"
+    assert OPS not in json.dumps(rede.alertas) and OPS not in (tmp_path / "vigia.json").read_text()
+
+
+def test_leitura_baixa_zera_a_contagem(tmp_path: Path, ops) -> None:
+    docker, conf = ops
+    rel, rede = Relogio(), RedeOps()
+    for i in range(15):
+        docker.mem["worker-lento"] = 40.0 if i == 7 else 95.0
+        _passar_ops(tmp_path, conf, rel, rede)
+    assert rede.alertas == []
+
+
+def test_oom_killed(tmp_path: Path, ops) -> None:
+    docker, conf = ops
+    docker.oom["api"] = True
+    rel, rede = Relogio(), RedeOps()
+    assert _passar_ops(tmp_path, conf, rel, rede) == ["oom:api"]
+    assert [(a["causa"], a["estado"]) for a in rede.alertas] == [("oom:api", "firing")]
+    assert "api" in rede.mensagens[0]
+
+
+def test_sem_vigia_minecraft_nenhum_check_de_minecraft(tmp_path: Path, ops) -> None:
+    docker, conf = ops
+    assert conf.minecraft is False
+    rel, rede = Relogio(), RedeOps()
+    for _ in range(6):
+        assert _passar_ops(tmp_path, conf, rel, rede) == []
+    assert docker.chamadas and all("minecraft" not in " ".join(c) for c in docker.chamadas)
+    r = _resumo(conf)
+    assert list(r["cpu"]) == ["ayanami"] and r["cpu"]["ayanami"]["nucleos"] == "0-7"
+    assert vigia.ConfServidor.do_env({"VIGIA_MINECRAFT": "1"}).minecraft is True
+    assert vigia.ConfServidor.do_env({"VIGIA_MINECRAFT": "0"}).minecraft is False
+
+
+def test_disco_acima_de_70(tmp_path: Path, ops) -> None:
+    _, conf = ops
+    rel, rede = Relogio(), RedeOps()
+    assert _passar_ops(tmp_path, conf, rel, rede, disco=69.0) == []
+    assert _passar_ops(tmp_path, conf, rel, rede, disco=71.0) == ["disco:/"]
+    assert "70%" in rede.mensagens[0]
+    assert [(a["causa"], a["alvo"]) for a in rede.alertas] == [("disco:/", "/")]
+
+
+def test_webhook_recusado_tenta_de_novo_e_sem_token_nao_envia(tmp_path: Path, ops) -> None:
+    docker, conf = ops
+    docker.oom["api"] = True
+    rel, rede = Relogio(), RedeOps(ops_status=503)
+    _passar_ops(tmp_path, conf, rel, rede)
+    assert json.loads((tmp_path / "vigia.json").read_text())["webhook"] == []
+    rede.ops_status = 202
+    _passar_ops(tmp_path, conf, rel, rede)
+    assert [a["causa"] for a in rede.alertas] == ["oom:api"]
+    rede2 = RedeOps()
+    rede2.saude = saude_ok(rel.t)
+    vigia.rodar(env=ENV, estado_path=tmp_path / "v2.json", http=rede2, relogio=rel,
+                disco=lambda p: 10.0, discos=["/"], servidor=conf)
+    assert rede2.alertas == [] and all("/v1/ops" not in u for u in rede2.urls)
+
+
+def test_url_alerta() -> None:
+    assert vigia.url_alerta("http://127.0.0.1:8740/saude") == "http://127.0.0.1:8740/v1/ops/alerta?fonte=vigia"
 
 
 # ---- units (estático; nada é instalado) ----

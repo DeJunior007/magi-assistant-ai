@@ -5,18 +5,25 @@ Roda fora do Docker, no ``python3`` do host, só com a biblioteca padrão, a cad
 (``ayanami-vigia.timer``). Causas de alerta:
 
 - ``saude``: ``GET /saude`` falhando (rede, ``503``, JSON inválido) 3 vezes seguidas;
-- ``disco:<caminho>``: uso > 85% (como o ``df``: usado / (usado + livre p/ usuário));
+- ``disco:<caminho>``: uso > 70% (RNF-P2; como o ``df``: usado / (usado + livre p/ usuário));
 - ``worker:<fila>``: batimento em ``workers`` mais velho que 5 min (ou nulo);
 - ``snapshot:pc`` / ``snapshot:ayanami``: ``ultimo_backup`` mais velho que 36 h (ou nulo);
 - ``backup_falhou``: ``/saude`` traz ``backup_falhou`` verdadeiro;
 - ``restore``: ``/saude`` traz ``restore_teste.verde`` falso.
 
-Servidor e Minecraft (Y1.3b; o node 2 é dividido com o Minecraft, núcleos 0-5 dele e 6-7 da
-Ayanami), quando ``rodar`` recebe um ``ConfServidor`` (o ``main`` sempre passa, salvo
-``--sem-servidor``):
+Servidor (Y1.3b; P0.4), quando ``rodar`` recebe um ``ConfServidor`` (o ``main`` sempre passa,
+salvo ``--sem-servidor``):
+
+- ``mem:<serviço>``: serviço do compose ``ayanami`` (``VIGIA_PROJETO``) acima de 90% do ``mem_limit``
+  (``VIGIA_MEM_LIMITE``) em 10 leituras seguidas (``VIGIA_MEM_LEITURAS``); ``oom:<serviço>``:
+  ``OOMKilled=true``. Uso por ``docker stats --no-stream``; serviço, ``mem_limit`` e OOM por
+  ``docker inspect`` (rótulos do compose mesclado); serviço sem ``mem_limit`` só tem ``oom:``;
+- ``ram``: ``MemAvailable`` < 1 GiB; ``swap``: swap usado > 6 GiB (``/proc/meminfo``).
+
+Minecraft (só com ``VIGIA_MINECRAFT=1``; padrão 0 desde 2026-10-28, quando o node 2 passou a ser
+todo da Ayanami — sem ele nenhum ``docker``/RCON do Minecraft roda):
 
 - ``cpu:minecraft``: núcleos do Minecraft > 95% por 5 leituras seguidas (``/proc/stat``);
-- ``ram``: ``MemAvailable`` < 1 GiB; ``swap``: swap usado > 6 GiB (``/proc/meminfo``);
 - ``minecraft:parado``: container fora de ``running``; ``minecraft:reiniciou``: ``RestartCount``
   subiu desde a última leitura (``docker inspect``). Container inexistente não é erro;
 - ``minecraft:tps``: TPS < 15 por 3 leituras (RCON em 127.0.0.1:25575, ``spark tps`` se o Spark
@@ -29,6 +36,12 @@ Telegram por ``TELEGRAM_BOT_TOKEN``/``TELEGRAM_CHAT_ID`` lidos do ``.env``. Anti
 mensagem por causa a cada 6 h, guardada em ``/opt/ayanami/dados/vigia.json`` (só marca o envio se
 o Telegram aceitou). A mensagem é montada só com nomes de causa e números/datas validados: nunca
 leva o token nem o corpo de uma resposta HTTP. Rede, relógio e disco são injetáveis (testes).
+
+Webhook (P0.4, DSP7): com ``OPS_WEBHOOK_TOKEN`` no ``.env``, cada causa nova e cada resolução vai a
+``POST /v1/ops/alerta?fonte=vigia`` (mesmo host do ``/saude``) com ``Authorization: Bearer`` e corpo
+JSON ``{"causa", "tipo", "alvo", "estado": "firing"|"resolved", "texto", "ts"}`` (``tipo``/``alvo`` =
+a causa partida no primeiro ``:``; sem ``:``, alvo ``node2``). O conjunto de causas já aceitas
+(``2xx``) fica em ``vigia.json``; recusa ou falha de rede tenta de novo na próxima passada.
 """
 
 from __future__ import annotations
@@ -58,7 +71,7 @@ ESTADO_PADRAO = Path("/opt/ayanami/dados/vigia.json")
 DISCOS_PADRAO = ("/", "/opt/ayanami/dados")
 
 FALHAS_SAUDE = 3
-DISCO_LIMITE = 85.0
+DISCO_LIMITE = 70.0                  # RNF-P2
 BATIMENTO_MAX = timedelta(minutes=5)
 SNAPSHOT_MAX = timedelta(hours=36)
 REPETICAO = timedelta(hours=6)
@@ -79,6 +92,9 @@ SWAP_MAX_GIB = 6.0                   # VIGIA_SWAP_MAX_GIB
 TPS_MIN = 15.0                       # VIGIA_TPS_MIN
 TPS_LEITURAS = 3                     # VIGIA_TPS_LEITURAS
 RCON_TIMEOUT = 5.0
+PROJETO = "ayanami"                  # VIGIA_PROJETO (com.docker.compose.project)
+MEM_LIMITE = 90.0                    # VIGIA_MEM_LIMITE (% do mem_limit)
+MEM_LEITURAS = 10                    # VIGIA_MEM_LEITURAS
 
 # (método, url, corpo|None, timeout) -> (status, corpo). Exceção = falha de rede.
 Http = Callable[[str, str, "bytes | None", float], "tuple[int, bytes]"]
@@ -92,9 +108,10 @@ Rcon = Callable[[str, int, str, "list[str]", float], "list[str]"]
 _NOME_OK = re.compile(r"^[A-Za-z0-9_.\-/]{1,64}$")
 
 
-def http_urllib(metodo: str, url: str, corpo: bytes | None, timeout: float) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, data=corpo, method=metodo)
-    if corpo is not None:
+def http_urllib(metodo: str, url: str, corpo: bytes | None, timeout: float,
+                headers: dict[str, str] | None = None) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=corpo, method=metodo, headers=headers or {})
+    if corpo is not None and not req.has_header("Content-type"):
         req.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — URL fixa/local
@@ -167,6 +184,7 @@ class Estado:
     falhas_saude: int = 0
     enviados: dict[str, str] = field(default_factory=dict)
     servidor: dict = field(default_factory=dict)  # Y1.3b: amostra de CPU, contadores, RestartCount
+    webhook: list[str] = field(default_factory=list)  # P0.4: causas firing já aceitas pela Ayanami
 
     @classmethod
     def carregar(cls, caminho: Path) -> Estado:
@@ -178,16 +196,18 @@ class Estado:
             return cls()
         env = dados.get("enviados")
         srv = dados.get("servidor")
+        wh = dados.get("webhook")
         return cls(
             falhas_saude=int(dados.get("falhas_saude") or 0),
             enviados={str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {},
             servidor=srv if isinstance(srv, dict) else {},
+            webhook=[str(c) for c in wh] if isinstance(wh, list) else [],
         )
 
     def salvar(self, caminho: Path) -> None:
         caminho.parent.mkdir(parents=True, exist_ok=True)
         _gravar_atomico(caminho, {"falhas_saude": self.falhas_saude, "enviados": self.enviados,
-                                  "servidor": self.servidor})
+                                  "servidor": self.servidor, "webhook": self.webhook})
 
 
 def _gravar_atomico(caminho: Path, dados: dict) -> None:
@@ -245,7 +265,7 @@ def causas_disco(disco: Disco, caminhos: Iterable[str]) -> list[tuple[str, str]]
             continue
         if uso > DISCO_LIMITE:
             nome = _nome(caminho)
-            causas.append((f"disco:{nome}", f"disco {nome} em {uso:.0f}% (> 85%)"))
+            causas.append((f"disco:{nome}", f"disco {nome} em {uso:.0f}% (> {DISCO_LIMITE:.0f}%)"))
     return causas
 
 
@@ -313,6 +333,15 @@ def _nucleos(texto: str) -> list[int]:
     return saida
 
 
+def _bool(texto: str) -> bool:
+    t = texto.strip().lower()
+    if t in ("1", "true", "sim", "yes", "on"):
+        return True
+    if t in ("0", "false", "nao", "não", "no", "off"):
+        return False
+    raise ValueError(texto)
+
+
 @dataclass
 class ConfServidor:
     proc: Path = Path("/proc")
@@ -329,6 +358,10 @@ class ConfServidor:
     swap_max_gib: float = SWAP_MAX_GIB
     tps_min: float = TPS_MIN
     tps_leituras: int = TPS_LEITURAS
+    minecraft: bool = False
+    projeto: str = PROJETO
+    mem_limite: float = MEM_LIMITE
+    mem_leituras: int = MEM_LEITURAS
     docker: Docker = docker_subprocess
     rcon: Rcon = rcon_socket
 
@@ -341,7 +374,9 @@ class ConfServidor:
                 "cpu_limite": ("VIGIA_CPU_LIMITE", float), "cpu_leituras": ("VIGIA_CPU_LEITURAS", int),
                 "ram_min_gib": ("VIGIA_RAM_MIN_GIB", float),
                 "swap_max_gib": ("VIGIA_SWAP_MAX_GIB", float),
-                "tps_min": ("VIGIA_TPS_MIN", float), "tps_leituras": ("VIGIA_TPS_LEITURAS", int)}
+                "tps_min": ("VIGIA_TPS_MIN", float), "tps_leituras": ("VIGIA_TPS_LEITURAS", int),
+                "minecraft": ("VIGIA_MINECRAFT", _bool), "projeto": ("VIGIA_PROJETO", str),
+                "mem_limite": ("VIGIA_MEM_LIMITE", float), "mem_leituras": ("VIGIA_MEM_LEITURAS", int)}
         kw: dict[str, object] = {}
         for campo, (chave, tipo) in conv.items():
             if env.get(chave):
@@ -440,9 +475,16 @@ def checar_servidor(conf: ConfServidor, estado: dict, agora: datetime) -> tuple[
         stat = None
     if stat is not None:
         antes = estado.get("cpu_amostra") if isinstance(estado.get("cpu_amostra"), dict) else {}
+        estado["cpu_amostra"] = stat
+        if not conf.minecraft:
+            todos = sorted(int(k[3:]) for k in stat if k[3:].isdigit())
+            # sem Minecraft o node 2 é todo da Ayanami: um grupo só, lido por ayanami/servidor.py
+            faixa = f"{todos[0]}-{todos[-1]}" if todos else ""
+            resumo["cpu"] = {"ayanami": {"nucleos": faixa, "uso": uso_grupo(antes, stat, todos)}}
+            estado["cpu_alto"] = 0
+    if stat is not None and conf.minecraft:
         uso_mc = uso_grupo(antes, stat, _nucleos(conf.nucleos_mc))
         uso_ay = uso_grupo(antes, stat, _nucleos(conf.nucleos_ayanami))
-        estado["cpu_amostra"] = stat
         resumo["cpu"] = {"minecraft": {"nucleos": conf.nucleos_mc, "uso": uso_mc},
                          "ayanami": {"nucleos": conf.nucleos_ayanami, "uso": uso_ay}}
         if uso_mc is not None and uso_mc > conf.cpu_limite:
@@ -452,7 +494,7 @@ def checar_servidor(conf: ConfServidor, estado: dict, agora: datetime) -> tuple[
         if int(estado.get("cpu_alto") or 0) >= conf.cpu_leituras:
             causas.append(("cpu:minecraft", f"núcleos {conf.nucleos_mc} (Minecraft) acima de "
                            f"{conf.cpu_limite:.0f}% há {estado['cpu_alto']} leituras"))
-    else:
+    elif stat is None:
         resumo["cpu"] = None
     try:
         partes = (conf.proc / "loadavg").read_text(encoding="utf-8").split()
@@ -477,6 +519,20 @@ def checar_servidor(conf: ConfServidor, estado: dict, agora: datetime) -> tuple[
     else:
         resumo["ram"] = resumo["swap"] = None
 
+    if conf.minecraft:
+        causas.extend(_checar_minecraft(conf, estado, resumo))
+    else:
+        resumo["minecraft"] = "desligado"
+        estado.pop("mc_restart_count", None)
+        estado["tps_baixo"] = 0
+    causas_srv, resumo["servicos"] = checar_servicos(conf, estado)
+    causas.extend(causas_srv)
+    resumo["alertas"] = [chave for chave, _ in causas]
+    return causas, resumo
+
+
+def _checar_minecraft(conf: ConfServidor, estado: dict, resumo: dict) -> list[tuple[str, str]]:
+    causas: list[tuple[str, str]] = []
     mc = inspecionar(conf)
     if mc["status"] == "ausente":
         resumo["minecraft"] = "ausente"
@@ -504,7 +560,67 @@ def checar_servidor(conf: ConfServidor, estado: dict, agora: datetime) -> tuple[
         else:
             estado["tps_baixo"] = 0
         resumo["minecraft"] = mc
-    resumo["alertas"] = [chave for chave, _ in causas]
+    return causas
+
+
+def _percentual(valor: object) -> float | None:
+    try:
+        return float(str(valor).strip().rstrip("%"))
+    except ValueError:
+        return None
+
+
+def checar_servicos(conf: ConfServidor, estado: dict) -> tuple[list[tuple[str, str]], dict | None]:
+    """``mem:<serviço>`` (> ``mem_limite``% do ``mem_limit`` em ``mem_leituras`` seguidas) e
+    ``oom:<serviço>`` (``OOMKilled``) dos containers do projeto ``conf.projeto``."""
+    try:
+        codigo, out, _ = conf.docker(["docker", "stats", "--no-stream", "--format", "{{json .}}"])
+    except (OSError, subprocess.SubprocessError):
+        return [], None
+    if codigo != 0:
+        return [], None
+    uso: dict[str, float | None] = {}
+    for linha in out.splitlines():
+        try:
+            item = json.loads(linha)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and _NOME_OK.match(str(item.get("Name", ""))):
+            uso[str(item["Name"])] = _percentual(item.get("MemPerc"))
+    if not uso:
+        return [], {}
+    try:
+        codigo, out, _ = conf.docker(["docker", "inspect", "--type", "container", *sorted(uso)])
+        infos = json.loads(out) if codigo == 0 else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        infos = []
+    causas: list[tuple[str, str]] = []
+    resumo: dict = {}
+    contagem = estado.get("mem_alto") if isinstance(estado.get("mem_alto"), dict) else {}
+    nova: dict[str, int] = {}
+    for info in infos if isinstance(infos, list) else []:
+        try:
+            nome = str(info["Name"]).lstrip("/")
+            rotulos = info.get("Config", {}).get("Labels") or {}
+            limite = int(info.get("HostConfig", {}).get("Memory") or 0)
+            oom = info.get("State", {}).get("OOMKilled") is True
+        except (KeyError, TypeError, AttributeError, ValueError):
+            continue
+        if rotulos.get("com.docker.compose.project") != conf.projeto or nome not in uso:
+            continue
+        servico = _nome(rotulos.get("com.docker.compose.service", ""))
+        if servico == "?":
+            continue
+        perc = uso[nome]
+        resumo[servico] = {"mem": perc, "mem_limit_mib": limite // 2 ** 20 if limite else None, "oom": oom}
+        if oom:
+            causas.append((f"oom:{servico}", f"serviço {servico} morto por falta de memória (OOMKilled)"))
+        if limite and perc is not None and perc > conf.mem_limite:
+            nova[servico] = int(contagem.get(servico) or 0) + 1
+            if nova[servico] >= conf.mem_leituras:
+                causas.append((f"mem:{servico}", f"serviço {servico} em {perc:.0f}% do mem_limit "
+                               f"(> {conf.mem_limite:g}%) há {nova[servico]} leituras"))
+    estado["mem_alto"] = nova
     return causas, resumo
 
 
@@ -519,6 +635,28 @@ def enviar_telegram(http: Http, token: str, chat_id: str, texto: str, base: str 
         print(f"vigia: telegram respondeu {status}", file=sys.stderr)
         return False
     return True
+
+
+def enviar_webhook(http: Http, url: str, token: str, chave: str, texto: str, estado: str,
+                   agora: datetime) -> bool:
+    tipo, _, alvo = chave.partition(":")
+    corpo = json.dumps({"causa": chave, "tipo": tipo, "alvo": alvo or "node2", "estado": estado,
+                        "texto": texto, "ts": agora.isoformat()}, ensure_ascii=False).encode()
+    try:
+        status, _ = http("POST", url, corpo, TIMEOUT,  # type: ignore[call-arg]
+                         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    except Exception as e:  # noqa: BLE001 — nunca loga o token
+        print(f"vigia: webhook falhou ({type(e).__name__})", file=sys.stderr)
+        return False
+    if not 200 <= status < 300:
+        print(f"vigia: webhook respondeu {status}", file=sys.stderr)
+        return False
+    return True
+
+
+def url_alerta(url_saude: str) -> str:
+    base = url_saude[: -len("/saude")] if url_saude.endswith("/saude") else url_saude.rstrip("/")
+    return f"{base}/v1/ops/alerta?fonte=vigia"
 
 
 def rodar(
@@ -568,6 +706,17 @@ def rodar(
         if enviar_telegram(http, token, chat_id, f"⚠ Ayanami: {texto}", telegram_base):
             estado.enviados[chave] = agora.isoformat()
             enviadas.append(chave)
+    ops_token = env.get("OPS_WEBHOOK_TOKEN", "")
+    if ops_token:
+        url = url_alerta(url_saude)
+        atuais = dict(causas)
+        for chave, texto in causas:
+            if chave not in estado.webhook and enviar_webhook(http, url, ops_token, chave, texto,
+                                                              "firing", agora):
+                estado.webhook.append(chave)
+        for chave in [c for c in estado.webhook if c not in atuais]:
+            if enviar_webhook(http, url, ops_token, chave, f"{chave} resolvido", "resolved", agora):
+                estado.webhook.remove(chave)
     estado.salvar(estado_path)
     return enviadas
 
