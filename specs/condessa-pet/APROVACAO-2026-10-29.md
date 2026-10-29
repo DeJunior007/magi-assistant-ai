@@ -34,3 +34,7 @@ O concept final aprovado por ele vira a referência do modelo e das texturas.
   Macacão azul-marinho #1E2A4A com a barriga creme, capuz com orelhas de gato e uma carinha
   dourada #D6C78F, cordão com estrelinha, rabo, pés de pata com unhas douradas e mangas que
   cobrem as mãos.
+- **Ficha completa do kigurumi:** `~/.local/share/magi/condessa-pet/ref/pijama-kigurumi-completo.png`,
+  aprovada. Tem o capuz levantado em 4 vistas, o capuz abaixado de frente e de costas, os
+  detalhes (capuz, manga, pé por cima e por baixo, rabo) e 4 expressões de sono. As
+  maria-chiquinhas saem pelos lados do capuz mesmo com ele levantado.
