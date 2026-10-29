@@ -13,12 +13,20 @@
 - ``memoria_gravar`` → sempre ``confirma`` no PC (PC offline → erro ``pc_offline``).
 - Notícias: item com ``spoiler.has`` nunca devolve ``title``/``summary`` (só ``safe_title``) e a busca
   nesses itens só casa com o ``safe_title``.
+- Plataforma (P0.2; spec ayanami-plataforma §4, DSP3–DSP5): as tools novas vêm dos módulos de
+  ``ayanami.mcp_tools.MODULOS`` (``registrar(mcp, srv)``); ``ESCOPO_DAS_TOOLS`` = antigas ∪ ``TOOLS``.
+  ``tools/list`` é filtrado **por token** para as tools dos módulos (só as de escopo ∈ ``scopes``); as
+  antigas seguem listadas como antes (CA-Y26). A auditoria leva ``escopo= ms= bytes=`` e, quando a
+  tool passa, ``alvo=<projeto|pasta>`` e ``q=<sha256[:8]>`` do parâmetro livre (nunca o texto).
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Annotated, Any
@@ -33,18 +41,23 @@ from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
 
 from ayanami import confirmacoes as conf_mod
+from ayanami import mcp_tools
 from ayanami import tarefas as tf
 from ayanami.api import auditoria
 from ayanami.api.auth import iso_z
 
 log = logging.getLogger("ayanami.mcp")
 
-ESCOPO_DAS_TOOLS: dict[str, str] = {
+ESCOPO_DAS_TOOLS_ANTIGAS: dict[str, str] = {
     "noticias_buscar": "ler", "noticias_ultimas": "ler", "tarefas_listar": "ler",
     "tarefa_ver": "ler", "estado": "ler", "servidor": "ler", "tarefa_criar": "tarefas",
     "tarefa_cancelar": "tarefas",
     "tv_acao": "casa", "memoria_gravar": "memoria-escrever",
 }
+ESCOPO_DAS_MODULOS: dict[str, str] = mcp_tools.escopo_das_tools()
+assert not set(ESCOPO_DAS_MODULOS) & set(ESCOPO_DAS_TOOLS_ANTIGAS), "tool de módulo repete antiga"
+ESCOPO_DAS_TOOLS: dict[str, str] = {**ESCOPO_DAS_TOOLS_ANTIGAS, **ESCOPO_DAS_MODULOS}
+_ALVO_RE = re.compile(r"[^A-Za-z0-9._/-]")
 # campo principal de ``params`` que recebe o ``pedido`` da tool ``tarefa_criar``
 CAMPO_DO_PEDIDO = {"pesquisa": "pedido", "resumo": "pedido", "lembrete": "texto", "monitor": "o_que"}
 FATO_MAX = 500
@@ -69,6 +82,37 @@ class VerificadorAyanami:
             return None
         return AccessToken(token=token, client_id=disp.nome, scopes=sorted(disp.escopos),
                            claims={"dispositivo": disp.id})
+
+
+class McpPorToken(MCPServer):
+    """``MCPServer`` cujo ``tools/list`` esconde as tools dos módulos fora dos ``scopes`` do token."""
+
+    async def list_tools(self) -> list[Any]:
+        tools = await super().list_tools()
+        tok = get_access_token()
+        escopos = frozenset(tok.scopes) if tok is not None else frozenset()
+        return [t for t in tools
+                if t.name not in ESCOPO_DAS_MODULOS or ESCOPO_DAS_MODULOS[t.name] in escopos]
+
+
+def resumo_auditoria(escopo: str, ms: int, nbytes: int, resumo: str = "", *,
+                     recurso: str | None = None, livre: str | None = None) -> str:
+    """``escopo= ms= bytes=`` [+ ``alvo=``] [+ ``q=<sha256[:8]>``] + resumo curto (DSP5)."""
+    partes = [f"escopo={escopo}", f"ms={ms}", f"bytes={nbytes}"]
+    if recurso is not None:
+        partes.append(f"alvo={_ALVO_RE.sub('_', recurso)[:64]}")
+    if livre is not None:
+        partes.append(f"q={hashlib.sha256(livre.encode()).hexdigest()[:8]}")
+    if resumo:
+        partes.append(resumo)
+    return " ".join(partes)
+
+
+def _tamanho(saida: Any) -> int:
+    try:
+        return len(json.dumps(saida, default=str, ensure_ascii=False).encode())
+    except (TypeError, ValueError):
+        return 0
 
 
 def exigir(escopo: str) -> AccessToken:
@@ -154,7 +198,7 @@ class ServidorMcp:
         self.host = urlparse(url).netloc
         self.escopos = frozenset(ctx.cfg.mcp.escopos)
         self.vigias: set[asyncio.Task[Any]] = set()
-        self.mcp = MCPServer(
+        self.mcp = McpPorToken(
             "ayanami",
             token_verifier=VerificadorAyanami(ctx.auth),
             auth=AuthSettings(issuer_url=url, resource_server_url=f"{url}/mcp/",
@@ -183,25 +227,37 @@ class ServidorMcp:
             log.warning("auditoria_mcp_falhou (%s)", type(e).__name__)
 
     async def chamar(self, alvo: str, escopo: str, resumo: str,
-                     corpo: Callable[[int | None], Awaitable[Any]]) -> Any:
-        """Checa o escopo, roda ``corpo(dispositivo_id)`` e audita (``ok`` = sem erro)."""
+                     corpo: Callable[[int | None], Awaitable[Any]], *,
+                     recurso: str | None = None, livre: str | None = None) -> Any:
+        """Checa o escopo, roda ``corpo(dispositivo_id)`` e audita (``ok`` = sem erro).
+
+        ``recurso`` (projeto/pasta) vira ``alvo=``; ``livre`` (``sql``, ``consulta``) só entra como
+        ``q=<sha256[:8]>`` — nunca o texto (DSP5)."""
         tok = get_access_token()
         disp_id = _disp_id(tok)
+        relogio = self.ctx.relogio
+        t0 = relogio.monotonico()
+
+        def res(nbytes: int, extra: str) -> str:
+            ms = max(0, round((relogio.monotonico() - t0) * 1000))
+            return resumo_auditoria(escopo, ms, nbytes, f"{resumo} {extra}".strip(),
+                                    recurso=recurso, livre=livre)
+
         try:
             exigir(escopo)
         except ToolError:
-            await self._auditar(disp_id, alvo, f"{resumo} escopo".strip(), False)
+            await self._auditar(disp_id, alvo, res(0, "negado"), False)
             raise
         try:
             saida = await corpo(disp_id)
         except ToolError as e:
-            await self._auditar(disp_id, alvo, f"{resumo} erro={str(e)[:60]}".strip(), False)
+            await self._auditar(disp_id, alvo, res(0, f"erro={str(e)[:60]}"), False)
             raise
         except Exception as e:
-            await self._auditar(disp_id, alvo, f"{resumo} erro={type(e).__name__}".strip(), False)
+            await self._auditar(disp_id, alvo, res(0, f"erro={type(e).__name__}"), False)
             log.exception("mcp_tool_falhou (%s)", alvo)
             raise ToolError("erro_interno") from e
-        await self._auditar(disp_id, alvo, resumo, True)
+        await self._auditar(disp_id, alvo, res(_tamanho(saida), ""), True)
         return saida
 
     # ---------------------------------------------------------------- tools
@@ -353,6 +409,9 @@ class ServidorMcp:
                 async def corpo(disp_id: int | None) -> Any:
                     return await self._memoria_gravar(disp_id, fato)
                 return await self.chamar("memoria_gravar", "memoria-escrever", f"fato={len(fato)}c", corpo)
+
+        for modulo in mcp_tools.MODULOS:  # plataforma (DSP3): cada módulo registra as suas
+            modulo.registrar(mcp, self)
 
     # ---------------------------------------------------------------- corpos
 

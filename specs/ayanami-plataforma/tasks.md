@@ -119,7 +119,7 @@ Formato: **Lê** · **Escreve** · **Depende de** · **Orçamento** · **Pronto*
   - Pronto: CA-P1 (com os serviços que existirem; cada serviço novo estende o teste), CA-P2, CA-Y29 verde.
   - Paralelo: P0.2, P0.3, P0.4, P0.5
 
-- [ ] **P0.2 Escopos, `tools/list` por token e registro de módulos** — `auth.py`: escopos novos em
+- [x] **P0.2 Escopos, `tools/list` por token e registro de módulos** — `auth.py`: escopos novos em
   `ESCOPOS_PADRAO` (spec §4) e **todas** as linhas de `ESCOPO_DE_ROTA` da spec §6; `app.py`: routers
   novos em `ROTEADORES` (`sessoes_dev`, `ops`, `bom_dia`, `learning`, `audiolivro`) como stubs com
   `router` vazio "dono: <ID>"; `ayanami/mcp_tools/__init__.py` (`MODULOS`) + 9 stubs (`ci`, `sessoes`,
@@ -618,3 +618,12 @@ M2–M7 → F.10. Critérios de sucesso 1–7: F.2 (1, 2), F.4 (3, 7), F.10 (tod
   Ayanami emitir esses eventos.
 - P0.5: `push.enviar(..., urgencia=)` sobrescreve o `Urgency` e põe `urgencia` no payload; o teste é só de
   unidade (`com_urgencia`); o caminho com `pg` fica para a P2.3 (CA-P22/P23).
+- P0.2: o filtro do `tools/list` por token (DSP4) vale só para as tools dos módulos
+  `ayanami/mcp_tools`; as antigas (`noticias_*`, `tarefa_*`, `tv_acao`, `memoria_gravar`) seguem listadas
+  como antes, porque a CA-Y26 (`tests/ayanami/test_mcp.py`, fora do Escreve) espera `tarefa_criar` na lista
+  de um token só `ler`. Filtrar tudo exige mudar a CA-Y26 e o DSP4 juntos (decisão do Pedro).
+- P0.2: `/v1/ops/alerta` está em `ESCOPO_DE_ROTA` como `NENHUM` (sem token de dispositivo); o bearer
+  `OPS_WEBHOOK_TOKEN` (DSP7) e a exceção do limite 60/min ficam na P2.3. Os routers stub usam `rota_stub`
+  (501) em vez de `router` vazio, porque o teste da tabela exige rota para cada linha.
+- P0.2: os stubs MCP não têm parâmetros (só `srv.chamar` → `nao_implementado`); cada dona põe a entrada
+  da tabela §4 e chama `srv.chamar(..., recurso=<projeto|pasta>, livre=<sql|consulta>)` para o `alvo=`/`q=`.

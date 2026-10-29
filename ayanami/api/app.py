@@ -44,6 +44,7 @@ log = logging.getLogger("ayanami.api")
 ROTEADORES = (
     "saude", "dispositivos", "nos", "eventos", "turno", "confirma", "casa", "feed",
     "tarefas", "push", "noticias", "custos", "backup", "servidor", "app_android", "retrato",
+    "sessoes_dev", "ops", "bom_dia", "learning", "audiolivro",
 )
 PWA_DIR = Path(__file__).resolve().parent.parent / "pwa"
 
