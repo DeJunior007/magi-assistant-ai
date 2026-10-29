@@ -119,7 +119,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M32, CA-M33 verdes; `tests/elo`, `tests/ayanami` e `node --test 'tests/ayanami/pwa/*.mjs'` verdes. O `magi-core` só pega a mudança da ponte quando o Pedro reiniciar (anotar na mensagem do commit).
   - Paralelo: M1.1, M1.5, M1.6, M1.7, A0.1
 
-- [ ] **M1.3 Retrato na Ayanami** — `PUT /v1/retrato`, `GET /v1/retrato/{versao,pacote,modelos}` (spec
+- [x] **M1.3 Retrato na Ayanami** — `PUT /v1/retrato`, `GET /v1/retrato/{versao,pacote,modelos}` (spec
   §9.3) no `ayanami/api/retrato.py`; `ayanami/retrato.py` (`ORDEM_PINTURA`, validação do tar com filtro
   `data`, geração 512/768 WebP + manifesto §4.1, `modelos.zip`, ponteiro `atual`, mantém 2 versões);
   job `retrato.gerar` (fila `lenta`, lock `retrato`) em `ayanami/workers/retrato.py` + uma linha `Def`
@@ -509,3 +509,15 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `SemConexao(AYANAMI_FORA)` sempre: a A1.2 (`Diagnostico`) refina SEM_REDE/SEM_TAILSCALE. A varredura
   de log do CA-M25 depende do CA-M18 (ainda não existe). Downloads sem `If-Range` (sem ETag
   guardado): `206` anexa, `200` reescreve.
+
+- **M1.3** (fora do *Escreve*, necessários para o "Pronto"): `ayanami/api/limites.py` ganhou
+  `"/v1/retrato": 200 * MIB` em `CORPO_POR_ROTA` (sem isso o `LimiteCorpo` corta em 256 KiB);
+  `tests/ayanami/test_fila.py` e `tests/ayanami/test_embeddings.py` contam 18/19 tarefas e a linha
+  `retrato.gerar` na tabela. Pendências: (1) a imagem da Ayanami não tem `zstandard` (só vem pelo
+  `langsmith` no venv do PC) nem o binário `zstd`; `ayanami/retrato.py` tenta `zstandard` e cai no
+  `zstd -dc` — falta pôr um dos dois no extra `ayanami` (`pyproject.toml`) ou no `apt` do
+  `Dockerfile` antes do F (Pillow com WebP: ok). (2) Sem `EventoTipo` próprio, a falha do job grava
+  `BACKUP_FALHOU` com título "Retrato falhou" (push `operacao`); um `retrato_falhou` pede
+  `magi/elo/mensagens.py` + `push.py`. (3) `GET /v1/retrato/versao` dá `404` também enquanto a 1ª
+  versão gera (o `409 gerando` fica no `pacote`/`modelos`). O restic só sobe `entrada/pc/<data>` e
+  `entrada/ayanami/<data>`: `/dados/retrato` fica fora do backup, como a spec pede.

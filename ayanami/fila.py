@@ -121,6 +121,7 @@ TAREFAS: tuple[Def, ...] = (
         corpo=_W + "voz:cache_frases"),
     Def("embeddings.lote", "lenta", 30 * 60, 2, 60, lock="emb", corpo=_W + "embeddings:lote",
         so_com_embeddings=True),
+    Def("retrato.gerar", "lenta", 15 * 60, 1, lock="retrato", corpo=_W + "retrato:gerar"),
 )
 POR_NOME: Mapping[str, Def] = {d.nome: d for d in TAREFAS}
 

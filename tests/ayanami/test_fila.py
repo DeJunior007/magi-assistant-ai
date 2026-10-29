@@ -45,6 +45,7 @@ TABELA = {
     "fila.reanimar": ("agendada", 1, None, "reanimar", "*/5 * * * *"),
     "stt.transcrever": ("lenta", 2, 60, None, None),
     "voz.cache_frases": ("lenta", 1, None, "voz", "0 6 * * 1"),
+    "retrato.gerar": ("lenta", 1, None, "retrato", None),
 }
 EMB = {"embeddings.lote": ("lenta", 2, 60, "emb", None)}
 
@@ -63,7 +64,7 @@ def test_ca_y13_registro_igual_a_tabela(cfg, esperado):
     app = fila.montar(cfg, testing.InMemoryConnector())
     tarefas = _nossas(app)
     assert set(tarefas) == set(esperado)
-    assert len(tarefas) == (18 if cfg.embeddings.ligado else 17)
+    assert len(tarefas) == (19 if cfg.embeddings.ligado else 18)
     crons = _crons(app)
     for nome, (fila_, a, w, lock, cron) in esperado.items():
         t = tarefas[nome]
@@ -87,7 +88,7 @@ def test_ca_y13_registro_igual_a_tabela(cfg, esperado):
 def test_sem_periodicas_nos_workers_rapida_e_lenta():
     app = fila.montar(CFG, testing.InMemoryConnector(), periodicas=False)
     assert not app.periodic_registry.periodic_tasks
-    assert len(_nossas(app)) == 17
+    assert len(_nossas(app)) == 18
 
 
 def test_locks_e_prioridade_no_defer():

@@ -36,8 +36,8 @@ def test_desligado_nao_registra_o_job_e_ligado_registra():
     lig = fila.montar(LIGADO, testing.InMemoryConnector(), periodicas=False)
     nossas = {d.nome for d in fila.TAREFAS}
     assert sorted(n for n in desl.tasks if n in nossas) == sorted(nossas - {"embeddings.lote"})
-    assert len([n for n in desl.tasks if n in nossas]) == 17
-    assert len([n for n in lig.tasks if n in nossas]) == 18
+    assert len([n for n in desl.tasks if n in nossas]) == 18
+    assert len([n for n in lig.tasks if n in nossas]) == 19
     t = lig.tasks["embeddings.lote"]
     assert (t.queue, t.lock) == ("lenta", "emb")
 
