@@ -328,7 +328,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M23 e CA-M24 verdes.
   - Paralelo: A1.2, A2.2, A3.2, A6.1
 
-- [ ] **A6.1 Notificações** — `ReceptorPush` (connector UnifiedPush), `DecifradorWebPush` (RFC 8291 com
+- [x] **A6.1 Notificações** — `ReceptorPush` (connector UnifiedPush), `DecifradorWebPush` (RFC 8291 com
   `javax.crypto`), `Canais`, `TrabalhoAvisos` (recaída sem distribuidor), `scripts/gerar_vetor_webpush.py`
   (chaves falsas fixas, `pywebpush` só local) + fixture.
   - Lê: spec §6; design §6; Ayanami spec §15 (payload) por trecho
@@ -576,3 +576,19 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `magi/elo/mensagens.py` + `push.py`. (3) `GET /v1/retrato/versao` dá `404` também enquanto a 1ª
   versão gera (o `409 gerando` fica no `pacote`/`modelos`). O restic só sobe `entrada/pc/<data>` e
   `entrada/ayanami/<data>`: `/dados/retrato` fica fora do backup, como a spec pede.
+- **A6.1**: CA-M20, CA-M21 e CA-M22 verdes em JVM puro (`:app:testDebugUnitTest --tests '*push*'`, 14
+  testes): o `android-all` do Robolectric e o `work-testing` não estão no cache offline, então o
+  CA-M21 roda no núcleo `RoteadorPush` (payload → `Aviso`, `Notificador` falso, LRU) e o CA-M22 na
+  decisão `RecaidaAvisos.ajustar` + o `PeriodicWorkRequest` real (30 min, `CONNECTED`), sem
+  `WorkManagerTestInitHelper`. Vetores em `app/src/test/resources/webpush/` (`rfc8291.json`, conferido
+  pelo script com `cryptography`; `pywebpush.json`, par falso derivado de rótulo público). Para a A4.x
+  (fora do *Escreve*): chamar `Push.iniciar(ctx)` depois de pareado (registra no distribuidor ou agenda
+  a recaída) e pôr `Push.cofre`/`Push.api` com as instâncias do `Grafo` (sem isso o push monta
+  `Cofre.doAparelho` + `ApiAyanami` próprios); o toque na notificação abre a `MainActivity` com
+  `Push.EXTRA_URL` (a `RotaDeUrl` lê dali); o SSE deve chamar `DedupeAvisos.global.marcar(id)` para o
+  dedupe push×SSE. O `ClienteAyanami` não tem `desassinarPush`: o `onUnregistered` faz o `DELETE
+  /v1/push/assinar` pelo `ApiAyanami.http` + `cabecalhos()` (vale pôr o verbo no contrato). O
+  connector 3.x também gera chaves próprias e entrega `decrypted=true` só se a mensagem for para elas;
+  o app assina com as suas (spec §6) e decifra quando `decrypted=false`. `urgencia` (DSP9) vai no
+  cabeçalho `Urgency`; extras do payload são ignorados. `ChavesPush` guarda `d.p256dh.auth` (base64url)
+  no `Cofre` sob `push_privada`. Recaída: 1ª execução só grava a marca (não despeja o histórico).
