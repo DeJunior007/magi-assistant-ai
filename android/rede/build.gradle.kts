@@ -10,6 +10,8 @@ android {
         minSdk = 29
         consumerProguardFiles("consumer-rules.pro")
     }
+    // AyanamiFalsa (spec §13) para :rede, :retrato e :app. A1.1.
+    testFixtures { enable = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -27,4 +29,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(libs.mockwebserver3)
+    testFixturesApi(libs.mockwebserver3)
+    testFixturesApi(libs.okhttp)
 }

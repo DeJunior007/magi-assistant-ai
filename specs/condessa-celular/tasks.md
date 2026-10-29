@@ -209,7 +209,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M37 verde; `actionlint` se instalado (senão anota).
   - Paralelo: A1.1, A2.1, A3.1
 
-- [ ] **A1.1 Cliente da Ayanami** — `ApiAyanami` (OkHttp + kotlinx.serialization) implementando
+- [x] **A1.1 Cliente da Ayanami** — `ApiAyanami` (OkHttp + kotlinx.serialization) implementando
   `ClienteAyanami`, `Modelos` (corpos da Ayanami §2.2 e spec §9), `ErroAyanami` com frases pt-BR,
   interceptor de host/HTTPS, `Cofre` (Keystore AES-GCM), `AyanamiFalsa` em `testFixtures`.
   - Lê: spec §2 (`ClienteAyanami`, `ErroAyanami`), §8.1, §9.2–§9.3 (corpos), §13; Ayanami spec §2.2 (tabela de rotas) por trecho
@@ -495,3 +495,17 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   spec/design (o HUD usa `NIGHT_HOURS = (22, 7)`). Fora do MVP (não portado): olhar/sacada/reações/
   `shapes`/repouso; o `rng` só sorteia a piscada. Sem `[states.idle]` no TOML, `IDLE` usa B1/C1.
   `scripts/retrato_sequencia.py` lê as constantes com `ast` e replica as funções puras (sem Qt).
+- **A1.1**: CA-M4, CA-M25 (parte `Cofre` + interceptor) e CA-M39 verdes em `:rede:test` (14 testes JVM).
+  Fora do *Escreve* (dentro de `android/rede/**`): `rede/build.gradle.kts` liga `testFixtures { enable
+  = true }` + `testFixturesApi(mockwebserver3, okhttp)` (consumidores: `testImplementation(testFixtures(
+  project(":rede")))`). `AyanamiFalsa`/`RelogioFalso` em `rede.teste`; `fun interface Relogio` foi para
+  `Modelos.kt`. Contratos novos sem mudar assinatura: `Cofre.doAparelho(context)` + `CofreArquivo(arquivo,
+  chave)` (chave injetada; o teste usa AES JVM em vez de Robolectric — o Keystore não roda no
+  Robolectric e o android-all não está no cache offline), `ApiAyanami(cofre, cliente, PoliticaHost, io)`
+  com `avisos: SharedFlow<AvisoSessao>` (`IrParaParear` no 401), `cabecalhos()` e `http` (o ExoPlayer
+  usa o mesmo cliente com a guarda), `JsonAyanami`, `ErroAyanami.frase(status, codigo)`. `/saude` 503
+  devolve `Saude(ok=false)`; `casaAcao` 202 → `AcaoResultado(ok=false, precisaConfirmar, confirma)`;
+  `assinarPush` manda `tipo: "unifiedpush"`; `servidor()` = `GET /v1/servidor`. Falha de I/O vira
+  `SemConexao(AYANAMI_FORA)` sempre: a A1.2 (`Diagnostico`) refina SEM_REDE/SEM_TAILSCALE. A varredura
+  de log do CA-M25 depende do CA-M18 (ainda não existe). Downloads sem `If-Range` (sem ETag
+  guardado): `206` anexa, `200` reescreve.
