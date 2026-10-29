@@ -30,3 +30,7 @@ O concept final aprovado por ele vira a referência do modelo e das texturas.
 - **Ficha v1** (a do Pedro, gerada no GPT): `~/.local/share/magi/condessa-pet/ref/ficha-v1.png`, fora do repo, que é
   público. Paleta: #3B2A24 #5A4036 #4A7BD0 #1E2A4A #F2F2F5 #C98A2E #7A4A12. Mantém as 2 presilhas
   escuras da Condessa atual e o dentinho no sorriso. Ainda faltam a vista de lado e de costas e o pijama.
+- **Pijama escolhido:** o **kigurumi de gato (B)** de `~/.local/share/magi/condessa-pet/ref/pijamas-v1.png`.
+  Macacão azul-marinho #1E2A4A com a barriga creme, capuz com orelhas de gato e uma carinha
+  dourada #D6C78F, cordão com estrelinha, rabo, pés de pata com unhas douradas e mangas que
+  cobrem as mãos.
