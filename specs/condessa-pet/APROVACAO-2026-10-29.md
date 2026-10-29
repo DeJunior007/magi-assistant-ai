@@ -13,3 +13,7 @@ Respostas dele às perguntas de `brainstorm.md`. **Este arquivo manda.**
 | Roupas no MVP | **2 roupas (padrão + pijama) + troca automática por contexto** (noite, jogo, datas) |
 | Celular/TV | **já com o 3D no MVP do pet** (mesma página three-vrm em WebView) |
 | Live2D, Inochi2D, DragonBones, Spine | fora |
+
+**Blender:** usar o **Blender 5.2.3** que o Pedro baixou em `~/Downloads/blender-5.2.3-linux-x64.tar.xz`
+(não o `/usr/bin/blender` do sistema). Na tarefa de modelagem: extrair em
+`~/.local/opt/blender-5.2.3/` (sem sudo) e rodar headless (`blender -b --python …`).
