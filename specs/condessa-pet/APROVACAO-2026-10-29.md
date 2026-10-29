@@ -17,3 +17,13 @@ Respostas dele às perguntas de `brainstorm.md`. **Este arquivo manda.**
 **Blender:** usar o **Blender 5.2.3** que o Pedro baixou em `~/Downloads/blender-5.2.3-linux-x64.tar.xz`
 (não o `/usr/bin/blender` do sistema). Na tarefa de modelagem: extrair em
 `~/.local/opt/blender-5.2.3/` (sem sudo) e rodar headless (`blender -b --python …`).
+
+## Visual escolhido (concept art no GPT, 2026-10-29)
+O Pedro gerou uma folha com 4 conceitos (A–D) e escolheu misturar:
+- **Roupa do C:** maga moderna, capa curta azul-escura sobre vestido branco, botinhas.
+- **Cabelo do B e do D:** castanho-escuro (#3B2A24, reflexos #5A4036), longo, franja reta, com a
+  trança lateral do B e as mechas azuis por baixo do D. Falta escolher entre solto e
+  maria-chiquinhas baixas.
+- **Olhos:** a cor âmbar do B, desenhados como os da Arima Kana (Oshi no Ko): grandes,
+  expressivos, íris em degradê com várias camadas de brilho e cílios marcados.
+O concept final aprovado por ele vira a referência do modelo e das texturas.
