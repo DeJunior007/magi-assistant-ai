@@ -66,7 +66,14 @@ log "imagens"
 if [ "$GHCR" -eq 1 ]; then
   # Com ghcr os serviços da Ayanami (que têm `build:`) também vêm do registro: sem
   # --ignore-buildable, senão a tag nova nunca é baixada e o `up --pull never` falha.
-  docker compose pull --quiet
+  # O ghcr às vezes derruba a conexão no meio (IPv6 "connection reset by peer"): 3 tentativas;
+  # camadas já baixadas não descem de novo.
+  for tentativa in 1 2 3; do
+    docker compose pull --quiet && break
+    [ "$tentativa" -eq 3 ] && exit 1
+    log "pull falhou (tentativa $tentativa), de novo em 10 s"
+    sleep 10
+  done
 else
   docker compose pull --ignore-buildable
 fi
