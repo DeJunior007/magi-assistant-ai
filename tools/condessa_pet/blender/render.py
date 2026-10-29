@@ -7,9 +7,9 @@ Usado pelos scripts de etapa (``b1_base.py`` chama ``folha``). Também roda sozi
         --saida <dir> --blend <dir>/condessa_base.blend --etapa b1-base [--v N]
 
 Regras fixas: Eevee, painéis de 1024², fundo #2A2A30, luz de 3 pontos presa à câmera (o modelo gira,
-a câmera e as luzes não), câmera ortográfica com a mesma escala em todas as vistas. A folha é 2×3 com
-rótulo em cada painel. Os closes de silhueta põem a silhueta do modelo (50% de opacidade) sobre a
-vista correspondente da ficha 04, com o chão e o topo do crânio alinhados.
+a câmera e as luzes não), câmera ortográfica com a mesma escala em todas as vistas. A folha é 3×3:
+render, ficha 04 na mesma escala e contorno do render (3 px) sobre a ficha, para frente e lado; depois
+3/4, costas e o rosto ao lado do rosto da ficha 01. ``medir`` dá as larguras de frente em ``MEDIDAS``.
 """
 
 from __future__ import annotations
@@ -38,7 +38,20 @@ FICHA_CENTRO_X = {"FRENTE": 160, "LADO": 450}  # centro da figura na ficha, em p
 FICHA_Y0, FICHA_Y1 = 30, 457
 FICHA_CRANIO, FICHA_CHAO = 55, 447  # topo do crânio (sem o volume do cabelo) e chão, em px da ficha
 COR_SILHUETA = np.array([0.95, 0.35, 0.55])
-ANGULO_BRACO = 65.0  # nas silhuetas o braço desce da pose de descanso para a pose A da ficha
+ANGULO_BRACO = 20.0  # o descanso do base já é A ~25°; +20° dá a pose A ~45° da ficha
+CABECA = "Head"
+FICHA01 = REPO / "concepts/condessa-pet/01-roupa-padrao-ficha.png"
+FICHA01_ROSTO = (464, 140, 744, 420)  # x0, y0, x1, y1 do rosto da opção 2 na ficha 01 (1312×1199)
+# Larguras de frente medidas à mão na ficha 04 (opção 2), em px da ficha, só pele/meias visíveis ou o
+# corpo estimado sob a roupa: (nome, linha y, largura alvo, raio em px em volta do meio ou 0 = tudo).
+MEDIDAS = (
+    ("crânio (testa)", 115, 98.0, 0),
+    ("cabeça (olhos, c/ orelhas)", 150, 98.0, 0),
+    ("ombro", 205, 70.0, 45),
+    ("cintura", 237, 55.0, 40),
+    ("coxas (externo)", 320, 66.0, 45),
+    ("joelhos (externo)", 360, 58.0, 45),
+)
 
 
 def pose_braco(arm: bpy.types.Object, graus: float) -> None:
@@ -178,60 +191,114 @@ def girar(arm: bpy.types.Object, graus: float) -> None:
     bpy.context.view_layer.update()
 
 
-def folha(saida_dir: Path, arm: bpy.types.Object, etapa: str) -> Path:
-    """Gera ``folha.png`` (2×3) e os painéis soltos em ``saida_dir``. Devolve o caminho da folha."""
+def _ler(caminho: Path) -> np.ndarray:
+    img = bpy.data.images.load(str(caminho))
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1]
+    bpy.data.images.remove(img)
+    return px
+
+
+def _redimensionar(px: np.ndarray, h: int, w: int) -> np.ndarray:
+    ys = (np.arange(h) * px.shape[0] / h).astype(int)
+    xs = (np.arange(w) * px.shape[1] / w).astype(int)
+    return px[ys][:, xs]
+
+
+def contorno(mascara: np.ndarray, espessura: int = 3) -> np.ndarray:
+    """Borda da máscara (booleana) com ``espessura`` px, sem preenchimento."""
+    m = mascara
+    dentro = m.copy()
+    for eixo, passo in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        dentro &= np.roll(m, passo, axis=eixo)
+    borda = m & ~dentro
+    for _ in range(espessura // 2):
+        b = borda.copy()
+        for eixo, passo in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            b |= np.roll(borda, passo, axis=eixo)
+        borda = b
+    return borda
+
+
+def medir(mascara: np.ndarray) -> list[tuple[str, float, float, float]]:
+    """Larguras do render (em px da ficha) nas linhas de ``MEDIDAS``: (nome, render, ficha, erro %)."""
+    px_ficha = (FICHA_Y1 - FICHA_Y0) / LADO
+    centro = LADO // 2
+    linhas = []
+    for nome, y, alvo, perto in MEDIDAS:
+        r = round((y - FICHA_Y0) / px_ficha)
+        cols = np.flatnonzero(mascara[r])
+        if perto:  # só o que está perto do meio (tira mãos e braços)
+            cols = cols[np.abs(cols - centro) < perto / px_ficha]
+        largura = (cols.max() - cols.min() + 1) * px_ficha if cols.size else 0.0
+        linhas.append((nome, largura, alvo, 100 * (largura - alvo) / alvo))
+    return linhas
+
+
+def folha(saida_dir: Path, arm: bpy.types.Object, etapa: str) -> tuple[Path, list]:
+    """Gera ``folha.png`` (3×3) e os painéis soltos. Devolve (folha, medidas da frente).
+
+    Linhas 1 e 2 (frente, lado): render | ficha 04 na mesma escala | contorno do render sobre a ficha.
+    Linha 3: 3/4 | costas | rosto do render ao lado do rosto da ficha 01.
+    """
     cena = bpy.context.scene
     girar(arm, 0.0)
+    pose_braco(arm, ANGULO_BRACO)
     z0, z1 = altura(visiveis())
-    rotulo, _escala, _cz = montar_cena(z0, z1)
-    malhas = visiveis()
-    paineis: dict[str, np.ndarray] = {}
+    rotulo, escala, centro_z = montar_cena(z0, z1)
+    cam = cena.camera
+    p: dict[str, np.ndarray] = {}
+    mascaras = {}
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        cena.render.film_transparent = False
         for nome, graus in VISTAS:
             girar(arm, graus)
             rotulo.data.body = f"{etapa.upper()}  {nome}"
-            paineis[nome] = render_png(tmp / "v.png")
-        # Silhuetas: material de emissão chapado, fundo transparente → alfa vira máscara.
+            p[nome] = render_png(tmp / "v.png")
+        # Máscaras de frente e lado: fundo transparente, sem rótulo.
         cena.render.film_transparent = True
         rotulo.hide_render = True
-        cena.view_layers[0].material_override = rotulo.data.materials[0]
-        mascaras = {}
-        pose_braco(arm, ANGULO_BRACO)
         for nome in ("FRENTE", "LADO"):
             girar(arm, dict(VISTAS)[nome])
-            mascaras[nome] = render_png(tmp / "m.png")[..., 3:4]
-        cena.view_layers[0].material_override = None
-        pose_braco(arm, 0.0)
-        # Rótulos dos closes: só o texto, com fundo transparente.
-        for o in malhas:
-            o.hide_render = True
+            mascaras[nome] = render_png(tmp / "m.png")[..., 3] > 0.5
+        cena.render.film_transparent = False
+        # Close do rosto: mesma câmera, mais perto da cabeça.
+        girar(arm, 0.0)
+        z_pescoco = (arm.matrix_world @ arm.data.bones[CABECA].head_local).z
+        cam.data.ortho_scale = (z1 - z_pescoco) * 1.25
+        cam.location.z = (z1 + z_pescoco) / 2
+        rosto = render_png(tmp / "r.png")
+        cam.data.ortho_scale, cam.location.z = escala, centro_z
         rotulo.hide_render = False
-        textos = {}
-        for nome in ("FRENTE", "LADO"):
-            rotulo.data.body = f"SILHUETA {nome} x FICHA 04"
-            textos[nome] = render_png(tmp / "t.png")
-        for o in malhas:
-            o.hide_render = False
     girar(arm, 0.0)
+    pose_braco(arm, 0.0)
+
     for nome in ("FRENTE", "LADO"):
-        base = ficha_painel(nome)
-        a = 0.5 * mascaras[nome]
-        base[..., :3] = base[..., :3] * (1 - a) + COR_SILHUETA * a
-        t = textos[nome][..., 3:4]
-        base[..., :3] = base[..., :3] * (1 - t) + textos[nome][..., :3] * t
-        paineis[f"SILHUETA {nome}"] = base
-        _salvar(paineis[f"SILHUETA {nome}"], saida_dir / f"silhueta-{nome.lower()}.png")
-    for nome, _g in VISTAS:
-        _salvar(paineis[nome], saida_dir / f"{nome.replace('/', '-').lower()}.png")
-    linhas = [
-        np.concatenate([paineis["FRENTE"], paineis["3/4"], paineis["LADO"]], axis=1),
-        np.concatenate([paineis["COSTAS"], paineis["SILHUETA FRENTE"], paineis["SILHUETA LADO"]], axis=1),
+        f = ficha_painel(nome)
+        p[f"FICHA {nome}"] = f.copy()
+        borda = contorno(mascaras[nome])
+        f[borda, :3] = COR_SILHUETA
+        p[f"CONTORNO {nome}"] = f
+    f01 = _ler(FICHA01)
+    x0, y0, x1, y1 = FICHA01_ROSTO
+    painel = np.ones((LADO, LADO, 4), dtype=np.float32)
+    painel[..., :3] = np.array(FUNDO) / 255
+    meio = LADO // 2
+    painel[LADO // 4 : LADO // 4 + meio, :meio] = _redimensionar(rosto, meio, meio)
+    painel[LADO // 4 : LADO // 4 + meio, meio:] = _redimensionar(f01[y0:y1, x0:x1], meio, meio)
+    p["ROSTO"] = painel
+    for nome, px in p.items():
+        _salvar(px, saida_dir / f"{nome.replace('/', '-').replace(' ', '-').lower()}.png")
+    grade = [
+        ["FRENTE", "FICHA FRENTE", "CONTORNO FRENTE"],
+        ["LADO", "FICHA LADO", "CONTORNO LADO"],
+        ["3/4", "COSTAS", "ROSTO"],
     ]
     caminho = saida_dir / "folha.png"
-    _salvar(np.concatenate(linhas, axis=0), caminho)
-    return caminho
+    _salvar(
+        np.concatenate([np.concatenate([p[n] for n in linha], axis=1) for linha in grade], axis=0), caminho
+    )
+    return caminho, medir(mascaras["FRENTE"])
 
 
 def _salvar(px: np.ndarray, caminho: Path) -> None:
@@ -253,7 +320,10 @@ def main() -> None:
     comum.preparar(args.saida)
     bpy.ops.wm.open_mainfile(filepath=str(args.blend.expanduser()))
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    print("render: folha", folha(comum.dir_renders(args.saida, args.etapa, args.v), arm, args.etapa))
+    caminho, medidas = folha(comum.dir_renders(args.saida, args.etapa, args.v), arm, args.etapa)
+    print("render: folha", caminho)
+    for nome, r, f, e in medidas:
+        print(f"render: {nome}: render {r:.0f} px, ficha {f:.0f} px, erro {e:+.0f}%")
 
 
 if __name__ == "__main__":

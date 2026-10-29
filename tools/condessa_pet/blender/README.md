@@ -6,4 +6,4 @@ e como rodar estão em [`docs/condessa-pet/base.md`](../../../docs/condessa-pet/
 
 - `comum.py` — checagem de versão, add-on VRM fixado (URL + sha256), argumentos, pastas de saída.
 - `b1_base.py` — B1: bonecão zero (corpo + rosto), roupa/cabelo na coleção `referencia`, ossos humanoides do VRM.
-- `render.py` — folha de renders (frente, 3/4, lado, costas + silhuetas sobre a ficha 04).
+- `render.py` — folha de renders (frente, 3/4, lado, costas, contornos sobre a ficha 04, rosto x ficha 01, larguras).
