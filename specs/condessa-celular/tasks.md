@@ -260,7 +260,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M14, CA-M15, CA-M16 verdes.
   - Paralelo: A0.3, A1.1, A2.1
 
-- [ ] **A3.2 Voz: Android** — `Gravador` (`AudioRecord`), `CodificadorOpus` (`MediaCodec` → escritor),
+- [x] **A3.2 Voz: Android** — `Gravador` (`AudioRecord`), `CodificadorOpus` (`MediaCodec` → escritor),
   `WakeWordOnnx` (ORT 1 thread, modelos do `modelos.zip`), `Tocador` (ExoPlayer + `OkHttpDataSource` +
   `AmplitudeProcessor` com atraso de saída), `Bip`, `PipelineVoz` real; microfone só nos 3 casos do R2.5.
   - Lê: spec §2 (`PipelineVoz`), §5.1–§5.3; design §3.1, §4
@@ -540,6 +540,30 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   conexão que entregou alguma linha); 401 encerra o fluxo com `NaoAutorizado` **sem** apagar o cofre
   (a próxima chamada da `ApiAyanami` apaga e emite `IrParaParear`). A parte `FilaTexto` do CA-M7 é de
   quem dona a fila (A4.x).
+
+- **A3.2**: `:voz:test` verde (39 testes; 20 novos: `AmplitudeProcessorTest` 5 — PCM intacto, RMS em dB
+  piso −50/pico móvel 1,5 s, atraso pela posição —, `PipelineVozRealTest` 7 = CA-M19 parte "microfone só
+  nos 3 casos" com `Microfone` falso contando aberturas, `JanelaWakeTest` 3, `CodificadorOpusTest` 4,
+  `BipTest` 1). **Não rodei** `:voz:assembleRelease`/R8 (rodada: só `:voz:test`); o AAR do onnxruntime
+  1.27.0 não traz `proguard.txt` e `voz/consumer-rules.pro` está vazio → falta `-keep class
+  ai.onnxruntime.** { *; }` (JNI) no `consumer-rules.pro` (A0.2, fora do *Escreve*). **`csd-1`**: a doc
+  do `MediaCodec` define `csd-1` = pre-skip em ns (u64 ordem nativa = LE) para o *decodificador*; o
+  codificador C2 do AOSP (`C2SoftOpusEnc`) entrega a configuração num buffer `CODEC_CONFIG` com
+  `AOPUSHDR`+u64+`OpusHead`, `AOPUSDLY`+8+ns, `AOPUSPRL`+8+ns — `CodificadorOpus.preSkipDaConfig` lê os
+  dois (e `OpusHead` puro); a A3.1 (`preSkipDoCsd1`) vale para o `AOPUSDLY`. Conferir ao vivo no F.3.
+  Amostras por pacote pelo TOC (RFC 6716), não fixas em 320. Bip: `ToneGenerator` não escolhe 880 Hz →
+  seno num `AudioTrack` estático. Contratos novos (o `:app` monta): `Microfone` (`Gravador`),
+  `CodificadorTurno` (`CodificadorOpus(serial)`), `SaidaFala`+`Ouvinte` (`Tocador(context, http:
+  Call.Factory = ApiAyanami.http, escopo Main)`), `Bipe`, `RedesWake`/`JanelaWake` (núcleo puro do
+  `WakeWordOnnx`; `WakeWordOnnx.abrir(dir)` = `null` sem os 3 `.onnx`); `PipelineVozReal(microfone,
+  saida, bip, novoCodificador, detector: () -> DetectorWake?, escopo, io, relogio)` + `semModelos` +
+  `liberar()`. Semântica: `FimDeFala` = silêncio/15 s (orquestrador manda `Soltar`), `Cancelado` = 5 s
+  sem fala ou codificador indisponível; `soltar`/`cancelar` do app não geram evento; `pararFala` não
+  emite `AudioAcabou`; depois do `WakeDetectado` os blocos ficam guardados até 2 s esperando
+  `gravarTurno(WAKE)` (senão o microfone solta). A `rota` de `gravarTurno` é ignorada (A3.3 liga o
+  fone antes). Atraso de saída = posição do ExoPlayer (que já usa `AudioTrack.getTimestamp`), PTS
+  contado do `flush` (item único, sem busca). `JanelaWake`: buffer de embeddings começa em zeros (o
+  openWakeWord usa ruído aleatório) — irrelevante com aquecimento de 5 pedaços e patience 3.
 
 - **M1.3** (fora do *Escreve*, necessários para o "Pronto"): `ayanami/api/limites.py` ganhou
   `"/v1/retrato": 200 * MIB` em `CORPO_POR_ROTA` (sem isso o `LimiteCorpo` corta em 256 KiB);
