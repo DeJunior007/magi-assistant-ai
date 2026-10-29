@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- Spike condessa-pet: VRM de teste em canvas transparente (three 0.169.0 + three-vrm 3.1.0). -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/loaders/GLTFLoader.js": "./vendor/GLTFLoader.js",
+  "../utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
+  "@pixiv/three-vrm": "./vendor/three-vrm.module.min.js"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+const q = new URLSearchParams(location.search);
+const PET_PX = Number(q.get('px') || 320);          // altura do pet na tela
+const CX = Number(q.get('x') || innerWidth - 300);  // centro x do pet (px da janela)
+
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, premultipliedAlpha: true });
+renderer.setClearColor(0x000000, 0);
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Câmera ortográfica em pixels da janela: 1 unidade = 1 px.
+const cam = new THREE.OrthographicCamera(0, innerWidth, innerHeight, 0, -1000, 1000);
+const scene = new THREE.Scene();
+scene.add(new THREE.DirectionalLight(0xffffff, Math.PI).translateZ(5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+const FPS_MAX = Number(q.get('fps') || 60);
+let vrm = null, frames = 0, t0 = performance.now(), ultimo = 0;
+const clock = new THREE.Clock();
+
+new GLTFLoader().register(p => new VRMLoaderPlugin(p))
+  .load('./models/' + (q.get('vrm') || 'VRM1_Constraint_Twist_Sample.vrm'), gltf => {
+    vrm = gltf.userData.vrm;
+    VRMUtils.rotateVRM0(vrm);
+    const s = PET_PX / 1.6;                 // modelo ~1.6 m
+    vrm.scene.scale.setScalar(s);
+    vrm.scene.position.set(CX, 8, 0);       // pés 8 px acima do rodapé da janela
+    scene.add(vrm.scene);
+    console.log('VRM_OK ' + vrm.meta.name);
+  }, undefined, e => console.log('VRM_ERR ' + e));
+
+const box = new THREE.Box3();
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (FPS_MAX < 60 && ts - ultimo < 1000 / FPS_MAX - 2) return;  // limita o FPS (pet parado não precisa de 60)
+  ultimo = ts;
+  const dt = clock.getDelta(), t = clock.elapsedTime;
+  if (vrm) {
+    const h = vrm.humanoid;
+    h.getNormalizedBoneNode('leftUpperArm').rotation.z = -1.2 - 0.1 * Math.sin(t * 2);
+    h.getNormalizedBoneNode('rightUpperArm').rotation.z = 1.2 + 0.1 * Math.sin(t * 2);
+    h.getNormalizedBoneNode('spine').rotation.y = 0.15 * Math.sin(t);
+    vrm.expressionManager?.setValue('blink', Math.max(0, Math.sin(t * 3) ** 40));
+    vrm.update(dt);
+  }
+  renderer.render(scene, cam);
+  frames++;
+  const now = performance.now();
+  if (now - t0 >= 2000) {
+    let bb = '';
+    if (vrm) {   // caixa do personagem em px da janela (y do topo), para a máscara de entrada
+      box.setFromObject(vrm.scene);
+      bb = ` BBOX ${Math.floor(box.min.x)} ${Math.floor(innerHeight - box.max.y)} ${Math.ceil(box.max.x - box.min.x)} ${Math.ceil(box.max.y - box.min.y)}`;
+    }
+    console.log(`FPS ${(frames * 1000 / (now - t0)).toFixed(1)}${bb}`);
+    frames = 0; t0 = now;
+  }
+}
+loop();
+addEventListener('click', () => console.log('CLICK'));
+</script>
+</body>
+</html>
