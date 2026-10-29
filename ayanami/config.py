@@ -23,10 +23,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 CAMINHO_PADRAO = Path("/etc/ayanami/ayanami.toml")
 ESCOPOS_MCP = frozenset({
     "ler", "tarefas", "casa", "memoria-escrever",
-    # ayanami-plataforma (spec §4, D13)
-    "dev-ler", "codigo-ler", "ops-ler", "web", "pessoal-ler", "sessoes-escrever", "prod-ler", "email-ler",
+    # ayanami-plataforma (spec §4, D13 revisto)
+    "web", "pessoal-ler", "email-ler",
 })
-ESCOPOS_MCP_PADRAO = ("ler", "tarefas", "dev-ler", "codigo-ler", "ops-ler", "web")  # D13
+ESCOPOS_MCP_PADRAO = ("ler", "tarefas", "web")  # D13 revisto
 
 log = logging.getLogger(__name__)
 
@@ -139,54 +139,7 @@ class Plataforma:
     cpus_noite: int = 6
     ceder_apos_s: float = 2.0
     ceder_max_s: int = 900
-
-
-@dataclass(frozen=True)
-class Ci:
-    ligado: bool = False  # sem GITHUB_PAT_RO a frente fica desligada de qualquer jeito
-    donos: tuple[str, ...] = ("exemplo",)
-    repos: tuple[str, ...] = ()  # vazio = todos do dono
-    log_cache_dias: int = 7
-    branch_padrao_so: bool = True
-
-
-@dataclass(frozen=True)
-class Sessoes:
-    fila_local: str = "~/.local/state/magi/sessoes-dev"  # só o hook do PC usa
-    max_chars: int = 4000
-
-
-@dataclass(frozen=True)
-class Codigo:
-    ligado: bool = True
-    espelhos: str = "/dados/git"
-    linguagens: tuple[str, ...] = ("php", "blade", "ts", "tsx", "py")
-    excluir: tuple[str, ...] = (".env*", "storage/", "vendor/", "node_modules/")
-    modelo: str = "e5-small"
-
-
-@dataclass(frozen=True)
-class Node1:
-    ligado: bool = False  # D5
-    host: str = "node1.exemplo.ts.net"
-    usuario: str = "ayanami-ro"
-    projetos: tuple[str, ...] = ("multivideos", "gold-crm", "wedding")
-
-
-@dataclass(frozen=True)
-class Sandbox:
-    dsn_env: str = "SANDBOX_DSN"
-    queda_max: float = 0.20
-    mascaras: str = "/etc/ayanami/mascaras"
-
-
-@dataclass(frozen=True)
-class Ops:
-    correlacao_s: int = 150
-    gatus_url: str = "http://gatus:8080"
-    beszel_url: str = "http://beszel:8090"
-    alvos: Mapping[str, Any] = field(default_factory=dict)  # alvo → node
-    ping_ligado: bool = False  # D12
+    ping_ligado: bool = False  # D12 (vinha do antigo [ops]); só documenta o estado
 
 
 @dataclass(frozen=True)
@@ -219,23 +172,10 @@ class Noite:
 
 
 @dataclass(frozen=True)
-class Audiolivro:
-    dir: str = "/dados/audiolivro"
-    capitulos_a_frente: int = 2
-    apagar_apos_dias: int = 30
-
-
-@dataclass(frozen=True)
 class Email:
     ligado: bool = False  # D7b
     servidor: str = "imap.exemplo.invalid"
     pastas: tuple[str, ...] = ("INBOX",)
-
-
-@dataclass(frozen=True)
-class Gateway:
-    ligado: bool = False  # D14
-    servidores: tuple[Mapping[str, Any], ...] = ()  # cada um: prefixo, imagem, digest, tools
 
 
 @dataclass(frozen=True)
@@ -253,19 +193,11 @@ class AyanamiConfig:
     embeddings: Embeddings = field(default_factory=Embeddings)
     app: App = field(default_factory=App)
     plataforma: Plataforma = field(default_factory=Plataforma)
-    ci: Ci = field(default_factory=Ci)
-    sessoes: Sessoes = field(default_factory=Sessoes)
-    codigo: Codigo = field(default_factory=Codigo)
-    node1: Node1 = field(default_factory=Node1)
-    sandbox: Sandbox = field(default_factory=Sandbox)
-    ops: Ops = field(default_factory=Ops)
     web: Web = field(default_factory=Web)
     rss: Rss = field(default_factory=Rss)
     llm_local: LlmLocal = field(default_factory=LlmLocal)
     noite: Noite = field(default_factory=Noite)
-    audiolivro: Audiolivro = field(default_factory=Audiolivro)
     email: Email = field(default_factory=Email)
-    gateway: Gateway = field(default_factory=Gateway)
 
 
 # --------------------------------------------------------------------------- validação
@@ -329,7 +261,6 @@ def _escopos(v: tuple[str, ...]) -> str | None:
 
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-_GATEWAY_CHAVES = frozenset({"prefixo", "imagem", "digest", "tools"})
 
 
 def _hhmm(v: str) -> str | None:
@@ -342,17 +273,6 @@ def _url_http(v: str) -> str | None:
 
 def _strs_nao_vazias(v: tuple[str, ...]) -> str | None:
     return "item vazio" if any(not x.strip() for x in v) else None
-
-
-def _gateway(v: tuple[Mapping[str, Any], ...]) -> str | None:
-    for i, s in enumerate(v):
-        if set(s) != _GATEWAY_CHAVES:
-            return f"[{i}] precisa exatamente de {sorted(_GATEWAY_CHAVES)}"
-        if not all(isinstance(s[k], str) and s[k] for k in ("prefixo", "imagem", "digest")):
-            return f"[{i}] prefixo/imagem/digest são textos não vazios"
-        if not (isinstance(s["tools"], list) and all(isinstance(t, str) for t in s["tools"])):
-            return f"[{i}] tools é lista de textos"
-    return None
 
 
 # tipo: bool | int | float | str | "strs" (lista de str → tupla) | "tabela" (dict) | "tabelas" (lista de dict)
@@ -441,59 +361,6 @@ _ESQUEMA: dict[str, tuple[type, dict[str, _Campo]]] = {
             "cpus_noite": (int, 6, _faixa(1, 8)),
             "ceder_apos_s": (float, 2.0, _faixa(0)),
             "ceder_max_s": (int, 900, _faixa(0, 7200)),
-        },
-    ),
-    "ci": (
-        Ci,
-        {
-            "ligado": (bool, False, None),
-            "donos": ("strs", ("exemplo",), _strs_nao_vazias),
-            "repos": ("strs", (), _strs_nao_vazias),
-            "log_cache_dias": (int, 7, _faixa(1, 90)),
-            "branch_padrao_so": (bool, True, None),
-        },
-    ),
-    "sessoes": (
-        Sessoes,
-        {
-            "fila_local": (str, "~/.local/state/magi/sessoes-dev", _nao_vazio),
-            "max_chars": (int, 4000, _faixa(100, 20000)),
-        },
-    ),
-    "codigo": (
-        Codigo,
-        {
-            "ligado": (bool, True, None),
-            "espelhos": (str, "/dados/git", _absoluto),
-            "linguagens": ("strs", ("php", "blade", "ts", "tsx", "py"), _strs_nao_vazias),
-            "excluir": ("strs", (".env*", "storage/", "vendor/", "node_modules/"), _strs_nao_vazias),
-            "modelo": (str, "e5-small", _nao_vazio),
-        },
-    ),
-    "node1": (
-        Node1,
-        {
-            "ligado": (bool, False, None),
-            "host": (str, "node1.exemplo.ts.net", _nao_vazio),
-            "usuario": (str, "ayanami-ro", _nao_vazio),
-            "projetos": ("strs", ("multivideos", "gold-crm", "wedding"), _strs_nao_vazias),
-        },
-    ),
-    "sandbox": (
-        Sandbox,
-        {
-            "dsn_env": (str, "SANDBOX_DSN", _nao_vazio),
-            "queda_max": (float, 0.20, _faixa(0, 1)),
-            "mascaras": (str, "/etc/ayanami/mascaras", _absoluto),
-        },
-    ),
-    "ops": (
-        Ops,
-        {
-            "correlacao_s": (int, 150, _faixa(10, 3600)),
-            "gatus_url": (str, "http://gatus:8080", _url_http),
-            "beszel_url": (str, "http://beszel:8090", _url_http),
-            "alvos": ("tabela", {}, None),
             "ping_ligado": (bool, False, None),
         },
     ),
@@ -524,14 +391,6 @@ _ESQUEMA: dict[str, tuple[type, dict[str, _Campo]]] = {
             "opt_in_api": ("strs", (), _strs_nao_vazias),
         },
     ),
-    "audiolivro": (
-        Audiolivro,
-        {
-            "dir": (str, "/dados/audiolivro", _absoluto),
-            "capitulos_a_frente": (int, 2, _faixa(0, 10)),
-            "apagar_apos_dias": (int, 30, _faixa(1, 365)),
-        },
-    ),
     "email": (
         Email,
         {
@@ -540,8 +399,14 @@ _ESQUEMA: dict[str, tuple[type, dict[str, _Campo]]] = {
             "pastas": ("strs", ("INBOX",), _strs_nao_vazias),
         },
     ),
-    "gateway": (Gateway, {"ligado": (bool, False, None), "servidores": ("tabelas", (), _gateway)}),
 }
+
+
+# Seções que a P0.7 (poda ao aprovado) tirou: um ``ayanami.toml`` antigo com elas ainda sobe (aviso e
+# ignora) por uma versão; depois viram "seção desconhecida" como as outras.
+SECOES_PODADAS = frozenset({  # histórico P0.7
+    "ci", "sessoes", "codigo", "node1", "sandbox", "ops", "audiolivro", "gateway",  # histórico P0.7
+})  # histórico P0.7
 
 
 def _converter(caminho: str, tipo: Any, v: Any) -> Any:
@@ -600,6 +465,10 @@ def _secao(nome: str, dados: Any) -> Any:
 
 def de_dict(dados: Mapping[str, Any]) -> AyanamiConfig:
     """Valida um dicionário já carregado (mesmas regras de :func:`ler`)."""
+    podadas = [n for n in dados if n in SECOES_PODADAS]
+    if podadas:
+        log.warning("config: seções podadas ignoradas (tire do ayanami.toml): %s", ", ".join(podadas))
+        dados = {n: v for n, v in dados.items() if n not in SECOES_PODADAS}
     for nome in dados:
         if nome not in _ESQUEMA:
             raise ConfigError(nome, "seção desconhecida")
@@ -640,12 +509,8 @@ SEGREDOS_PUSH = ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUB")
 SEGREDOS_NUVEM_LLM = ("OPENAI_API_KEY",)
 SEGREDOS_BACKUP = ("B2_ACCOUNT_ID", "B2_ACCOUNT_KEY", "B2_BUCKET", "RESTIC_PASSWORD")
 # ayanami-plataforma (spec §2): opcionais por frente; faltou → a frente fica desligada com aviso (Y4.2),
-# nunca entram em ``faltando`` nem derrubam o boot. ``GATUS_URL_*`` é só do compose (P2.1).
+# nunca entram em ``faltando`` nem derrubam o boot.
 SEGREDOS_FRENTES: Mapping[str, tuple[str, ...]] = {
-    "ci": ("GITHUB_PAT_RO",),
-    "node1": ("NODE1_SSH_KEY_FILE",),
-    "sandbox": ("SANDBOX_DSN", "SANDBOX_SAL"),
-    "ops": ("OPS_WEBHOOK_TOKEN",),
     "email": ("IMAP_USUARIO", "IMAP_SENHA"),
     "rss": ("MINIFLUX_TOKEN",),
 }
@@ -675,7 +540,7 @@ class Segredos:
     desligadas: tuple[str, ...] = ()  # frentes da plataforma sem segredo (:data:`SEGREDOS_FRENTES`)
 
     def frente_ligada(self, frente: str) -> bool:
-        """``False`` se a frente (``ci``, ``email``, ``sandbox``…) ficou sem o segredo dela."""
+        """``False`` se a frente (``email``, ``rss``) ficou sem o segredo dela."""
         return frente not in self.desligadas
 
     def get(self, nome: str) -> str | None:
@@ -725,20 +590,13 @@ def ler_segredos(
     fonte: dict[str, str] = dict(os.environ if env is None else env)
     if arquivo is not None:
         fonte.update(_ler_env(Path(arquivo)))
-    nomes = NOMES_SEGREDOS + (() if cfg.sandbox.dsn_env in NOMES_SEGREDOS else (cfg.sandbox.dsn_env,))
-    valores = {n: fonte[n] for n in nomes if fonte.get(n)}
+    valores = {n: fonte[n] for n in NOMES_SEGREDOS if fonte.get(n)}
     faltando = tuple(n for n in segredos_obrigatorios(cfg) if n not in valores)
     desligadas: list[str] = []
-    for frente, ns in _frentes(cfg).items():
+    for frente, ns in SEGREDOS_FRENTES.items():
         sem = [n for n in ns if n not in valores]
         if sem:
             desligadas.append(frente)
             log.warning("frente %s desligada: falta %s", frente, ", ".join(sem))  # só nomes
     return Segredos(valores, faltando, tuple(desligadas))
 
-
-def _frentes(cfg: AyanamiConfig) -> dict[str, tuple[str, ...]]:
-    """:data:`SEGREDOS_FRENTES` com o DSN do sandbox vindo de ``[sandbox] dsn_env``."""
-    f = dict(SEGREDOS_FRENTES)
-    f["sandbox"] = (cfg.sandbox.dsn_env, "SANDBOX_SAL")
-    return f

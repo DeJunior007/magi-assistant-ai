@@ -1,4 +1,4 @@
-"""Tools MCP ``rss`` (stub; dono: P4.2; ayanami-plataforma spec §4, DSP3).
+"""Tools MCP ``rss`` (stub; dono: P2.2; ayanami-plataforma spec §4, DSP3).
 
 Nasce na P0.2 com ``TOOLS`` (nome → escopo, da tabela da spec §4) e um ``registrar`` que só põe
 stubs ``nao_implementado``. A tarefa dona troca o corpo de :func:`registrar` pelas tools reais.
@@ -17,4 +17,4 @@ TOOLS: dict[str, str] = {
 
 
 def registrar(mcp: Any, srv: Any) -> None:
-    registrar_stub(mcp, srv, TOOLS, "P4.2")
+    registrar_stub(mcp, srv, TOOLS, "P2.2")

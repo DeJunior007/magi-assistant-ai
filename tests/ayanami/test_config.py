@@ -36,7 +36,7 @@ def test_exemplo_valido():
     cfg = config.ler(EXEMPLO)
     assert cfg.geral.url_base.startswith("https://")
     assert cfg.rede.offline_apos_s >= 3 * cfg.rede.batimento_s
-    assert cfg.mcp.escopos == ("ler", "tarefas")
+    assert cfg.mcp.escopos == ("ler", "tarefas", "web")
     # as duas correções do cabeçalho do tasks.md
     assert cfg.nuvem.stt_modelo == "gpt-transcribe"
     from magi.memory.migrate import DEFAULT_NEWS_DIM

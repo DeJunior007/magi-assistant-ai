@@ -36,13 +36,13 @@ TTL_CACHE_S = 5.0
 
 ESCOPOS_PADRAO: dict[str, tuple[str, ...]] = {
     "pc": ("conversa", "casa", "tarefas", "feed", "backup", "noticias", "custos", "retrato-enviar",
-           "ops-ler", "web", "pessoal-ler", "sessoes-escrever"),
+           "web", "pessoal-ler"),
     "casa": ("casa-executar",),
-    "celular": ("conversa", "casa", "tarefas", "feed", "retrato", "ops-ler", "web", "pessoal-ler"),
+    "celular": ("conversa", "casa", "tarefas", "feed", "retrato", "web", "pessoal-ler"),
     "mcp": ("ler", "tarefas"),  # o real vem de [mcp] escopos (cfg)
 }
-# ``prod-ler`` e ``email-ler`` não entram em padrão nenhum (ayanami-plataforma D6, D7b): só por
-# ``ayanami dispositivos escopos <id> +prod-ler``.
+# ``email-ler`` não entra em padrão nenhum (ayanami-plataforma spec §4): só por
+# ``ayanami dispositivos escopos <id> +email-ler``.
 
 QUALQUER = "qualquer"  # rota autenticada sem escopo (ex.: DELETE /v1/dispositivo)
 NENHUM = None  # rota sem token
@@ -102,16 +102,10 @@ ESCOPO_DE_ROTA: dict[tuple[str, str], Exigencia | None] = {
     ("GET", "/v1/retrato/pacote"): _e("retrato", "conversa"),
     ("GET", "/v1/retrato/modelos"): _e("retrato", "conversa"),
     ("PUT", "/v1/retrato"): Exigencia(escopos=("retrato-enviar", "backup"), tipos=("pc",)),
-    # ayanami-plataforma (spec §6); ``/v1/ops/alerta`` autentica pelo bearer OPS_WEBHOOK_TOKEN (DSP7)
-    ("POST", "/v1/sessoes-dev"): Exigencia(escopos=("sessoes-escrever",), tipos=("pc",)),
-    ("POST", "/v1/ops/alerta"): NENHUM,
+    # ayanami-plataforma (spec §6)
     ("GET", "/v1/bom-dia/hoje"): _e("conversa"),
     ("GET", "/v1/bom-dia/{data}.opus"): _e("conversa"),
     ("POST", "/v1/learning/obs"): Exigencia(escopos=("backup",), tipos=("pc",)),
-    ("POST", "/v1/audiolivro"): _e("conversa"),
-    ("GET", "/v1/audiolivro"): _e("conversa"),
-    ("GET", "/v1/audiolivro/{id}/{n}.opus"): _e("conversa"),
-    ("PUT", "/v1/audiolivro/{id}/marcador"): _e("conversa"),
 }
 
 

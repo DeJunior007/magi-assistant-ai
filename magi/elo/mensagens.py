@@ -244,10 +244,6 @@ class EventoTipo(StrEnum):
     CONFIRMACAO = "confirmacao"
     DISPOSITIVO = "dispositivo"
     # ayanami-plataforma (spec §9), aditivos; o PC só os entende depois de reiniciar o magi-core
-    INCIDENTE_ABERTO = "incidente.aberto"
-    INCIDENTE_FECHADO = "incidente.fechado"
-    CI_VERMELHO = "ci.vermelho"
-    CI_VERDE = "ci.verde"
     BOM_DIA_PRONTO = "bom_dia.pronto"
     AULA_PRONTA = "aula.pronta"
     PESQUISA_PRONTA = "pesquisa.pronta"

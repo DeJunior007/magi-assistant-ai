@@ -157,7 +157,7 @@ P0.1 ✓ P0.2 ✓ P0.3 ✓ P0.4 ✓ P0.5 ✓ ── P0.7 poda ─┬─ P1.1 bes
 
 - [ ] **P0.6 Gateway de MCP de terceiros** — **recusada** (D14 "não", 2026-10-29). Sem tarefa.
 
-- [ ] **P0.7 Poda ao aprovado** — tira do código o que P0.2/P0.4/P0.5 criaram para as frentes recusadas,
+- [x] **P0.7 Poda ao aprovado** — tira do código o que P0.2/P0.4/P0.5 criaram para as frentes recusadas,
   sem mexer no que fica (spec §2, §4, §5, §6 "Poda", §8 "Vigia"). Sai, por arquivo:
   - `ayanami/api/sessoes_dev.py`, `ayanami/api/ops.py`, `ayanami/api/audiolivro.py`: **apagar**;
     `ayanami/api/app.py`: tirar `"sessoes_dev"`, `"ops"`, `"audiolivro"` de `ROTEADORES` (ficam
@@ -472,3 +472,12 @@ Medições ao vivo (spec §13): S1, M8 → F.4 · M1, M2 → F.2 · M2, M5–M7,
   `trafilatura` (P3.6), numa só troca de lock.
 - **Tarefa A\* no condessa-celular** (card do bom dia no app) segue pendente; o player de audiolivro saiu
   do plano.
+- **P0.7 (2026-10-29):** o deploy não copia o `ayanami.toml` (só o `preparar.sh` avisa se faltar; o real é
+  feito à mão a partir do exemplo), então o do node 2 pode ter `[ci]`/`[sessoes]`/`[codigo]`/`[node1]`/
+  `[sandbox]`/`[ops]`/`[audiolivro]`/`[gateway]`. O config aceita e ignora essas seções com aviso
+  (`config.SECOES_PODADAS`, uma versão; o `[ops] ping_ligado` antigo **não** migra: vai para
+  `[plataforma]` à mão). **Orquestrador/Pedro:** conferir `grep -n "^\[" /opt/ayanami/ayanami.toml` no
+  node 2 antes do deploy, tirar as seções podadas e, na versão seguinte, apagar `SECOES_PODADAS`. O vigia
+  manda as resoluções pelo Telegram (`ativas` no `vigia.json`; a chave `webhook` antiga é ignorada). O
+  `EventoTipo` perdeu `incidente.*`/`ci.*` (nada os emitia): o magi-core em produção não precisa reiniciar
+  por isso, só pelos tipos novos (Sobra da P0.5).

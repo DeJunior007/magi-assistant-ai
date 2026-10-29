@@ -127,9 +127,11 @@ def test_envelope_nao_confiavel(origem: str) -> None:
     }
 
 
-def test_envelope_origem_desconhecida() -> None:
+@pytest.mark.parametrize("origem", ["telepatia", "ci", "prod"])  # ci/prod saíram na P0.7
+def test_envelope_origem_desconhecida(origem: str) -> None:
+    assert ORIGENS == {"email", "web", "rss"}
     with pytest.raises(ValueError, match="origem desconhecida"):
-        envelope("telepatia", "x")
+        envelope(origem, "x")
 
 
 def test_entrada_grande_truncada_antes() -> None:

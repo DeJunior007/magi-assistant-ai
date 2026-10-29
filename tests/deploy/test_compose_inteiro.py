@@ -36,10 +36,10 @@ ORCAMENTO = {
     "ntfy": ("128m", None, 0.5, 1024, None),
 }
 INTERATIVOS = {"ayanami-api", "worker-rapido", "ayanami-pg", "ayanami-voz", "ntfy"}
-LOTE = {"worker-lento", "sandbox-db", "llm-local", "runner", "migrar"}
+LOTE = {"worker-lento", "llm-local", "migrar"}
 # Serviços e imagens que já existiam antes do plataforma: os novos precisam de `@sha256:` (CA-P2).
 SERVICOS_ANTIGOS = set(ORCAMENTO) | {"migrar"}
-OPCIONAIS = {"llm-local": "noite", "bugsink": "erros", "runner": "runner"}
+OPCIONAIS = {"llm-local": "noite"}
 
 
 @pytest.fixture(scope="module")
@@ -126,12 +126,12 @@ def test_orcamento_da_spec(todos: dict) -> None:
 
 
 def test_ca_p1_soma_e_limites(doc: dict) -> None:
-    perfis = {p for s in doc["services"].values() for p in (s.get("profiles") or [])} - {"runner", "ops"}
+    perfis = {p for s in doc["services"].values() for p in (s.get("profiles") or [])} - {"ops"}
     contados = {n: s for n, s in cm.servicos_ativos(doc, perfis).items() if not _ops(s)}
     for nome, svc in contados.items():
         assert {"mem_limit", "cpus", "cpu_shares"} <= set(svc), nome
     soma = sum(cm.bytes_de(s["mem_limit"]) for s in contados.values())
-    assert soma <= 18 * 1024**3, soma / 1024**3
+    assert soma <= 16 * 1024**3, soma / 1024**3
 
 
 def test_ca_p1_cpuset_lote_e_interativos(todos: dict) -> None:

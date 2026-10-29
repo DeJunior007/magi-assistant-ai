@@ -7,9 +7,9 @@ tools antigas ∪ :func:`escopo_das_tools`.
 
 from __future__ import annotations
 
-from ayanami.mcp_tools import ci, codigo, email, ops, pessoal, prod, rss, sessoes, web
+from ayanami.mcp_tools import email, pessoal, rss, web
 
-MODULOS = (ci, sessoes, codigo, ops, web, rss, pessoal, prod, email)
+MODULOS = (web, rss, pessoal, email)
 
 
 def escopo_das_tools() -> dict[str, str]:

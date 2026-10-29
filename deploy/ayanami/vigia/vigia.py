@@ -37,11 +37,9 @@ mensagem por causa a cada 6 h, guardada em ``/opt/ayanami/dados/vigia.json`` (s�
 o Telegram aceitou). A mensagem é montada só com nomes de causa e números/datas validados: nunca
 leva o token nem o corpo de uma resposta HTTP. Rede, relógio e disco são injetáveis (testes).
 
-Webhook (P0.4, DSP7): com ``OPS_WEBHOOK_TOKEN`` no ``.env``, cada causa nova e cada resolução vai a
-``POST /v1/ops/alerta?fonte=vigia`` (mesmo host do ``/saude``) com ``Authorization: Bearer`` e corpo
-JSON ``{"causa", "tipo", "alvo", "estado": "firing"|"resolved", "texto", "ts"}`` (``tipo``/``alvo`` =
-a causa partida no primeiro ``:``; sem ``:``, alvo ``node2``). O conjunto de causas já aceitas
-(``2xx``) fica em ``vigia.json``; recusa ou falha de rede tenta de novo na próxima passada.
+Resolução: causa que já foi ao Telegram e sumiu da passada manda ``✓ Ayanami: <causa> resolvido`` (uma
+vez; a lista de causas avisadas fica em ``vigia.json``, chave ``ativas``). Só o Telegram: nenhum outro
+POST HTTP (P0.7). Um ``vigia.json`` antigo com a chave ``webhook`` carrega e a chave é ignorada.
 """
 
 from __future__ import annotations
@@ -184,7 +182,7 @@ class Estado:
     falhas_saude: int = 0
     enviados: dict[str, str] = field(default_factory=dict)
     servidor: dict = field(default_factory=dict)  # Y1.3b: amostra de CPU, contadores, RestartCount
-    webhook: list[str] = field(default_factory=list)  # P0.4: causas firing já aceitas pela Ayanami
+    ativas: list[str] = field(default_factory=list)  # causas avisadas no Telegram, à espera da resolução
 
     @classmethod
     def carregar(cls, caminho: Path) -> Estado:
@@ -196,18 +194,18 @@ class Estado:
             return cls()
         env = dados.get("enviados")
         srv = dados.get("servidor")
-        wh = dados.get("webhook")
+        at = dados.get("ativas")
         return cls(
             falhas_saude=int(dados.get("falhas_saude") or 0),
             enviados={str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {},
             servidor=srv if isinstance(srv, dict) else {},
-            webhook=[str(c) for c in wh] if isinstance(wh, list) else [],
+            ativas=[str(c) for c in at] if isinstance(at, list) else [],
         )
 
     def salvar(self, caminho: Path) -> None:
         caminho.parent.mkdir(parents=True, exist_ok=True)
         _gravar_atomico(caminho, {"falhas_saude": self.falhas_saude, "enviados": self.enviados,
-                                  "servidor": self.servidor, "webhook": self.webhook})
+                                  "servidor": self.servidor, "ativas": self.ativas})
 
 
 def _gravar_atomico(caminho: Path, dados: dict) -> None:
@@ -637,28 +635,6 @@ def enviar_telegram(http: Http, token: str, chat_id: str, texto: str, base: str 
     return True
 
 
-def enviar_webhook(http: Http, url: str, token: str, chave: str, texto: str, estado: str,
-                   agora: datetime) -> bool:
-    tipo, _, alvo = chave.partition(":")
-    corpo = json.dumps({"causa": chave, "tipo": tipo, "alvo": alvo or "node2", "estado": estado,
-                        "texto": texto, "ts": agora.isoformat()}, ensure_ascii=False).encode()
-    try:
-        status, _ = http("POST", url, corpo, TIMEOUT,  # type: ignore[call-arg]
-                         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    except Exception as e:  # noqa: BLE001 — nunca loga o token
-        print(f"vigia: webhook falhou ({type(e).__name__})", file=sys.stderr)
-        return False
-    if not 200 <= status < 300:
-        print(f"vigia: webhook respondeu {status}", file=sys.stderr)
-        return False
-    return True
-
-
-def url_alerta(url_saude: str) -> str:
-    base = url_saude[: -len("/saude")] if url_saude.endswith("/saude") else url_saude.rstrip("/")
-    return f"{base}/v1/ops/alerta?fonte=vigia"
-
-
 def rodar(
     *,
     env: dict[str, str],
@@ -706,17 +682,13 @@ def rodar(
         if enviar_telegram(http, token, chat_id, f"⚠ Ayanami: {texto}", telegram_base):
             estado.enviados[chave] = agora.isoformat()
             enviadas.append(chave)
-    ops_token = env.get("OPS_WEBHOOK_TOKEN", "")
-    if ops_token:
-        url = url_alerta(url_saude)
-        atuais = dict(causas)
-        for chave, texto in causas:
-            if chave not in estado.webhook and enviar_webhook(http, url, ops_token, chave, texto,
-                                                              "firing", agora):
-                estado.webhook.append(chave)
-        for chave in [c for c in estado.webhook if c not in atuais]:
-            if enviar_webhook(http, url, ops_token, chave, f"{chave} resolvido", "resolved", agora):
-                estado.webhook.remove(chave)
+            if chave not in estado.ativas:
+                estado.ativas.append(chave)
+    atuais = dict(causas)
+    for chave in [c for c in estado.ativas if c not in atuais]:
+        if token and chat_id and enviar_telegram(http, token, chat_id, f"✓ Ayanami: {chave} resolvido",
+                                                 telegram_base):
+            estado.ativas.remove(chave)
     estado.salvar(estado_path)
     return enviadas
 

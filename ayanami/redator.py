@@ -18,7 +18,7 @@ LIMITE = 200_000
 
 MARCA_TRUNCADO = "⟦truncado⟧"
 
-ORIGENS = frozenset({"ci", "prod", "email", "web", "rss"})
+ORIGENS = frozenset({"email", "web", "rss"})
 
 _JA = r"(?!⟦redigido:)"
 
