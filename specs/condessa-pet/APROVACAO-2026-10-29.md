@@ -14,7 +14,7 @@ Respostas dele às perguntas de `brainstorm.md`. **Este arquivo manda.**
 | Celular/TV | **já com o 3D no MVP do pet** (mesma página three-vrm em WebView) |
 | Live2D, Inochi2D, DragonBones, Spine | fora |
 
-**Blender:** usar o **Blender 5.2.3** que o Pedro baixou em `~/Downloads/blender-5.2.3-linux-x64.tar.xz`
+**Blender:** usar o **Blender 5.2.3** que o Pedro baixou em `~/Documentos/condessa-pet/blender/blender-5.2.3-linux-x64.tar.xz`
 (não o `/usr/bin/blender` do sistema). Na tarefa de modelagem: extrair em
 `~/.local/opt/blender-5.2.3/` (sem sudo) e rodar headless (`blender -b --python …`).
 
@@ -40,3 +40,11 @@ O concept final aprovado por ele vira a referência do modelo e das texturas.
   maria-chiquinhas saem pelos lados do capuz mesmo com ele levantado.
 - **Monitor do pet:** o **secundário**.
 - **Janela:** o spike (`spikes/condessa-pet/RESULTADO.md`) aprovou o layer-shell em overlay com WebEngineView transparente.
+- **Arquivos do Pedro (fora do repo):** `~/Documentos/condessa-pet/`, com as subpastas:
+  - `conceitos-gpt/`: as fichas e imagens originais do GPT e do Gemini;
+  - `referencias-arima/`;
+  - `blender/`: o tarball do Blender 5.2.3 e o `Blend+File+++Texture.zip`.
+  O `Blend+File+++Texture.zip` traz o modelo chibi "Cute Anime Girl", um asset comprado por ele
+  e de **uso pessoal**. Ele vira a **base da modelagem** e foi extraído em
+  `~/.local/share/magi/condessa-pet/blender/ref-cute-anime-girl/`. Nunca vai para o repo, que é
+  público.

@@ -39,7 +39,7 @@ sozinha, e é a **mesma página** no celular (e na TV quando houver app de TV).
 | ID | Decisão |
 | --- | --- |
 | D1 | **Chibi 3D VRM** (estilo Capri). Live2D, Inochi2D, DragonBones e Spine **fora**. |
-| D2 | **Claude faz o modelo, solo, por script** no **Blender 5.2.3** de `~/Downloads/blender-5.2.3-linux-x64.tar.xz`, extraído em `~/.local/opt/blender-5.2.3/` (sem sudo), headless (`blender -b --python …`), partindo de um **VRM-base de licença livre**; peças separadas (corpo base, cabelo, roupas, rosto); expressões por *blendshape*; exporta VRM. |
+| D2 | **Claude faz o modelo, solo, por script** no **Blender 5.2.3** de `~/Documentos/condessa-pet/blender/blender-5.2.3-linux-x64.tar.xz`, extraído em `~/.local/opt/blender-5.2.3/` (sem sudo), headless (`blender -b --python …`), partindo de um **VRM-base de licença livre**; peças separadas (corpo base, cabelo, roupas, rosto); expressões por *blendshape*; exporta VRM. |
 | D3 | O Pedro revisa **por renders** e pode retocar texturas (IA/Krita). Pode mandar **voltar aos conceitos**. |
 | D4 | **O código não depende do modelo**: trocar o `.vrm` (e o `pet.toml` que o acompanha) não muda código. |
 | D5 | Arte 2D atual = só referência. |
