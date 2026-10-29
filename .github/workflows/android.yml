@@ -1,0 +1,192 @@
+# CI do APK da Condessa (A0.3; spec §11 do condessa-celular, D8a, RNF-C2).
+#
+# PR e push no main que toquem android/**: build + testes JVM + lint, sem assinar.
+# Tag android-v<versão>: depois dos testes, monta o release assinado com o keystore dos secrets,
+# confere com apksigner (cert SHA-256, teto 25 MB), gera versao.json (chaves da spec §7) e envia
+# APK + versao.json para o node 2 pelo verbo `app` do comando forçado
+# (deploy/ayanami/host/ci-deploy.sh). Nenhum APK sobe como artifact; keystore e chave SSH são
+# apagados num passo `if: always()`. Actions fixadas por SHA (comentário = tag conferida).
+#
+# Secrets (criados pelo Pedro no F.1): ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_SENHA,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_SENHA; reaproveita AYANAMI_HOST, AYANAMI_USER, AYANAMI_SSH_KEY;
+# opcional AYANAMI_KNOWN_HOSTS (ausente → StrictHostKeyChecking=accept-new). Variável opcional
+# vars.ANDROID_MINIMO (versionCode mínimo aceito; ausente → o próprio vc).
+name: android
+
+on:
+  push:
+    branches: [main]
+    tags: ["android-v*"]
+    # Em push de tag o GitHub não avalia `paths`.
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # (S0) compileSdk 36 do android/app/build.gradle.kts; build-tools padrão do AGP 9.0.x.
+  ANDROID_PLATAFORMA: "platforms;android-36"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools ${{ env.ANDROID_PLATAFORMA }} build-tools;${{ env.ANDROID_BUILD_TOOLS }}"
+      - name: Testes JVM e lint (sem assinar)
+        run: ./gradlew --no-daemon :retrato:test :voz:test :rede:test :app:testDebugUnitTest lintDebug
+
+  publicar:
+    needs: testar
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: android-release
+    concurrency:
+      group: android-publicar
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools ${{ env.ANDROID_PLATAFORMA }} build-tools;${{ env.ANDROID_BUILD_TOOLS }}"
+
+      - name: Versão (vc = run_number + 1000, vn = tag sem "android-v")
+        id: versao
+        env:
+          TAG: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          vc=$((RUN_NUMBER + 1000))
+          vn="${TAG#android-v}"
+          [[ "$vn" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,40}$ ]] || { echo "tag inválida: $TAG" >&2; exit 1; }
+          echo "vc=$vc" >> "$GITHUB_OUTPUT"
+          echo "vn=$vn" >> "$GITHUB_OUTPUT"
+
+      - name: Keystore do secret
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE_B64" ] || { echo "secret ANDROID_KEYSTORE_B64 ausente" >&2; exit 1; }
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/k.jks"
+
+      - name: assembleRelease assinado
+        env:
+          CONDESSA_KEYSTORE_SENHA: ${{ secrets.ANDROID_KEYSTORE_SENHA }}
+          CONDESSA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CONDESSA_KEY_SENHA: ${{ secrets.ANDROID_KEY_SENHA }}
+          VC: ${{ steps.versao.outputs.vc }}
+          VN: ${{ steps.versao.outputs.vn }}
+        run: |
+          export CONDESSA_KEYSTORE="$RUNNER_TEMP/k.jks"
+          ./gradlew --no-daemon :app:assembleRelease -Pvc="$VC" -Pvn="$VN"
+
+      - name: apksigner, teto 25 MB e versao.json
+        env:
+          VC: ${{ steps.versao.outputs.vc }}
+          VN: ${{ steps.versao.outputs.vn }}
+          TAG: ${{ github.ref_name }}
+          ANDROID_MINIMO: ${{ vars.ANDROID_MINIMO }}
+        run: |
+          mapfile -t apks < <(find app/build/outputs/apk/release -name '*-release.apk' -type f)
+          [ "${#apks[@]}" -eq 1 ] || { echo "esperava 1 APK de release, achei ${#apks[@]}" >&2; exit 1; }
+          cp "${apks[0]}" "$RUNNER_TEMP/app-release.apk"
+          apk="$RUNNER_TEMP/app-release.apk"
+          apksigner="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
+          "$apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' "$RUNNER_TEMP/certs.txt")
+          [ -n "$cert" ] || { echo "apksigner não mostrou o SHA-256 do certificado" >&2; exit 1; }
+          bytes=$(stat -c %s "$apk")
+          [ "$bytes" -le $((25 * 1024 * 1024)) ] || { echo "APK com $bytes bytes > 25 MB (RNF-C2)" >&2; exit 1; }
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          git fetch --no-tags --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          git for-each-ref --format='%(contents:body)' "refs/tags/$TAG" > "$RUNNER_TEMP/notas.txt"
+          python3 - "$VC" "$VN" "$sha" "$bytes" "${ANDROID_MINIMO:-$VC}" "$cert" "$RUNNER_TEMP/notas.txt" "$RUNNER_TEMP/versao.json" <<'PY'
+          import datetime, json, sys
+          vc, vn, sha, tamanho, minimo, cert, notas, saida = sys.argv[1:]
+          with open(notas, encoding="utf-8", errors="replace") as f:
+              texto = f.read().strip()[:1500]  # o verbo `app` aceita até 4096 de base64url
+          obj = {
+              "versionCode": int(vc),
+              "versionName": vn,
+              "sha256": sha,
+              "bytes": int(tamanho),
+              "minimo": int(minimo),
+              "notas": texto,
+              "publicado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+              "cert_sha256": cert,
+          }
+          if not 1 <= obj["minimo"] <= obj["versionCode"]:
+              sys.exit("ANDROID_MINIMO fora de 1..versionCode")
+          with open(saida, "w", encoding="utf-8") as f:
+              json.dump(obj, f, ensure_ascii=False)
+          PY
+          echo "APK: $bytes bytes, sha256 $sha, cert $cert"
+
+      - name: Envio pelo verbo `app` (node 2)
+        env:
+          AYANAMI_HOST: ${{ secrets.AYANAMI_HOST }}
+          AYANAMI_USER: ${{ secrets.AYANAMI_USER }}
+          AYANAMI_SSH_KEY: ${{ secrets.AYANAMI_SSH_KEY }}
+          AYANAMI_KNOWN_HOSTS: ${{ secrets.AYANAMI_KNOWN_HOSTS }}
+          VC: ${{ steps.versao.outputs.vc }}
+        run: |
+          [ -n "$AYANAMI_HOST" ] && [ -n "$AYANAMI_USER" ] && [ -n "$AYANAMI_SSH_KEY" ] \
+            || { echo "secrets AYANAMI_HOST/AYANAMI_USER/AYANAMI_SSH_KEY ausentes" >&2; exit 1; }
+          umask 077
+          printf '%s\n' "$AYANAMI_SSH_KEY" > "$RUNNER_TEMP/chave"
+          if [ -n "$AYANAMI_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$AYANAMI_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+            estrito=yes
+          else
+            : > "$RUNNER_TEMP/known_hosts"
+            estrito=accept-new
+          fi
+          apk="$RUNNER_TEMP/app-release.apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          b64=$(base64 -w0 "$RUNNER_TEMP/versao.json" | tr '+/' '-_' | tr -d '=')
+          [ "${#b64}" -le 4096 ] || { echo "versao.json grande demais (${#b64} > 4096)" >&2; exit 1; }
+          # Sem -v e sem eco do destino: o host não aparece no log.
+          ssh -i "$RUNNER_TEMP/chave" -o BatchMode=yes -o IdentitiesOnly=yes -o LogLevel=ERROR \
+            -o StrictHostKeyChecking="$estrito" -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            "$AYANAMI_USER@$AYANAMI_HOST" "app $VC $sha $b64" < "$apk"
+
+      - name: Apaga keystore e chave
+        if: always()
+        working-directory: ${{ runner.temp }}
+        run: rm -f k.jks chave known_hosts app-release.apk versao.json certs.txt notas.txt

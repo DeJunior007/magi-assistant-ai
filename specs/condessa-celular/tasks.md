@@ -200,7 +200,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M1 e CA-M2 verdes; `./gradlew :app:assembleDebug` gera APK ≤ 8 MB (anota o tamanho).
   - Paralelo: M1.3, M1.4
 
-- [ ] **A0.3 CI do APK** — `.github/workflows/android.yml` da spec §11 (testar em PR/main; publicar em
+- [x] **A0.3 CI do APK** — `.github/workflows/android.yml` da spec §11 (testar em PR/main; publicar em
   tag com keystore de secret, `apksigner`, teto 25 MB, `versao.json`, envio pelo verbo `app`).
   - Lê: spec §11; `.github/workflows/ayanami.yml` (job `deploy`, linhas 100–140)
   - Escreve: `.github/workflows/android.yml`, `tests/deploy/test_android_workflow.py`
@@ -462,3 +462,14 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   pedida contém "Release". Fontes: Rajdhani SemiBold e JetBrains Mono (variável) do `google/fonts`,
   Inter 400/600 do pacote `rsms-inter-fonts` do sistema, licenças OFL em `assets/licencas/`. Regra 9
   ainda cita `/usr/lib/jvm/java-21-openjdk` (fora do meu Escreve).
+- **A0.3**: CA-M37 verde (`tests/deploy/test_android_workflow.py`, 9 testes); `actionlint` não
+  instalado no PC (não rodou; os `run:` passaram em `bash -n` e o gerador do `versao.json` foi exercitado
+  com valores falsos). Actions fixadas por SHA nas majors atuais (checkout v7.0.1, setup-java v6.1.0,
+  gradle/actions/setup-gradle v6.4.1, android-actions/setup-android v4.0.4), não as v4/v3 citadas na
+  spec §11. SDK no CI: `platforms;android-36` + `build-tools;36.0.0` (padrão do AGP 9.0.x; o PC tem
+  36.1.0) — se o AGP pedir outro, trocar `ANDROID_BUILD_TOOLS` no topo do workflow. APK achado por
+  `find …/apk/release -name '*-release.apk'` (exige exatamente 1, o split `arm64-v8a`). `notas` = corpo
+  da tag anotada, cortado em 1500 caracteres (base64url ≤ 4096 do verbo `app`). Workflow não disparado.
+  Pedro cria no F.1 (environment `android-release`): `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_SENHA`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_SENHA`; já existem/reaproveita `AYANAMI_HOST`, `AYANAMI_USER`,
+  `AYANAMI_SSH_KEY`; opcionais `AYANAMI_KNOWN_HOSTS` (secret) e `ANDROID_MINIMO` (variável).
