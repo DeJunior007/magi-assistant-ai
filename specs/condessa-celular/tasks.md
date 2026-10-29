@@ -249,7 +249,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M12 e CA-M13 (parte invalidação) verdes.
   - Paralelo: A1.2, A3.2, A5.1, A6.1
 
-- [ ] **A3.1 Voz: lógica pura** — `PortaoEnergia`, `WakeSpotter` (porta de `magi/satellite/wake.py`),
+- [x] **A3.1 Voz: lógica pura** — `PortaoEnergia`, `WakeSpotter` (porta de `magi/satellite/wake.py`),
   `VadEnergia`, regras de gravação (400 ms, 15 s, 5 s, 800 ms), `OggOpusEscritor` (DSC10) e o teste
   Python cruzado `tests/ayanami/test_ogg_android.py` (lê `android/voz/src/test/resources/ogg/escrito.ogg`
   gerado pelo teste Kotlin; pula sem `ffprobe`).
@@ -473,3 +473,14 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   Pedro cria no F.1 (environment `android-release`): `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_SENHA`,
   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_SENHA`; já existem/reaproveita `AYANAMI_HOST`, `AYANAMI_USER`,
   `AYANAMI_SSH_KEY`; opcionais `AYANAMI_KNOWN_HOSTS` (secret) e `ANDROID_MINIMO` (variável).
+- **A3.1**: CA-M14/15/16 verdes (`:voz:test`, 19 testes) e `tests/ayanami/test_ogg_android.py` (2 testes:
+  páginas/CRC/`OpusHead` em Python puro + `ffprobe`). Fixture `escrito.ogg` = 958 B; o teste Kotlin a
+  escreve se faltar e senão exige igualdade byte a byte (apagar para regenerar). A spec CA-M14 cita
+  `tests/ayanami/test_turno_ogg.py`; o teste cruzado ficou em `test_ogg_android.py` (nome da tarefa).
+  Contratos novos em `voz.logica` para a A3.2: `DetectorWake` (`processar(ShortArray): Float`,
+  `reiniciar()`) que o `WakeWordOnnx` implementa; `WakeSpotter(detector, limiar, paciencia, recargaMs,
+  ligado, portao)` com `alimentar(bloco, agoraMs): Deteccao?` (`limiar` mutável: `LIMIAR_FALANDO` 0,9);
+  `RegrasGravacao(gatilho, inicioMs)` com `bloco`/`soltar`/`cancelar`/`aproveitar()`;
+  `OggOpusEscritor(serial, preSkip)` com `escrever(pacote, amostras16k): Boolean` (false = teto 1 MiB) e
+  `fechar()`; `preSkipDoCsd1` lê o `csd-1` como atraso em ns (LE). Decisão: com `SEGURAR` não valem o
+  fim por silêncio nem o "5 s sem fala" (só soltar ou 15 s); valem para WAKE/BOTAO_BT/VOICE_COMMAND.
