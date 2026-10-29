@@ -67,3 +67,11 @@ SearXNG, Miniflux, IA local, e-mail, Beszel, ping).
 | 12 Papel de parede vivo · 13 Widget | **Sim** |
 | 14 Modo rua (fone) · 17 Android Auto por conversa | **Sim** |
 | 7, 10, 11, 15, 16 | não perguntados — ficam para depois |
+
+## Decisões do design (2026-10-29, perguntas ao Pedro)
+- **D2 casa/fora:** pelo **aparelho da casa**. O celular testa na rede local se enxerga um
+  aparelho que fica sempre ligado (o PC ou a TV), sem permissão de localização.
+- **D3 permissões novas do app:** **aprovadas todas**: leitura de notificações (gastos),
+  papel de parede e "guarda isso". O app pede cada uma só quando a função for ligada.
+- **D17 Android Auto:** **não tem carro com Android Auto**, então a frente sai do plano por
+  enquanto.

@@ -27,14 +27,16 @@ O Pedro gerou uma folha com 4 conceitos (A–D) e escolheu misturar:
 - **Olhos:** a cor âmbar do B, desenhados como os da Arima Kana (Oshi no Ko): grandes,
   expressivos, íris em degradê com várias camadas de brilho e cílios marcados.
 O concept final aprovado por ele vira a referência do modelo e das texturas.
-- **Ficha v1** (a do Pedro, gerada no GPT): `~/.local/share/magi/condessa-pet/ref/ficha-v1.png`, fora do repo, que é
-  público. Paleta: #3B2A24 #5A4036 #4A7BD0 #1E2A4A #F2F2F5 #C98A2E #7A4A12. Mantém as 2 presilhas
-  escuras da Condessa atual e o dentinho no sorriso. Ainda faltam a vista de lado e de costas e o pijama.
-- **Pijama escolhido:** o **kigurumi de gato (B)** de `~/.local/share/magi/condessa-pet/ref/pijamas-v1.png`.
+- **Ficha v1** (a do Pedro, gerada no GPT): `concepts/condessa-pet/01-roupa-padrao-ficha.png` (cópia também em `~/.local/share/magi/condessa-pet/ref/`).
+  Paleta: #3B2A24 #5A4036 #4A7BD0 #1E2A4A #F2F2F5 #C98A2E #7A4A12. Mantém as 2 presilhas
+  escuras da Condessa atual e o dentinho no sorriso. A ficha completa das duas versões de cabelo foi cancelada: ficam valendo as fichas que já existem.
+- **Pijama escolhido:** o **kigurumi de gato (B)** de `concepts/condessa-pet/02-pijamas-opcoes.png`.
   Macacão azul-marinho #1E2A4A com a barriga creme, capuz com orelhas de gato e uma carinha
   dourada #D6C78F, cordão com estrelinha, rabo, pés de pata com unhas douradas e mangas que
   cobrem as mãos.
-- **Ficha completa do kigurumi:** `~/.local/share/magi/condessa-pet/ref/pijama-kigurumi-completo.png`,
+- **Ficha completa do kigurumi:** `concepts/condessa-pet/03-pijama-kigurumi-completo.png`,
   aprovada. Tem o capuz levantado em 4 vistas, o capuz abaixado de frente e de costas, os
   detalhes (capuz, manga, pé por cima e por baixo, rabo) e 4 expressões de sono. As
   maria-chiquinhas saem pelos lados do capuz mesmo com ele levantado.
+- **Monitor do pet:** o **secundário**.
+- **Janela:** o spike (`spikes/condessa-pet/RESULTADO.md`) aprovou o layer-shell em overlay com WebEngineView transparente.
