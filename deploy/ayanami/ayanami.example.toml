@@ -19,6 +19,7 @@ lenta_concorrencia = 1    # 1..2
 [budget]
 teto_nuvem_usd = 2.0      # 0..teto_geral_usd (0 = modo nuvem sem LLM, D11c)
 teto_geral_usd = 5.0
+teto_lote_usd = 1.0       # sub-teto "lote" da noite (D4), ≤ teto_geral_usd
 
 [nuvem]
 ligado = true
@@ -44,7 +45,9 @@ silencio_padrao = "23:00-07:30"
 ntfy_hosts = []           # host[:porta] do ntfy aceitos no push unifiedpush, ex.: ["ayanami.exemplo.ts.net:8443"]
 
 [mcp]
-escopos = ["ler", "tarefas"]   # subconjunto de {"ler","tarefas","casa","memoria-escrever"}
+escopos = ["ler", "tarefas"]   # sem a chave vale o padrão D13: ler, tarefas, dev-ler, codigo-ler, ops-ler, web
+# aceitos: ler, tarefas, casa, memoria-escrever, dev-ler, codigo-ler, ops-ler, web, pessoal-ler,
+#          sessoes-escrever, prod-ler, email-ler (prod-ler/email-ler nunca no padrão: D6, D7b)
 memoria_ler = false
 
 [voz]
@@ -57,3 +60,86 @@ ligado = false            # só com a A8
 
 [app]
 dir = "/dados/app"       # versao.json + condessa-<vc>.apk do app Android (o ci-deploy.sh grava)
+
+# ---------------------------------------------------------------- ayanami-plataforma (spec §2)
+# Frente com segredo faltando no .env fica desligada com aviso (nunca derruba o boot).
+
+[plataforma]
+janela = "00:00-07:00"    # hora local (BRT): lote pesado e cpus_noite só aqui (D3)
+cpus_dia = 3              # 1..8: threads de job lento fora da janela
+cpus_noite = 6            # 1..8: threads de job lento na janela
+ceder_apos_s = 2.0        # fila rapida com job esperando há mais que isso → job lento cede
+ceder_max_s = 900         # 0..7200: cede no máximo isso e segue (com log)
+
+[ci]
+ligado = false            # precisa de GITHUB_PAT_RO (F.3)
+donos = ["exemplo"]
+repos = []                # vazio = todos do dono
+log_cache_dias = 7
+branch_padrao_so = true
+
+[sessoes]
+fila_local = "~/.local/state/magi/sessoes-dev"   # só o hook do PC usa
+max_chars = 4000
+
+[codigo]
+ligado = true
+espelhos = "/dados/git"
+linguagens = ["php", "blade", "ts", "tsx", "py"]
+excluir = [".env*", "storage/", "vendor/", "node_modules/"]
+modelo = "e5-small"
+
+[node1]
+ligado = false            # D5: só depois do F.4
+host = "node1.exemplo.ts.net"
+usuario = "ayanami-ro"
+projetos = ["multivideos", "gold-crm", "wedding"]
+
+[sandbox]
+dsn_env = "SANDBOX_DSN"   # nome da variável do .env com o DSN
+queda_max = 0.20          # 0..1
+mascaras = "/etc/ayanami/mascaras"
+
+[ops]
+correlacao_s = 150
+gatus_url = "http://gatus:8080"
+beszel_url = "http://beszel:8090"
+ping_ligado = false       # D12
+
+[ops.alvos]               # alvo → node
+# "site-exemplo" = "node1"
+
+[web]
+searxng_url = "http://searxng:8080"
+motores = ["brave", "duckduckgo", "bing", "mojeek", "wikipedia"]
+
+[rss]
+ligado = false            # até o Miniflux subir
+miniflux_url = "http://miniflux:8080"
+
+[llm_local]
+ligado = false            # D2: até o F.6
+url = "http://llm-local:8080/v1"
+modelo = "qwen3-4b-q4_k_m"
+timeout_s = 600
+tarefas_aprovadas = []    # R4.4: só entra depois do A/B
+
+[noite]
+bom_dia = "05:30"         # HH:MM local
+diario = true
+aula = true
+opt_in_api = []
+
+[audiolivro]
+dir = "/dados/audiolivro"
+capitulos_a_frente = 2
+apagar_apos_dias = 30
+
+[email]
+ligado = false            # D7b
+servidor = "imap.exemplo.invalid"
+pastas = ["INBOX"]
+
+[gateway]
+ligado = false            # D14
+servidores = []           # cada um: { prefixo = "…", imagem = "…", digest = "sha256:…", tools = ["…"] }

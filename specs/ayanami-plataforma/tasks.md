@@ -157,7 +157,7 @@ Formato: **Lê** · **Escreve** · **Depende de** · **Orçamento** · **Pronto*
     `cpu.ayanami` com todos os núcleos e `minecraft: "desligado"`. A fixture `srv` dos testes antigos
     ganhou `VIGIA_MINECRAFT=1`.
 
-- [ ] **P0.5 Config, segredos, eventos e cessão** — seções novas da spec §2 em `config.py` e no
+- [x] **P0.5 Config, segredos, eventos e cessão** — seções novas da spec §2 em `config.py` e no
   `ayanami.example.toml`; nomes dos segredos no `env.example` e no `Segredos` (frente desligada sem
   segredo); `EventoTipo` novos (spec §9, último parágrafo) em `magi/elo/mensagens.py`; campo aditivo
   `urgencia` no payload do `push.enviar` (DSP9, sem mexer no resto do push); `ayanami/plataforma.py`
@@ -607,3 +607,14 @@ M2–M7 → F.10. Critérios de sucesso 1–7: F.2 (1, 2), F.4 (3, 7), F.10 (tod
   `worker-agendado` segue com o socket da central (CA-Y29) até a P2.6 decidir; `migrar` (perfil `ops`)
   fica fora da exigência de `mem_limit`/`cpus`/`cpu_shares` do CA-P1 (a tabela §1 só dá o `cpuset`).
   Serviço novo: acrescente a linha em `ORCAMENTO`/`LOTE` de `tests/deploy/test_compose_inteiro.py`.
+- P0.5: `[mcp] escopos` sem a chave vale o D13, mas o `ayanami.example.toml` segue com `["ler", "tarefas"]`
+  porque `tests/ayanami/test_config.py::test_exemplo_valido` (fora do Escreve) confere isso; trocar os dois
+  juntos numa limpeza (ou o Pedro no F.1). Os CA-P4/CA-P5 ficaram em `tests/ayanami/test_config_plataforma.py`.
+- P0.5: segredos da plataforma (`SEGREDOS_FRENTES`) nunca entram em `faltando`; sem eles a frente vai para
+  `Segredos.desligadas` (`frente_ligada("ci")`) com aviso só de nomes. `GATUS_URL_*` fica para a P2.1.
+- P0.5: os `EventoTipo` novos (`incidente.aberto`… `vencimento`) não estão no `TIPO_DE_EVENTO` do push
+  (sem tipo → não empurra): quem emite (P1.1, P2.3, P3.1–P3.3, P4.5) mapeia no mesmo commit. O PC antigo
+  rejeita tipo desconhecido no decodificador do elo: o magi-core precisa ser reiniciado (Pedro) antes de a
+  Ayanami emitir esses eventos.
+- P0.5: `push.enviar(..., urgencia=)` sobrescreve o `Urgency` e põe `urgencia` no payload; o teste é só de
+  unidade (`com_urgencia`); o caminho com `pg` fica para a P2.3 (CA-P22/P23).

@@ -386,7 +386,15 @@
         "noticia_bomba",
         "backup_falhou",
         "confirmacao",
-        "dispositivo"
+        "dispositivo",
+        "incidente.aberto",
+        "incidente.fechado",
+        "ci.vermelho",
+        "ci.verde",
+        "bom_dia.pronto",
+        "aula.pronta",
+        "pesquisa.pronta",
+        "vencimento"
       ]
     },
     "Ola": {

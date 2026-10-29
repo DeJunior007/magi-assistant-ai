@@ -82,6 +82,14 @@ POLITICAS: Mapping[str, Politica] = {
     "operacao": Politica("normal", 24 * 3600, "acumula"),
 }
 POLITICA_AGRUPADO = Politica("normal", 12 * 3600, "acumula")
+URGENCIAS = frozenset({"high", "normal", "low"})  # DSP9: ``urgencia`` opcional do ``push.enviar``
+
+
+def com_urgencia(pol: Politica, urgencia: str | None) -> Politica:
+    """``pol`` com o ``Urgency`` trocado por ``urgencia`` (DSP9); ausente ou inválida → ``pol``."""
+    if urgencia not in URGENCIAS or urgencia == pol.urgencia:
+        return pol
+    return Politica(urgencia, pol.ttl, pol.silencio)
 SEM_ESPERA_DE_LIMITE = frozenset({"confirma", "lembrete"})
 
 _ID_OK = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -475,6 +483,7 @@ class Envio:
         self.fuso = ZoneInfo(deps.cfg.geral.fuso)
         self.webpush = deps.extras.get("webpush") or _webpush_padrao()
         self.contagem: dict[str, int] = {}
+        self.urgencia: str | None = None  # DSP9: sobrescreve o ``Urgency`` da política (ntfy: prioridade)
 
     def _conta(self, chave: str, n: int = 1) -> None:
         self.contagem[chave] = self.contagem.get(chave, 0) + n
@@ -523,8 +532,11 @@ class Envio:
                       silencio_padrao=p.silencio_padrao, max_hora=p.max_hora, noticias_dia=p.noticias_dia,
                       pc_online=pc_on, enviados_hora=hora, noticias_hoje=noticias)
         if dec.acao == "enviar":
-            pol = POLITICAS[tipo]
-            st = await self._enviar_destino(dest, vapid, montar_payload(evento, criado), pol, evento.seq)
+            pol = com_urgencia(POLITICAS[tipo], self.urgencia)
+            payload = montar_payload(evento, criado)
+            if self.urgencia in URGENCIAS:
+                payload["urgencia"] = self.urgencia
+            st = await self._enviar_destino(dest, vapid, payload, pol, evento.seq)
             await _db(_auditar, self.db, dest.id, alvo, f"enviado tipo={tipo} status={st}",
                       _algum_2xx(st), self.agora)
             return
@@ -650,8 +662,16 @@ class Envio:
 async def processar(deps: Any, fila_app: Any, evento_id: int, *, assinatura: int | None = None,
                     tentativa: int = 0, payload: Mapping[str, Any] | None = None,
                     urgencia: str | None = None, ttl: int | None = None) -> dict[str, Any]:
-    """Corpo de ``push.enviar`` (o job em :mod:`ayanami.workers.push` só chama isto)."""
+    """Corpo de ``push.enviar`` (o job em :mod:`ayanami.workers.push` só chama isto).
+
+    ``urgencia`` (``high``/``normal``/``low``, DSP9) num envio novo sobrescreve o ``Urgency`` da
+    política do tipo e vai no payload (o app mapeia para a prioridade do ntfy); na repetição é o de antes.
+    """
     envio = Envio(deps, fila_app)
+    if urgencia is not None and urgencia not in URGENCIAS:
+        log.warning("push_urgencia_invalida (ignorada)")
+        urgencia = None
+    envio.urgencia = urgencia
     if assinatura is not None and payload is not None:
         return await envio.repetir(evento_id, assinatura, tentativa, payload, urgencia or "normal",
                                    int(ttl or 3600))
