@@ -27,3 +27,6 @@ O Pedro gerou uma folha com 4 conceitos (A–D) e escolheu misturar:
 - **Olhos:** a cor âmbar do B, desenhados como os da Arima Kana (Oshi no Ko): grandes,
   expressivos, íris em degradê com várias camadas de brilho e cílios marcados.
 O concept final aprovado por ele vira a referência do modelo e das texturas.
+- **Ficha v1** (a do Pedro, gerada no GPT): `~/.local/share/magi/condessa-pet/ref/ficha-v1.png`, fora do repo, que é
+  público. Paleta: #3B2A24 #5A4036 #4A7BD0 #1E2A4A #F2F2F5 #C98A2E #7A4A12. Mantém as 2 presilhas
+  escuras da Condessa atual e o dentinho no sorriso. Ainda faltam a vista de lado e de costas e o pijama.
