@@ -53,7 +53,7 @@ ENV TZ=America/Sao_Paulo \
     AYANAMI_MODELOS=/modelos
 
 RUN set -eux; \
-    pacotes="ca-certificates curl tzdata restic"; \
+    pacotes="ca-certificates curl tzdata restic zstd"; \
     if [ "$AYANAMI_ML" = "1" ]; then pacotes="$pacotes ffmpeg libgomp1"; fi; \
     apt-get update; \
     apt-get install -y --no-install-recommends $pacotes; \
