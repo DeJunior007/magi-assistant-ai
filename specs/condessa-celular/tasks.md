@@ -319,7 +319,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M26 verde; Compose UI do parear (código errado → frase; sucesso → token no `Cofre` falso).
   - Paralelo: A4.3
 
-- [ ] **A5.1 Atualizador** — `VerificaApk` (puro), `Atualizador` (`:rede`), `Instalador` e `TrabalhoVersao`
+- [x] **A5.1 Atualizador** — `VerificaApk` (puro), `Atualizador` (`:rede`), `Instalador` e `TrabalhoVersao`
   (`:app/update`), permissão de instalar, espera `DORMINDO`, bloqueio por `minimo`.
   - Lê: spec §2 (`Atualizador`, `VerificaApk`), §7; design §8
   - Escreve: `android/rede/src/main/**/{logica/VerificaApk.kt,android/Atualizador.kt}`, `android/app/src/main/**/update/*`, testes deles
@@ -592,3 +592,23 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   o app assina com as suas (spec §6) e decifra quando `decrypted=false`. `urgencia` (DSP9) vai no
   cabeçalho `Urgency`; extras do payload são ignorados. `ChavesPush` guarda `d.p256dh.auth` (base64url)
   no `Cofre` sob `push_privada`. Recaída: 1ª execução só grava a marca (não despeja o histórico).
+
+- **A5.1**: CA-M23 e CA-M24 verdes em JVM (`:rede:test`, `AtualizadorTest` 8 testes; `:rede` todo 43) +
+  `:app:testDebugUnitTest` `UpdateAppTest` 5. Sem Robolectric (sem `android-all` no cache offline): o
+  CA-M24 roda no `AtualizadorReal(cliente, dir, plataforma: PlataformaApk, instalacao: PortaInstalacao,
+  dormindo: Flow<Boolean>, log)` (`:rede`) com `AyanamiFalsa` e disco temporário. Contrato:
+  `VerificaApk.confere` ganhou o 7º parâmetro `versionCodeApk: Long` com padrão `v.versionCode` (o
+  VERSAO precisa do lido do arquivo; a chamada da spec §2 continua valendo, spec não editada); ordem
+  SHA → PACOTE → CERT → VERSAO; hex aceita maiúsculas e `AB:CD`. Novos em `Atualizador.kt`: `InfoApk`,
+  `PlataformaApk`, `PortaInstalacao`, `ApkRecusado(motivo)` (log `update_recusado:<motivo>`) e
+  `AtualizadorReal.bloqueio: StateFlow<Boolean>`; versão recusada fica em `cacheDir/update/recusada` e só
+  a próxima é tentada; corte de rede retoma por `Range` até 3 vezes. `:app/update/`: `PlataformaPm`
+  (`signingInfo.apkContentsSigners`, recaída `GET_SIGNATURES`), `Instalador` (sessão `MODE_FULL_INSTALL`,
+  receptor **dinâmico** `RECEIVER_NOT_EXPORTED` — manifesto intocado —, `PENDING_USER_ACTION` →
+  notificação no canal `update` dos `Canais` da A6.1), `PermissaoInstalar` (PODE/PEDIR/RECUSADA, "já
+  pedi" em SharedPreferences `update`, `EXPLICACAO`/`FAIXA_AJUSTES`), `TrabalhoVersao` (6 h `CONNECTED`
+  `agendar`/`agora`) e `UpdateApp` (`estado: StateFlow<EstadoUpdate>`, `ciclo`, `atualizador(ctx)` com
+  `ApiAyanami` própria). **Para a A4.x** (fora do *Escreve*): chamar `TrabalhoVersao.agendar(this)` no
+  `App.onCreate` e `TrabalhoVersao.agora(ctx)` ao abrir e em "Procurar atualização"; levar
+  `UpdateApp.atualizador(ctx).bloqueio` ao `UiEstado.bloqueioUpdate`; mostrar o pedido/faixa de
+  `PermissaoInstalar`; trocar a `ApiAyanami` do `UpdateApp` pela do `Grafo`. Instalação real só no F.1.
