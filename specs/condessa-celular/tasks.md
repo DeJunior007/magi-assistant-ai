@@ -229,7 +229,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M17 e CA-M7 (parte `classificar`) verdes.
   - Paralelo: A2.2, A3.2, A5.1, A6.1
 
-- [ ] **A2.1 Animador do retrato (puro)** — `PortraitToml` (subconjunto: `[states]`, `[speech]`,
+- [x] **A2.1 Animador do retrato (puro)** — `PortraitToml` (subconjunto: `[states]`, `[speech]`,
   `breath_*`, `blink`), `Manifesto`, `Animador` (spec §4.3) e `scripts/retrato_sequencia.py` (roda o
   `portrait.py` em modo puro com o LCG do `java.util.Random`) + fixture `tests/fixtures/retrato/sequencia.json`.
   - Lê: spec §4.1 (manifesto), §4.3; design §3, §7.1; `hud/wired/portrait.py` por trecho (`grep -n "def eye_frame\|def mouth\|def breath\|_eye_target\|BLINK\|MOUTH\|class PartsPortrait"`)
@@ -484,3 +484,14 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `OggOpusEscritor(serial, preSkip)` com `escrever(pacote, amostras16k): Boolean` (false = teto 1 MiB) e
   `fechar()`; `preSkipDoCsd1` lê o `csd-1` como atraso em ns (LE). Decisão: com `SEGURAR` não valem o
   fim por silêncio nem o "5 s sem fala" (só soltar ou 15 s); valem para WAKE/BOTAO_BT/VOICE_COMMAND.
+- **A2.1**: CA-M10, CA-M11 e CA-M13 (parte `fpsAlvo`) verdes (`:retrato:test`, 10 testes). Contrato:
+  `Animador` ganhou o 3º parâmetro `hora: () -> Int` com padrão `LocalTime.now().hour` (as chamadas
+  `Animador(cfg, rng)` da spec §2 seguem valendo; a spec §2 não foi editada — fora do *Escreve*).
+  `Quadro.dyRespiracao` é em px da **base 1024** (o `Pintor` da A2.2 multiplica por `lado/1024`).
+  Novos em `logica/`: `Cadencia` (para o `Pintor`: ritmo do `fpsAlvo` + "quadro igual não
+  invalida"), `JsonMini` (o `:retrato` não tem kotlinx.serialization), `Camada`/`Recorte`;
+  `Manifesto` manteve `versao`/`arquivos` (= `sha256`) e ganhou `lado`, `base`, `camadas`, `olhos`,
+  `bocas` e `Manifesto.ler()`/`caminhoSeguro()` (recusa `..`, `/`, `\`, `:`). Noite = 23h–7h da
+  spec/design (o HUD usa `NIGHT_HOURS = (22, 7)`). Fora do MVP (não portado): olhar/sacada/reações/
+  `shapes`/repouso; o `rng` só sorteia a piscada. Sem `[states.idle]` no TOML, `IDLE` usa B1/C1.
+  `scripts/retrato_sequencia.py` lê as constantes com `ast` e replica as funções puras (sem Qt).
