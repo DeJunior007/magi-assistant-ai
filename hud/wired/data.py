@@ -985,7 +985,7 @@ def net_info(now: float | None = None, *, route: str = "/proc/net/route", resolv
     return dict(info)
 
 
-# ---------------------------------------------------------------- git (barra de status do KONSOLE)
+# ---------------------------------------------------------------- git (barra de status do CLAUDE CODE)
 
 
 class GitStatus:

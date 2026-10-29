@@ -5,10 +5,11 @@ from datetime import datetime
 from itertools import combinations
 
 import pytest
-from PySide6.QtCore import QRectF, QSize
+from PySide6.QtCore import QPoint, QRectF, QSize
 from PySide6.QtGui import QImage, QPainter
 from wired import main_screen as ms
 from wired.data import ClaudeView
+from wired.integration import WiredUI
 from wired.main_screen import MainScreen, Snapshot
 from wired.typewriter import MIN_CPS, Typewriter
 
@@ -26,7 +27,7 @@ TABLE = {
     "spec": (1162.1, 656.8, 356.0, 329.6),
     "player": (1538.8, 143.5, 356.0, 275.6),
     "radio": (1538.8, 437.5, 356.0, 147.0),
-    "konsole": (1538.8, 604.0, 356.0, 382.4),
+    "claude": (1538.8, 604.0, 356.0, 382.4),
 }
 
 
@@ -74,16 +75,14 @@ def test_pecas_dentro_dos_cards():
     assert ms.TALK.contains(ms.CAPTION_RECT)
     assert all(card["player"].contains(b) for b in ms.BTNS.values())
     assert card["player"].contains(ms.COVER)
-    kon = card["konsole"]
-    assert kon.contains(ms.KONSOLE_VIEW) and kon.contains(ms.KONSOLE_STATUS)
-    assert ms.KONSOLE_VIEW.bottom() <= ms.KONSOLE_STATUS.top()
+    assert card["claude"].contains(ms.CLAUDE_STATUS)
 
 
 def test_grupos_dentro_da_tela_e_dos_seus_cards():
     sc = MainScreen()
     g = sc.groups()
     inside = {"magi": "magi", "activity": "activity", "history": "history", "spec": "spec",
-              "player": "player", "radio": "radio", "konsole": "konsole", "konsole_status": "konsole",
+              "player": "player", "radio": "radio", "claude_status": "claude",
               "mood": "condessa", "mascot": "condessa", "talk": "condessa"}
     for name, card in inside.items():
         for r in g[name]:
@@ -139,24 +138,42 @@ def test_pinta_com_dados_extremos_sem_quebrar():
                     net_dns="2001:4860:4860::8888",
                     project="/home/x/" + "pasta/" * 20, git_branch="feature/" * 8,
                     git_added=123456, git_removed=99999, claude=ClaudeView(tokens=12_345_678_901),
-                    specs=[("CPU", "Y" * 90)] * 6, events=["[00:00:00] " + "e" * 300], konsole_online=True,
+                    specs=[("CPU", "Y" * 90)] * 6, events=["[00:00:00] " + "e" * 300], claude_online=True,
                     caption="palavra " * 200, magui_state="speaking", chip="speaking", fps=999.0,
                     fps_series=[1.0, 999.0])
     img = render(MainScreen(), snap)
     assert not img.isNull()
 
 
-def test_status_do_konsole():
+def test_status_do_claude_code():
     snap = Snapshot(project="/x/magi", git_branch="main", git_added=3, git_removed=1,
-                    claude=ClaudeView(tokens=2_400_000), konsole_online=True)
+                    claude=ClaudeView(tokens=2_400_000), claude_online=True)
     assert ms.short_num(2_400_000) == "2.4M" and ms.short_num(12_300) == "12.3K"
     assert ms.short_num(950) == "950"
     assert ms.short_num(None) == ms.NA
     sc = MainScreen()
     render(sc, snap)
     assert sc.dirty_regions(snap, NOW, SIZE) == []
-    off = Snapshot(**{**snap.__dict__, "konsole_online": False})
-    assert sc.dirty_regions(off, NOW, SIZE) == sc.group_rects("konsole_status", SIZE)
+    off = Snapshot(**{**snap.__dict__, "claude_online": False})
+    assert sc.dirty_regions(off, NOW, SIZE) == sc.group_rects("claude_status", SIZE)
+
+
+def test_card_claude_code_sem_terminal_embutido():
+    """O Konsole embutido saiu: o card não é clicável e o ONLINE vem do ``claude`` rodando por
+    fora (``ClaudeStats.view.running``, a mesma fonte do ``det_claude``)."""
+    sc = MainScreen()
+    s = SIZE.width() / 1920
+    c = ms.CLAUDE_CARD.center()
+    assert sc.hit_test(QPoint(round(c.x() * s), round(c.y() * s)), SIZE) is None
+    assert "konsole" not in sc.groups()
+
+    class _Stats:
+        view = ClaudeView(running=1)
+
+    w = WiredUI(claude=_Stats(), sys_extra={}, git={})
+    assert w.build({}).claude_online is True
+    _Stats.view = ClaudeView(running=0)
+    assert w.build({}).claude_online is False
 
 
 # ------------------------------------------------------------------ fala digitada

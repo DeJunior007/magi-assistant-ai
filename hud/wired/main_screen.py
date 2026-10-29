@@ -6,7 +6,7 @@ ou estado vazio (R23.3) — nada é simulado aqui. Desenho na grade lógica 1920
 `painter.scale(size.width() / 1920)` (2560×1440 → 4/3); os cards são desenhados nas medidas do
 mockup com mais um `scale(F)` (F = 1920/1672).
 
-Desempenho (R23.8): fundo, cards, rótulos fixos e a moldura do KONSOLE ficam num QPixmap do
+Desempenho (R23.8): fundo, cards, rótulos fixos e a moldura do CLAUDE CODE ficam num QPixmap do
 tamanho do dispositivo (cache por tamanho). O resto é dividido em grupos com retângulo próprio;
 `dirty_regions(snap, now, size)` compara a chave de cada grupo com a do último desenho e devolve só
 os retângulos (pixels do dispositivo) que mudaram — o relógio todo segundo, os dados quando mudam.
@@ -15,8 +15,8 @@ passe `region=event.rect()` para `paint`: o fundo sai do cache e só os grupos t
 redesenhados; por cima vão as scanlines e a vinheta (também em cache).
 
 `hit_test(pos, size)` devolve "learning" (botão do topo), "led", "prev", "playpause", "next",
-"card:cpu", "card:gpu", "card:ram" (as unidades MELCHIOR/BALTHASAR/CASPER), "konsole" (o card do
-terminal) ou None (pos em pixels do dispositivo).
+"card:cpu", "card:gpu", "card:ram" (as unidades MELCHIOR/BALTHASAR/CASPER) ou None (pos em pixels
+do dispositivo). O card CLAUDE CODE só mostra o status (o ``claude`` roda num terminal de fora).
 """
 
 from __future__ import annotations
@@ -41,7 +41,6 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QRadialGradient,
-    QTransform,
 )
 
 from . import fonts, kit, scene, sky
@@ -166,7 +165,7 @@ class Snapshot:
     net_ip: str | None = None
     net_gateway: str | None = None
     net_dns: str | None = None
-    project: str | None = None  # pasta da sessão do KONSOLE
+    project: str | None = None  # pasta do projeto (git do card CLAUDE CODE)
     git_branch: str | None = None
     git_added: int | None = None
     git_removed: int | None = None
@@ -177,8 +176,7 @@ class Snapshot:
     fan: tuple[float, float] | None = None  # (rpm, média 5 min) do hwmon; R2.G
     reinicio: bool | None = None  # dnf needs-restarting -r: True = precisa; None = sem dado; R2.G
     captura: float | None = None  # mtime (epoch) da captura de tela mais nova; None sem pasta; R2.G
-    konsole_online: bool | None = None  # sessão do Claude Code viva no KONSOLE
-    konsole_rev: int = 0  # muda quando o terminal tem tela nova (repinta o miolo)
+    claude_online: bool | None = None  # Claude Code rodando (processo de fora, ``ClaudeStats``)
 
 
 def led_lit(snap: Snapshot) -> bool:
@@ -622,8 +620,8 @@ class Screen:
         self.mascot = mascot or Mascot("sleeping")
         self.anim = anim or scene.SceneAnimator(self.SCENE_KIND)
         self.sky = sky.NIGHT
-        # camada estática: (tamanho + céu, {variante: pixmap}); a variante é da tela (ex.: o painel
-        # com o Konsole expandido no lugar do cam 01) e trocar de variante não invalida as outras
+        # camada estática: (tamanho + céu, {variante: pixmap}); a variante é da tela e trocar de
+        # variante não invalida as outras
         self._static: tuple[tuple, dict[tuple, QPixmap]] | None = None
         self._keys: dict[str, tuple] = {}
         self._snap: Snapshot | None = None
@@ -888,9 +886,9 @@ CONDESSA = mq(*B_COND)
 SPEC = mq(*B_SPEC)
 NP = mq(*B_NP)
 RADIO = mq(*B_RADIO)
-KONSOLE = mq(*B_KON)
+CLAUDE_CARD = mq(*B_KON)
 CARDS = {"magi": MAGI, "activity": CARD_ACT, "network": CARD_NET, "cam": CAM, "history": HIST,
-         "condessa": CONDESSA, "spec": SPEC, "player": NP, "radio": RADIO, "konsole": KONSOLE}
+         "condessa": CONDESSA, "spec": SPEC, "player": NP, "radio": RADIO, "claude": CLAUDE_CARD}
 TOP_RULE_Y, FOOT_RULE_Y = 100.0, 876.0  # linhas do topo e do rodapé (mockup)
 
 # topo: botão LEARNING no lugar dos indicadores (LM1.7)
@@ -967,43 +965,18 @@ B_REI = (1499.0, 384.0, 146.0, 124.0)
 REI_PATH = Path(__file__).resolve().parent.parent / "images" / "rei.png"
 RADIO_LINES = 2
 
-# KONSOLE // CLAUDE CODE: moldura aqui, miolo do konsole_view
-KON_TITLE_H, KON_TAB_H = 34.0, 24.0
+# CLAUDE CODE: só o status (projeto | branch | +/-, tokens, ONLINE); o terminal embutido saiu
+KON_TITLE_H = 34.0
 KON_STATUS_H = 1 + 5 + 9.5 * LH["mono"] * 2 + 2 + 5
-KON_BODY_TOP = B_KON[1] + 1 + KON_TITLE_H + KON_TAB_H
 KON_STATUS_TOP = B_KON[1] + B_KON[3] - 1 - KON_STATUS_H
-B_KON_VIEW = (1351.0, KON_BODY_TOP + 8, 280.0, KON_STATUS_TOP - KON_BODY_TOP - 8 - 6)
-KONSOLE_VIEW = mq(*B_KON_VIEW)  # área do terminal (konsole_view.paint_compact)
-KONSOLE_STATUS = mq(1341, KON_STATUS_TOP, 308, KON_STATUS_H)
-KONSOLE_CWD = str(Path(__file__).resolve().parents[2])  # a sessão roda no repositório da MAGI
+CLAUDE_STATUS = mq(1341, KON_STATUS_TOP, 308, KON_STATUS_H)
+PROJECT_CWD = str(Path(__file__).resolve().parents[2])  # o git do card é o do repositório da MAGI
 
 REC = mq(498, 160, 140, 22)
 
-# Konsole expandido: ele ocupa a caixa do cam 01 e a câmera vai para o lugar do card KONSOLE
-# (a Condessa, o LOAD HISTORY e o UNIT SPEC nunca são cobertos)
-CAM_SLOT = KONSOLE
-
-
-def cam_swap_transform() -> QTransform:
-    """Base 1920: ``SCENE`` → dentro de ``CAM_SLOT``, escala uniforme que cabe inteira (o cenário
-    não é cortado) e centrada; sobra uma faixa em cima e embaixo (o slot é mais alto que largo)."""
-    k = min(CAM_SLOT.width() / SCENE.width(), CAM_SLOT.height() / SCENE.height())
-    ox = CAM_SLOT.left() + (CAM_SLOT.width() - SCENE.width() * k) / 2
-    oy = CAM_SLOT.top() + (CAM_SLOT.height() - SCENE.height() * k) / 2
-    return QTransform(k, 0, 0, k, ox - SCENE.left() * k, oy - SCENE.top() * k)
-
-
-CAM_SWAP_K = cam_swap_transform().m11()
-CAM_SWAPPED = cam_swap_transform().mapRect(SCENE)  # onde a câmera fica com o Konsole expandido
 LIVE = mq(1540, 400, 94, 22)
 FOOTER = mq(23, 884, 1627, 34)
 FOOT_Y = 905.0  # linha de base do rodapé
-
-
-try:  # miolo do KONSOLE (outro módulo; sem ele o miolo fica vazio)
-    from . import konsole_view  # type: ignore[attr-defined]
-except Exception:  # noqa: BLE001 - módulo ausente ou quebrado não derruba o painel
-    konsole_view = None
 
 
 # ====================================================================== texto (coordenadas do mockup)
@@ -1322,7 +1295,7 @@ def _icon(p: QPainter, r: QRectF, kind: str, c) -> None:
 
 
 def _term_icon(p: QPainter, x: float, y: float) -> None:
-    """Ícone do terminal da barra de título do KONSOLE (viewBox 24 a 15 px)."""
+    """Ícone do terminal da barra de título do CLAUDE CODE (viewBox 24 a 15 px)."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     p.translate(x, y)
@@ -1386,7 +1359,6 @@ class MainScreen(Screen):
         self._cap_lines: tuple[str, list[str]] = ("", [])
         self._overlay: tuple[tuple, QPixmap] | None = None
         self.clock = time.monotonic  # relógio da animação (os testes trocam)
-        self.kon_swap = False  # Konsole expandido na caixa do cam 01; a câmera no slot do card
 
     def tip_anchor(self) -> QRectF:
         return QRectF(*B_GAUGE)
@@ -1548,9 +1520,8 @@ class MainScreen(Screen):
         x = 1357 + title(p, 1357, 416, "RÁDIO AYANAMI", None, ls=0.02) + 8
         x += tx(p, x, 416, "//", px=12, c=M_DIM) + 8
         tx(p, x, 416, "放送", key="jp", px=11, c=M_DIM)
-        # konsole (moldura); trocado com o cam 01, o slot é da câmera
-        if not self.kon_swap:
-            self._konsole_frame(p)
+        # CLAUDE CODE (moldura)
+        self._claude_frame(p)
         # ---- rodapé
         p.fillRect(QRectF(23, FOOT_RULE_Y, 1650 - 23, 1), color(M_RULE))
         x = 23 + tx(p, 23, FOOT_Y, "MAGI", px=13, weight=700, ls=0.1, c=M_BRIGHT)
@@ -1560,7 +1531,7 @@ class MainScreen(Screen):
         self._cam(p, s, None)
         draw_learning_box(p, LEARN_BTN)  # Learning Mode (LM1.7)
 
-    def _konsole_frame(self, p: QPainter) -> None:
+    def _claude_frame(self, p: QPainter) -> None:
         x0, y0, w, h = B_KON
         box(p, QRectF(*B_KON), "#07060c", "#3a3550")
         ix, iw = x0 + 1, w - 2
@@ -1570,38 +1541,18 @@ class MainScreen(Screen):
         p.fillRect(QRectF(ix, ty + KON_TITLE_H - 1, iw, 1), color("#2b2738"))
         cy = ty + (KON_TITLE_H - 1) / 2
         _term_icon(p, ix + 10, cy - 7.5)
-        bx = ix + iw - 8 - 48
-        for i, (g, px) in enumerate((("–", 11), ("□", 10), ("×", 12))):
-            tx(p, bx + i * 16 + 8, mid(cy, "mono", px), g, px=px, c=M_DIM, align=C)
-        dot(p, bx - 8 - 3, cy, 6, M_GREEN)
-        nx = bx - 8 - 6 - 5
+        bx = ix + iw - 8
+        dot(p, bx - 3, cy, 6, M_GREEN)
+        nx = bx - 6 - 5
         nx -= tx(p, nx, mid(cy, "mono", 9), "NODE 01", px=9, ls=0.08, c=M_DIM, align=R)
         # o título cabe antes do NODE 01: a Barlow local é um pouco mais larga que a do navegador
         tx0 = ix + 10 + 15 + 8
         room = nx - 8 - tx0
         px, ls = next(((px, ls) for px, ls in ((16, 0.05), (16, 0.02), (16, 0.0), (15, 0.0))
-                       if tw("KONSOLE // CLAUDE CODE", "cond", px, 600, ls) <= room), (15, 0.0))
-        tx(p, tx0, mid(cy, "cond", px, 600), "KONSOLE // CLAUDE CODE", key="cond", px=px, weight=600, ls=ls,
+                       if tw("CLAUDE CODE", "cond", px, 600, ls) <= room), (15, 0.0))
+        tx(p, tx0, mid(cy, "cond", px, 600), "CLAUDE CODE", key="cond", px=px, weight=600, ls=ls,
            c=M_TEXT, max_w=room)
-        # aba
-        ay = ty + KON_TITLE_H
-        p.fillRect(QRectF(ix, ay, iw, KON_TAB_H), color("#0d0b13"))
-        p.fillRect(QRectF(ix, ay + KON_TAB_H - 1, iw, 1), color("#2b2738"))
-        tab_w = 9 + tw("SESSION 01", "mono", 9, None, 0.1) + 10 + tw("×", "mono", 9, None, 0.1) + 9
-        p.fillRect(QRectF(ix, ay - 1, tab_w, KON_TAB_H), color("#07060c"))
-        p.fillRect(QRectF(ix, ay - 1, tab_w, 1), color(M_LILAC))
-        p.fillRect(QRectF(ix + tab_w, ay, 1, KON_TAB_H - 1), color("#2b2738"))
-        acy = ay + (KON_TAB_H - 1) / 2
-        x = ix + 9 + tx(p, ix + 9, mid(acy, "mono", 9), "SESSION 01", px=9, ls=0.1, c=M_TEXT) + 10
-        tx(p, x, mid(acy, "mono", 9), "×", px=9, ls=0.1, c="#6d6884")
-        plus_w = 9 + tw("+", "mono", 12) + 9
-        tx(p, ix + tab_w + 1 + plus_w / 2, mid(acy, "mono", 12), "+", px=12, c=M_DIM, align=C)
-        p.fillRect(QRectF(ix + tab_w + 1 + plus_w, ay, 1, KON_TAB_H - 1), color("#2b2738"))
-        # barra de rolagem (acompanhando o fim do terminal)
-        sb = QRectF(ix + iw - 4 - 4, KON_BODY_TOP + 8, 4, KON_STATUS_TOP - KON_BODY_TOP - 16)
-        p.fillRect(sb, color("#14121b"))
-        p.fillRect(QRectF(sb.left(), sb.top() + sb.height() * 0.3, 4, sb.height() * 0.7), color(M_TERM_IDLE))
-        # barra de status (fundo; o texto é do grupo "konsole_status")
+        # barra de status (fundo; o texto é do grupo "claude_status")
         p.fillRect(QRectF(ix, KON_STATUS_TOP, iw, KON_STATUS_H), color("#0f0d16"))
         p.fillRect(QRectF(ix, KON_STATUS_TOP, iw, 1), color("#2b2738"))
 
@@ -1637,30 +1588,14 @@ class MainScreen(Screen):
         p.restore()
 
     def _cam(self, p: QPainter, s: float, mono: float | None) -> None:
-        """O cam 01 no lugar dele ou, com o Konsole expandido, inteiro e escalado no slot do card
-        KONSOLE (mesmo cenário, textos e scanlines, só menor)."""
-        if not self.kon_swap:
-            self._scene_frame(p, s, mono)
-            return
-        p.save()
-        p.setClipRect(CAM_SLOT, Qt.ClipOperation.IntersectClip)
-        box(p, CAM_SLOT, M_PANEL, M_LINE)
-        p.setTransform(cam_swap_transform(), True)
-        self._scene_frame(p, s * CAM_SWAP_K, mono)
-        p.restore()
-
-    def static_variant(self) -> tuple:
-        return (self.kon_swap,)
+        """O cam 01 (cenário, textos e scanlines)."""
+        self._scene_frame(p, s, mono)
 
     def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
         self._cam(p, s, mono)
 
     def scene_rects(self) -> list[QRectF]:
-        rects = self.anim.regions(SCENE)
-        if self.kon_swap:
-            xf = cam_swap_transform()
-            return [xf.mapRect(r) for r in rects]
-        return rects
+        return self.anim.regions(SCENE)
 
     # ---------------------------------------------------------------- grupos
 
@@ -1678,16 +1613,12 @@ class MainScreen(Screen):
             "spec": [mq(1029, 615, 277, 120), mq(1029, 783, 277, 64)],
             "player": [mq(1356, 141, 278, 210)],
             "radio": [mq(1356, 432, 278, 40)],
-            "konsole": [KONSOLE_VIEW],
-            "konsole_status": [KONSOLE_STATUS],
+            "claude_status": [CLAUDE_STATUS],
             "footer": [FOOTER],
             "lm_summary": [SUMMARY_RECT],  # por último: sobrepõe o SPEC (LM4.6)
             "pairing": [SUMMARY_RECT],  # código de pareamento (Y6.6c): por cima do LAST SESSION
             "mood_tip": [TIP_MAIN],  # hover do medidor: por cima de tudo
         }
-        if self.kon_swap:  # câmera no slot do card; o Konsole (gamerhud) pinta a caixa do cam 01
-            g["clock"] = [HEADER_CLOCK, cam_swap_transform().mapRect(REC), LIVE]
-            del g["konsole"], g["konsole_status"]
         return g
 
     def group_key(self, name: str, snap: Snapshot, now: datetime) -> tuple:
@@ -1729,11 +1660,9 @@ class MainScreen(Screen):
                     t.cover.cacheKey() if t.cover is not None else None)
         if name == "radio":
             return tuple(sn.news[:RADIO_LINES])
-        if name == "konsole":
-            return (sn.konsole_rev,)
-        if name == "konsole_status":
+        if name == "claude_status":
             c = sn.claude
-            return (sn.project, sn.git_branch, sn.git_added, sn.git_removed, sn.konsole_online,
+            return (sn.project, sn.git_branch, sn.git_added, sn.git_removed, sn.claude_online,
                     short_num(None if c is None else c.tokens))
         if name == "footer":
             return tuple(sn.events)
@@ -1768,12 +1697,8 @@ class MainScreen(Screen):
         tx(p, x, d_bottom - 13 * LH["mono"] + asc("mono", 13), date, px=13, ls=0.1, c=M_TEXT2, align=R)
         jp_top = d_bottom - 13 * LH["mono"] - 8 - 17 * LH["jp"]
         tx(p, x, jp_top + asc("jp", 17), JP_DAYS[now.weekday()], key="jp", px=17, c=M_DIM, align=R)
-        # REC do cam 01 (junto com a câmera, também no slot trocado) e LIVE do rádio
+        # REC do cam 01 e LIVE do rádio
         p.save()
-        if self.kon_swap:
-            p.scale(1 / F, 1 / F)
-            p.setTransform(cam_swap_transform(), True)
-            p.scale(F, F)
         x = 499 + tx(p, 499, 176.6, "REC", px=11, ls=0.08, c=M_TEXT) + 7
         dot(p, x + 3.5, 176.6 - 4, 7, M_LILAC)
         tx(p, x + 7 + 7, 176.6, now.strftime("%H:%M:%S"), px=11, ls=0.08, c=M_TEXT)
@@ -2082,21 +2007,9 @@ class MainScreen(Screen):
             x = 1357 + tx(p, 1357, yb, hhmm, px=10, c=M_LILAC if i == 0 else M_DIM) + 8
             tx(p, x, yb, ttl, px=12, c="#c9c2e6" if i == 0 else M_DIM, max_w=1633 - x)
 
-    # ---------------------------------------------------------------- KONSOLE
+    # ---------------------------------------------------------------- CLAUDE CODE
 
-    def _g_konsole(self, p, snap, now, s):
-        """Miolo do terminal: ``konsole_view.paint_compact`` (outro módulo) no retângulo base 1920."""
-        if konsole_view is None or not hasattr(konsole_view, "paint_compact"):
-            return
-        p.save()
-        p.scale(1 / F, 1 / F)  # o konsole_view recebe o retângulo na base 1920
-        try:
-            konsole_view.paint_compact(p, KONSOLE_VIEW, s)
-        except Exception:  # noqa: BLE001 - terminal quebrado não derruba o painel
-            log.exception("konsole_view.paint_compact falhou")
-        p.restore()
-
-    def _g_konsole_status(self, p, snap, now, s):
+    def _g_claude_status(self, p, snap, now, s):
         x0, x1 = 1351.0, 1639.0
         y1 = KON_STATUS_TOP + 1 + 5 + asc("mono", 9.5)
         y2 = y1 + 9.5 * LH["mono"] + 2
@@ -2122,7 +2035,7 @@ class MainScreen(Screen):
         x = seg(x0, "CLAUDE CODE")
         x = seg(x + 7, "|", sep)
         seg(x + 7, f"TOKENS {short_num(None if c is None else c.tokens)}")
-        on = bool(snap.konsole_online)
+        on = bool(snap.claude_online)
         w = tx(p, x1, y2, "ONLINE" if on else "OFFLINE", px=9.5, c="#6fd49a" if on else M_DIM, align=R)
         dot(p, x1 - w - 5 - 3, y2 - 3.5, 6, M_GREEN if on else M_DARK)
 
@@ -2148,14 +2061,12 @@ class MainScreen(Screen):
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        # unidades MAGI abrem o detalhe por processo; LEARNING no topo (LM1.7); KONSOLE expande;
-        # trocado, o slot do card é a câmera pequena ("cam": recolhe o Konsole)
+        # unidades MAGI abrem o detalhe por processo; LEARNING no topo (LM1.7)
         return {"learning": LEARN_BTN, "led": LED_BTN, **BTNS, "card:cpu": UNITS[0], "card:gpu": UNITS[1],
-                "card:ram": UNITS[2], ("cam" if self.kon_swap else "konsole"): KONSOLE}
+                "card:ram": UNITS[2]}
 
 
-__all__ = ["CAM", "CAM_SLOT", "CAM_SWAPPED", "CARDS", "F",
-           "KONSOLE", "KONSOLE_CWD", "KONSOLE_VIEW", "LEARN_BTN", "LEARN_W", "MainScreen", "NA",
+__all__ = ["CAM", "CARDS", "CLAUDE_CARD", "CLAUDE_STATUS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA",
            "Pilot", "Screen", "Snapshot", "Track", "accent", "draw_learning_box", "draw_learning_btn",
            "draw_causas", "draw_mood", "draw_mood_dela", "led_lit", "mood_color", "mood_dela_key", "mq",
            "tip_rect"]

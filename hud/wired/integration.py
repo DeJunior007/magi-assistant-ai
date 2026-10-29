@@ -21,7 +21,6 @@ from PySide6.QtGui import QPainter
 
 from . import data as _data
 from . import kit
-from . import main_screen as _ms
 from .data import (
     ClaudeStats,
     EventLog,
@@ -36,8 +35,8 @@ from .data import (
 from .learning_screen import LearningScreen
 from .learning_summary import SummaryCard
 from .main_screen import (
-    KONSOLE_CWD,
     NA,
+    PROJECT_CWD,
     SCENE,
     C,
     MainScreen,
@@ -116,7 +115,7 @@ def build_snapshot(data: dict, *, spec=(), pads=(), gaming: bool = False, fps: F
     """Snapshot das telas. `data` = `Sensors.data`; `spec` = `system_info()`; `pads` = `controllers()`.
     Sem GPU (`vram_txt == "--"`) as leituras de GPU/VRAM viram None ("– –", R23.3). `extra` =
     `SysExtra.poll()` (clock, swap, disco), `netinfo` = `net_info()` (IP, gateway, DNS), `git` =
-    `GitStatus.poll()` (branch e +/- da sessão do KONSOLE)."""
+    `GitStatus.poll()` (branch e +/- do projeto, card CLAUDE CODE)."""
     d = data or {}
     has_gpu = d.get("vram_txt") not in (None, "--")
     sp = dict(spec)
@@ -201,7 +200,7 @@ class WiredUI:
                  history: LoadHistory | None = None, fps: FpsStats | None = None,
                  events: EventLog | None = None, mascot: Mascot | None = None,
                  claude: ClaudeStats | None = None, self_usage: SelfUsage | None = None,
-                 sys_extra=None, git=None, konsole_cwd: str | None = None, volume=None,
+                 sys_extra=None, git=None, project_cwd: str | None = None, volume=None,
                  notif=None, ventoinha=None, reinicio=None, capturas=None):
         self.mascot = mascot or make_mascot("sleeping")  # retrato da Condessa, se houver a arte
         self.main = MainScreen(self.mascot)
@@ -231,15 +230,13 @@ class WiredUI:
         self.news: deque[tuple[str, str]] = deque(maxlen=8)  # Rádio Ayanami: (HH:MM, manchete)
         self.claude = claude  # ClaudeStats (consumo do Claude Code); None = painel sem dado
         self.self_usage = self_usage or SelfUsage()  # o que a própria Condessa gasta (linha no MAGI)
-        # nova UI: clock/swap/disco, IP/gateway/DNS e o git da sessão do KONSOLE
+        # nova UI: clock/swap/disco, IP/gateway/DNS e o git do projeto (card CLAUDE CODE)
         self.sys_extra = sys_extra if sys_extra is not None else (SysExtra() if SysExtra else None)
-        self.konsole_cwd = konsole_cwd or KONSOLE_CWD
-        self.git = git if git is not None else (GitStatus(self.konsole_cwd) if GitStatus else None)
+        self.project_cwd = project_cwd or PROJECT_CWD
+        self.git = git if git is not None else (GitStatus(self.project_cwd) if GitStatus else None)
         self.extra: dict = {}
         self.netinfo: dict = {}
         self.gitinfo: dict = {}
-        self.konsole_online: bool | None = None  # o gamerhud liga: sessão do Claude Code viva
-        self.konsole_rev = 0  # o gamerhud incrementa quando o terminal tem tela nova
         self.snap = Snapshot()
         self.reactor = Reactor()  # reações dela ao HUD, à música e aos cliques (só rosto/texto)
         self._alvos: list[dict] = []  # expressões do hover, na ordem de ``snap.expressoes`` (alvos do ✗)
@@ -304,37 +301,13 @@ class WiredUI:
                 setattr(self, attr, {})
 
     def _git_poll(self, mono: float) -> dict:
-        """Git da pasta da sessão (a do ``settings.json`` pode não ser a padrão)."""
-        cwd = getattr(self.konsole_session(), "cwd", None)
-        if cwd and cwd != self.konsole_cwd and GitStatus is not None:
-            self.konsole_cwd = str(cwd)
-            self.git = GitStatus(self.konsole_cwd)
         return self.git.poll(mono) if self.git else {}
 
-    def konsole_session(self):
-        """Sessão do KONSOLE que o gamerhud abriu (``konsole_view.VIEW.session``) ou None."""
-        view = getattr(_ms.konsole_view, "VIEW", None)
-        return getattr(view, "session", None)
-
-    def konsole_alive(self) -> bool:
-        """● ONLINE: ``konsole_online`` se o gamerhud ligou; senão, a sessão do konsole_view viva."""
-        if self.konsole_online is not None:
-            return bool(self.konsole_online)
-        sess = self.konsole_session()
-        return bool(sess is not None and getattr(sess, "alive", False))
-
-    def konsole_swap(self, on: bool) -> bool:
-        """Konsole expandido na caixa do cam 01: o painel desenha a câmera no slot do card KONSOLE
-        (e o card some). ``True`` se mudou; o gamerhud invalida as duas caixas."""
-        on = bool(on)
-        if self.main.kon_swap == on:
-            return False
-        self.main.kon_swap = on
-        return True
-
-    def konsole_rects(self, size: QSize) -> list[QRect]:
-        """Retângulos (dispositivo) do miolo do KONSOLE, para o gamerhud repintar só o terminal."""
-        return self.main.group_rects("konsole", size)
+    def claude_alive(self) -> bool:
+        """● ONLINE do card CLAUDE CODE: o ``claude`` rodando num terminal de fora (processos vistos
+        pelo ``ClaudeStats``, a mesma fonte das reações do ``det_claude``)."""
+        view = getattr(self.claude, "view", None)
+        return (getattr(view, "running", 0) or 0) > 0
 
     def build(self, data: dict, *, spec=(), pads=(), gaming: bool = False) -> Snapshot:
         self.snap = build_snapshot(
@@ -351,9 +324,8 @@ class WiredUI:
         self.snap.fan = getattr(self.ventoinha, "atual", None)
         self.snap.reinicio = getattr(self.reinicio, "atual", None)
         self.snap.captura = getattr(self.capturas, "atual", None)
-        self.snap.project = self.konsole_cwd
-        self.snap.konsole_online = self.konsole_alive()
-        self.snap.konsole_rev = self.konsole_rev
+        self.snap.project = self.project_cwd
+        self.snap.claude_online = self.claude_alive()
         self.snap.news = list(self.news)
         self.snap.claude = self.claude.view if self.claude is not None else None
         self.snap.lm_on = bool(getattr(self.learning.info, "mode_on", False))
@@ -549,8 +521,7 @@ class WiredUI:
         """Alvo do clique: "led", "prev"/"playpause"/"next", "card:cpu|gpu|ram", "detail" (fecha
         o painel aberto), "face" (mascote → push-to-talk), "lm_summary" (cartão LAST SESSION,
         LM4.6: fecha), "learning" (botão LEARNING do topo do painel e ``[ LEARNING ]`` da espera,
-        LM1.7: o HUD pede ``lm_mode``), "konsole" (card do
-        terminal do Claude Code: o HUD expande) ou None. Na view learning só os alvos
+        LM1.7: o HUD pede ``lm_mode``) ou None. Na view learning só os alvos
         da ``LearningScreen`` (END SESSION → "learning"): o retrato não é push-to-talk lá; os
         eventos de mouse dessa view vão por ``learning_mouse``."""
         if view == "learning":

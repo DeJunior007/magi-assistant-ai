@@ -137,6 +137,13 @@ no HUD (troca de lugar com o CAM 01 ao expandir), dados novos (clock, swap, disc
 Regra do KWin "MAGI Gamer" sem `acceptfocus` forçado (backup `~/.config/kwinrulesrc.bak-acceptfocus`).
 `settings.json` do HUD com `konsole_cwd = /home/pedrojr` (memória do Claude Code e `/resume`).
 
+**2026-10-29: o Konsole embutido saiu do HUD** (`hud/konsole_term.py`, `hud/wired/konsole_view.py`,
+`hud/tmux-magi.conf`, a troca com o CAM 01 e o teclado/rolagem dele). O card virou "CLAUDE CODE"
+só de status; ONLINE = `claude` rodando por fora (`ClaudeStats`). Ficam as reações ao Claude Code
+de fora (`det_claude`, `hud/tools/claude_hook.py`), o uso/limite do Claude e o autofix. As chaves
+`konsole_*` do `settings.json` não são mais lidas; uma sessão `tmux -L magi` antiga pode ser
+encerrada com `tmux -L magi kill-server`. Os itens 1–3 abaixo são históricos.
+
 Próximos passos, em ordem:
 1. ~~**Konsole persistente com tmux**~~ — feito: o `claude` roda em `tmux -L magi` (sessão
    `magi-claude`, config `hud/tmux-magi.conf`, sem barra/prefixo, `escape-time 0`); fechar o HUD
@@ -169,7 +176,7 @@ Próximos passos, em ordem:
   do headset (ELITE 08), não o software.
 
 Próximos passos, do mais rápido ao mais trabalhoso:
-1. Foco do Konsole (seção 11, item 3) e o reconhecimento de voz no uso (seção 3).
+1. ~~Foco do Konsole~~ (o Konsole embutido saiu em 2026-10-29) e o reconhecimento de voz no uso (seção 3).
 2. Refazer o P13 (seção 7).
 3. Espera mais viva (seção 2): animação de "pensando", frase curta e resposta em lotes.
 4. Learning Mode onda 6 (LM3.4, LM4.2, LM4.3, LM1.8), em agentes por tarefa como as reações.
