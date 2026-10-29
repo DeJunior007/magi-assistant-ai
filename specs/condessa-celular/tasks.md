@@ -219,7 +219,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M4, CA-M25, CA-M39 verdes.
   - Paralelo: A0.3, A2.1, A3.1
 
-- [ ] **A1.2 SSE e conectividade** — `ParserSse`, `SseCliente` (`FonteEventos`, `Last-Event-ID`,
+- [x] **A1.2 SSE e conectividade** — `ParserSse`, `SseCliente` (`FonteEventos`, `Last-Event-ID`,
   1→30 s, vigia de `ping` 45 s), `Conectividade` (`classificar` puro + `NetworkCallback`, DNS do host,
   `/saude` 4 s, a cada 30 s com a tela visível).
   - Lê: spec §3.3, §5.3; requirements R9.1–R9.4
@@ -525,6 +525,21 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `Pintor(pacote, animador, estado, nivel, modifier)` (Compose, sem teste visual: sem Robolectric no cache
   offline); o laço está no `MotorQuadros` (puro, testado). Silhueta rosa sem rótulo (o rótulo é da tela A).
   `ImageDecoder` sem `setTargetSize` (o pacote já vem no lado da tela).
+
+- **A1.2**: CA-M17 e CA-M7 (parte `classificar`) verdes em `:rede:test` (+21 testes JVM: `ParserSseTest`,
+  `SseClienteTest`, `ConectividadeTest`). Contratos: `Diagnostico` (objeto puro: `classificar(rede, vpn,
+  dns, saude)`, `refinar(erro, atual)` troca o `SemConexao(AYANAMI_FORA)` da `ApiAyanami` por
+  SEM_REDE/SEM_TAILSCALE, `faixa(c)` com os textos da §3.3); `Conectividade(sondas, cliente, host,
+  dormir)` com `estado: StateFlow<Conexao>`, `verificar()`, `vigiar()` (30 s; quem coleta cancela ao
+  sair da tela A), `registrar(cm, escopo)` (`registerDefaultNetworkCallback`), `refinar(erro)`,
+  `Conectividade.classificar` e `doAparelho(context, cliente, cofre)`; `interface Sondas` +
+  `SondasAndroid` (`allNetworks`: VALIDATED/`TRANSPORT_VPN`; DNS 4 s). Sem rede/VPN/DNS nem chama o
+  `/saude`. `SseCliente(http, url, cabecalhos, dormir, vigiaMs, io)` + `SseCliente.daApi(api, cofre)`:
+  OkHttp puro + `ParserSse` (o `okhttp-sse` do `build.gradle.kts` ficou sem uso); vigia = read timeout
+  45 s; `ping` não é emitido; `retry:` lido mas ignorado (vale a escada 1→30 s, zerada depois de uma
+  conexão que entregou alguma linha); 401 encerra o fluxo com `NaoAutorizado` **sem** apagar o cofre
+  (a próxima chamada da `ApiAyanami` apaga e emite `IrParaParear`). A parte `FilaTexto` do CA-M7 é de
+  quem dona a fila (A4.x).
 
 - **M1.3** (fora do *Escreve*, necessários para o "Pronto"): `ayanami/api/limites.py` ganhou
   `"/v1/retrato": 200 * MIB` em `CORPO_POR_ROTA` (sem isso o `LimiteCorpo` corta em 256 KiB);
