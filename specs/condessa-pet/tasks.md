@@ -70,7 +70,7 @@ H1 host base ── H2 ─── H3          Y1 pacote Ayanami (+ P0.7 de ayanam
 
 ## Fase B — Modelo (Blender por script, renders para o Pedro)
 
-- [ ] **B1 Base chibi** *(em curso por agente separado, pedido do Pedro de 2026-10-29)* — Blender 5.2.3
+- [x] **B1 Base chibi** *(em curso por agente separado, pedido do Pedro de 2026-10-29)* — Blender 5.2.3
   extraído em `~/.local/opt/blender-5.2.3/`, add-on VRM, VRM-base livre baixado com sha256, proporção
   chibi da ficha 04, renders. Registrada aqui para o grafo; segue o pedido dela. Ao terminar, confere
   com a spec §9 (nomes `comum.py`/`render.py`, `--saida`, folha) e anota diferenças em *Sobras*.
@@ -290,6 +290,16 @@ reabre). O agente só anota a resposta e a versão aprovada em `docs/condessa-pe
 ## Sobras
 
 (agentes anotam aqui o que faltou no pacote ou ficou para depois)
+
+- **B1 (2026-10-29):** base trocada pelo modelo chibi do Pedro ("Cute Anime Girl", fora do repo; ver
+  `docs/condessa-pet/base.md`). Proporção já bate com a ficha 04 (silhueta na folha v3), sem ajuste de
+  ossos. Ficou para depois: a pose de descanso do metarig é A (~25°), o VRM 1.0 pede T (B6 antes do
+  export); `spine.005` fica como osso intermediário entre `neck` e `head`; as pernas do base são um
+  pouco mais grossas e mais juntas que as da ficha (meias/botas da B4 escondem); olhos rosa e couro
+  cabeludo do base ficam para B2/B3; não conferido se o add-on 4.10.2 exporta `.vrma` (B7). Pasta dos
+  renders: `renders/b1-base-v<N>/` (o pacote dizia `b1-v<N>`). O add-on foi instalado primeiro em
+  `~/.config/blender/5.2/extensions/user_default/vrm` (antes da regra do diretório portátil); essa
+  pasta (criada por mim às 20:08) ficou lá: apagar à mão (`rm -rf ~/.config/blender`).
 
 - **SDD (2026-10-29):** spike fechou a janela (D12, layer-shell) e o Pedro o monitor (D13, secundário);
   não há tarefa J1. Não conferidos aqui: se a B1 em curso usa os nomes `comum.py`/`render.py`/`--saida`
