@@ -239,7 +239,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M10, CA-M11, CA-M13 (parte `fpsAlvo`) verdes; o script não importa Qt (lê constantes com `ast` ou replica as funções puras e diz isso no cabeçalho).
   - Paralelo: A0.3, A1.1, A3.1
 
-- [ ] **A2.2 Cache e pintura do retrato** — `RetratoCache` (spec §4.2: lado, `Range`, sha, zip seguro,
+- [x] **A2.2 Cache e pintura do retrato** — `RetratoCache` (spec §4.2: lado, `Range`, sha, zip seguro,
   troca e limpeza, 4G pergunta; mesmo fluxo para `modelos.zip`) e `Pintor` (Compose, `drawWithCache`,
   `withFrameNanos`, para fora de `STARTED`, placeholder rosa R1.5, fundo estático).
   - Lê: spec §4.1–§4.3, §2 (`RetratoFonte`); design §7.1
@@ -509,6 +509,22 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `SemConexao(AYANAMI_FORA)` sempre: a A1.2 (`Diagnostico`) refina SEM_REDE/SEM_TAILSCALE. A varredura
   de log do CA-M25 depende do CA-M18 (ainda não existe). Downloads sem `If-Range` (sem ETag
   guardado): `206` anexa, `200` reescreve.
+
+- **A2.2**: CA-M12 (parte `RetratoCache`) e CA-M13 (parte invalidação) verdes (`:retrato:test`, 27
+  testes). O `:retrato` não depende do `:rede` (`build.gradle.kts` fora do *Escreve*): o cache fala com a
+  porta `OrigemRetrato` (`versao(): VersaoRemota?`, `baixarPacote(lado, destino, aPartirDe)`,
+  `baixarModelos(destino)`) em `retrato/android/RetratoCache.kt`; o `:app` (A4.x) adapta o
+  `ClienteAyanami` (`RetratoVersao.pacotes` tem chave texto → `Int`). Teste com Ayanami falsa em memória
+  (não a `AyanamiFalsa` do `:rede`). Ponteiro = arquivo `retrato/atual` (e `modelos/atual`) com escrita
+  atômica, não DataStore (o `:retrato` não tem DataStore). `RetratoCache(raiz = noBackupFilesDir, origem,
+  redeMedida, io)`; a tela põe `alturaUtilPx`; 4G sem `permitirMovel` → não baixa, devolve ATUAL/SEM_ARTE e
+  põe os bytes em `perguntaMovel` (frase em `RetratoCache.fraseMovel`); o "sim" chama `atualizar(true)`.
+  Modelos: `atualizarModelos(permitirMovel)`/`modelosAtuais()` (pasta `modelos/<sha>/`, confere
+  `modelos.json`; sem `Range`). Corte de rede guarda `tmp.zip` + `tmp.alvo` (versão+sha) e retoma; alvo
+  diferente recomeça do zero. Zip: recusa `..`/absoluto/`\`/`:`/repetido e > 256 MiB extraídos.
+  `Pintor(pacote, animador, estado, nivel, modifier)` (Compose, sem teste visual: sem Robolectric no cache
+  offline); o laço está no `MotorQuadros` (puro, testado). Silhueta rosa sem rótulo (o rótulo é da tela A).
+  `ImageDecoder` sem `setTargetSize` (o pacote já vem no lado da tela).
 
 - **M1.3** (fora do *Escreve*, necessários para o "Pronto"): `ayanami/api/limites.py` ganhou
   `"/v1/retrato": 200 * MIB` em `CORPO_POR_ROTA` (sem isso o `LimiteCorpo` corta em 256 KiB);
