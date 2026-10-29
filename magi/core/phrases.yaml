@@ -68,14 +68,6 @@ lazy:
   - "A Ayanami não está configurada."
   - "Falta o token do PC para a Ayanami."
   - "Não consegui falar com a Ayanami."
-  # audiolivro (A2.3)
-  - "Tô numa call; leio quando ela acabar."
-  - "Não achei esse livro na pasta."
-  - "Esse PDF é escaneado, não tem texto pra eu ler."
-  - "Não tem livro aberto."
-  - "Não tem livro nenhum na pasta."
-  - "Leitura pausada."
-  - "Fechei o livro."
   # agente
   - "Me enrolei aqui, tenta pedir de outro jeito."
   - "Ferramenta desconhecida."
@@ -230,13 +222,6 @@ templates:
   - "A {nome} está bloqueando o controle; ative o Acesso à rede."
   - "A {nome} está desligada."
   - "Mais de uma TV: {nome}?"
-  # audiolivro (A2.3)
-  - "Achei mais de um: {a} ou {b}. Qual?"
-  - "Lendo {titulo}."
-  - "Tenho {n} livros: {lista}."
-  - "Velocidade {v}."
-  - "Capítulo {cap} de {titulo}."
-  - "Esse capítulo leva uns {min} minutos; o livro todo, umas {horas} horas."
   - "Já usei as {n} sessões do Claude Code de hoje. Amanhã eu vejo."
   - "{svc} caiu. Quer que eu investigue?"
   - "Abrindo {game}."

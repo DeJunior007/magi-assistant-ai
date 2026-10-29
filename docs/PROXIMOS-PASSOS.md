@@ -1,7 +1,7 @@
 # Próximos passos
 
 O MVP está implementado (ver [`README.md`](../README.md)). Na rodada de 2026-10-10/12 entraram a vida
-da Condessa (placar e jogo), o overlay, o audiolivro, a espera viva e o learning imersivo (entrevista
+da Condessa (placar e jogo), o overlay, o audiolivro (removido em 2026-10-29), a espera viva e o learning imersivo (entrevista
 por vaga + roleplay), e ficou pronto o SDD da Ayanami central; isto é o que falta, cada item com
 **por quê**, **o que falta** e **como validar**. Fontes: `specs/magi-assistant/tasks.md` (itens
 `[ ]`), [`specs/DECISOES-2026-10-10.md`](../specs/DECISOES-2026-10-10.md), os `specs/<sdd>/tasks.md`
@@ -99,7 +99,6 @@ de teste e "aplica o conserto" para ver o vigia reiniciar (e desfazer, se quebra
 | **Reabrir o HUD** | Antes de tudo abaixo: o HUD aberto ainda roda o código de antes da rodada (vida, espera, learning). Fechar e abrir de novo (e reiniciar o `magi-core`). |
 | Overlay O3.1 | Rodar `hud/install.sh`, sair e entrar na sessão. Aparece em ≤ 10 s no canto superior direito; clique fora da silhueta atravessa; arrasto move e a posição volta após relogar; fora do Alt+Tab; some com o HUD aberto e volta ao fechá-lo (D2); em jogo vai para o outro monitor (D3). Se a máscara não atravessar no Wayland: `MAGI_OVERLAY_XCB=1`. Anotar em `docs/perf/overlay.md` com a CPU. |
 | Overlay O3.2 | Uma semana com o overlay; relatório de `reacoes-overlay.jsonl`; confirmar D2 (esconde com o HUD) ou trocar por espelho. |
-| Audiolivro A3.1 | Pôr 2 livros (1 EPUB em PT, 1 PDF) em `~/Livros` e reiniciar o `magi-core`. "Lê o livro X", "volta um parágrafo", "mais devagar", pergunta outra coisa no meio, "continua", "para", reinicia e "continua o livro"; `costs` sem linha nova (Kokoro); voz por personagem estável em ~50 falas. |
 | Espera viva E4.1 | Medida antes/depois (`tools/perf.py latency --turns 20`, frase/lotes desligados × ligados; p90 do primeiro som ≤ 1,8 s) e uma semana de uso olhando o log `espera:`. Frase que soar falsa ou chata: pôr em `[espera] vetadas` (ou voltar ao Conselho). Decidir se os lotes ficam ligados no dia a dia (`[espera] lotes_max`, `lotes_frases_max`). |
 | Learning imersivo LIF.1 | **Gasta API.** 3 vagas reais (backend, full-stack, dados): perfil conferido à mão, uma simulação de 30 min por voz e uma por texto, o retorno (notas 0–100 fazem sentido?), um roleplay, o custo em `costs`. Conferir o Ctrl+V da vaga no Wayland real. Relatório em `docs/perf/learning-imersivo.md`. |
 | Vida: placar e jogo | Escolher a tecla do "isso foi sem sentido" (`[vida.sem_sentido] atalho`) e se ela precisa ser global; conferir o hover do medidor maior (até 11 linhas) com o ✗, o `O1` de frente nas cenas e os roteiros novos; depois de 7 dias de log, calibrar o placar (o Pedro deve ganhar 40–60 % dos dias, senão mexer nos tetos de `[vida.placar]`; roteiro em `docs/perf/reacoes.md` §0b). |
@@ -189,7 +188,7 @@ Estado em 2026-10-12 (Ayanami: 2026-10-21):
 
 | Ideia | Estado | O que entrou / o que falta |
 | --- | --- | --- |
-| **Ebook como audiolivro** | **feito (2026-10-11/12)** — `specs/audiolivro/` | EPUB/PDF (`pymupdf`), marcação por regras + Qwen local, elenco de vozes Kokoro, marcador de onde parou, intents `book.*`. Falta a validação do Pedro (A3.1, seção 9). |
+| **Ebook como audiolivro** | **removido (2026-10-29)** | O Pedro assinou o Audible; o modo saiu inteiro (código, intents, testes e o SDD `specs/audiolivro/`). |
 | **Learning Mode mais imersivo** | **feito (2026-10-11/12)** — `specs/learning-imersivo/` | Entrevista pela vaga colada (perfil, roteiro de 30 min, condução, retorno 0–100 por aspecto, painéis no HUD) e roleplay (4 cenários). Falta a validação do Pedro (LIF.1, gasta API). |
 | **Overlay só da Condessa** | **feito (2026-10-11/12)** — `specs/condessa-overlay/` | Janela própria (`hud/condessa_overlay.py`), retrato sem fundo, gestos, autostart e regra do KWin; esconde com o HUD e foge do jogo. Falta a validação do Pedro (O3.1/O3.2). |
 | **FIFA 22: reagir a lances** | SDD pronto, não começado — `specs/fifa-lances/` | 12 tarefas (OCR do placar primeiro; narrador só com o "vai" do Pedro). |
@@ -218,7 +217,6 @@ Primeira leitura de viabilidade (2026-10-09, mantida como histórico):
 
 | Ideia | O que é | Primeira leitura |
 | --- | --- | --- |
-| **Ebook como audiolivro** | A Condessa lê um ebook com entonação que varia (narração, diálogo, emoção da cena). | Viável com o TTS atual (`gpt-4o-mini-tts` aceita instruções de voz por trecho): dividir o texto em trechos, marcar fala/narração/emoção e mandar a instrução junto. Custo por página a medir; voz local (seção 10) baratearia. Precisa de leitor de EPUB/PDF, marcador de onde parou e controles por voz (pausa, volta, "lê mais devagar"). |
 | **Learning Mode mais imersivo** | Mais temas e preparação de entrevista: o Pedro manda a descrição da vaga e ela prepara a conversa para aquela vaga. | Extensão natural do LM1.8 (tema `interview` já existe, genérico): um tema "vaga colada" que lê a descrição, extrai stack/senioridade/requisitos e monta o roteiro da entrevista. É a "coisa nova" do Learning depois da versão inicial. |
 | **FIFA 22: reagir a lances** | Ela reage a gol, entrada forte etc. e comenta o jogo ("PSG x Barcelona"). | O jogo não expõe eventos. Caminhos, do mais simples ao mais caro: (1) ler o placar na tela (OCR de um recorte, a cada segundo) para gol/fim de jogo; (2) transcrever o áudio do narrador (monitor do PipeWire só do jogo + STT local) e casar palavras-chave ("goal", "what a tackle"); (3) ler a memória do processo (frágil e arriscado). Começar pelo (1), que já dá gol, placar e times. |
 | **Overlay só da Condessa** | Só o retrato dela, pequeno, por cima do desktop, ligado no login, como Siri/Alexa, sem o HUD inteiro. | Viável: uma janela Qt sem moldura, sempre no topo e transparente a cliques fora do rosto, reaproveitando o `PartsPortrait` e o `Reactor`. Autostart no login. Clique no rosto = falar (já existe no núcleo). |
@@ -239,9 +237,6 @@ de limpeza por grupo, cada uma com testes.
 | Moldes `{jogo}` da espera nunca usados | `TurnContext` não tem jogo em foco, então o turno passa `jogo=None` e os moldes com `{jogo}` não saem. Pôr o jogo em foco no contexto. *(E0.1, E2.3)* |
 | Coluna `primeiro_som` no `tools/perf.py` | Não feita (fora do Escreve); a E4.1 precisa dela antes da medida. *(E2.3)* |
 | Teto de 780 tokens do `persona.md` | A persona está em 779 tokens estimados; a próxima linha quebra o `test_prompt.py`. Subir o teto (ou enxugar) antes da próxima mudança. *(E2.1, E3.1b)* |
-| `registrar_sessao` do audiolivro | O registro A10 não é chamado por ninguém. *(A2.3)* |
-| Música volta antes do fim do áudio | O gerador da leitura acaba antes do áudio das últimas frases (o `say_parts` pré-sintetiza); esperar o fim do áudio. *(A2.3)* |
-| Frases soltas do audiolivro | Sem leitura, "chega" vira pergunta de `book.stop` e "lê mais rápido" vira `book.read` ("não achei esse livro"); legenda de call sem en-gb. *(A2.2, A2.3)* |
 | Gestos do overlay diferentes do HUD | `Gestos` usa `LONG_S = 0,6` / `DRAG_PX = 18`; o HUD usa `0,8` / `40`. Igualar (o comentário "copiados" não bate). *(O1.1)* |
 | Overlay sem descobrir o monitor do jogo | `tela_jogo` = monitor principal (descobrir exigiria D-Bus do KWin); `reacoes_relatorio.py` pode não aceitar caminho do `reacoes-overlay.jsonl`. *(O0.1, O3.2)* |
 | `magi-elo parear` sem script | O design fala em `magi-elo parear`; o que existe é `uv run python -m magi.elo.parear` (sem script no `pyproject`), e a Y6.6b põe o "Condessa, pareia o celular". O GUIA §15 já documenta o módulo; criar o script ou alinhar o design. *(Y6.6, design §12)* |
@@ -249,7 +244,7 @@ de limpeza por grupo, cada uma com testes.
 
 ## 15. Ordem sugerida
 
-1. **Pedro valida o que está pronto** e reabre o HUD (seção 9): overlay, audiolivro, espera viva,
+1. **Pedro valida o que está pronto** e reabre o HUD (seção 9): overlay, espera viva,
    learning imersivo e o placar da vida; decide o que está na seção 10.
 2. **Ayanami no ar** (seção 13, só o Pedro): Y1.5 → Y1.6 (+ job de deploy da Y1.4) → Y4.3 e Y0.8;
    com ela no ar, C1.S2 (TVs) e P1.S4 (celular); por fim a F.1 e a revisão da documentação (F.2).

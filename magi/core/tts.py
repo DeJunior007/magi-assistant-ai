@@ -20,9 +20,6 @@
   real, então o "começa a tocar" é estimado: fim das frases anteriores ou agora, o que vier depois.
   Duração conhecida antes de tocar = frase do cache ou provedor que sintetiza a frase inteira de uma
   vez (``whole_sentence``, ex.: Kokoro); TTS em streaming avisa sem duração (``None``).
-- ``say_parts`` (A2.1, audiolivro): fluxo de ``(texto, OpcoesVoz)``; cada parte vai ao provedor com
-  as opções dela (``com_opcoes``: voz, velocidade, idioma) e ``pausa_ms`` vira silêncio PCM depois
-  dela. ``on_sentence`` com índice contínuo; nada vai ao cache de frases.
 - Erro do TTS não trava o turno: o envio termina (``audio-stop``) com o que saiu até ali, para o
   satélite responder ``playback-done``; a legenda já foi para o HUD.
 """
@@ -38,7 +35,6 @@ import re
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
 
 import numpy as np
 import yaml
@@ -225,17 +221,6 @@ class PhraseCache:
 ProviderSource = TtsProvider | Callable[[], TtsProvider]
 
 
-class VoiceOptions(Protocol):
-    """Opções de uma parte do ``say_parts`` (forma de ``magi.audiolivro.contratos.OpcoesVoz``)."""
-
-    pausa_ms: int
-
-    def tts(self) -> dict[str, object]: ...
-
-
-Part = tuple[str, VoiceOptions]
-
-
 class PhraseSpeaker:
     """``Speaker`` com cache de frases curtas e TTS em streaming (R12.1, R12.2).
 
@@ -311,27 +296,6 @@ class PhraseSpeaker:
         provider = self.provider()
         await link.play(self._speak_all(provider, texts, personal, on_sentence), provider.output_format)
 
-    async def say_parts(
-        self,
-        parts: AsyncIterable[Part] | Iterable[Part],
-        link: SatelliteLink,
-        *,
-        personal: bool,
-        on_sentence: OnSentence | None = None,
-        provider: TtsProvider | None = None,
-        on_done: Callable[[], None] | None = None,
-    ) -> None:
-        """Fala ``(texto, OpcoesVoz)`` num único envio (A2.1): cada parte com a voz/velocidade/
-        idioma dela (``provider.com_opcoes``) e ``pausa_ms`` de silêncio depois dela. ``provider``:
-        o TTS do livro (Kokoro, D1); sem ele, o da fala. Nada vai ao cache de frases.
-
-        ``on_done``: chamado quando o **áudio** da última parte termina de tocar no satélite (pelo
-        relógio da reprodução), não quando o envio acaba; interrompido, não chama. Sem ele, vale o
-        ``on_done`` de ``parts`` (a fonte das partes pede o aviso, ex.: a leitura do audiolivro)."""
-        base = provider if provider is not None else self.provider()
-        done = on_done if on_done is not None else getattr(parts, "on_done", None)
-        await link.play(self._speak_parts(base, parts, personal, on_sentence, done), base.output_format)
-
     async def _speak_all(
         self,
         provider: TtsProvider,
@@ -350,39 +314,6 @@ class PhraseSpeaker:
             if clock is not None:
                 clock.cancel()  # interrompida: as frases que ainda iam "começar" não avisam mais
             raise
-
-    async def _speak_parts(
-        self,
-        base: TtsProvider,
-        parts: AsyncIterable[Part] | Iterable[Part],
-        personal: bool,
-        on_sentence: OnSentence | None,
-        on_done: Callable[[], None] | None = None,
-    ) -> AsyncIterator[bytes]:
-        fmt = base.output_format
-        clock = None
-        if on_sentence is not None or on_done is not None:
-            clock = _Playhead(fmt, on_sentence or _no_sentence)
-        variants: dict[tuple[tuple[str, str], ...], TtsProvider] = {}
-        try:
-            async for raw, opts in _aiter(parts):
-                text = _SPACES.sub(" ", raw).strip()
-                if text:
-                    provider = _with_options(base, opts.tts(), variants)
-                    async for pcm in self._sentence(provider, text, personal, clock, cache=False):
-                        yield pcm
-                pause = _silence(fmt, opts.pausa_ms)
-                if pause:
-                    if clock is not None:
-                        clock.advance(len(pause))
-                    async for pcm in _chunks(pause, fmt):
-                        yield pcm
-        except BaseException:
-            if clock is not None:
-                clock.cancel()
-            raise
-        if clock is not None and on_done is not None:
-            clock.at_end(on_done)
 
     async def _sentence(
         self, provider: TtsProvider, text: str, personal: bool, clock: _Playhead | None, *, cache: bool
@@ -520,46 +451,9 @@ async def _one(text: str) -> AsyncIterator[str]:
     yield text
 
 
-async def _aiter(items: AsyncIterable[Part] | Iterable[Part]) -> AsyncIterator[Part]:
-    if isinstance(items, AsyncIterable):
-        async for item in items:
-            yield item
-    else:
-        for item in items:
-            yield item
-
-
-def _with_options(
-    base: TtsProvider, over: dict[str, object], memo: dict[tuple[tuple[str, str], ...], TtsProvider]
-) -> TtsProvider:
-    """``base.com_opcoes(**over)`` (uma cópia por combinação); sem opções ou sem ``com_opcoes``, ``base``."""
-    if not over:
-        return base
-    make = getattr(base, "com_opcoes", None)
-    if make is None:
-        return base
-    key = tuple(sorted((k, repr(v)) for k, v in over.items()))
-    if key not in memo:
-        memo[key] = make(**over)
-    return memo[key]
-
-
-def _silence(fmt: PcmFormat, ms: int) -> bytes:
-    """``ms`` de silêncio PCM, em quadros inteiros."""
-    if ms <= 0:
-        return b""
-    frame = fmt.width * fmt.channels
-    frames = fmt.rate * ms // 1000
-    return (b"\x80" if fmt.width == 1 else b"\x00") * (frames * frame)
-
-
 async def _replay(parts: list[bytes]) -> AsyncIterator[bytes]:
     for pcm in parts:
         yield pcm
-
-
-def _no_sentence(text: str, dur: float | None, index: int) -> None:
-    pass
 
 
 class _Playhead:
@@ -591,19 +485,6 @@ class _Playhead:
 
     def advance(self, nbytes: int) -> None:
         self._end += nbytes / self._bps
-
-    def at_end(self, on_done: Callable[[], None]) -> None:
-        """Agenda ``on_done`` para quando o áudio já enviado acabar de tocar."""
-        loop = asyncio.get_running_loop()
-        delay = max(0.0, self._end - loop.time())
-        self._handles.append(loop.call_later(delay, self._done, on_done))
-
-    @staticmethod
-    def _done(on_done: Callable[[], None]) -> None:
-        try:
-            on_done()
-        except Exception as e:  # noqa: BLE001
-            log.warning("aviso de fim do áudio falhou (%s): %s", type(e).__name__, e)
 
     def cancel(self) -> None:
         for handle in self._handles:

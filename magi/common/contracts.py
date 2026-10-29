@@ -489,18 +489,6 @@ class IntentId(StrEnum):
     LEARNING_INTERVIEW_SKIP = "learning.interview.skip"  # "next stage"
     LEARNING_INTERVIEW_PAUSE = "learning.interview.pause"  # "pause the interview"
     LEARNING_INTERVIEW_END = "learning.interview.end"  # "end the interview"
-    # audiolivro (spec §5; frases com ``context: reading`` só valem com ``TurnContext.reading``)
-    BOOK_READ = "book.read"  # "lê o livro X", slot query
-    BOOK_RESUME = "book.resume"  # "continua o livro"
-    BOOK_PAUSE = "book.pause"  # "pausa a leitura"
-    BOOK_STOP = "book.stop"  # "para de ler"
-    BOOK_BACK = "book.back"  # "volta um parágrafo", slot amount
-    BOOK_FORWARD = "book.forward"  # "pula um parágrafo", slot amount
-    BOOK_CHAPTER = "book.chapter"  # "próximo capítulo", slot text (next/previous) ou amount
-    BOOK_SPEED = "book.speed"  # "mais devagar", slot text (slower/faster/normal)
-    BOOK_WHERE = "book.where"  # "onde a gente parou"
-    BOOK_LIST = "book.list"  # "que livros eu tenho"
-    BOOK_TIME = "book.time"  # "quanto falta desse livro" (A7.1), slot query opcional
     # TV pela magi-casa (ayanami-central C2.1, spec §13.1, DS11/DS12): toda frase tem "tv",
     # "televisão", um {tv} ou "hdmi"; sem isso o volume/mudo continua o do PC
     TV_POWER_ON = "tv.power_on"  # slot tv opcional
@@ -567,8 +555,7 @@ class TurnContext:
     ``satellite``: de onde veio o turno; a resposta volta para ele. ``turn_id`` é o id em
     ``turns`` (``None`` antes de gravar). ``previous_text``/``previous_at``: texto final e início
     do turno anterior do mesmo satélite (preenchidos pelo ``TurnMachine``; base do "não, eu falei
-    X", R3.3). ``None`` no primeiro turno. ``reading``: a ``Leitura`` do audiolivro lendo ou
-    pausada há ≤ 30 min (``None`` = nenhuma); frases com ``context: reading`` só valem com ela (A6.1).
+    X", R3.3). ``None`` no primeiro turno.
     ``jogo``: nome do jogo aberto agora (``GameWatcher.running``), ``None`` sem jogo; alimenta os
     moldes ``{jogo}`` da frase de espera (E5.1).
     """
@@ -582,7 +569,6 @@ class TurnContext:
     in_call: bool = False
     previous_text: str | None = None
     previous_at: datetime | None = None
-    reading: Any = None
     jogo: str | None = None
 
 
@@ -631,9 +617,6 @@ ARG_DECLINED = "declined"
 ARG_QUIET = "quiet"
 #: Falas que também valem "sim" para esta pergunta (sem acento, minúsculas), ex.: "proxima".
 ARG_ALSO_YES = "also_yes"
-#: ``ActionResult.on_confirm.args`` (com ``needs_confirmation=False``): ao terminar a fala, o
-#: ``TurnMachine`` narra esta ``Leitura`` (``True`` = a leitura do contexto). Audiolivro, A6.2.
-ARG_NARRATE = "narrate"
 
 
 @dataclass(frozen=True, slots=True)
