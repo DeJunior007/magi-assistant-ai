@@ -5,6 +5,15 @@ documento diz **onde cada peça roda**, como a CPU é dividida entre o dia e a m
 a integração com o que já existe e a ordem de entrega. Contratos (tabelas, payloads, tools com
 parâmetros) e números finos ficam para a `spec.md`.
 
+> **Revisão 2026-10-29 (escopo aprovado).** Vale [APROVACAO-2026-10-29.md](APROVACAO-2026-10-29.md):
+> a Ayanami é assistente **pessoal**; nada de node 1/produtos. Saem deste design: F1 inteira (CI,
+> sessões, código, `sql_ler`, Bugsink), Gatus, `/v1/ops/alerta`/incidentes/`ops_*`, backup e
+> `sandbox-db` do node 1 (§5.2 inteira), audiolivro, runner (D9) e gateway (D14). Ficam: perfil node 2
+> inteiro, janela/cessão, MCP único com `web`/`rss`/`pessoal`/`email`, redator, vigia (avisa pelo
+> Telegram), Beszel só node 2 + PC, ping healthchecks.io, bom dia, diário, aula condicionada à prática
+> do dia, pesquisa só sob pedido, SearXNG, Miniflux, `llm-local` + bench/A-B, e-mail IMAP. Onde as §2,
+> §3, §5 e §6 ainda citarem o que saiu, vale esta revisão; §4.2, §4.3 e §7 já estão refeitas.
+
 ## 1. Princípios
 
 1. **Um cérebro, um endpoint.** Toda capacidade nova é uma tool do `/mcp/` existente ou um job da
@@ -91,34 +100,30 @@ Ayanami que já existe.
 - **Cessão:** os jobs longos são divididos em etapas com checkpoint. Entre etapas, consultam a
   profundidade da fila `rapida` (R0.3) e dormem pelo relógio injetado enquanto houver trabalho.
 
-### 4.2 Linha do tempo da madrugada (padrão D3: 00h–07h, lote sequencial)
+### 4.2 Linha do tempo da madrugada (D3 decidido: 00h–07h, lote sequencial)
 
 | Hora | Etapa | CPU | RAM de pico |
 | --- | --- | --- | --- |
-| 00h00 | `backup.node1`: pull dos dumps → restic (local, + B2) | ~1 | 0,2 GiB |
-| 00h15 | `sandbox.restaurar`: staging → máscara → contagens → troca | 2 | 1,5 GiB |
-| 00h40 | `git.espelhar` → `codigo.indexar` (incremental; a primeira vez leva 1–2 h) | 4 | 1,5 GiB |
-| 01h00 | `audiolivro.renderizar`: próximos 2 capítulos (Kokoro, 4 vCPU) | 4 | 1,5 GiB |
 | 01h45 | `ayanami-noite.timer` sobe o `llm-local` (warm-up e health) | — | 3,5 GiB |
-| 02h00 | lote LLM: resumo de notícias, classificação de e-mail, resumo das pesquisas profundas | 6 | 3,5 GiB |
+| 02h00 | lote LLM: resumo de notícias, classificação de e-mail, pesquisas **pedidas** (se houver) | 6 | 3,5 GiB |
 | 04h00 | fechamento do dia (existente) | — | — |
-| 04h10 | `noite.diario` → `noite.aula` (LLM) + áudio das frases-modelo | 6 | 3,5 GiB |
-| 05h30 | `noite.bom_dia`: molde + 1 frase (LLM) → Kokoro → evento "briefing pronto" | 2 | 1,5 GiB |
+| 04h10 | `noite.diario`; depois o `if` da prática: só com `learning_obs` do dia enfileira `noite.aula` (LLM + Kokoro) | 6 | 3,5 GiB |
+| 05h30 | `noite.bom_dia`: molde + 1 frase (LLM) → Kokoro → evento `bom_dia.pronto` | 2 | 1,5 GiB |
 | 06h30 | o timer derruba o `llm-local`. Etapas atrasadas seguem pelo R4.5 | — | — |
 | 07h00 | fim da janela: o lote volta a ≤ 3 vCPU | — | — |
 
-Cada etapa manda um heartbeat ao Gatus (R2.5). Uma etapa atrasada não empurra o bom dia (R3.7):
-ele lê o que estiver pronto às 05h30. A ordem coloca backup e restore **antes** de tudo, porque são
-o dado mais valioso, e o LLM depois do audiolivro, porque os dois disputam CPU e o Kokoro termina
-antes.
+Uma etapa atrasada não empurra o bom dia (R3.7): ele lê o que estiver pronto às 05h30 e cita o que
+faltou. Sem pedido de pesquisa e sem prática no dia, a madrugada é só notícias, e-mail, diário e bom
+dia. Os números finais vêm do bench (F.4).
+
 
 ### 4.3 Subir e descer o `llm-local`
 
 O `llm-local` usa `profiles: ["noite"]` no Compose. Uma unidade `ayanami-noite.service`/`.timer` em
 `deploy/ayanami/host/` (o mesmo padrão do `ayanami-vigia.timer`) roda
-`docker compose --profile noite up -d llm-local` às 01h45 e `stop llm-local` às 06h30, e só sobe se
-o runner (D9) não estiver ativo, o que garante a exclusão mútua (R0.4). Os workers só enxergam
-`http://llm-local:8080/v1` e o health. Não controlam containers.
+`docker compose --profile noite up -d llm-local` às 01h45 e `stop llm-local` às 06h30. Os workers só
+enxergam `http://llm-local:8080/v1` e o health. Não controlam containers. (Sem runner: D9 recusada.)
+
 
 ## 5. Segurança
 
@@ -131,18 +136,9 @@ o runner (D9) não estiver ativo, o que garante a exclusão mútua (R0.4). Os wo
   liberados, mas continuam só no tailnet.
 - SearXNG e Gatus fazem requisições de saída com o IP da VPS, sem entrada nova.
 
-### 5.2 Node 1 (D5): porta única só-leitura
+### 5.2 Node 1 — recusado (2026-10-29)
 
-- O node 1 entra no tailnet com `tag:prod`. A ACL libera só `tag:ayanami → tag:prod:22`.
-- `ayanami-ro` com `restrict,command="/usr/local/sbin/ayanami-ro"` no `authorized_keys`. Verbos em
-  lista branca: `pg_dump <projeto>`, `filas <projeto>`, `disco`. Argumento livre é ignorado; não
-  há shell, pty nem port-forward.
-- Papel Postgres `ayanami_ro` com `pg_read_all_data`. RabbitMQ com tag `monitoring`.
-- A chave privada fica num arquivo de segredo montado só no `worker-agendado` (`0400`). O node 1 nunca
-  recebe credencial do node 2.
-- **Risco residual aceito pela D5:** quem comprometer o node 2 **lê** os dumps, mas não altera o node 1.
-  Mitigações: o dump bruto é apagado depois do restore, o restic cifra em repouso, e o `sandbox-db`
-  só tem dado mascarado (a staging é derrubada depois da troca).
+D5/D6/D10 decididas "não": nada da Ayanami toca o node 1 nem os produtos (nem leitura).
 
 ### 5.3 Tokens, escopos e auditoria (estende a central §4.5 e §10.3)
 
@@ -186,23 +182,20 @@ reconstruível). Os espelhos git **entram**, porque são o backup dos repos.
 | Ponte de turno PC↔celular, presença | Gatilho "primeira presença do dia" para o bom dia e o marcador do audiolivro | — |
 | `compose.node2.yml` (perfil enxuto Y1.0b) | Substituído pelo `compose.node2-inteiro.yml` (D1). O enxuto fica no repo para o caso de o Minecraft voltar | — |
 
-## 7. Ordem de entrega
-
-Ordem por risco ÷ esforço, sem esperar credenciais do Pedro onde não for preciso.
+## 7. Ordem de entrega (refeita em 2026-10-29)
 
 | Passo | Frente | Entrega | Depende de |
 | --- | --- | --- | --- |
-| 1 | F0 | Perfil "node 2 inteiro" + `cpuset`/`cpu_shares` + escopos novos e `tools/list` filtrado + redator + limiares do vigia + ntfy no perfil | D1 |
-| 2 | F2a | Gatus (`gatus.yaml`) + Beszel (node 2 e PC) + `/v1/ops/alerta` com incidentes + `ops_status`/`ops_incidentes` | — |
-| 3 | F1a | `ci_*` + hook e `sessoes_*` | PAT só-leitura |
-| 4 | F4a | SearXNG + `web_buscar` → Miniflux + `rss_*` | OPML (opcional) |
-| 5 | F3a | Bom dia **só com molde** (clima, notícias, ops, placar) + Kokoro + heartbeat | 2, 4 |
-| 6 | F2b | `backup.node1` + `sandbox.restaurar` com máscara + `ops_backup`/`ops_filas` + ping externo | D5, D7a, D12 |
-| 7 | F1b | `git.espelhar` + `codigo_*` → `sql_ler`/`sql_schema` | 6 (para `sql_ler`), D6 |
-| 8 | F4b | `llm-local` + `ayanami-noite.timer` + `llama-bench` + A/B (R4.4) + sub-teto `lote` | D2, D3, D4 |
-| 9 | F3b | Diário + aula do dia + pesquisa profunda + frase de humor no bom dia | 8 |
-| 10 | F3c | Audiolivro no node 2 + player no PWA | 8 (marcação) |
-| 11 | F4c / F1c | E-mail IMAP (D7b) · Bugsink (D8) · runner (D9) · gateway (D14) | as respectivas D |
+| 1 | F0 | Poda ao aprovado (P0.7): sai do código o que foi recusado; vigia avisa só pelo Telegram | P0.1–P0.5 |
+| 2 | F2 | Beszel (node 2 + PC) + ping healthchecks.io | 1 |
+| 3 | F4a | SearXNG + `web_buscar` · Miniflux + `rss_*` | 1 |
+| 4 | F4b | `llm-local` + `ayanami-noite.timer` + sub-teto `lote` · bench + A/B (R4.4) | 1 |
+| 5 | F3a | Bom dia (molde + Kokoro + primeira presença + PC toca) | 3 |
+| 6 | F3b | Diário + `learning_sync` do PC | 4 |
+| 7 | F3c | Aula do dia (só com prática no dia) | 6 |
+| 8 | F3d | Pesquisa sob pedido + frase de humor no bom dia | 3, 4, 5 |
+| 9 | F4c | E-mail IMAP só leitura + vencimentos no bom dia | 4, 5 |
+
 
 ## 8. Riscos
 
