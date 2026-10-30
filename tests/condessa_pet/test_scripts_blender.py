@@ -15,10 +15,16 @@ FUNCOES = {
         "preparar": ["obj", "alvo_verts"],
         "alisar": ["obj", "repeticoes", "lambda_"],
         "remover_mascara_rosto": ["obj_cabelo"],
+        "rotular_partes": ["obj", "esq"],
+        "separar_por_cor": ["obj", "esq", "prefixo", "colecao", "estender", "recuo"],
     },
     "vestir_peca.py": {
         "vestir": ["peca", "corpo", "esqueleto", "angulo_bracos_graus", "folga"],
         "vestir_cabelo": ["cabelo", "corpo", "esqueleto"],
+        "criar_cadeias": ["esq", "cadeias", "pai"],
+        "cadeias_saia": ["saia", "esq", "ossos", "pai", "prefixo", "inicio_mistura"],
+        "cadeia_ao_longo": ["peca", "esq", "prefixo", "pai", "ossos"],
+        "seguir_coxas": ["esq", "prefixo", "influencia", "influencia_tras"],
     },
     "toon.py": {
         "aplicar_toon": ["obj", "paleta"],
@@ -81,3 +87,34 @@ def test_vestir_nao_salva_por_cima() -> None:
     texto = (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
     assert "não pode ser o arquivo de entrada" in texto
     assert "copy=True" in texto
+
+
+def _constante(arquivo: str, nome: str):
+    arvore = ast.parse((PASTA / arquivo).read_text(encoding="utf-8"))
+    alvo = next(n for n in arvore.body if isinstance(n, ast.Assign) and n.targets[0].id == nome)
+    return ast.literal_eval(alvo.value)
+
+
+def test_separar_por_cor() -> None:
+    assert _default("preparar_peca.py", "separar_por_cor", "recuo") == 0.002
+    assert _default("preparar_peca.py", "rotular_partes", "ilha_minima") == 30
+    estender = _constante("preparar_peca.py", "ESTENDER")
+    assert estender["saia"]["cinto"] >= 99 and estender["saia"]["pingente"] >= 99  # sem buraco atrás
+    texto = (PASTA / "preparar_peca.py").read_text(encoding="utf-8")
+    for parte in ("tronco", "saia", "cinto", "pingente", "meia", "botas"):
+        assert f'"{parte}"' in texto
+    assert "from toon import _sem_ilhas" in texto
+    assert "hide_render = True" in texto  # a peça inteira fica oculta, não é apagada
+    assert "objects.remove" not in texto
+
+
+def test_cadeias_saia() -> None:
+    direcoes = _constante("vestir_peca.py", "DIRECOES")
+    assert set(direcoes) == {"f", "t", "l", "r", "fl", "fr", "tl", "tr"}
+    assert _default("vestir_peca.py", "cadeias_saia", "ossos") == 3
+    assert "inicio_mistura: float = 1 / 3" in (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
+    assert _default("vestir_peca.py", "cadeias_saia", "max_ossos") == 4
+    assert 0.3 <= _default("vestir_peca.py", "seguir_coxas", "influencia") <= 0.5
+    texto = (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
+    assert "LOCAL_OWNER_ORIENT" in texto and "spring bones" in texto
+    assert "keyframe_insert" not in texto  # ossos novos sem keyframes

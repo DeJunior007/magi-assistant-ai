@@ -342,6 +342,206 @@ def ligar(peca, esq) -> None:
     peca.matrix_world = mw
 
 
+# ---------------------------------------------------------------- cadeias (saia, pingente, mangas)
+# Ossos de deformação sem keyframes: as animações não os tocam e eles ficam no repouso. Até a física
+# existir, ``seguir_coxas`` põe Copy Rotation leve das coxas no primeiro osso de cada cadeia da saia.
+# Na exportação VRM essas constraints são removidas e as cadeias viram spring bones (VRMC_springBone).
+DIRECOES = {  # sufixo: direção (x, y) no plano do chão; frente = -Y, esquerda do personagem = +X
+    "f": (0.0, -1.0), "fl": (0.7071, -0.7071), "l": (1.0, 0.0), "tl": (0.7071, 0.7071),
+    "t": (0.0, 1.0), "tr": (-0.7071, 0.7071), "r": (-1.0, 0.0), "fr": (-0.7071, -0.7071),
+}
+COXAS = {"l": (("thigh_l", 1.0),), "r": (("thigh_r", 1.0),), "": (("thigh_l", 0.5), ("thigh_r", 0.5))}
+
+
+def _modo(esq, modo: str) -> None:
+    """mode_set no esqueleto, com override de VIEW_3D quando houver janela (MCP/ interface)."""
+    bpy.context.view_layer.objects.active = esq
+    janela = bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None
+    area = next((a for a in janela.screen.areas if a.type == "VIEW_3D"), None) if janela else None
+    if area is None:
+        bpy.ops.object.mode_set(mode=modo)
+        return
+    regiao = next(r for r in area.regions if r.type == "WINDOW")
+    with bpy.context.temp_override(window=janela, area=area, region=regiao, active_object=esq, object=esq):
+        bpy.ops.object.mode_set(mode=modo)
+
+
+def criar_cadeias(esq, cadeias: dict[str, list], pai: str = "pelvis") -> list[str]:
+    """Cria em modo de edição, para cada ``{prefixo: [p0, p1, ..., pn]}`` (pontos no mundo), os
+    ossos ``prefixo_01..n`` ligados em cadeia, o primeiro filho de ``pai``. Ossos que já existem são
+    refeitos. Devolve os nomes criados."""
+    mwi = esq.matrix_world.inverted()
+    _modo(esq, "EDIT")
+    eb = esq.data.edit_bones
+    criados = []
+    try:
+        for prefixo, pts in cadeias.items():
+            anterior = eb[pai]
+            for k in range(len(pts) - 1):
+                nome = f"{prefixo}_{k + 1:02d}"
+                if nome in eb:
+                    eb.remove(eb[nome])
+                b = eb.new(nome)
+                b.head = mwi @ Vector(pts[k])
+                b.tail = mwi @ Vector(pts[k + 1])
+                b.roll = 0.0
+                b.parent = anterior
+                b.use_connect = k > 0
+                b.use_deform = True
+                anterior = b
+                criados.append(nome)
+    finally:
+        _modo(esq, "OBJECT")
+    return criados
+
+
+def _gravar_pesos(obj, w: np.ndarray, nomes: list[str]) -> None:
+    for gi, nome in enumerate(nomes):
+        g = obj.vertex_groups.get(nome) or obj.vertex_groups.new(name=nome)
+        zero = np.nonzero(w[:, gi] == 0)[0].tolist()
+        if zero:
+            g.remove(zero)
+        for i in np.nonzero(w[:, gi])[0]:
+            g.add([int(i)], float(w[i, gi]), "REPLACE")
+
+
+def _misturar_pesos(obj, esq, novo: np.ndarray, nomes_novos: list[str], m: np.ndarray,
+                    max_ossos: int = 4) -> None:
+    """w = (1 - m)·w_atual + m·novo nos grupos de ossos de deformação; até ``max_ossos``, normalizado."""
+    w, nomes = _pesos(obj)
+    for n in nomes_novos:
+        if n not in nomes:
+            nomes.append(n)
+            w = np.c_[w, np.zeros(len(w), dtype=np.float32)]
+    osso = np.array([(b := esq.data.bones.get(n)) is not None and b.use_deform for n in nomes])
+    wb = w[:, osso] * (1 - m[:, None])
+    idx = [nomes.index(n) for n in nomes_novos]
+    pos = {j: i for i, j in enumerate(np.nonzero(osso)[0])}
+    for k, j in enumerate(idx):
+        wb[:, pos[j]] += m * novo[:, k]
+    corte = -np.sort(-wb, axis=1)[:, max_ossos - 1:max_ossos]
+    wb = np.where(wb >= corte, wb, 0)
+    wb /= np.maximum(wb.sum(1, keepdims=True), 1e-8)
+    w[:, osso] = wb
+    _gravar_pesos(obj, w, nomes)
+
+
+def _ponto_na_superficie(co, centro, d, z, faixa, perc: float = 70.0):
+    perto = np.abs(co[:, 2] - z) < faixa
+    r = (co[perto, :2] - centro) @ d if perto.any() else np.array([0.05])
+    return [*(centro + d * np.percentile(r, perc)), z]
+
+
+def cadeias_saia(saia, esq, ossos: int = 3, pai: str = "pelvis", prefixo: str = "saia",
+                 inicio_mistura: float = 1 / 3, setor_graus: float = 30.0, max_ossos: int = 4) -> list[str]:
+    """Oito cadeias ``saia_<dir>_01..`` filhas de ``pai`` em volta da saia, seguindo a superfície do
+    topo (cinto) à barra. Pesos: até ``inicio_mistura`` da altura ficam como estão (pelve/coxas);
+    daí para baixo passam em degradê (smoothstep) para as duas cadeias mais próximas em ângulo,
+    com a barra 100% nos ossos da ponta. Até ``max_ossos`` por vértice, normalizado."""
+    co = _coords(saia)
+    centro = np.array(esq.matrix_world @ esq.data.bones[pai].head_local)[:2]
+    ang = np.arctan2(co[:, 0] - centro[0], -(co[:, 1] - centro[1]))  # 0 = frente, +90° = esquerda
+    sufixos = list(DIRECOES)
+    angs = np.array([math.atan2(x, -y) for x, y in DIRECOES.values()])
+    topo, barra, cadeias = [], [], {}
+    for suf, a in zip(sufixos, angs, strict=True):
+        dif = np.abs((ang - a + np.pi) % (2 * np.pi) - np.pi)
+        setor = co[dif < math.radians(setor_graus)]
+        z1, z0 = np.percentile(setor[:, 2], 99.5), np.percentile(setor[:, 2], 0.5)
+        topo.append(z1)
+        barra.append(z0)
+        d = np.array(DIRECOES[suf])
+        faixa = (z1 - z0) / (3 * ossos)
+        zs = [z1 - (z1 - z0) * k / ossos for k in range(ossos + 1)]
+        cadeias[f"{prefixo}_{suf}"] = [_ponto_na_superficie(setor, centro, d, z, faixa) for z in zs]
+    criar_cadeias(esq, cadeias, pai)
+    # duas cadeias vizinhas em ângulo e interpolação de topo/barra entre elas
+    passo = 2 * np.pi / len(sufixos)
+    rel = (ang - angs[0]) % (2 * np.pi) / passo
+    i0 = np.floor(rel).astype(int) % len(sufixos)
+    i1 = (i0 + 1) % len(sufixos)
+    fa = rel - np.floor(rel)
+    topo, barra = np.array(topo), np.array(barra)
+    zt = topo[i0] * (1 - fa) + topo[i1] * fa
+    zb = barra[i0] * (1 - fa) + barra[i1] * fa
+    t = np.clip((zt - co[:, 2]) / np.maximum(zt - zb, 1e-4), 0, 1)
+    u = np.clip(t * ossos - 0.5, 0, ossos - 1)
+    k0 = np.minimum(np.floor(u).astype(int), ossos - 2)
+    fk = u - k0
+    nomes = [f"{prefixo}_{s}_{k + 1:02d}" for s in sufixos for k in range(ossos)]
+    novo = np.zeros((len(co), len(nomes)), dtype=np.float32)
+    lin = np.arange(len(co))
+    for ic, pc in ((i0, 1 - fa), (i1, fa)):
+        novo[lin, ic * ossos + k0] += pc * (1 - fk)
+        novo[lin, ic * ossos + k0 + 1] += pc * fk
+    x = np.clip((t - inicio_mistura) / (1 - inicio_mistura), 0, 1)
+    _misturar_pesos(saia, esq, novo, nomes, x * x * (3 - 2 * x), max_ossos)
+    return nomes
+
+
+def cadeia_ao_longo(peca, esq, prefixo: str, pai: str, ossos: int = 3, eixo: int = 2,
+                    inicio_mistura: float = 0.0, mascara: np.ndarray | None = None,
+                    max_ossos: int = 4) -> list[str]:
+    """Uma cadeia ``prefixo_01..`` filha de ``pai`` ao longo da peça (do maior para o menor valor
+    no ``eixo``; z = pendurado), pelos centros de fatias; pesos em degradê ao longo da cadeia
+    (100% nela a partir de ``inicio_mistura``). ``mascara`` limita os vértices (ex.: ponta da manga)."""
+    co = _coords(peca)
+    sel = np.ones(len(co), dtype=bool) if mascara is None else mascara
+    v = co[sel, eixo]
+    sinal = 1.0 if eixo == 2 else np.sign(v.mean() or 1.0)
+    a1, a0 = (v.max(), v.min()) if sinal > 0 else (v.min(), v.max())
+    pts = []
+    for k in range(ossos + 1):
+        alvo = a1 + (a0 - a1) * k / ossos
+        perto = sel & (np.abs(co[:, eixo] - alvo) < abs(a1 - a0) / (2 * ossos))
+        p = co[perto].mean(0) if perto.any() else co[sel].mean(0)
+        p[eixo] = alvo
+        pts.append(p.tolist())
+    criar_cadeias(esq, {prefixo: pts}, pai)
+    t = np.where(sel, np.clip((co[:, eixo] - a1) / (a0 - a1), 0, 1), 0)
+    u = np.clip(t * ossos - 0.5, 0, ossos - 1)
+    k0 = np.minimum(np.floor(u).astype(int), ossos - 2)
+    fk = u - k0
+    nomes = [f"{prefixo}_{k + 1:02d}" for k in range(ossos)]
+    novo = np.zeros((len(co), ossos), dtype=np.float32)
+    lin = np.arange(len(co))
+    novo[lin, k0] = 1 - fk
+    novo[lin, k0 + 1] += fk
+    x = np.ones(len(t))
+    if inicio_mistura:
+        x = np.clip((t - inicio_mistura) / max(1 - inicio_mistura, 1e-6), 0, 1)
+    m = np.where(sel, x * x * (3 - 2 * x), 0.0)
+    _misturar_pesos(peca, esq, novo, nomes, m.astype(np.float32), max_ossos)
+    return nomes
+
+
+def seguir_coxas(esq, prefixo: str = "saia", influencia: float = 0.4, influencia_tras: float = 0.15) -> int:
+    """Copy Rotation (local → local na orientação do dono, modo ADD) das coxas no ``<prefixo>_*_01``:
+    lados/diagonais seguem a coxa do mesmo lado com ``influencia``; frente/trás as duas com metade.
+    As cadeias de trás (t, tl, tr) usam ``influencia_tras``: sentada, a coxa sobe e a barra de trás
+    seguindo-a vira um "balão" — atrás a saia deve ficar mais solta.
+    Provisório até a física: na exportação VRM estas constraints saem e viram spring bones."""
+    n = 0
+    for suf in DIRECOES:
+        pb = esq.pose.bones.get(f"{prefixo}_{suf}_01")
+        if pb is None:
+            continue
+        for c in [c for c in pb.constraints if c.name.startswith("segue_")]:
+            pb.constraints.remove(c)
+        lado = "l" if suf.endswith("l") else "r" if suf.endswith("r") else ""
+        for coxa, frac in COXAS[lado]:
+            c = pb.constraints.new("COPY_ROTATION")
+            c.name = f"segue_{coxa}"
+            c.target = esq
+            c.subtarget = coxa
+            c.owner_space = "LOCAL"
+            c.target_space = "LOCAL_OWNER_ORIENT"
+            c.mix_mode = "ADD"
+            c.influence = (influencia_tras if suf.startswith("t") else influencia) * frac
+            n += 1
+    return n
+
+
 # ---------------------------------------------------------------- funções principais
 def vestir(peca, corpo, esqueleto, angulo_bracos_graus: float = 55.0, folga: float = 0.007,
            altura_topo: float | None = None, alisar_depois: int = 4) -> dict:
