@@ -13,6 +13,8 @@ Uso (Blender 5.2.3, numa CÓPIA do .blend):
 
 from __future__ import annotations
 
+import math
+
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
@@ -71,6 +73,42 @@ def preparar(obj, alvo_verts: int = 35000, dist_duplicados: float = 0.0008, lado
     resumo["verts_depois"] = len(obj.data.vertices)
     resumo["bordas_abertas"] = bordas_abertas(obj)
     return resumo
+
+
+def alisar(obj, repeticoes: int = 12, lambda_: float = 0.8, angulo_borda: float = 70.0,
+           peso_borda: float = 0.15, normais_ponderadas: bool = False) -> int:
+    """Tira o ruído "de pedra amassada" do Tripo sem refazer a malha (mantém UV e a separação das
+    partes): Laplacian Smooth com volume preservado, mais fraco nos vértices de arestas vivas
+    (bainhas, golas, punhos: ângulo diedral > ``angulo_borda``) e nas bordas abertas. Depois shade
+    smooth e, se pedido, normais ponderadas (normais próprias assadas ficam erradas depois que a peça é
+    deformada no vestir; ``vestir_peca.ligar`` põe um Weighted Normal vivo depois do Armature). Devolve quantos vértices ficaram protegidos."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    lim = math.radians(angulo_borda)
+    borda = {v.index for e in bm.edges if e.is_boundary or (e.is_manifold and e.calc_face_angle(0) > lim)
+             for v in e.verts}
+    n = len(bm.verts)
+    bm.free()
+    grupo = obj.vertex_groups.get("_alisar") or obj.vertex_groups.new(name="_alisar")
+    grupo.add(list(range(n)), 1.0, "REPLACE")
+    if borda:
+        grupo.add(sorted(borda), peso_borda, "REPLACE")
+    mod = obj.modifiers.new("alisar", "LAPLACIANSMOOTH")
+    mod.iterations = repeticoes
+    mod.lambda_factor = lambda_
+    mod.lambda_border = 0.0
+    mod.use_volume_preserve = True
+    mod.use_normalized = True
+    mod.vertex_group = grupo.name
+    aplicar_modificadores(obj)
+    obj.vertex_groups.remove(obj.vertex_groups["_alisar"])
+    obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
+    if normais_ponderadas:
+        wn = obj.modifiers.new("normais", "WEIGHTED_NORMAL")
+        wn.keep_sharp = True
+        aplicar_modificadores(obj)
+    obj.data.update()
+    return len(borda)
 
 
 def _verts_do_grupo(corpo, nome: str, minimo: float = 0.5) -> list[Vector]:

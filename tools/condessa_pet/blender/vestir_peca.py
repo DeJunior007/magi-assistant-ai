@@ -131,11 +131,18 @@ def posar_A(esq, angulo_graus: float = 55.0) -> None:
 
 
 def copiar_corpo_avaliado(corpo, nome: str = "_corpo_A"):
-    """Objeto novo com a malha do corpo avaliada na pose atual (mundo) e os mesmos grupos de vértice."""
+    """Objeto novo com a malha do corpo avaliada na pose atual (mundo) e os mesmos grupos de vértice.
+
+    Modificadores Mask do corpo (pele escondida sob roupas já vestidas) ficam desligados na cópia."""
+    mascaras = [m for m in corpo.modifiers if m.type == "MASK" and m.show_viewport]
+    for m in mascaras:
+        m.show_viewport = False
     dg = bpy.context.evaluated_depsgraph_get()
     malha = bpy.data.meshes.new_from_object(
         corpo.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg
     )
+    for m in mascaras:
+        m.show_viewport = True
     malha.transform(corpo.matrix_world)
     velho = bpy.data.objects.get(nome)
     if velho is not None:
@@ -325,6 +332,8 @@ def ligar(peca, esq) -> None:
     mod.object = esq
     mod.use_deform_preserve_volume = True
     mod.use_vertex_groups = True
+    if not peca.modifiers.get("normais"):  # normais ponderadas na malha já deformada (vem depois do Armature)
+        peca.modifiers.new("normais", "WEIGHTED_NORMAL").keep_sharp = True
     while peca.modifiers[0] != mod:  # o Armature vem antes do contorno (Solidify)
         peca.modifiers.move(peca.modifiers.find(mod.name), 0)
     mw = peca.matrix_world.copy()
@@ -335,8 +344,12 @@ def ligar(peca, esq) -> None:
 
 # ---------------------------------------------------------------- funções principais
 def vestir(peca, corpo, esqueleto, angulo_bracos_graus: float = 55.0, folga: float = 0.007,
-           altura_topo: float | None = None) -> dict:
-    """Veste a peça (já preparada) no corpo; devolve um resumo das medidas."""
+           altura_topo: float | None = None, alisar_depois: int = 4) -> dict:
+    """Veste a peça (já preparada) no corpo; devolve um resumo das medidas.
+
+    ``alisar_depois``: repetições de Laplacian Smooth depois do empurrão (o empurrão vértice a vértice
+    amassa a superfície), seguidas de um empurrão curto para devolver o que o alisamento puxou para
+    dentro da pele. 0 desliga."""
     acao = _guardar_pose(esqueleto)
     try:
         posar_A(esqueleto, angulo_bracos_graus)
@@ -346,6 +359,11 @@ def vestir(peca, corpo, esqueleto, angulo_bracos_graus: float = 55.0, folga: flo
         resumo = {"fatias_pernas": ajustar_pernas(peca, corpo_a, esqueleto),
                   "alargamento_tronco": alargar_tronco(peca, corpo_a, folga)}
         resumo["empurrados"] = empurrar_para_fora(peca, corpo_a, folga)
+        if alisar_depois:
+            from preparar_peca import alisar
+
+            alisar(peca, repeticoes=alisar_depois, lambda_=0.5, normais_ponderadas=False)
+            resumo["empurrados_depois_de_alisar"] = empurrar_para_fora(peca, corpo_a, folga, passadas=2)
         transferir_pesos(peca, corpo_a)
         levar_para_repouso(peca, esqueleto, matrizes_a)
     finally:

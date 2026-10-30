@@ -11,12 +11,19 @@ import pytest
 PASTA = Path(__file__).resolve().parents[2] / "tools" / "condessa_pet" / "blender"
 
 FUNCOES = {
-    "preparar_peca.py": {"preparar": ["obj", "alvo_verts"], "remover_mascara_rosto": ["obj_cabelo"]},
+    "preparar_peca.py": {
+        "preparar": ["obj", "alvo_verts"],
+        "alisar": ["obj", "repeticoes", "lambda_"],
+        "remover_mascara_rosto": ["obj_cabelo"],
+    },
     "vestir_peca.py": {
         "vestir": ["peca", "corpo", "esqueleto", "angulo_bracos_graus", "folga"],
         "vestir_cabelo": ["cabelo", "corpo", "esqueleto"],
     },
-    "toon.py": {"aplicar_toon": ["obj", "paleta"]},
+    "toon.py": {
+        "aplicar_toon": ["obj", "paleta"],
+        "chapar_por_face": ["obj", "amostras", "iteracoes", "ilha_minima"],
+    },
 }
 
 
@@ -50,6 +57,13 @@ def test_padroes() -> None:
     assert _default("preparar_peca.py", "preparar", "lados_buraco") == 12
     assert _default("vestir_peca.py", "vestir", "angulo_bracos_graus") == 55.0
     assert _default("vestir_peca.py", "vestir", "folga") == 0.007
+    assert _default("vestir_peca.py", "vestir", "alisar_depois") == 4
+    assert _default("preparar_peca.py", "alisar", "normais_ponderadas") is False
+
+
+def test_corpo_avaliado_ignora_mascara() -> None:
+    texto = (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
+    assert 'm.type == "MASK"' in texto
 
 
 def test_paleta_condessa() -> None:

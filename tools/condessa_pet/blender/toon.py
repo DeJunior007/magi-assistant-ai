@@ -170,3 +170,114 @@ def aplicar_toon(obj, paleta: list[str] | None = None, espessura: float = 0.0025
     sol.use_even_offset = False  # com offset uniforme, cantos agudos do Tripo viram espinhos
     sol.material_offset = len(mats) - 1  # índices acima do último caem no contorno
     return nomes
+
+
+def _rotulos_por_face(obj, img, amostras: dict[str, list[str]]) -> tuple[np.ndarray, list[str]]:
+    """Cor de destino (índice em ``destinos``) de cada face: média da textura nos cantos e no centro
+    da UV, classificada pela amostra mais próxima (Lab)."""
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)[..., :3]
+    if img.is_float:
+        px = linear_para_srgb(px)
+    me = obj.data
+    uv = np.empty(len(me.loops) * 2)
+    me.uv_layers.active.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    inicio = np.empty(len(me.polygons), dtype=np.int64)
+    me.polygons.foreach_get("loop_start", inicio)
+    total = np.empty(len(me.polygons), dtype=np.int64)
+    me.polygons.foreach_get("loop_total", total)
+    face = np.repeat(np.arange(len(me.polygons)), total)
+    centro = np.zeros((len(me.polygons), 2))
+    np.add.at(centro, face, uv)
+    centro /= total[:, None]
+
+    def amostrar(u):
+        x = np.clip((u[:, 0] % 1.0) * w, 0, w - 1).astype(int)
+        y = np.clip((u[:, 1] % 1.0) * h, 0, h - 1).astype(int)
+        return px[y, x]
+
+    cor = np.zeros((len(me.polygons), 3))
+    np.add.at(cor, face, amostrar(uv))
+    cor = (cor + amostrar(centro) * total[:, None]) / (2 * total[:, None])
+    destinos = list(amostras)
+    fontes = [(i, f) for i, d in enumerate(destinos) for f in amostras[d]]
+    pal = np.array([hex_para_srgb(f) for _, f in fontes])
+    qual = np.array([i for i, _ in fontes])
+    return qual[mais_proxima(cor, pal)], destinos
+
+
+def _filtro_maioria(obj, rot: np.ndarray, n: int, iteracoes: int, ilha_minima: int = 1) -> np.ndarray:
+    """Cada face fica com a cor mais comum entre ela e as vizinhas por aresta (tira os salpicos)."""
+    me = obj.data
+    total = np.empty(len(me.polygons), dtype=np.int64)
+    me.polygons.foreach_get("loop_total", total)
+    face = np.repeat(np.arange(len(me.polygons)), total)
+    aresta = np.empty(len(me.loops), dtype=np.int64)
+    me.loops.foreach_get("edge_index", aresta)
+    ordem = np.argsort(aresta, kind="stable")
+    a, f = aresta[ordem], face[ordem]
+    par = np.nonzero(a[1:] == a[:-1])[0]
+    fa, fb = f[par], f[par + 1]
+    for _ in range(iteracoes):
+        voto = np.zeros((len(rot), n))
+        voto[np.arange(len(rot)), rot] = 1.5
+        np.add.at(voto, (fa, rot[fb]), 1)
+        np.add.at(voto, (fb, rot[fa]), 1)
+        rot = voto.argmax(1)
+    return _sem_ilhas(rot, n, fa, fb, ilha_minima)
+
+
+def _sem_ilhas(rot: np.ndarray, n: int, fa: np.ndarray, fb: np.ndarray, ilha_minima: int) -> np.ndarray:
+    """Ilhas (faces vizinhas da mesma cor) com menos de ``ilha_minima`` faces viram a cor vizinha
+    mais comum (manchas soltas de dourado na saia etc.)."""
+    if ilha_minima <= 1:
+        return rot
+    for _ in range(3):
+        mesma = rot[fa] == rot[fb]
+        a, b = fa[mesma], fb[mesma]
+        comp = np.arange(len(rot))
+        while True:  # rótulo do componente = menor índice de face (propagação até estabilizar)
+            m = np.minimum(comp[a], comp[b])
+            novo = comp.copy()
+            np.minimum.at(novo, a, m)
+            np.minimum.at(novo, b, m)
+            novo = novo[novo]
+            if np.array_equal(novo, comp):
+                break
+            comp = novo
+        tam = np.bincount(comp, minlength=len(rot))[comp]
+        pequena = tam < ilha_minima
+        if not pequena.any():
+            break
+        voto = np.zeros((len(rot), n))
+        borda = rot[fa] != rot[fb]
+        np.add.at(voto, (comp[fa[borda]], rot[fb[borda]]), 1)
+        np.add.at(voto, (comp[fb[borda]], rot[fa[borda]]), 1)
+        troca = pequena & (voto[comp].sum(1) > 0)
+        rot = np.where(troca, voto[comp].argmax(1), rot)
+    return rot
+
+
+def chapar_por_face(obj, amostras: dict[str, list[str]], iteracoes: int = 2, ilha_minima: int = 40,
+                    espessura: float = 0.0025, limiar: float = 0.35) -> dict[str, int]:
+    """Versão "limpa" do toon: cada face recebe UMA cor chapada da paleta (material toon sem textura),
+    escolhida pela textura do Tripo nas amostras de ``amostras`` ({destino: [cores da textura]}) e
+    limpa por filtro de maioria entre faces vizinhas e sem ilhas menores que ``ilha_minima`` faces.
+    Devolve quantas faces ficaram com cada cor."""
+    no, _ = _textura_base(obj.data.materials[0] if len(obj.data.materials) else None)
+    if no is None:
+        raise ValueError(f"{obj.name}: sem textura base para classificar as faces")
+    rot, destinos = _rotulos_por_face(obj, no.image, amostras)
+    rot = _filtro_maioria(obj, rot, len(destinos), iteracoes, ilha_minima)
+    mats = obj.data.materials
+    mats.clear()
+    for d in destinos:
+        cor = tuple(srgb_para_linear(hex_para_srgb(d)))
+        mats.append(material_toon(f"toon.{obj.name}.{d.lstrip('#')}", [d], None, cor, limiar))
+    obj.data.polygons.foreach_set("material_index", rot.astype(np.int32))
+    obj.data.update()
+    aplicar_toon(obj, list(amostras), espessura, limiar)
+    return {d: int((rot == i).sum()) for i, d in enumerate(destinos)}
