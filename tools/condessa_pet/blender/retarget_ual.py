@@ -33,15 +33,15 @@ def _ordem(arm) -> list[str]:
     return saida
 
 
-def transferir(nome_acao: str, origem, destino, passo: int = 1):
-    """Assa a ação ``nome_acao`` da origem como ``UAL_<nome>`` no destino; devolve (ação, faixa)."""
+def transferir(nome_acao: str, origem, destino, passo: int = 1, prefixo: str = "UAL_"):
+    """Assa a ação ``nome_acao`` da origem como ``<prefixo><nome>`` no destino; devolve (ação, faixa)."""
     cena = bpy.context.scene
     acao = bpy.data.actions[nome_acao]
     origem.animation_data_create()
     origem.animation_data.action = acao
     f0, f1 = (int(x) for x in acao.frame_range)
 
-    nova = bpy.data.actions.new("UAL_" + nome_acao)
+    nova = bpy.data.actions.new(prefixo + nome_acao)
     destino.animation_data_create()
     destino.animation_data.action = nova
 
