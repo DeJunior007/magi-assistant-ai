@@ -69,7 +69,15 @@ def test_padroes() -> None:
 
 def test_corpo_avaliado_ignora_mascara() -> None:
     texto = (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
-    assert 'm.type == "MASK"' in texto
+    assert 'm.type in ("MASK", "SOLIDIFY")' in texto
+
+
+def test_vestir_por_cima_e_rotulos_prontos() -> None:
+    vestir = (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
+    assert "def superficie_de_colisao(" in vestir
+    assert "por_cima: tuple = ()" in vestir and "posicionada: bool = False" in vestir
+    preparar = (PASTA / "preparar_peca.py").read_text(encoding="utf-8")
+    assert "rotulos: tuple | None = None" in preparar
 
 
 def test_paleta_condessa() -> None:
