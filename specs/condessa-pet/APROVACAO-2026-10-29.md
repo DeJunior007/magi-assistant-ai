@@ -48,3 +48,15 @@ O concept final aprovado por ele vira a referência do modelo e das texturas.
   e de **uso pessoal**. Ele vira a **base da modelagem** e foi extraído em
   `~/.local/share/magi/condessa-pet/blender/ref-cute-anime-girl/`. Nunca vai para o repo, que é
   público.
+
+## Estilo de render (decisão do Pedro, 2026-10-30)
+- **Formas 3D sem textura detalhada**, como em *Guerreiras do K-Pop* (KPop Demon Hunters). A geometria
+  vem do Tripo **sem textura** (20 créditos, não 30). Cada peça leva **cor chapada da paleta**, com
+  sombreado toon (cel shading) e contorno.
+- **Rosto em camadas 2D, "colagem":** olhos (íris, brilhos, cílios em `concepts/condessa-pet/10..17`),
+  sobrancelhas e boca são planos/decalques sobre uma cabeça lisa. A **expressão é a troca de
+  camada**: olho aberto, fechado, ^, piscadinha; bocas da fala e de humor. Nada de blendshape de rosto.
+- **Peças separadas para trocar conforme o humor:** corpo, roupa padrão (uma peça), kigurumi (uma
+  peça), cabelo solto e cabelo maria-chiquinhas.
+- Imagens de entrada (frente e costas de cada peça) em
+  `~/.local/share/magi/condessa-pet/blender/tripo-entrada/`.
