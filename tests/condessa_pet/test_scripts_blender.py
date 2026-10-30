@@ -1,0 +1,69 @@
+"""Testes estáticos dos scripts Blender da Condessa pet (sem Blender: só compilação e assinaturas)."""
+
+from __future__ import annotations
+
+import ast
+import py_compile
+from pathlib import Path
+
+import pytest
+
+PASTA = Path(__file__).resolve().parents[2] / "tools" / "condessa_pet" / "blender"
+
+FUNCOES = {
+    "preparar_peca.py": {"preparar": ["obj", "alvo_verts"], "remover_mascara_rosto": ["obj_cabelo"]},
+    "vestir_peca.py": {
+        "vestir": ["peca", "corpo", "esqueleto", "angulo_bracos_graus", "folga"],
+        "vestir_cabelo": ["cabelo", "corpo", "esqueleto"],
+    },
+    "toon.py": {"aplicar_toon": ["obj", "paleta"]},
+}
+
+
+@pytest.mark.parametrize("nome", sorted(p.name for p in PASTA.glob("*.py")))
+def test_compila(nome: str) -> None:
+    py_compile.compile(str(PASTA / nome), doraise=True)
+
+
+@pytest.mark.parametrize("arquivo", sorted(FUNCOES))
+def test_assinaturas(arquivo: str) -> None:
+    arvore = ast.parse((PASTA / arquivo).read_text(encoding="utf-8"))
+    defs = {n.name: n for n in arvore.body if isinstance(n, ast.FunctionDef)}
+    for func, params in FUNCOES[arquivo].items():
+        assert func in defs, f"{arquivo}: falta {func}"
+        args = [a.arg for a in defs[func].args.args]
+        assert args[: len(params)] == params, f"{func}: {args}"
+
+
+def _default(arquivo: str, func: str, param: str):
+    arvore = ast.parse((PASTA / arquivo).read_text(encoding="utf-8"))
+    f = next(n for n in arvore.body if isinstance(n, ast.FunctionDef) and n.name == func)
+    args = f.args.args
+    nomes = [a.arg for a in args[len(args) - len(f.args.defaults):]]
+    defaults = dict(zip(nomes, f.args.defaults, strict=True))
+    return ast.literal_eval(defaults[param])
+
+
+def test_padroes() -> None:
+    assert _default("preparar_peca.py", "preparar", "alvo_verts") == 35000
+    assert _default("preparar_peca.py", "preparar", "dist_duplicados") == 0.0008
+    assert _default("preparar_peca.py", "preparar", "lados_buraco") == 12
+    assert _default("vestir_peca.py", "vestir", "angulo_bracos_graus") == 55.0
+    assert _default("vestir_peca.py", "vestir", "folga") == 0.007
+
+
+def test_paleta_condessa() -> None:
+    arvore = ast.parse((PASTA / "toon.py").read_text(encoding="utf-8"))
+    alvo = next(
+        n for n in arvore.body if isinstance(n, ast.Assign) and n.targets[0].id == "PALETA_CONDESSA"
+    )
+    paleta = ast.literal_eval(alvo.value)
+    esperadas = ("#3B2A24", "#5A4036", "#4A7BD0", "#1E2A4A", "#F2F2F5", "#C98A2E", "#7A4A12")
+    for cor in (*esperadas, "#F2DDD3", "#1A1A1F"):
+        assert cor in paleta
+
+
+def test_vestir_nao_salva_por_cima() -> None:
+    texto = (PASTA / "vestir_peca.py").read_text(encoding="utf-8")
+    assert "não pode ser o arquivo de entrada" in texto
+    assert "copy=True" in texto
