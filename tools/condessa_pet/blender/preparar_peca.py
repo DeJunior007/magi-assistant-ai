@@ -251,7 +251,8 @@ def rotular_partes(obj, esq, cor_cinto: str = "3B2A24", cor_pingente: str = "4A7
 
 def separar_por_cor(obj, esq, prefixo: str = "vestido", colecao: str | None = None,
                     estender: dict | None = None, recuo: float = 0.002, saliencia: dict | None = None,
-                    nome_inteiro: str | None = None, **rotulo) -> dict[str, int]:
+                    nome_inteiro: str | None = None, rotulos: tuple | None = None,
+                    **rotulo) -> dict[str, int]:
     """Separa uma peça chapada em objetos ``<prefixo>.<parte>`` (tronco, saia, cinto, pingente,
     meia, botas) numa collection ``colecao`` (padrão: nome da peça). Cada parte é uma cópia da peça
     (mesmos grupos de vértices, Armature, normais e contorno) só com as suas faces.
@@ -260,10 +261,12 @@ def separar_por_cor(obj, esq, prefixo: str = "vestido", colecao: str | None = No
     vizinha (99 = a vizinha toda; tapa o buraco que o pingente deixa na saia), recuados ``recuo``
     para dentro e pintados com a cor principal da parte. ``saliencia`` empurra partes para fora
     (o cinto fica por cima do vestido). A peça original fica oculta como ``nome_inteiro``.
+    ``rotulos`` = (parte de cada face, nomes das partes) dados prontos para outras peças (ex.: blusa
+    em corpo/forro); sem ele, as partes do vestido vêm de ``rotular_partes``.
     Devolve quantas faces cada parte ficou (com as estendidas)."""
     estender = ESTENDER if estender is None else estender
     saliencia = {"cinto": 0.0015, "pingente": 0.001} if saliencia is None else saliencia
-    rot, nomes, _ = rotular_partes(obj, esq, **rotulo)
+    rot, nomes = rotulos if rotulos is not None else rotular_partes(obj, esq, **rotulo)[:2]
     me = obj.data
     fa, fb = _pares_de_faces(me)
     nv = len(me.vertices)

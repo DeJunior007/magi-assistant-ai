@@ -133,8 +133,9 @@ def posar_A(esq, angulo_graus: float = 55.0) -> None:
 def copiar_corpo_avaliado(corpo, nome: str = "_corpo_A"):
     """Objeto novo com a malha do corpo avaliada na pose atual (mundo) e os mesmos grupos de vértice.
 
-    Modificadores Mask do corpo (pele escondida sob roupas já vestidas) ficam desligados na cópia."""
-    mascaras = [m for m in corpo.modifiers if m.type == "MASK" and m.show_viewport]
+    Modificadores Mask (pele escondida sob roupas já vestidas) e Solidify (contorno toon, casca
+    invertida que confundiria o empurrão) ficam desligados na cópia."""
+    mascaras = [m for m in corpo.modifiers if m.type in ("MASK", "SOLIDIFY") and m.show_viewport]
     for m in mascaras:
         m.show_viewport = False
     dg = bpy.context.evaluated_depsgraph_get()
@@ -543,27 +544,57 @@ def seguir_coxas(esq, prefixo: str = "saia", influencia: float = 0.4, influencia
 
 
 # ---------------------------------------------------------------- funções principais
+def superficie_de_colisao(corpo_a, extras, nome: str = "_colisao_A"):
+    """Corpo-A + as peças já vestidas (``extras``, avaliadas na pose atual) num objeto só: a peça
+    nova é empurrada para fora de tudo (ex.: blusa por cima do vestido)."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(corpo_a.data)
+    for e in extras:
+        tmp = copiar_corpo_avaliado(e, "_extra_A")
+        bm.from_mesh(tmp.data)
+        bpy.data.objects.remove(tmp, do_unlink=True)
+    malha = bpy.data.meshes.new(nome)
+    bm.to_mesh(malha)
+    bm.free()
+    velho = bpy.data.objects.get(nome)
+    if velho is not None:
+        bpy.data.objects.remove(velho, do_unlink=True)
+    obj = bpy.data.objects.new(nome, malha)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.hide_render = True
+    obj.hide_set(True)
+    return obj
+
+
 def vestir(peca, corpo, esqueleto, angulo_bracos_graus: float = 55.0, folga: float = 0.007,
-           altura_topo: float | None = None, alisar_depois: int = 4) -> dict:
+           altura_topo: float | None = None, alisar_depois: int = 4, por_cima: tuple = (),
+           posicionada: bool = False) -> dict:
     """Veste a peça (já preparada) no corpo; devolve um resumo das medidas.
 
     ``alisar_depois``: repetições de Laplacian Smooth depois do empurrão (o empurrão vértice a vértice
     amassa a superfície), seguidas de um empurrão curto para devolver o que o alisamento puxou para
-    dentro da pele. 0 desliga."""
+    dentro da pele. 0 desliga. ``por_cima``: peças já vestidas que a nova cobre (a colisão vira corpo +
+    elas, avaliadas em A; os pesos continuam vindo só do corpo). ``posicionada``: a peça já foi posta
+    no lugar à mão (blusa, capa): pula o alinhamento pelo chão e o ajuste das pernas."""
     acao = _guardar_pose(esqueleto)
     try:
         posar_A(esqueleto, angulo_bracos_graus)
         matrizes_a = {pb.name: pb.matrix.copy() for pb in esqueleto.pose.bones}
         corpo_a = copiar_corpo_avaliado(corpo)
-        alinhar(peca, corpo_a, altura_topo)
-        resumo = {"fatias_pernas": ajustar_pernas(peca, corpo_a, esqueleto),
-                  "alargamento_tronco": alargar_tronco(peca, corpo_a, folga)}
-        resumo["empurrados"] = empurrar_para_fora(peca, corpo_a, folga)
+        colisao = superficie_de_colisao(corpo_a, por_cima) if por_cima else corpo_a
+        resumo = {}
+        if not posicionada:
+            alinhar(peca, corpo_a, altura_topo)
+            resumo["fatias_pernas"] = ajustar_pernas(peca, corpo_a, esqueleto)
+        resumo["alargamento_tronco"] = alargar_tronco(peca, corpo_a, folga)
+        resumo["empurrados"] = empurrar_para_fora(peca, colisao, folga)
         if alisar_depois:
             from preparar_peca import alisar
 
             alisar(peca, repeticoes=alisar_depois, lambda_=0.5, normais_ponderadas=False)
-            resumo["empurrados_depois_de_alisar"] = empurrar_para_fora(peca, corpo_a, folga, passadas=2)
+            resumo["empurrados_depois_de_alisar"] = empurrar_para_fora(peca, colisao, folga, passadas=2)
         transferir_pesos(peca, corpo_a)
         levar_para_repouso(peca, esqueleto, matrizes_a)
     finally:
