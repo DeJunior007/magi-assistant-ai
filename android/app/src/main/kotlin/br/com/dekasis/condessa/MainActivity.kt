@@ -5,13 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import br.com.dekasis.condessa.ui.AppCondessa
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,9 +41,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) tratarIntent(intent)
         enableEdgeToEdge()
         setContent {
-            Box(Modifier.fillMaxSize().background(Color(0xFF07060B)), contentAlignment = Alignment.Center) {
-                Text("Condessa", color = Color(0xFFEFE9F5))
-            }
+            AppCondessa((application as App).grafo, acaoInicial, ::consumirAcaoInicial)
         }
     }
 

@@ -290,7 +290,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M3 e CA-M18 verdes.
   - Paralelo: A3.3
 
-- [ ] **A4.2 Tela A** — tema (§3.1), tela A (§3.2: retrato, topo, faixa, legenda, onda, pílulas, base,
+- [x] **A4.2 Tela A** — tema (§3.1), tela A (§3.2: retrato, topo, faixa, legenda, onda, pílulas, base,
   teclado), faixas da §3.3, `FilaTexto`, `NavHost` com as rotas da §3.4 (telas da gaveta como stubs
   "dono: A4.3/A4.4"), paisagem.
   - Lê: spec §3.1–§3.4; brief (tela A); requirements R1.4, R3.2–R3.4, R9
@@ -661,3 +661,34 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `saida_audio`; a tela observa `MainActivity.acaoInicial` → `Acordar(VOICE_COMMAND)` +
   `consumirAcaoInicial()`. Sair de cena (`onStop`) desliga `setShowWhenLocked`/`setTurnScreenOn`, para o
   app não ficar exposto sobre o bloqueio.
+
+- **A4.2**: CA-M7 (fila) verde; **CA-M5 e CA-M6 só na parte JVM, sem Compose UI test** (`android-all` fora do
+  cache offline): `ModeloTelaATest` 13 (rótulos 4×3, faixas pela `MaquinaCondessa` real, botões ≥ 48 dp por
+  tabela, gesto, onda, idle), `ControleTelaATest` 21 (fila, rota, escuta, conexão, bloqueio). **Só compila,
+  nunca rodou:** todo o Compose (`TelaA`, `TelaAConectada`, `Navegacao`, paisagem, legenda com fonte 1,3×), o
+  `Intent` do Tailscale (`startActivity` no pacote; teste só confere a constante), o gesto no `pointerInput`
+  e toda a montagem real do `Grafo`. **Fora do *Escreve* (autorizado):** `Grafo.kt` (monta tudo; `ligar()`
+  liga `PortaBotao` e `saida_audio`; `Push.cofre/api`; DataStore `prefs` é `internal` aqui) e `App.kt`
+  (`TrabalhoVersao.agendar`). **Decisões:** `ControleTelaA` vive no `Grafo` (o botão do fone chega sem tela);
+  `RotaAudio.ligar` é `suspend` e o `rota` do `Orquestrador` não: a rota sobe antes do `acordar` e o wake
+  (que o `Orquestrador` trata sozinho) a sobe com o turno aberto, então **o 1º trecho de um turno por wake sai
+  no microfone do aparelho**. `/saude` vem de um decorador `SaudeVista` sobre o cliente (R3.4); fora de turno ele
+  manda no topo. Voz fora com `Conexao != OK`: o motivo vai à dica da base. `RECORD_AUDIO` é pedido aqui (ninguém
+  pedia). Gaveta mínima (`Navegacao.kt`) para as rotas ficarem alcançáveis. Pendências:
+  (1) **Botão BT com o app fechado não recebe resposta:** o `Orquestrador` só abre o SSE entre `aoVisivel`
+  e `aoFundo`, então o turno aberto pelo fone em segundo plano estoura os 50 s ("Ela não respondeu"). Soma à
+  pendência (4) da A3.3; decidir no F.
+  (2) **Fila:** item drenado cujo `POST` falha não volta à fila (o `Orquestrador` já devolveu `true` e a
+  frase vai à legenda). Só em memória: some com o processo.
+  (3) **A4.3:** `Orquestrador.outros` (`confirma`) sem ninguém ouvindo; `noticias` da pílula fixo em 0;
+  `Gaveta` e stubs; `RotaDeUrl` e o `EXTRA_URL` do push.
+  (4) **A4.4:** ao parear, chamar `grafo.controle.aoVisivel()` (com a tela aberta sem token, SSE e `/saude` não
+  sobem) e navegar para `telaA`; `saida_audio` lido como `alto_falante`/`auto` (a spec só diz `auto`: gravar
+  `alto_falante`); `RetratoCache.perguntaMovel` e "Baixar a arte" sem tela; pedido/faixa de `PermissaoInstalar`
+  (o botão "Atualizar" só chama `TrabalhoVersao.agora`).
+  (5) **A5.1:** `UpdateApp` segue com `ApiAyanami` própria (não é preciso para o bloqueio, troca em
+  `TrabalhoVersao.kt`). `Tocador` e `WakeWordOnnx.abrir` sobem na thread principal (ExoPlayer ao montar o
+  `Grafo`; sessões ONNX no `ligarEscuta`): medir no F.
+  (6) **Lint, CI vermelho:** `:app:lintDebug` falha só em `update/Instalador.kt:39` (`setRequestUpdateOwnership`
+  pede `ENFORCE_UPDATE_OWNERSHIP`), da A5.1 e anterior a esta tarefa; `android.yml` roda `lintDebug`, então o
+  CI do APK cai aí até alguém resolver (fora do *Escreve*). Sem erro de lint nos arquivos desta tarefa.
