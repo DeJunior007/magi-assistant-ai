@@ -300,7 +300,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M5, CA-M6 e CA-M7 (parte fila) verdes.
   - Paralelo: —
 
-- [ ] **A4.3 Gaveta, TV, notícias, tarefas, servidor, confirma** — §3.4 (gaveta e telas), R4, R5.2–R5.4,
+- [x] **A4.3 Gaveta, TV, notícias, tarefas, servidor, confirma** — §3.4 (gaveta e telas), R4, R5.2–R5.4,
   R3.5 (2 toques), `RotaDeUrl`, volume físico na TV.
   - Lê: spec §3.3 (linhas TV), §3.4; requirements R3.5, R4, R5.1–R5.4; Ayanami spec §2.2 (linhas casa/feed/tarefas/servidor)
   - Escreve: `android/app/src/main/**/ui/{gaveta,tv,noticias,tarefas,servidor,confirma}/*`, `android/app/src/main/**/ui/RotaDeUrl.kt`, testes deles
@@ -692,6 +692,31 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   (6) **Lint, CI vermelho:** `:app:lintDebug` falha só em `update/Instalador.kt:39` (`setRequestUpdateOwnership`
   pede `ENFORCE_UPDATE_OWNERSHIP`), da A5.1 e anterior a esta tarefa; `android.yml` roda `lintDebug`, então o
   CI do APK cai aí até alguém resolver (fora do *Escreve*). Sem erro de lint nos arquivos desta tarefa.
+
+- **A4.3**: CA-M8 e CA-M9 verdes em JVM puro, **sem Compose UI test** (`android-all` fora do cache offline):
+  `ControleTvTest` 11 (CA-M8 com Ayanami falsa que conta `casaAcao`; teclas de volume; vol ± a 200 ms em tempo
+  virtual), `RotaDeUrlTest` 5 (CA-M9), `ControleConfirmaTest` 7, `ControleNoticiasTest` 3, `ControleTarefasTest` 4,
+  `ControleServidorTest` 2. **Só compila, nunca rodou:** todo o Compose (`GavetaCondessa`, `TelaTv`, `TelaNoticias`,
+  `TelaTarefas`/`TelaTarefa`, `TelaServidor`, `TelaConfirma`, `Moldura`), o `onPreviewKeyEvent` das teclas de volume
+  (a `TelaTv` pede foco; conferir no F se o volume chega ao Compose antes do `AudioManager`), o segurar no
+  `pointerInput` e o `OuvirDestinos` (SSE `confirma`/`estado` pelo `Orquestrador.outros`; `Push.EXTRA_URL` lido do
+  `intent` e do `addOnNewIntentListener`, sem mexer na `MainActivity`). `Navegacao.kt`: só as linhas da A4.3 (sai a
+  linha dos stubs A4.3 e a `Gaveta` privada; entram `TelasGaveta`, `telasDaGaveta`, `OuvirDestinos`).
+  **Decisões:** controles das telas em `TelasGaveta`, lembrado na raiz (não no `Grafo`, fora do *Escreve*); a TV
+  segue os botões do PWA (`ayanami/pwa/telas/tv.js`: `tv.channel`/`tv.key`/`tv.text` por `args`, desligar manda
+  `confirmed=true` só no 2º toque, outro botão no meio desarma), `tv` = id; "Recusar" no cartão manda
+  `{"resposta":false}`; o push manda `/app/#/feed` (não `#/noticias`): o `RotaDeUrl` aceita os dois; última
+  visita do feed em `filesDir/cache/feed-visita.txt` (a §8.2 não tem chave para ela). Pendências (fora do
+  *Escreve*):
+  (1) **Pílula "Notícias · N"** segue em 0: `TelaAConectada` não passa `noticias`. Ligar com
+  `TelasGaveta.noticias.contarNovos()` ao abrir (precisa de um `StateFlow` no `Grafo` ou de `TelasGaveta` lá).
+  (2) **Pílula "TV da sala"** não usa a pref `tv_padrao` (o `Grafo.tvs` é só nomes) e a `TelaTv` também não a
+  recebe (`carregar(tvPadrao)` aceita; o `Grafo` guarda o DataStore `internal` sem expor `tv_padrao`).
+  (3) **Detalhe da tarefa** vem da lista: o `ClienteAyanami` não tem `GET /v1/tarefas/{id}` (`:rede`).
+  (4) **`/saude` sem `ultimo_backup`**: o `Saude` do `:rede` não tem o campo, então a tela Servidor mostra fila,
+  online e `ok`, sem o último backup do R5.4.
+  (5) **Confirma aberto pelo push** só tem o id: sem a descrição (o SSE não estava aberto), o cartão diz
+  "A Condessa pede a sua confirmação." até alguém guardar a descrição do aviso.
 
 - **A4.4**: CA-M26 verde em JVM puro (`HistoricoTest` 5, relógio e fuso falsos); parear testado **na lógica, sem
   Compose UI test** (`android-all` fora do cache offline): `ControleParearTest` 5 sobre a `ApiAyanami` real com

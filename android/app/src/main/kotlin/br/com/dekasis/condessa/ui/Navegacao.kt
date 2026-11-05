@@ -1,15 +1,8 @@
 package br.com.dekasis.condessa.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,6 +25,10 @@ import androidx.navigation.compose.rememberNavController
 import br.com.dekasis.condessa.AcaoInicial
 import br.com.dekasis.condessa.Grafo
 import br.com.dekasis.condessa.rede.logica.AvisoSessao
+import br.com.dekasis.condessa.ui.gaveta.GavetaCondessa
+import br.com.dekasis.condessa.ui.gaveta.OuvirDestinos
+import br.com.dekasis.condessa.ui.gaveta.TelasGaveta
+import br.com.dekasis.condessa.ui.gaveta.telasDaGaveta
 import br.com.dekasis.condessa.ui.ajustes.TelaAjustesConectada
 import br.com.dekasis.condessa.ui.ajustes.versaoDoApp
 import br.com.dekasis.condessa.ui.diagnostico.TelaDiagnostico
@@ -64,7 +60,6 @@ object Rotas {
 
     /** Telas ainda por fazer e quem faz. */
     val stubs = mapOf<String, String>(
-        TV to "A4.3", NOTICIAS to "A4.3", TAREFAS to "A4.3", TAREFA to "A4.3", SERVIDOR to "A4.3", CONFIRMA to "A4.3",
     )
 
     fun deDestino(d: DestinoPilula): String = when (d) {
@@ -105,6 +100,7 @@ fun AppCondessa(grafo: Grafo, acaoInicial: StateFlow<AcaoInicial>, consumirAcaoI
         }
     }
     var gaveta by rememberSaveable { mutableStateOf(false) }
+    val telas = remember { TelasGaveta(grafo) }
     TemaCondessa {
         NavHost(nav, startDestination = remember { if (grafo.pareado()) Rotas.TELA_A else Rotas.PAREAR }) {
             composable(Rotas.TELA_A) {
@@ -117,6 +113,7 @@ fun AppCondessa(grafo: Grafo, acaoInicial: StateFlow<AcaoInicial>, consumirAcaoI
                 )
             }
             Rotas.stubs.forEach { (rota, dono) -> composable(rota) { TelaStub(rota, dono) } }
+            telasDaGaveta(telas, nav) // A4.3: TV, notícias, tarefas, servidor, confirma
             // A4.4: ajustes, parear e diagnóstico
             composable(Rotas.AJUSTES) {
                 TelaAjustesConectada(
@@ -137,8 +134,9 @@ fun AppCondessa(grafo: Grafo, acaoInicial: StateFlow<AcaoInicial>, consumirAcaoI
             }
             composable(Rotas.DIAGNOSTICO) { TelaDiagnostico(grafo.medicoes, versaoDoApp(contexto)) }
         }
+        OuvirDestinos(grafo, telas, nav)
         if (gaveta) {
-            Gaveta(aoFechar = { gaveta = false }) { rota ->
+            GavetaCondessa(aoFechar = { gaveta = false }) { rota ->
                 gaveta = false
                 nav.navigate(rota)
             }
@@ -150,24 +148,6 @@ private fun irParaParear(nav: NavHostController) {
     nav.navigate(Rotas.PAREAR) {
         popUpTo(nav.graph.id) { inclusive = true }
         launchSingleTop = true
-    }
-}
-
-/** Gaveta mínima, para as rotas ficarem alcançáveis. dono: A4.3. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Gaveta(aoFechar: () -> Unit, aoEscolher: (String) -> Unit) {
-    ModalBottomSheet(onDismissRequest = aoFechar, containerColor = Cores.fundo1) {
-        Column {
-            Rotas.gaveta.forEach { (rotulo, rota) ->
-                Box(
-                    Modifier.fillMaxWidth().height(56.dp).clickable { aoEscolher(rota) }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(rotulo.uppercase(), style = Estilos.rotulo, color = Cores.lilas)
-                }
-            }
-        }
     }
 }
 
