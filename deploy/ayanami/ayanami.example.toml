@@ -97,3 +97,83 @@ ligado = false            # D7b
 servidor = "imap.exemplo.invalid"
 pastas = ["INBOX"]
 
+
+# ---------------------------------------------------------------- ideias-assistente (spec §1)
+# Tudo que depende de chave, URL ou hardware nasce desligado (DSI11). Segredos só no .env.
+
+[porteiro]
+ligado = true             # D11: único ligado de fábrica
+cota_dia = 6
+intervalo_min = 20
+teclado_rajada_por_s = 4
+ocioso_brecha_s = 90
+retencao_log_dias = 30
+
+[casa]
+cep = "00000-000"         # D1: o Pedro preenche no servidor (IF.1); nunca o real aqui
+uf = ""
+municipio = ""
+lat = 0.0                 # 3 casas (o que passar é arredondado na carga)
+lon = 0.0
+host_sonda = ""           # D2: "tv" ou "pc" (IF.2); vazio = sonda desligada
+histerese_s = 180
+
+[clima]
+ligado = false
+chuva_pct = 60
+calor_c = 33
+frio_c = 12
+vento_kmh = 40
+
+[agenda]
+ligado = false            # URLs em ICAL_URL e ICAL_ANIVERSARIOS_URL (.env)
+aviso_min = 60
+
+[desejos]
+ligado = false
+intervalo_h = 6
+lojas_no_pc = []          # D19
+
+[steam]
+ligado = false            # chave em ITAD_CHAVE (.env)
+steamid = "0"
+
+[tmdb]
+ligado = false            # chave em TMDB_CHAVE (.env)
+servicos = []             # ids de provedor BR (D7)
+
+[anilist]
+ligado = false            # token em ANILIST_TOKEN (.env)
+
+[lastfm]
+ligado = false            # chave em LASTFM_CHAVE (.env)
+usuario = ""
+
+[notas]
+teto_originais_gb = 5
+aviso_pct = 80
+dir_originais = "/dados/notas"   # cifrados com NOTAS_CHAVE_CIFRA (.env)
+
+[revisao]
+ligado = false
+por_dia = 5
+
+[gastos]
+ligado = false
+retencao_meses = 24
+
+[rastreio]
+ligado = false
+intervalo_h = 3
+parado_dias = 4
+
+[voz_humor]
+ligado = false            # D18: os valores saem do IF.10
+# [voz_humor.humor.exemplo]
+# mistura = "af_exemplo:0.5"
+# speed = 1.0
+# volume = 1.0
+
+[tuya]
+ligado = false            # D10: local_key em TUYA_CHAVES (.env)
+dispositivos = []         # {id = "...", nome = "...", ip = "..."}

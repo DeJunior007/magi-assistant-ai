@@ -641,3 +641,30 @@ S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
 - Pedido ao **condessa-pet**: roupa/postura por `presenca.estado` (foco, dormindo, assistindo).
 - Ideias "não perguntadas" da aprovação (assinaturas, remédio, L11–L13, L15–L17, A6–A8, A10, A11,
   A14–A16, P7, P10, P11, P15, P16) seguem fora; contas fixas (V★3) recusadas.
+- **I0.1 incompleta (2026-11-05): `[ ]` de propósito.** Dois itens do pacote exigem arquivo fora do
+  *Escreve*, então ficaram fora do commit para não deixar o `main` vermelho: (1) `EventoTipo` da §3
+  (CA-I6) exige regenerar `ayanami/app/elo.schema.json` (`python -m magi.elo.schema`; o
+  `tests/elo/test_mensagens.py::test_schema_deterministico_e_igual_ao_arquivo` compara o arquivo);
+  (2) `MODULOS` += `notas`, `listas`, `lazer`, `revisao` (CA-I7, CA-I8) exige mudar
+  `tests/ayanami/test_poda.py::test_roteadores_e_modulos_mcp`, que fixa a lista exata de 4 módulos. Os
+  quatro módulos stub já existem com `TOOLS` e `DONOS`, só não estão em `MODULOS`. Falta: liberar esses
+  dois arquivos no *Escreve* da I0.1 e aplicar `EventoTipo`, `MODULOS` e os casos em
+  `tests/elo/test_mensagens.py` e `tests/ayanami/test_mcp_escopos.py`. **IN1.1 e toda tarefa de tool MCP
+  dependem disso.**
+- **CA-I7 contradiz o D13 revisto (precisa do Pedro).** O CA pede "token `mcp` padrão lista
+  `memoria_buscar`", mas o padrão aprovado é `ler`, `tarefas`, `web`, sem `pessoal-ler`
+  (`specs/ayanami-plataforma/requirements.md` D13; `test_poda` e `test_config_plataforma` fixam isso). O
+  padrão não mudou: pôr `pessoal-ler` nele entregaria notas e diário ao modelo pago. Decisão: emendar o
+  CA para "token com `pessoal-ler`" ou o Pedro liberar `pessoal-ler` no token `mcp`.
+- Contrato da I0.1 além da tabela da §1: `ESCOPOS_MCP` += `pessoal-escrever` e tipo `"ints"` no
+  `_converter` (`[tmdb] servicos`), ambos em `ayanami/config.py` fora das seções novas; a tabela de
+  `[voz_humor]` se chama `humor`. Padrões que a §1 não fixa: `[casa]` nasce com `cep = "00000-000"`,
+  `uf`/`municipio` vazios, `lat`/`lon` 0.0 (D1, IF.1) e `host_sonda = ""` = sonda desligada (D2, IF.2).
+  `SEGREDOS_IDEIAS` não entra em `SEGREDOS_FRENTES`: segredo faltando não vira aviso a cada boot; a
+  tarefa dona pula com log (DSI11).
+- Tokens já pareados não ganham os escopos novos (`ESCOPOS_PADRAO` só vale no pareamento): ao ligar IN1.1
+  no node 2, `ayanami dispositivos escopos <id> +sinais +pessoal-escrever` (e `+gastos` no celular).
+- `IntentId.ESQUECE` (§13) colide na frase com `memory.forget`, que já atende "esquece isso" (R11.5): a
+  IP2.1 precisa decidir qual fica antes de pôr a frase no `intents.yaml`.
+- `tests/ayanami/test_fila.py::test_batendo_repete_pelo_relogio` falhou uma vez na suíte com outros agentes
+  rodando (conta 200 `sleep(0)`) e passou 3 de 3 isolado: flaky preexistente, não tocado.

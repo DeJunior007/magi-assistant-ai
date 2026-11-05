@@ -25,6 +25,8 @@ ESCOPOS_MCP = frozenset({
     "ler", "tarefas", "casa", "memoria-escrever",
     # ayanami-plataforma (spec §4, D13 revisto)
     "web", "pessoal-ler", "email-ler",
+    # ideias-assistente (spec §4, DSI3): fora do padrão; só por +pessoal-escrever no token
+    "pessoal-escrever",
 })
 ESCOPOS_MCP_PADRAO = ("ler", "tarefas", "web")  # D13 revisto
 
@@ -178,6 +180,119 @@ class Email:
     pastas: tuple[str, ...] = ("INBOX",)
 
 
+# ideias-assistente (spec §1, DSI11): tudo que depende de chave, URL ou hardware nasce desligado.
+
+
+@dataclass(frozen=True)
+class Porteiro:
+    ligado: bool = True  # D11: único ligado de fábrica
+    cota_dia: int = 6
+    intervalo_min: int = 20
+    teclado_rajada_por_s: int = 4
+    ocioso_brecha_s: int = 90
+    retencao_log_dias: int = 30
+
+
+@dataclass(frozen=True)
+class Casa:
+    """D1/D2: os valores reais vêm do Pedro (IF.1, IF.2); ``host_sonda=""`` = sonda desligada."""
+
+    cep: str = "00000-000"
+    uf: str = ""
+    municipio: str = ""
+    lat: float = 0.0
+    lon: float = 0.0
+    host_sonda: str = ""
+    histerese_s: int = 180
+
+    def __post_init__(self) -> None:  # D1: nunca guarda mais que 3 casas
+        object.__setattr__(self, "lat", round(self.lat, 3))
+        object.__setattr__(self, "lon", round(self.lon, 3))
+
+
+@dataclass(frozen=True)
+class Clima:
+    ligado: bool = False
+    chuva_pct: int = 60
+    calor_c: int = 33
+    frio_c: int = 12
+    vento_kmh: int = 40
+
+
+@dataclass(frozen=True)
+class Agenda:
+    ligado: bool = False
+    aviso_min: int = 60
+
+
+@dataclass(frozen=True)
+class Desejos:
+    ligado: bool = False
+    intervalo_h: int = 6
+    lojas_no_pc: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Steam:
+    ligado: bool = False
+    steamid: str = "0"
+
+
+@dataclass(frozen=True)
+class Tmdb:
+    ligado: bool = False
+    servicos: tuple[int, ...] = ()  # ids de provedor BR
+
+
+@dataclass(frozen=True)
+class Anilist:
+    ligado: bool = False
+
+
+@dataclass(frozen=True)
+class Lastfm:
+    ligado: bool = False
+    usuario: str = ""
+
+
+@dataclass(frozen=True)
+class Notas:
+    teto_originais_gb: int = 5
+    aviso_pct: int = 80
+    dir_originais: str = "/dados/notas"
+
+
+@dataclass(frozen=True)
+class Revisao:
+    ligado: bool = False
+    por_dia: int = 5
+
+
+@dataclass(frozen=True)
+class Gastos:
+    ligado: bool = False
+    retencao_meses: int = 24
+
+
+@dataclass(frozen=True)
+class Rastreio:
+    ligado: bool = False
+    intervalo_h: int = 3
+    parado_dias: int = 4
+
+
+@dataclass(frozen=True)
+class VozHumor:
+    ligado: bool = False
+    humor: Mapping[str, Any] = field(default_factory=dict)  # humor → {mistura, speed, volume} (IF.10)
+
+
+@dataclass(frozen=True)
+class Tuya:
+    ligado: bool = False
+    dispositivos: tuple[Mapping[str, Any], ...] = ()  # {id, nome, ip}; local_key só no .env
+
+
 @dataclass(frozen=True)
 class AyanamiConfig:
     geral: Geral
@@ -198,6 +313,21 @@ class AyanamiConfig:
     llm_local: LlmLocal = field(default_factory=LlmLocal)
     noite: Noite = field(default_factory=Noite)
     email: Email = field(default_factory=Email)
+    porteiro: Porteiro = field(default_factory=Porteiro)
+    casa: Casa = field(default_factory=Casa)
+    clima: Clima = field(default_factory=Clima)
+    agenda: Agenda = field(default_factory=Agenda)
+    desejos: Desejos = field(default_factory=Desejos)
+    steam: Steam = field(default_factory=Steam)
+    tmdb: Tmdb = field(default_factory=Tmdb)
+    anilist: Anilist = field(default_factory=Anilist)
+    lastfm: Lastfm = field(default_factory=Lastfm)
+    notas: Notas = field(default_factory=Notas)
+    revisao: Revisao = field(default_factory=Revisao)
+    gastos: Gastos = field(default_factory=Gastos)
+    rastreio: Rastreio = field(default_factory=Rastreio)
+    voz_humor: VozHumor = field(default_factory=VozHumor)
+    tuya: Tuya = field(default_factory=Tuya)
 
 
 # --------------------------------------------------------------------------- validação
@@ -275,7 +405,45 @@ def _strs_nao_vazias(v: tuple[str, ...]) -> str | None:
     return "item vazio" if any(not x.strip() for x in v) else None
 
 
-# tipo: bool | int | float | str | "strs" (lista de str → tupla) | "tabela" (dict) | "tabelas" (lista de dict)
+_CEP_RE = re.compile(r"^\d{5}-\d{3}$")
+_UF_RE = re.compile(r"^[A-Z]{2}$")
+_STEAMID_RE = re.compile(r"^\d{1,20}$")
+
+
+def _cep(v: str) -> str | None:
+    return None if _CEP_RE.match(v) else "esperado 00000-000"
+
+
+def _uf(v: str) -> str | None:
+    return None if not v or _UF_RE.match(v) else "esperadas 2 letras maiúsculas"
+
+
+def _host_sonda(v: str) -> str | None:
+    return None if v in ("", "tv", "pc") else "esperado tv, pc ou vazio (desligada)"
+
+
+def _steamid(v: str) -> str | None:
+    return None if _STEAMID_RE.match(v) else "esperado só dígitos"
+
+
+def _ints_positivos(v: tuple[int, ...]) -> str | None:
+    return "esperados inteiros > 0" if any(x <= 0 for x in v) else None
+
+
+def _humores(v: Mapping[str, Any]) -> str | None:
+    for humor, valores in v.items():
+        if not isinstance(valores, dict) or set(valores) != {"mistura", "speed", "volume"}:
+            return f"{humor}: esperado {{mistura, speed, volume}}"
+    return None
+
+
+def _dispositivos_tuya(v: tuple[Mapping[str, Any], ...]) -> str | None:
+    return "cada dispositivo precisa de id, nome e ip" if any(
+        set(d) != {"id", "nome", "ip"} for d in v) else None
+
+
+# tipo: bool | int | float | str | "strs" (lista de str → tupla) | "ints" (lista de int → tupla)
+#       | "tabela" (dict) | "tabelas" (lista de dict)
 _Campo = tuple[Any, Any, Callable[[Any], str | None] | None]
 
 _ESQUEMA: dict[str, tuple[type, dict[str, _Campo]]] = {
@@ -399,6 +567,73 @@ _ESQUEMA: dict[str, tuple[type, dict[str, _Campo]]] = {
             "pastas": ("strs", ("INBOX",), _strs_nao_vazias),
         },
     ),
+    # ideias-assistente (spec §1)
+    "porteiro": (
+        Porteiro,
+        {
+            "ligado": (bool, True, None),
+            "cota_dia": (int, 6, _faixa(0)),
+            "intervalo_min": (int, 20, _faixa(0)),
+            "teclado_rajada_por_s": (int, 4, _faixa(1)),
+            "ocioso_brecha_s": (int, 90, _faixa(0)),
+            "retencao_log_dias": (int, 30, _faixa(1)),
+        },
+    ),
+    "casa": (
+        Casa,
+        {
+            "cep": (str, "00000-000", _cep),
+            "uf": (str, "", _uf),
+            "municipio": (str, "", None),
+            "lat": (float, 0.0, _faixa(-90, 90)),
+            "lon": (float, 0.0, _faixa(-180, 180)),
+            "host_sonda": (str, "", _host_sonda),
+            "histerese_s": (int, 180, _faixa(0)),
+        },
+    ),
+    "clima": (
+        Clima,
+        {
+            "ligado": (bool, False, None),
+            "chuva_pct": (int, 60, _faixa(0, 100)),
+            "calor_c": (int, 33, None),
+            "frio_c": (int, 12, None),
+            "vento_kmh": (int, 40, _faixa(0)),
+        },
+    ),
+    "agenda": (Agenda, {"ligado": (bool, False, None), "aviso_min": (int, 60, _faixa(0))}),
+    "desejos": (
+        Desejos,
+        {
+            "ligado": (bool, False, None),
+            "intervalo_h": (int, 6, _faixa(1)),
+            "lojas_no_pc": ("strs", (), _strs_nao_vazias),
+        },
+    ),
+    "steam": (Steam, {"ligado": (bool, False, None), "steamid": (str, "0", _steamid)}),
+    "tmdb": (Tmdb, {"ligado": (bool, False, None), "servicos": ("ints", (), _ints_positivos)}),
+    "anilist": (Anilist, {"ligado": (bool, False, None)}),
+    "lastfm": (Lastfm, {"ligado": (bool, False, None), "usuario": (str, "", None)}),
+    "notas": (
+        Notas,
+        {
+            "teto_originais_gb": (int, 5, _faixa(1)),
+            "aviso_pct": (int, 80, _faixa(1, 100)),
+            "dir_originais": (str, "/dados/notas", _absoluto),
+        },
+    ),
+    "revisao": (Revisao, {"ligado": (bool, False, None), "por_dia": (int, 5, _faixa(1))}),
+    "gastos": (Gastos, {"ligado": (bool, False, None), "retencao_meses": (int, 24, _faixa(1))}),
+    "rastreio": (
+        Rastreio,
+        {
+            "ligado": (bool, False, None),
+            "intervalo_h": (int, 3, _faixa(1)),
+            "parado_dias": (int, 4, _faixa(1)),
+        },
+    ),
+    "voz_humor": (VozHumor, {"ligado": (bool, False, None), "humor": ("tabela", {}, _humores)}),
+    "tuya": (Tuya, {"ligado": (bool, False, None), "dispositivos": ("tabelas", (), _dispositivos_tuya)}),
 }
 
 
@@ -430,6 +665,10 @@ def _converter(caminho: str, tipo: Any, v: Any) -> Any:
         if isinstance(v, list) and all(isinstance(x, str) for x in v):
             return tuple(v)
         raise ConfigError(caminho, "esperada lista de textos")
+    if tipo == "ints":
+        if isinstance(v, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in v):
+            return tuple(v)
+        raise ConfigError(caminho, "esperada lista de inteiros")
     if tipo == "tabela":
         if isinstance(v, dict):
             return dict(v)
@@ -518,7 +757,20 @@ SEGREDOS_SO_COMPOSE = ("MINIFLUX_DB_SENHA", "SEARXNG_SECRET", "BESZEL_AGENTE_CHA
 SEGREDOS_PLATAFORMA = (
     tuple(dict.fromkeys(n for ns in SEGREDOS_FRENTES.values() for n in ns)) + SEGREDOS_SO_COMPOSE
 )
-NOMES_SEGREDOS = SEGREDOS_SEMPRE + SEGREDOS_NUVEM_LLM + SEGREDOS_PUSH + SEGREDOS_BACKUP + SEGREDOS_PLATAFORMA
+# ideias-assistente (spec §1, DSI11): frente sem o segredo fica desligada e a tarefa dona pula com log.
+SEGREDOS_IDEIAS: Mapping[str, tuple[str, ...]] = {
+    "agenda": ("ICAL_URL", "ICAL_ANIVERSARIOS_URL"),
+    "steam": ("ITAD_CHAVE",),
+    "tmdb": ("TMDB_CHAVE",),
+    "anilist": ("ANILIST_TOKEN",),
+    "lastfm": ("LASTFM_CHAVE",),
+    "notas": ("NOTAS_CHAVE_CIFRA",),
+    "tuya": ("TUYA_CHAVES",),
+}
+NOMES_SEGREDOS = (
+    SEGREDOS_SEMPRE + SEGREDOS_NUVEM_LLM + SEGREDOS_PUSH + SEGREDOS_BACKUP + SEGREDOS_PLATAFORMA
+    + tuple(n for ns in SEGREDOS_IDEIAS.values() for n in ns)
+)
 
 
 def segredos_obrigatorios(cfg: AyanamiConfig) -> tuple[str, ...]:

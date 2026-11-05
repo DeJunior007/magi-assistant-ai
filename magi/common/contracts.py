@@ -503,6 +503,31 @@ class IntentId(StrEnum):
     TV_INPUT = "tv.input"  # slot input
     # celular pela Ayanami (ayanami-central Y6.6b): código de pareamento só no card do HUD
     CELULAR_PAREAR = "celular.parear"
+    # ideias-assistente (spec §13): contratos da I0.1; frases e ações vêm com a tarefa dona
+    NOTA_CRIAR = "nota.criar"
+    MEMORIA_BUSCAR = "memoria.buscar"
+    GATILHO_CRIAR = "gatilho.criar"
+    COMPRAS_POR = "compras.por"
+    COMPRAS_VER = "compras.ver"
+    COMPRAS_ENVIAR = "compras.enviar"
+    FOCO_LIGAR = "foco.ligar"
+    FOCO_DESLIGAR = "foco.desligar"
+    PROGRESSO_MARCAR = "progresso.marcar"
+    ASSISTIR_COMECAR = "assistir.comecar"
+    LAZER_ONDE_ASSISTIR = "lazer.onde_assistir"
+    LAZER_ONDE_PAREI = "lazer.onde_parei"
+    LAZER_BACKLOG = "lazer.backlog"
+    AGENDA_VER = "agenda.ver"
+    MANUTENCAO_FEITA = "manutencao.feita"
+    GASTOS_TOTAL = "gastos.total"
+    ENCOMENDAS_VER = "encomendas.ver"
+    BEM_ESTAR_BEBI = "bem_estar.bebi"
+    DORMIR_HOJE_NAO = "dormir.hoje_nao"
+    REVISAO_COMECAR = "revisao.comecar"
+    YOUTUBE_RESUMIR = "youtube.resumir"
+    TELA_GUARDAR = "tela.guardar"
+    ESQUECE = "esquece"
+    COFRE_VER = "cofre.ver"
 
 
 @dataclass(frozen=True, slots=True)

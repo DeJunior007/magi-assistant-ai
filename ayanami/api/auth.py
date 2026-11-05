@@ -36,13 +36,15 @@ TTL_CACHE_S = 5.0
 
 ESCOPOS_PADRAO: dict[str, tuple[str, ...]] = {
     "pc": ("conversa", "casa", "tarefas", "feed", "backup", "noticias", "custos", "retrato-enviar",
-           "web", "pessoal-ler"),
+           "web", "pessoal-ler", "sinais", "pessoal-escrever"),
     "casa": ("casa-executar",),
-    "celular": ("conversa", "casa", "tarefas", "feed", "retrato", "web", "pessoal-ler"),
+    "celular": ("conversa", "casa", "tarefas", "feed", "retrato", "web", "pessoal-ler", "sinais",
+                "pessoal-escrever", "gastos"),
     "mcp": ("ler", "tarefas"),  # o real vem de [mcp] escopos (cfg)
 }
 # ``email-ler`` não entra em padrão nenhum (ayanami-plataforma spec §4): só por
-# ``ayanami dispositivos escopos <id> +email-ler``.
+# ``ayanami dispositivos escopos <id> +email-ler``. ``pessoal-escrever`` no token ``mcp``, idem
+# (ideias-assistente DSI3); ``gastos`` só no ``celular`` (spec §3, DSI4).
 
 QUALQUER = "qualquer"  # rota autenticada sem escopo (ex.: DELETE /v1/dispositivo)
 NENHUM = None  # rota sem token
@@ -106,6 +108,25 @@ ESCOPO_DE_ROTA: dict[tuple[str, str], Exigencia | None] = {
     ("GET", "/v1/bom-dia/hoje"): _e("conversa"),
     ("GET", "/v1/bom-dia/{data}.opus"): _e("conversa"),
     ("POST", "/v1/learning/obs"): Exigencia(escopos=("backup",), tipos=("pc",)),
+    # ideias-assistente (spec §3)
+    ("POST", "/v1/sinais"): _e("sinais"),
+    ("GET", "/v1/presenca"): _e("feed"),
+    ("POST", "/v1/presenca/foco"): _e("sinais"),
+    ("DELETE", "/v1/presenca/foco"): _e("sinais"),
+    ("POST", "/v1/porteiro/{id}/adiada"): _e("sinais"),
+    ("GET", "/v1/widget"): _e("feed"),
+    ("POST", "/v1/notas"): _e("pessoal-escrever"),
+    ("GET", "/v1/notas"): _e("pessoal-ler"),
+    ("DELETE", "/v1/notas/{id}"): _e("pessoal-escrever"),
+    ("POST", "/v1/notas/{id}/transcricao"): _e("pessoal-escrever"),
+    ("GET", "/v1/compras"): _e("pessoal-ler"),
+    ("POST", "/v1/compras/sincronizar"): _e("pessoal-escrever"),
+    ("POST", "/v1/gastos"): _e("gastos"),
+    ("GET", "/v1/gastos/total"): _e("gastos"),
+    ("GET", "/v1/cofre"): _e("pessoal-ler"),
+    ("POST", "/v1/cofre/{id}"): _e("pessoal-escrever"),
+    ("DELETE", "/v1/cofre/{id}"): _e("pessoal-escrever"),
+    ("GET", "/v1/datas"): _e("pessoal-ler"),
 }
 
 
