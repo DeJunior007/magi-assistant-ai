@@ -128,6 +128,8 @@ sealed interface Evento {                       // entrada da máquina (design �
   data object AudioComecou : Evento; data object AudioAcabou : Evento
   data class Erro(val frase: String) : Evento
   data class Tique(val agoraMs: Long) : Evento  // prazos: 50 s sem fim, +1,5 s depois do áudio
+  data class MudouConexao(val conexao: Conexao) : Evento  // alimenta `conexao` e a faixa (A4.1)
+  data class Bloqueio(val ligado: Boolean) : Evento       // alimenta `bloqueioUpdate` e a faixa (A4.1)
 }
 data class UiEstado(
   val condessa: EstadoCondessa, val turno: String?, val modo: Modo, val conexao: Conexao,
