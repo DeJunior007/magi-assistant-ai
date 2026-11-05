@@ -280,7 +280,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M19 verde.
   - Paralelo: A4.1
 
-- [ ] **A4.1 Máquina da Condessa e orquestrador** — `MaquinaCondessa` (spec §2, regras), `Orquestrador`
+- [x] **A4.1 Máquina da Condessa e orquestrador** — `MaquinaCondessa` (spec §2, regras), `Orquestrador`
   (liga `PipelineVoz`, `ClienteAyanami`, `FonteEventos` à máquina; dedupe por `id`; medições do design §11
   no anel de 200), histórico do dia não (A4.4).
   - Lê: spec §2, §5.3; design §3, §11
@@ -612,3 +612,23 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `App.onCreate` e `TrabalhoVersao.agora(ctx)` ao abrir e em "Procurar atualização"; levar
   `UpdateApp.atualizador(ctx).bloqueio` ao `UiEstado.bloqueioUpdate`; mostrar o pedido/faixa de
   `PermissaoInstalar`; trocar a `ApiAyanami` do `UpdateApp` pela do `Grafo`. Instalação real só no F.1.
+
+- **A4.1**: CA-M3 e CA-M18 verdes em `:app:testDebugUnitTest` (`MaquinaCondessaTest` 10, tabela de 23
+  transições; `OrquestradorTest` 19). **CA-M18 em JVM puro**, não Robolectric nem `AyanamiFalsa`: o
+  android-all não está no cache offline e o `:app` não tem `testFixtures(project(":rede"))`
+  (`app/build.gradle.kts`, fora do *Escreve*). Usa `ClienteAyanami`/`FonteEventos`/`PipelineVoz` falsos; o
+  multipart `audio/ogg` segue coberto no `ApiAyanamiTest`, e a varredura do CA-M25 é sobre o `AnelMedicoes`.
+  **Contrato:** `Evento` ganhou `MudouConexao(conexao)` e `Bloqueio(ligado)` (sem eles nada liga `conexao` e
+  `bloqueioUpdate` pela "única porta"); spec §2 não editada (fora do *Escreve*). **Para ligar (A4.2,
+  `Grafo` fora do *Escreve*):** `Orquestrador(maquina, voz, cliente, fonte, medicoes, escopo, cabecalhos,
+  vozEmTexto, rota, refinar, relogio, tiqueMs)` com `escopo` em `Dispatchers.Main.immediate`; chamar
+  `iniciar()`, `aoVisivel()`/`aoFundo()`, `acordar`/`soltar`/`cancelar`/`enviarTexto` (`false` = vai à
+  `FilaTexto`); levar `Conectividade.estado` e `Atualizador.bloqueio` à máquina; `outros` entrega `confirma`,
+  `estado` e `evento` sem repetidos; `voz.ligarEscuta` e `nivelSaida` ficam com a tela. **Decisões:** `Soltar`
+  sai quando `gravarTurno` devolve (< 400 ms vira `Cancelar` sem passar por `PENSANDO`); `t_soltar` é a hora
+  do `soltar()`/`FimDeFala`. Áudio: modo PC pede no 1º `turno.texto` (ou no fim, se `ok`); nuvem só no fim com
+  `audio=true`. `Evento.Fim.audio` = "o player foi chamado". `turno.*` antes do `202` fica guardado e é
+  reprocessado. `erro` do `TurnoFim` é código e não vai à tela: sem texto, legenda "Ela não respondeu". Com
+  `Fim` visto e áudio que não começa, `PENSANDO` dorme aos 50 s do `Aceito` guardando a legenda. Sem `Fim`,
+  os 50 s valem também em `FALANDO` (para o player). `AnelMedicoes` é só em memória (zera com o processo);
+  `linhas()` e `percentis(marco)` em ms desde `t_soltar` para a tela Diagnóstico.
