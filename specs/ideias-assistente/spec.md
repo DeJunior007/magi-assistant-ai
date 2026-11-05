@@ -194,8 +194,9 @@ documentos ou casa/fora (DSI4).
 
 **Aceite.**
 - **CA-I7** `ESCOPO_DAS_TOOLS` contém exatamente as tools da tabela (+ as da plataforma);
-  `MODULOS` += `notas`, `listas`, `lazer`, `revisao`; token `mcp` padrão lista `memoria_buscar` e não
-  lista `nota_criar`; nenhuma tool cujo nome contenha `gasto`, `cofre`, `documento` ou `casa`.
+  `MODULOS` += `notas`, `listas`, `lazer`, `revisao`; token `mcp` padrão (D13 revisto: `ler`, `tarefas`, `web`) **não** lista `memoria_buscar` nem
+  `nota_criar` (o Pedro manteve notas e diário fora do modelo pago em 2026-11-05); token com `pessoal-ler`
+  lista `memoria_buscar` e não lista `nota_criar`; nenhuma tool cujo nome contenha `gasto`, `cofre`, `documento` ou `casa`.
 - **CA-I8** Tool de escrita sem `pessoal-escrever` → `is_error` "escopo: falta 'pessoal-escrever'" e
   linha em `auditoria` com `ok=false`.
 

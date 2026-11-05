@@ -624,7 +624,7 @@ S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
 
 ## Sobras
 
-- **I0.1 fechada pelo orquestrador (2026-11-05):** o patch das *Sobras* entrou (`EventoTipo`, `MODULOS`, `elo.schema.json`, `test_poda.py`, testes CA-I6/I7/I8). **CA-I7 fica em leitura adaptada** até o Pedro decidir: o token `mcp` padrão segue sem `pessoal-ler`, então não lista `memoria_buscar`. O teste cobre "com `pessoal-ler` lista, padrão não lista".
+- **I0.1 fechada pelo orquestrador (2026-11-05):** o patch das *Sobras* entrou (`EventoTipo`, `MODULOS`, `elo.schema.json`, `test_poda.py`, testes CA-I6/I7/I8). **CA-I7:** o Pedro decidiu em 2026-11-05 manter o token `mcp` padrão sem `pessoal-ler` (notas e diário fora do modelo pago); a spec foi emendada para "com `pessoal-ler` lista, padrão não lista", que é o que o teste cobre.
 
 (agentes anotam aqui o que faltou no pacote ou ficou para depois)
 

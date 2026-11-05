@@ -26,7 +26,7 @@ class ManifestoTest {
         val esperadas = setOf(
             "INTERNET", "RECORD_AUDIO", "POST_NOTIFICATIONS", "BLUETOOTH_CONNECT", "FOREGROUND_SERVICE",
             "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "REQUEST_INSTALL_PACKAGES",
-            "WAKE_LOCK", "ACCESS_NETWORK_STATE",
+            "WAKE_LOCK", "ACCESS_NETWORK_STATE", "MODIFY_AUDIO_SETTINGS",
         ).map { "android.permission.$it" }.toSet()
         // A permissão de assinatura que o androidx.core declara para o próprio app não é pedido ao usuário.
         val propria = "br.com.dekasis.condessa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"

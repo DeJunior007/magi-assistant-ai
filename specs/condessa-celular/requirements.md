@@ -215,7 +215,8 @@ Medidos no celular do Pedro, build `release`, conforme o design §11.
 - R10.4 O APK, o keystore e os nomes do tailnet NÃO DEVEM ir a commit; keystore só em secret do CI.
 - R10.5 O app NÃO DEVE pedir permissões além de: `INTERNET`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`,
   `BLUETOOTH_CONNECT`, `FOREGROUND_SERVICE`(+`_MICROPHONE`, `_MEDIA_PLAYBACK`), `REQUEST_INSTALL_PACKAGES`,
-  `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` (só se o R2.4 estiver ligado).
+  `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `MODIFY_AUDIO_SETTINGS` (rota do fone BT, aprovada pelo Pedro em
+  2026-11-05), `RECEIVE_BOOT_COMPLETED` (só se o R2.4 estiver ligado).
 
 ## Requisitos não funcionais
 

@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Rota do fone BT (SCO / setCommunicationDevice); aprovada pelo Pedro em 2026-11-05. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- O WorkManager traz esta; o MVP não reage ao boot. -->
     <uses-permission
         android:name="android.permission.RECEIVE_BOOT_COMPLETED"
