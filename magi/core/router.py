@@ -458,6 +458,7 @@ class IntentSpec:
     reply: str | None = None
     label: str = ""
     required: frozenset[str] = frozenset()
+    exige: tuple[str, ...] = ()  # palavras (lema) sem as quais a intenção nem concorre
 
 
 def _parse_template(
@@ -525,6 +526,7 @@ def load_intents(path: Path | str = INTENTS_PATH, *, strict: bool = True) -> lis
                 reply=item.get("reply"),
                 label=str(item.get("label", iid)),
                 required=frozenset(item.get("required", ())),
+                exige=tuple(item.get("exige", ())),
             )
         )
     return specs
@@ -603,6 +605,8 @@ class LocalRouter:
         casa_core, casa_found = _core(cmarked), cfound + cfound2
         best: _Candidate | None = None
         for spec in self.intents:
+            if not all(any(_same(e, w) for w in core) for e in spec.exige):
+                continue  # "desliga a música" não pode virar "desligar os comentários de música?"
             for tpl in spec.templates:
                 if spec.id.startswith(_TV_PREFIX) and not tv_mark:
                     continue  # DS12: sem "tv"/"hdmi"/{tv} o volume e o mudo são do PC

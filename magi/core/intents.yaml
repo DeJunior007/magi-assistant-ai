@@ -8,6 +8,8 @@
 # {game} {query} {text} {franchise}. Frase como mapa: say + slots constantes + label próprio.
 # Artigos, "aí", "pra mim", "por favor" e afins são ignorados; "abri"/"bota"/"sobe"/"dá pause"
 # viram a forma canônica no roteador (LEMMA), então não precisam de frase própria.
+# exige: palavras que a fala precisa ter para a intenção concorrer (frase de 3 palavras com 1 a
+# menos ainda dá nota de "você quis dizer X?").
 
 intents:
   # -- jogos (R5) ------------------------------------------------------------
@@ -917,6 +919,37 @@ intents:
       - "encerrar a entrevista"
       - "end the interview"
       - "let's stop here"
+
+  # -- Comentários de música da Condessa (condessa-reacoes R4.1) ---------------
+  # Sem ``reply``: o handler confirma só depois de gravar o ``condessa-gosto.toml``.
+  # Sem "comenta música"/"pode comentar música" soltos: seria pedido de comentário ("comenta essa música").
+  - id: falas.musica.desliga
+    label: "desligar os comentários de música"
+    exige: [comentar, musica]
+    phrases:
+      - "sem comentário de música"
+      - "sem comentários de música"
+      - "chega de comentário de música"
+      - "para de comentar música"
+      - "para de comentar as músicas"
+      - "não comenta música"
+      - "não comenta mais música"
+      - "desliga os comentários de música"
+      - "tira os comentários de música"
+
+  - id: falas.musica.liga
+    label: "religar os comentários de música"
+    exige: [comentar, musica]
+    phrases:
+      - "pode comentar música de novo"
+      - "pode comentar as músicas de novo"
+      - "comenta música de novo"
+      - "volta a comentar música"
+      - "pode voltar a comentar música"
+      - "liga os comentários de música"
+      - "religa os comentários de música"
+      - "volta os comentários de música"
+      - "com comentário de música"
 
   # -- Celular pela Ayanami (ayanami-central Y6.6b, spec §2.2 /v1/pareamento) --
   # Sem ``reply``: o handler responde (o código vai só para o card do HUD, nunca para a fala).

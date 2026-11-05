@@ -63,6 +63,10 @@ lazy:
   - "Mudo alternado."
   - "A TV recusou o comando."
   - "Essa TV ainda não foi pareada."
+  # comentários de música por voz (condessa-reacoes R4.1, ``SAY_*`` de magi/core/actions/falas.py)
+  - "Sem comentário de música."
+  - "Comentários de música de volta."
+  - "Não consegui gravar isso."
   # pareamento do celular (ayanami-central Y6.6b, ``SAY_*`` de magi/core/actions/celular.py)
   - "Código na tela, vale 5 minutos."
   - "A Ayanami não está configurada."

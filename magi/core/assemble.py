@@ -60,7 +60,7 @@ from magi.common.contracts import (
     Usage,
 )
 from magi.core import actions, i18n
-from magi.core.actions import games, hud, spotify_mpris, system
+from magi.core.actions import falas, games, hud, spotify_mpris, system
 from magi.core.corrections import Corrections
 from magi.core.corrections import handlers as correction_handlers
 from magi.core.proactive.alerts import STATE_FILE as ALERTS_STATE_FILE
@@ -231,9 +231,9 @@ def default_handlers(
     catalog: GameCatalog, hud_sink: HudSink, corrections: Corrections | None
 ) -> list[ActionHandler]:
     """Ações reais: jogos (1.9), HUD (1.10), volume/RGB (1.11), Spotify (2.1), sinais de música
-    (2.4) e correção (1.6). Construir não toca em nada: cada módulo só abre D-Bus/Pulse/OpenRGB ao
-    executar. O ``MusicSignals`` (sem banco até o ``assemble`` ligar o repo) marca o que o
-    ``play_query`` toca como escolha da Magui."""
+    (2.4), comentários de música (R4.1) e correção (1.6). Construir não toca em nada: cada módulo
+    só abre D-Bus/Pulse/OpenRGB ao executar. O ``MusicSignals`` (sem banco até o ``assemble`` ligar
+    o repo) marca o que o ``play_query`` toca como escolha da Magui."""
     from magi.core.actions.spotify_api import SpotifyApi, make_play_query
     from magi.core.music import pick, signals
     from magi.news import feedback as news_feedback
@@ -248,6 +248,7 @@ def default_handlers(
         *signals.handlers(music),
         *pick.handlers(pick.MusicPicker(mpris, SpotifyApi(), music)),
         *news_feedback.handlers(),
+        *falas.handlers(),
     ]
     if corrections is not None:
         found += correction_handlers(corrections)

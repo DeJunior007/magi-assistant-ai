@@ -253,6 +253,15 @@ merge trivial, resolvido pelo orquestrador).
   - Orçamento: ~30k
   - Pronto: relatório gerado com dados reais; CPU medida; nota do Pedro registrada.
 
+## Fase R4 — Limpeza
+
+- [x] **R4.1 Comentários de música por voz** — "Condessa, sem comentário de música" e "pode comentar música de novo" gravam `[falas] musica` em `~/.config/magi/condessa-gosto.toml`, preservando o resto do arquivo; o HUD respeita sem reiniciar (o `Taste` já relê pelo mtime).
+  - Lê: `docs/PROXIMOS-PASSOS.md` §7, `hud/wired/reactions.py` (classe `Taste`, `_falar`), `magi/core/router.py` por trecho, `magi/core/actions/celular.py` (modelo)
+  - Escreve: `magi/core/actions/falas.py`, `magi/core/intents.yaml`, `magi/common/contracts.py` (`IntentId`), `magi/core/router.py` (campo `exige`), `magi/core/assemble.py` (`default_handlers`), `magi/core/phrases.yaml`, `magi/core/i18n/en-gb.yaml`, `docs/PROXIMOS-PASSOS.md` §7, `tests/core/test_falas_musica.py`, `tests/hud/test_reacoes_falas_voz.py`
+  - Depende de: —
+  - Orçamento: ~40k
+  - Pronto: frases roteadas sem colidir com mudo nem com intents de música; arquivo com outras seções e comentários sobrevive à gravação; o `Reactor` para de legendar música sem reiniciar.
+
 ## Sobras
 
 (agentes anotam aqui o que faltou no pacote ou ficou para depois)

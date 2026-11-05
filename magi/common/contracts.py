@@ -448,6 +448,9 @@ class IntentId(StrEnum):
     SYSTEM_SHUTDOWN = "system.shutdown"  # perigosa (R5.3)
     SYSTEM_REBOOT = "system.reboot"  # perigosa
     MUSIC_OPEN = "music.open"  # R7.1
+    # comentários de música da Condessa por voz (condessa-reacoes R4.1): [falas] musica no gosto
+    FALAS_MUSICA_DESLIGA = "falas.musica.desliga"
+    FALAS_MUSICA_LIGA = "falas.musica.liga"
     MUSIC_PLAY = "music.play"  # sem slot: retomar; com slot query: buscar e tocar (R7.2)
     MUSIC_PAUSE = "music.pause"
     MUSIC_NEXT = "music.next"

@@ -23,6 +23,10 @@ fixed:
   "Mudo alternado.": "Mute toggled."
   "A TV recusou o comando.": "The TV refused the command."
   "Essa TV ainda não foi pareada.": "That TV hasn't been paired yet."
+  # comentários de música por voz (condessa-reacoes R4.1)
+  "Sem comentário de música.": "No more music comments."
+  "Comentários de música de volta.": "Music comments are back."
+  "Não consegui gravar isso.": "I couldn't save that."
   # pareamento do celular (ayanami-central Y6.6b)
   "Código na tela, vale 5 minutos.": "Code's on the screen; it's good for 5 minutes."
   "A Ayanami não está configurada.": "Ayanami isn't set up."

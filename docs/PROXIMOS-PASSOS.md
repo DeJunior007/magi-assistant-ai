@@ -76,9 +76,6 @@ parede**, **clique no rosto** (ouve sem wake word) e **digitação no Konsole** 
     `docs/perf/reacoes.md` (limiares chutados: sussurro −42 dBFS, ventoinha, capturas).
   - **P13** (braços cruzados) refeito com os braços na altura do peito: hoje cai na faixa em que o
     corpo esmaece e quase some.
-  - **Favoritas do Pedro** automáticas: hoje só por `[pedro] favoritas` no
-    `~/.config/magi/condessa-gosto.toml`; dá para puxar do top do Spotify (o núcleo já tem o OAuth).
-  - **"Condessa, sem comentário de música"** por voz: hoje só pelo arquivo (`[falas] musica = false`).
 - **Como validar:** uma semana de uso olhando se as reações e falas aparecem na medida (sem
   poluir) e se a Favorita do Dia/madrugada fazem sentido; CPU do HUD ≤ 10% de um núcleo.
 
