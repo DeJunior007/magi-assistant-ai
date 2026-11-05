@@ -270,7 +270,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: teste JVM do `AmplitudeProcessor` (RMS/normalização/atraso com PCM sintético) e CA-M19 (parte "microfone só nos 3 casos") verdes; `:voz:assembleRelease` com R8 sem aviso de classe do ORT.
   - Paralelo: A1.2, A2.2, A5.1, A6.1
 
-- [ ] **A3.3 Bluetooth** — `SessaoMidia` (Media3, FGS `mediaPlayback`, 10 min), `onMediaButtonEvent`,
+- [x] **A3.3 Bluetooth** — `SessaoMidia` (Media3, FGS `mediaPlayback`, 10 min), `onMediaButtonEvent`,
   `VOICE_COMMAND` na `MainActivity` (só o tratamento do `Intent`), `RotaAudio` (SCO/`setCommunicationDevice`,
   ajuste de saída).
   - Lê: spec §5.4; design §5
@@ -632,3 +632,32 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `Fim` visto e áudio que não começa, `PENSANDO` dorme aos 50 s do `Aceito` guardando a legenda. Sem `Fim`,
   os 50 s valem também em `FALANDO` (para o player). `AnelMedicoes` é só em memória (zera com o processo);
   `linhas()` e `percentis(marco)` em ms desde `t_soltar` para a tela Diagnóstico.
+
+- **A3.3**: CA-M19 verde em JVM, **sem Robolectric** (`android-all` fora do cache offline, como A5.1/A6.1):
+  `SessaoMidiaTest` 11 no núcleo `ControleSessao` (botão + prazo de 10 min), `RotaAudioTest` 9 com
+  `PlataformaRota` falsa, `AcaoInicialTest` 5 (decisão + manifesto mesclado). A cola Android (serviço,
+  callback, `Intent`, `AudioManager`, receptor do SCO, flags de bloqueio) **só compila, nunca rodou**:
+  conferir no F. Pendências:
+  (1) **Permissão, decisão do Pedro:** `MODIFY_AUDIO_SETTINGS` não está no R10.5/CA-M2 e, de memória do
+  `AudioService` (os stubs do SDK não dizem; não confirmei), `startBluetoothSco` e `setSpeakerphoneOn`
+  a exigem e, sem ela, retornam sem fazer nada. Efeito na API 29–30: o SCO estoura os 2 s e o turno fica
+  no microfone do aparelho. Manifesto e CA-M2 ficam fora do *Escreve*; vale conferir também o
+  `setCommunicationDevice` no F.
+  (2) **Desvio da spec §5.4:** em vez de `ForwardingPlayer` do `Tocador` (o `ExoPlayer` é privado e o
+  `Tocador.kt` está fora do *Escreve*), a sessão usa o `PlayerSessao` (`SimpleBasePlayer`), que só espelha
+  `FALANDO` ao sistema; spec não editada. O Android entrega o botão à última sessão que tocou: antes da
+  1ª fala do processo o botão pode não chegar (conferir no F).
+  (3) **Sempre alto-falante com A2DP:** `setCommunicationDevice(alto-falante)` vale para comunicação; a
+  fala em `USAGE_ASSISTANT` pode seguir no fone. Falta `ExoPlayer.setPreferredAudioDevice` no `Tocador`.
+  Também sem `audio.mode = MODE_IN_COMMUNICATION` (a spec não pede): conferir no F se o SCO roteia o
+  `AudioRecord` e a fala sem ele.
+  (4) **Botão com o app em segundo plano:** nos 10 min depois de fechar, `Acordar(BOTAO_BT)` chega, mas
+  o Android 14+ pode entregar silêncio ao `AudioRecord` sem FGS `microphone` (o `EscutaService` está
+  desligado): decidir no F entre abrir a Activity ou ignorar.
+  **Para a A4.x** (fora do *Escreve*): `SessaoMidia.controle.porta = PortaBotao` (`acordar` → `tratar(Acordar)`,
+  `pararFala` → `PipelineVoz.pararFala`); `controle.marcarFalando(estado == FALANDO)` a cada mudança;
+  `SessaoMidia.abrir(ctx)` em `ON_START` e `SessaoMidia.fechar()` em `ON_STOP`; `RotaAudio(ctx).ligar()`
+  antes do `gravarTurno` (passa o resultado) e `soltar()` depois da fala, com `ajuste` vindo de
+  `saida_audio`; a tela observa `MainActivity.acaoInicial` → `Acordar(VOICE_COMMAND)` +
+  `consumirAcaoInicial()`. Sair de cena (`onStop`) desliga `setShowWhenLocked`/`setTurnScreenOn`, para o
+  app não ficar exposto sobre o bloqueio.
