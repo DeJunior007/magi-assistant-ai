@@ -33,6 +33,10 @@ import androidx.navigation.compose.rememberNavController
 import br.com.dekasis.condessa.AcaoInicial
 import br.com.dekasis.condessa.Grafo
 import br.com.dekasis.condessa.rede.logica.AvisoSessao
+import br.com.dekasis.condessa.ui.ajustes.TelaAjustesConectada
+import br.com.dekasis.condessa.ui.ajustes.versaoDoApp
+import br.com.dekasis.condessa.ui.diagnostico.TelaDiagnostico
+import br.com.dekasis.condessa.ui.parear.TelaParearConectada
 import br.com.dekasis.condessa.ui.tema.Cores
 import br.com.dekasis.condessa.ui.tema.Estilos
 import br.com.dekasis.condessa.ui.tema.TemaCondessa
@@ -59,9 +63,8 @@ object Rotas {
     val gaveta = listOf("TV" to TV, "Notícias" to NOTICIAS, "Tarefas" to TAREFAS, "Servidor" to SERVIDOR, "Ajustes" to AJUSTES)
 
     /** Telas ainda por fazer e quem faz. */
-    val stubs = mapOf(
+    val stubs = mapOf<String, String>(
         TV to "A4.3", NOTICIAS to "A4.3", TAREFAS to "A4.3", TAREFA to "A4.3", SERVIDOR to "A4.3", CONFIRMA to "A4.3",
-        AJUSTES to "A4.4", PAREAR to "A4.4", DIAGNOSTICO to "A4.4",
     )
 
     fun deDestino(d: DestinoPilula): String = when (d) {
@@ -114,6 +117,25 @@ fun AppCondessa(grafo: Grafo, acaoInicial: StateFlow<AcaoInicial>, consumirAcaoI
                 )
             }
             Rotas.stubs.forEach { (rota, dono) -> composable(rota) { TelaStub(rota, dono) } }
+            // A4.4: ajustes, parear e diagnóstico
+            composable(Rotas.AJUSTES) {
+                TelaAjustesConectada(
+                    grafo = grafo,
+                    aoSair = { grafo.controle.aoFundo(); irParaParear(nav) },
+                    abrirDiagnostico = { nav.navigate(Rotas.DIAGNOSTICO) },
+                )
+            }
+            composable(Rotas.PAREAR) {
+                TelaParearConectada(grafo) {
+                    grafo.controle.aoVisivel()
+                    TrabalhoVersao.agora(contexto)
+                    nav.navigate(Rotas.TELA_A) {
+                        popUpTo(nav.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            composable(Rotas.DIAGNOSTICO) { TelaDiagnostico(grafo.medicoes, versaoDoApp(contexto)) }
         }
         if (gaveta) {
             Gaveta(aoFechar = { gaveta = false }) { rota ->

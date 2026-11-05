@@ -9,8 +9,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import br.com.dekasis.condessa.estado.AnelMedicoes
+import br.com.dekasis.condessa.estado.Historico
 import br.com.dekasis.condessa.estado.MaquinaCondessa
 import br.com.dekasis.condessa.estado.Orquestrador
+import br.com.dekasis.condessa.estado.TrabalhoMeiaNoite
+import br.com.dekasis.condessa.estado.acompanhar
 import br.com.dekasis.condessa.push.Push
 import br.com.dekasis.condessa.rede.android.ApiAyanami
 import br.com.dekasis.condessa.rede.android.Cofre
@@ -23,6 +26,7 @@ import br.com.dekasis.condessa.retrato.android.ArquivoRemoto
 import br.com.dekasis.condessa.retrato.android.OrigemRetrato
 import br.com.dekasis.condessa.retrato.android.RetratoCache
 import br.com.dekasis.condessa.retrato.android.VersaoRemota
+import br.com.dekasis.condessa.retrato.logica.ResultadoRetrato
 import br.com.dekasis.condessa.retrato.logica.RetratoPacote
 import br.com.dekasis.condessa.ui.telaa.ControleTelaA
 import br.com.dekasis.condessa.ui.telaa.FilaTexto
@@ -119,13 +123,16 @@ open class Grafo(val contexto: Context, val relogio: () -> Long = System::curren
 
     val rota: RotaAudio by lazy { RotaAudio(contexto) }
 
+    /** Anel de latência que a tela Diagnóstico lê (A4.4). */
+    val medicoes: AnelMedicoes by lazy { AnelMedicoes() }
+
     val orquestrador: Orquestrador by lazy {
         Orquestrador(
             maquina = maquina,
             voz = voz,
             cliente = api,
             fonte = SseCliente.daApi(api, cofre),
-            medicoes = AnelMedicoes(),
+            medicoes = medicoes,
             escopo = escopo,
             cabecalhos = api::cabecalhos,
             vozEmTexto = { vozEmTexto.value },
@@ -191,6 +198,7 @@ open class Grafo(val contexto: Context, val relogio: () -> Long = System::curren
             override fun pararFala() = voz.pararFala()
         }
         c.iniciar()
+        escopo.launch(Dispatchers.IO) { historico.acompanhar(maquina.estado) } // A4.4
         escopo.launch {
             saidaAudio.collect {
                 rota.ajuste = if (it == SAIDA_ALTO_FALANTE) AjusteSaida.SEMPRE_ALTO_FALANTE else AjusteSaida.AUTOMATICO
@@ -208,6 +216,27 @@ open class Grafo(val contexto: Context, val relogio: () -> Long = System::curren
 
     private val retrato: RetratoCache by lazy {
         RetratoCache(contexto.noBackupFilesDir, OrigemAyanami(api), redeMedida = ::redeMedida)
+    }
+
+    /** Histórico do dia (R3.7): limpa o de outro dia ao montar e agenda o da meia-noite. A4.4. */
+    val historico: Historico by lazy {
+        Historico.doAparelho(contexto, relogio).also {
+            it.limpar()
+            TrabalhoMeiaNoite.agendar(contexto)
+        }
+    }
+
+    /** Pergunta "baixar pelo 4G?" do `RetratoCache` (bytes), para os Ajustes. A4.4. */
+    val perguntaMovel: StateFlow<Long?> get() = retrato.perguntaMovel
+
+    /** "Baixar a arte de novo" (R5.5): confere a versão e baixa, mesmo em rede medida. A4.4. */
+    suspend fun baixarArte(): ResultadoRetrato {
+        val r = retrato.atualizar(permitirMovel = true)
+        _pacote.value = retrato.atual()
+        retrato.atualizarModelos(permitirMovel = true)
+        _modelos.value = retrato.modelosAtuais()
+        controle.reverEscuta()
+        return r
     }
 
     /** Lado do pacote (spec §4.2); a tela informa a altura útil. */

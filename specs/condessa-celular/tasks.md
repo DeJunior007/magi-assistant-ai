@@ -309,7 +309,7 @@ A0.1 toolchain ── A0.2 esqueleto ─┬─ A0.3 CI android (+M1.7) ──┼
   - Pronto: CA-M8 e CA-M9 verdes.
   - Paralelo: A4.4
 
-- [ ] **A4.4 Ajustes, parear, histórico e diagnóstico** — R5.5 (tabela §8.2, sincroniza preferências),
+- [x] **A4.4 Ajustes, parear, histórico e diagnóstico** — R5.5 (tabela §8.2, sincroniza preferências),
   R6 (parear com endereço digitado, 401 → parear), R3.7 (histórico + `TrabalhoMeiaNoite`), tela
   Diagnóstico (7 toques), "baixar a arte de novo", "procurar atualização" (chama o `Atualizador`), "sair".
   - Lê: spec §3.4 (Parear, Diagnóstico), §8.2; requirements R3.7, R5.5, R6
@@ -692,3 +692,33 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   (6) **Lint, CI vermelho:** `:app:lintDebug` falha só em `update/Instalador.kt:39` (`setRequestUpdateOwnership`
   pede `ENFORCE_UPDATE_OWNERSHIP`), da A5.1 e anterior a esta tarefa; `android.yml` roda `lintDebug`, então o
   CI do APK cai aí até alguém resolver (fora do *Escreve*). Sem erro de lint nos arquivos desta tarefa.
+
+- **A4.4**: CA-M26 verde em JVM puro (`HistoricoTest` 5, relógio e fuso falsos); parear testado **na lógica, sem
+  Compose UI test** (`android-all` fora do cache offline): `ControleParearTest` 5 sobre a `ApiAyanami` real com
+  interceptor no lugar da rede e `Cofre` em memória (código errado → "Código errado ou expirado.", código limpo,
+  sem token; sucesso → token e base no cofre falso; campos inválidos e host fora do tailnet não chamam a rede;
+  401 apaga o token e emite `IrParaParear`); `ControleAjustesTest` 9 (tabela §8.2, sincroniza só as 5 chaves,
+  falha de rede fica `pendente` e vai junto na próxima mudança, silêncio `HH:MM-HH:MM` ou vazio, sair vai a
+  Parear mesmo com a Ayanami fora, 7 toques com ≤ 1 s entre eles, linha de versão, Diagnóstico p50/p90).
+  `:app:testDebugUnitTest` 110 verde numa cópia com HEAD + esta tarefa (no working tree compartilhado o `:app`
+  não compilava por causa do `ui/tv/TelaTv.kt` da A4.3 em andamento: `FlowRow` sem resolver). **Só compila,
+  nunca rodou:** `TelaAjustesConectada`, `TelaParear(Conectada)`, `TelaDiagnostico`, `LojaDataStore`,
+  `TrabalhoMeiaNoite` (periódico de 24 h a partir da meia-noite + 1 min, `KEEP`) e a ligação no `Grafo`.
+  **Fora do *Escreve* (autorizado, só as minhas linhas):** `Grafo.kt` (`medicoes` exposto e passado ao
+  `Orquestrador`; `historico` que limpa ao montar e agenda o `TrabalhoMeiaNoite`; `ligar()` acompanha a
+  `maquina.estado` em `Dispatchers.IO`; `perguntaMovel`; `baixarArte()`) e `Navegacao.kt` (as 3 rotas da A4.4
+  no lugar dos stubs; `stubs` virou `mapOf<String, String>(` porque, com a A4.3 tirando a linha dela, o mapa
+  vazio não infere tipo). Commit por índice temporário (o `Navegacao.kt` tem hunks da A4.3 no working tree).
+  **Decisões:** histórico = fala do Pedro quando aparece nova + legenda dela quando volta a `DORMINDO` (entra
+  também "Ela não respondeu…"); só gravado, sem tela de leitura (R3.7 não pede). Ao parear:
+  `controle.aoVisivel()`, `TrabalhoVersao.agora` e `telaA` limpando a pilha; ao sair: `aoFundo()` e Parear.
+  `saida_audio` grava `auto`/`alto_falante`. Base pareada fica no `Cofre` (§8.1, como a A1.1 fez), não no
+  DataStore; o `nome` vai ao DataStore no pareamento e nos Ajustes é só leitura ("muda ao parear de novo").
+  "Escuta em segundo plano" (L) aparece desligada. Pendências:
+  (1) **"Baixar a arte de novo"** chama `RetratoCache.atualizar(permitirMovel = true)` + modelos: baixa se há
+  versão nova (também pelo 4G), mas não força baixar de novo a mesma versão (`RetratoCache` fora do *Escreve*);
+  a `perguntaMovel` só aparece como frase nos Ajustes, sem faixa na tela A.
+  (2) **Preferências pendentes** só em memória: se o processo morrer antes do reenvio, a Ayanami fica com o
+  valor antigo até a próxima mudança. Não há `GET` de preferências para puxar o que está na Ayanami.
+  (3) A 1ª linha de versão nos Ajustes mostra `PermissaoInstalar.FAIXA_AJUSTES` + "Permitir instalar"
+  (`marcarPedido` e `intentAjustes`); o `UpdateApp` segue com `ApiAyanami` própria (pendência (5) da A4.2).
