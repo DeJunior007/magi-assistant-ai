@@ -635,7 +635,7 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
 
 - **A3.3**: CA-M19 verde em JVM, **sem Robolectric** (`android-all` fora do cache offline, como A5.1/A6.1):
   `SessaoMidiaTest` 11 no núcleo `ControleSessao` (botão + prazo de 10 min), `RotaAudioTest` 9 com
-  `PlataformaRota` falsa, `AcaoInicialTest` 5 (decisão + manifesto mesclado). A cola Android (serviço,
+  `PlataformaRota` falsa, `AcaoInicialTest` 6 (decisão + manifesto mesclado). A cola Android (serviço,
   callback, `Intent`, `AudioManager`, receptor do SCO, flags de bloqueio) **só compila, nunca rodou**:
   conferir no F. Pendências:
   (1) **Permissão, decisão do Pedro:** `MODIFY_AUDIO_SETTINGS` não está no R10.5/CA-M2 e, de memória do
