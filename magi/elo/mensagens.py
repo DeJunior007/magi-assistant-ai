@@ -248,6 +248,16 @@ class EventoTipo(StrEnum):
     AULA_PRONTA = "aula.pronta"
     PESQUISA_PRONTA = "pesquisa.pronta"
     VENCIMENTO = "vencimento"
+    # ideias-assistente (spec §3), aditivos; o PC só os entende depois de reiniciar o magi-core
+    PRESENCA_ESTADO = "presenca.estado"
+    PORTEIRO_ENTREGAR = "porteiro.entregar"
+    PORTEIRO_BANDEJA = "porteiro.bandeja"
+    NOTA_PRONTA = "nota.pronta"
+    COMPRAS_MUDOU = "compras.mudou"
+    YOUTUBE_PEDIDO = "youtube.pedido"
+    COFRE_CANDIDATO = "cofre.candidato"
+    REVISAO_OFERTA = "revisao.oferta"
+    ALERTA_CLIMA = "alerta.clima"
 
 
 @dataclass(frozen=True, slots=True)

@@ -38,10 +38,22 @@ TABELA = {
     "web_buscar": "web", "rss_novidades": "web", "rss_assinar": "web",
     "memoria_diario": "pessoal-ler",
     "email_buscar": "email-ler", "email_importantes": "email-ler",
+    # ideias-assistente spec §4 (CA-I7)
+    "memoria_buscar": "pessoal-ler", "nota_criar": "pessoal-escrever", "gatilho_criar": "pessoal-escrever",
+    "compras_ver": "pessoal-ler", "compras_editar": "pessoal-escrever",
+    "desejos_ver": "pessoal-ler", "desejo_criar": "pessoal-escrever",
+    "agenda_ver": "pessoal-ler",
+    "encomendas_ver": "pessoal-ler", "encomenda_criar": "pessoal-escrever",
+    "clima_hoje": "pessoal-ler",
+    "jogos_desejo_ver": "pessoal-ler", "onde_assistir": "pessoal-ler",
+    "progresso_marcar": "pessoal-escrever", "onde_parei": "pessoal-ler",
+    "lazer_semana": "pessoal-ler", "backlog": "pessoal-ler",
+    "revisao_proxima": "pessoal-ler", "revisao_responder": "pessoal-escrever",
+    "estudo_criar": "pessoal-escrever",
 }
 ANTIGAS_PADRAO = {"noticias_buscar", "noticias_ultimas", "tarefas_listar", "tarefa_ver", "estado",
                   "tarefa_criar", "tarefa_cancelar", "servidor"}
-TODOS_ESCOPOS = ["ler", "tarefas", "web", "pessoal-ler", "email-ler"]
+TODOS_ESCOPOS = ["ler", "tarefas", "web", "pessoal-ler", "email-ler", "pessoal-escrever"]
 D13_MCP = ["ler", "tarefas", "web"]  # D13 revisto (P0.7)
 CONSULTA_FALSA = "boleto segredo_falso_xyz do banco falso"
 
@@ -53,7 +65,7 @@ def test_ca_p9_escopo_das_tools_cobre_a_tabela():
     assert ESCOPO_DAS_TOOLS == {**ESCOPO_DAS_TOOLS_ANTIGAS, **TABELA}
     assert mcp_tools.escopo_das_tools() == TABELA
     nomes = [m.__name__.rsplit(".", 1)[1] for m in mcp_tools.MODULOS]
-    assert nomes == ["web", "rss", "pessoal", "email"]
+    assert nomes == ["web", "rss", "pessoal", "email", "notas", "listas", "lazer", "revisao"]
     for m in mcp_tools.MODULOS:
         assert m.TOOLS and set(m.TOOLS.items()) <= set(TABELA.items()), m.__name__
         assert callable(m.registrar) and "dono:" in (m.__doc__ or "")
@@ -68,6 +80,12 @@ class _McpFalso:
             self.nomes.append(name)
             return fn
         return deco
+
+
+def test_ca_i7_nenhuma_tool_de_gastos_cofre_documentos_ou_casa():  # DSI4
+    for nome in ESCOPO_DAS_TOOLS:
+        assert not re.search("gasto|cofre|documento|casa", nome), nome
+    assert "pessoal-escrever" not in D13_MCP
 
 
 def test_ca_p9_so_registra_tool_com_escopo_ligado():
@@ -164,6 +182,36 @@ async def test_ca_p7_tools_list_por_token(db):
     # escopo fora de [mcp] escopos nem registra, mesmo com o token tendo o escopo
     so_ler = await _nomes(db, ["ler", "tarefas"], _token(db, "tudo", TODOS_ESCOPOS))
     assert so_ler == ANTIGAS_PADRAO
+
+
+@pytest.mark.pg
+async def test_ca_i7_tools_list_das_ideias(db):
+    """``pessoal-ler`` lista a busca e não a escrita; ``+pessoal-escrever`` lista a escrita (DSI3). O
+    token no padrão D13 revisto não tem ``pessoal-ler`` (ver *Sobras* da I0.1): não lista nenhuma."""
+    d13 = await _nomes(db, TODOS_ESCOPOS, _token(db, "padrao", D13_MCP))
+    assert not {"memoria_buscar", "nota_criar"} & d13
+    leitor = await _nomes(db, TODOS_ESCOPOS, _token(db, "leitor", [*D13_MCP, "pessoal-ler"]))
+    assert {"memoria_buscar", "compras_ver", "onde_assistir", "revisao_proxima"} <= leitor
+    assert not {"nota_criar", "gatilho_criar", "compras_editar", "progresso_marcar", "estudo_criar"} & leitor
+    escritor = await _nomes(db, TODOS_ESCOPOS, _token(db, "escritor", [*D13_MCP, "pessoal-escrever"]))
+    assert "nota_criar" in escritor and "memoria_buscar" not in escritor
+    # fora de [mcp] escopos nem registra, mesmo com o escopo no token
+    assert "nota_criar" not in await _nomes(db, D13_MCP, _token(db, "tudo", TODOS_ESCOPOS))
+
+
+@pytest.mark.pg
+async def test_ca_i8_escrita_sem_pessoal_escrever(db):
+    async with _sessao(_app(db, TODOS_ESCOPOS), _token(db, "so-leitura", [*D13_MCP, "pessoal-ler"])) as cli:
+        r = await cli.call_tool("nota_criar", {})
+        assert r.is_error and "escopo: falta 'pessoal-escrever'" in _texto(r)
+    linhas = _auditoria(db)
+    assert len(linhas) == 1
+    assert linhas[0][:2] == ("nota_criar", False)
+    assert linhas[0][2].startswith("escopo=pessoal-escrever ")
+    token = _token(db, "com-escrita", [*D13_MCP, "pessoal-escrever"])
+    async with _sessao(_app(db, TODOS_ESCOPOS), token) as cli:
+        r = await cli.call_tool("nota_criar", {})
+        assert r.is_error and "nao_implementado (dono: IN2.1)" in _texto(r)
 
 
 def _app_com_email_teste(db: _Db) -> Any:

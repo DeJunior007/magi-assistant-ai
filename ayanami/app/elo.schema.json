@@ -390,7 +390,16 @@
         "bom_dia.pronto",
         "aula.pronta",
         "pesquisa.pronta",
-        "vencimento"
+        "vencimento",
+        "presenca.estado",
+        "porteiro.entregar",
+        "porteiro.bandeja",
+        "nota.pronta",
+        "compras.mudou",
+        "youtube.pedido",
+        "cofre.candidato",
+        "revisao.oferta",
+        "alerta.clima"
       ]
     },
     "Ola": {

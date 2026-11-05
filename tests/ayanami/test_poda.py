@@ -79,7 +79,8 @@ def test_escopo_de_rota_so_com_as_linhas_aprovadas_da_plataforma():
 def test_roteadores_e_modulos_mcp():
     assert {"bom_dia", "learning"} <= set(ROTEADORES)
     assert not {"sessoes_dev", "ops", "audiolivro"} & set(ROTEADORES)
-    assert [m.__name__.rsplit(".", 1)[1] for m in mcp_tools.MODULOS] == ["web", "rss", "pessoal", "email"]
+    assert [m.__name__.rsplit(".", 1)[1] for m in mcp_tools.MODULOS] == [
+        "web", "rss", "pessoal", "email", "notas", "listas", "lazer", "revisao"]  # + ideias-assistente I0.1
 
 
 def test_escopos_padrao_e_mcp_sem_os_recusados():

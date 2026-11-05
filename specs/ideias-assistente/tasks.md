@@ -114,7 +114,7 @@ IF.9 Tuya ── IV7.1 · tudo ── IF.13 validação
 
 ## Fase I0 — Contratos
 
-- [ ] **I0.1 Contratos** — config §1 (seções e padrões, segredos no `env.example` vazios); escopos
+- [x] **I0.1 Contratos** — config §1 (seções e padrões, segredos no `env.example` vazios); escopos
   `sinais`, `pessoal-escrever`, `gastos` em `ESCOPOS_PADRAO` e todas as linhas de `ESCOPO_DE_ROTA` da
   §3; routers stub 501 (`sinais`, `presenca`, `notas`, `compras`, `gastos`, `cofre`, `datas`) em
   `ROTEADORES`; `EventoTipo` da §3; módulos MCP stub `notas`, `listas`, `lazer`, `revisao` com `TOOLS`
@@ -623,6 +623,8 @@ IV7.1 Tuya. Medições (spec §16): S1 → IF.2 · S2 → IF.5 · S3 → IF.1 ·
 S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
 
 ## Sobras
+
+- **I0.1 fechada pelo orquestrador (2026-11-05):** o patch das *Sobras* entrou (`EventoTipo`, `MODULOS`, `elo.schema.json`, `test_poda.py`, testes CA-I6/I7/I8). **CA-I7 fica em leitura adaptada** até o Pedro decidir: o token `mcp` padrão segue sem `pessoal-ler`, então não lista `memoria_buscar`. O teste cobre "com `pessoal-ler` lista, padrão não lista".
 
 (agentes anotam aqui o que faltou no pacote ou ficou para depois)
 

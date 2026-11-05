@@ -182,6 +182,30 @@ def test_ca_y1_ida_e_volta(t: Tipo) -> None:
     assert '"ts":"2026-10-12T21:04:05.123Z"' in s
 
 
+# ideias-assistente spec §3 (CA-I6)
+EVENTOS_IDEIAS = {
+    "PRESENCA_ESTADO": "presenca.estado",
+    "PORTEIRO_ENTREGAR": "porteiro.entregar",
+    "PORTEIRO_BANDEJA": "porteiro.bandeja",
+    "NOTA_PRONTA": "nota.pronta",
+    "COMPRAS_MUDOU": "compras.mudou",
+    "YOUTUBE_PEDIDO": "youtube.pedido",
+    "COFRE_CANDIDATO": "cofre.candidato",
+    "REVISAO_OFERTA": "revisao.oferta",
+    "ALERTA_CLIMA": "alerta.clima",
+}
+
+
+@pytest.mark.parametrize(("membro", "valor"), EVENTOS_IDEIAS.items())
+def test_ca_i6_evento_tipo_ida_e_volta(membro: str, valor: str) -> None:
+    tipo = EventoTipo[membro]
+    assert tipo.value == valor
+    env = Envelope(t=Tipo.EVENTO, corpo=Evento(seq=7, tipo=tipo, titulo="Título", resumo="r"), de="ayanami",
+                   para="pc", id=_id(10), ts=TS, resp=None)
+    volta = decode(encode(env))
+    assert volta == env and volta.corpo.tipo is tipo
+
+
 def test_ca_y1_acentos_sem_escape() -> None:
     s = encode(_env(Tipo.TURNO))
     assert "ação ✨" in s
