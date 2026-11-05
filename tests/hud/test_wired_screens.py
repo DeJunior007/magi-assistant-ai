@@ -73,7 +73,6 @@ def test_hit_test_scale_4_3():
 
     assert sc.hit_test(at(ms.LED_BTN), SIZE) == "led"
     assert sc.hit_test(at(ms.LEARN_BTN), SIZE) == "learning"
-    assert sc.hit_test(at(ms.CLAUDE_CARD), SIZE) is None  # o Konsole embutido saiu: card só de status
     for k in ("prev", "playpause", "next"):
         assert sc.hit_test(at(ms.BTNS[k]), SIZE) == k
         # controles do mockup: 36×32 → 41×37 na base 1920 (≈ 55×49 px no monitor 2)

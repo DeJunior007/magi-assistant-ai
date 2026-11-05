@@ -5,7 +5,7 @@ from datetime import datetime
 from itertools import combinations
 
 import pytest
-from PySide6.QtCore import QPoint, QRectF, QSize
+from PySide6.QtCore import QRectF, QSize
 from PySide6.QtGui import QImage, QPainter
 from wired import main_screen as ms
 from wired.data import ClaudeView
@@ -26,8 +26,7 @@ TABLE = {
     "condessa": (1162.1, 143.5, 356.0, 491.5),
     "spec": (1162.1, 656.8, 356.0, 329.6),
     "player": (1538.8, 143.5, 356.0, 275.6),
-    "radio": (1538.8, 437.5, 356.0, 147.0),
-    "claude": (1538.8, 604.0, 356.0, 382.4),
+    "radio": (1538.8, 437.5, 356.0, 548.9),  # até o rodapé: o card do Claude Code saiu
 }
 
 
@@ -75,14 +74,13 @@ def test_pecas_dentro_dos_cards():
     assert ms.TALK.contains(ms.CAPTION_RECT)
     assert all(card["player"].contains(b) for b in ms.BTNS.values())
     assert card["player"].contains(ms.COVER)
-    assert card["claude"].contains(ms.CLAUDE_STATUS)
 
 
 def test_grupos_dentro_da_tela_e_dos_seus_cards():
     sc = MainScreen()
     g = sc.groups()
     inside = {"magi": "magi", "activity": "activity", "history": "history", "spec": "spec",
-              "player": "player", "radio": "radio", "claude_status": "claude",
+              "player": "player", "radio": "radio",
               "mood": "condessa", "mascot": "condessa", "talk": "condessa"}
     for name, card in inside.items():
         for r in g[name]:
@@ -145,27 +143,11 @@ def test_pinta_com_dados_extremos_sem_quebrar():
     assert not img.isNull()
 
 
-def test_status_do_claude_code():
-    snap = Snapshot(project="/x/magi", git_branch="main", git_added=3, git_removed=1,
-                    claude=ClaudeView(tokens=2_400_000), claude_online=True)
-    assert ms.short_num(2_400_000) == "2.4M" and ms.short_num(12_300) == "12.3K"
-    assert ms.short_num(950) == "950"
-    assert ms.short_num(None) == ms.NA
-    sc = MainScreen()
-    render(sc, snap)
-    assert sc.dirty_regions(snap, NOW, SIZE) == []
-    off = Snapshot(**{**snap.__dict__, "claude_online": False})
-    assert sc.dirty_regions(off, NOW, SIZE) == sc.group_rects("claude_status", SIZE)
-
-
-def test_card_claude_code_sem_terminal_embutido():
-    """O Konsole embutido saiu: o card não é clicável e o ONLINE vem do ``claude`` rodando por
-    fora (``ClaudeStats.view.running``, a mesma fonte do ``det_claude``)."""
-    sc = MainScreen()
-    s = SIZE.width() / 1920
-    c = ms.CLAUDE_CARD.center()
-    assert sc.hit_test(QPoint(round(c.x() * s), round(c.y() * s)), SIZE) is None
-    assert "konsole" not in sc.groups()
+def test_card_do_claude_code_saiu_e_o_radio_ocupa_o_lugar():
+    """O card saiu do painel; o ``ClaudeStats`` segue vivo porque alimenta as reações (``det_claude``)."""
+    assert "claude" not in ms.CARDS
+    assert "claude_status" not in MainScreen().groups()
+    assert ms.RADIO.bottom() == pytest.approx(ms.SPEC.bottom())
 
     class _Stats:
         view = ClaudeView(running=1)
@@ -174,6 +156,20 @@ def test_card_claude_code_sem_terminal_embutido():
     assert w.build({}).claude_online is True
     _Stats.view = ClaudeView(running=0)
     assert w.build({}).claude_online is False
+
+
+def test_radio_mostra_as_8_manchetes_e_so_redesenha_quando_muda():
+    longa = "Manchete bem comprida para quebrar em duas linhas no painel " * 3
+    news = [(f"10:0{i}", longa) for i in range(8)]
+    sc = MainScreen()
+    snap = Snapshot(news=news)
+    render(sc, snap)
+    assert sc.dirty_regions(snap, NOW, SIZE) == []
+    assert all(ms.RADIO.contains(r) for r in sc.groups()["radio"])
+    outra = Snapshot(**{**snap.__dict__, "news": [("10:09", "Nova"), *news[:7]]})
+    assert sc.dirty_regions(outra, NOW, SIZE) == sc.group_rects("radio", SIZE)
+    nona = Snapshot(**{**snap.__dict__, "news": [*news, ("09:00", "Fora da lista")]})
+    assert sc.dirty_regions(nona, NOW, SIZE) == []
 
 
 # ------------------------------------------------------------------ fala digitada

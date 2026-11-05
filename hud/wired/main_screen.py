@@ -6,7 +6,7 @@ ou estado vazio (R23.3) — nada é simulado aqui. Desenho na grade lógica 1920
 `painter.scale(size.width() / 1920)` (2560×1440 → 4/3); os cards são desenhados nas medidas do
 mockup com mais um `scale(F)` (F = 1920/1672).
 
-Desempenho (R23.8): fundo, cards, rótulos fixos e a moldura do CLAUDE CODE ficam num QPixmap do
+Desempenho (R23.8): fundo, cards e rótulos fixos ficam num QPixmap do
 tamanho do dispositivo (cache por tamanho). O resto é dividido em grupos com retângulo próprio;
 `dirty_regions(snap, now, size)` compara a chave de cada grupo com a do último desenho e devolve só
 os retângulos (pixels do dispositivo) que mudaram — o relógio todo segundo, os dados quando mudam.
@@ -16,7 +16,7 @@ redesenhados; por cima vão as scanlines e a vinheta (também em cache).
 
 `hit_test(pos, size)` devolve "learning" (botão do topo), "led", "prev", "playpause", "next",
 "card:cpu", "card:gpu", "card:ram" (as unidades MELCHIOR/BALTHASAR/CASPER) ou None (pos em pixels
-do dispositivo). O card CLAUDE CODE só mostra o status (o ``claude`` roda num terminal de fora).
+do dispositivo).
 """
 
 from __future__ import annotations
@@ -874,8 +874,7 @@ B_HIST = (482, 572, 509, 287)
 B_COND = (1012, 125, 310, 428)
 B_SPEC = (1012, 572, 310, 287)
 B_NP = (1340, 125, 310, 240)
-B_RADIO = (1340, 381, 310, 128)
-B_KON = (1340, 526, 310, 333)
+B_RADIO = (1340, 381, 310, 478)  # até o rodapé: ocupou o lugar do antigo card do Claude Code
 MAGI = mq(*B_MAGI)
 CARD_ACT = mq(*B_ACT)
 CARD_NET = mq(*B_NET)
@@ -886,9 +885,8 @@ CONDESSA = mq(*B_COND)
 SPEC = mq(*B_SPEC)
 NP = mq(*B_NP)
 RADIO = mq(*B_RADIO)
-CLAUDE_CARD = mq(*B_KON)
 CARDS = {"magi": MAGI, "activity": CARD_ACT, "network": CARD_NET, "cam": CAM, "history": HIST,
-         "condessa": CONDESSA, "spec": SPEC, "player": NP, "radio": RADIO, "claude": CLAUDE_CARD}
+         "condessa": CONDESSA, "spec": SPEC, "player": NP, "radio": RADIO}
 TOP_RULE_Y, FOOT_RULE_Y = 100.0, 876.0  # linhas do topo e do rodapé (mockup)
 
 # topo: botão LEARNING no lugar dos indicadores (LM1.7)
@@ -963,14 +961,11 @@ EQ = (8, 16, 12, 22, 28, 18, 24, 32, 20, 14, 26, 18, 10, 16, 8, 12)  # alturas d
 # RÁDIO AYANAMI
 B_REI = (1499.0, 384.0, 146.0, 124.0)
 REI_PATH = Path(__file__).resolve().parent.parent / "images" / "rei.png"
-RADIO_LINES = 2
+RADIO_LINES = 8  # manchetes na lista (cada uma em até 2 linhas)
+RADIO_LIST_TOP = 516.0  # a lista começa abaixo da Rei
+RADIO_ITEM_H = 41.0
 
-# CLAUDE CODE: só o status (projeto | branch | +/-, tokens, ONLINE); o terminal embutido saiu
-KON_TITLE_H = 34.0
-KON_STATUS_H = 1 + 5 + 9.5 * LH["mono"] * 2 + 2 + 5
-KON_STATUS_TOP = B_KON[1] + B_KON[3] - 1 - KON_STATUS_H
-CLAUDE_STATUS = mq(1341, KON_STATUS_TOP, 308, KON_STATUS_H)
-PROJECT_CWD = str(Path(__file__).resolve().parents[2])  # o git do card é o do repositório da MAGI
+PROJECT_CWD = str(Path(__file__).resolve().parents[2])  # repositório da MAGI (GitStatus)
 
 REC = mq(498, 160, 140, 22)
 
@@ -1130,20 +1125,6 @@ def rei_pixmap() -> QPixmap | None:
 # ====================================================================== formatação dos cards
 
 
-def short_num(n: int | float | None) -> str:
-    """Tokens no estilo do mockup: 950, 12.3K, 2.4M."""
-    if n is None:
-        return NA
-    n = float(n)
-    if n >= 1e9:
-        return f"{n / 1e9:.1f}B"
-    if n >= 1e6:
-        return f"{n / 1e6:.1f}M"
-    if n >= 1e3:
-        return f"{n / 1e3:.1f}K"
-    return f"{n:.0f}"
-
-
 def mb(v: float | None) -> str:
     """MB → "610M" / "1.2G" (arredondado a 10 MB, para o número não piscar à toa)."""
     if v is None:
@@ -1221,13 +1202,6 @@ def main_chip(snap: Snapshot) -> tuple[str, str, str, bool]:
     return f"{en.upper()} ·", jp, fg, lit
 
 
-def project_label(path: str | None) -> str:
-    if not path:
-        return NA
-    home = str(Path.home())
-    return "~" + path[len(home):] if path.startswith(home) else path
-
-
 # ====================================================================== desenhos pequenos
 
 
@@ -1293,23 +1267,6 @@ def _icon(p: QPainter, r: QRectF, kind: str, c) -> None:
         path((3.5, 2), (9.5, 6), (3.5, 10))
     p.restore()
 
-
-def _term_icon(p: QPainter, x: float, y: float) -> None:
-    """Ícone do terminal da barra de título do CLAUDE CODE (viewBox 24 a 15 px)."""
-    p.save()
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.translate(x, y)
-    p.scale(15 / 24, 15 / 24)
-    pen = QPen(color("#c9c3dc"), 1.6)
-    p.setPen(pen)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawRoundedRect(QRectF(3, 4, 18, 16), 1, 1)
-    pa = QPainterPath(QPointF(7, 9))
-    pa.lineTo(10, 12)
-    pa.lineTo(7, 15)
-    p.drawPath(pa)
-    p.drawLine(QPointF(12, 15), QPointF(17, 15))
-    p.restore()
 
 
 def _bolt(p: QPainter, c: QPointF, col: QColor) -> None:
@@ -1520,8 +1477,6 @@ class MainScreen(Screen):
         x = 1357 + title(p, 1357, 416, "RÁDIO AYANAMI", None, ls=0.02) + 8
         x += tx(p, x, 416, "//", px=12, c=M_DIM) + 8
         tx(p, x, 416, "放送", key="jp", px=11, c=M_DIM)
-        # CLAUDE CODE (moldura)
-        self._claude_frame(p)
         # ---- rodapé
         p.fillRect(QRectF(23, FOOT_RULE_Y, 1650 - 23, 1), color(M_RULE))
         x = 23 + tx(p, 23, FOOT_Y, "MAGI", px=13, weight=700, ls=0.1, c=M_BRIGHT)
@@ -1530,31 +1485,6 @@ class MainScreen(Screen):
         p.restore()
         self._cam(p, s, None)
         draw_learning_box(p, LEARN_BTN)  # Learning Mode (LM1.7)
-
-    def _claude_frame(self, p: QPainter) -> None:
-        x0, y0, w, h = B_KON
-        box(p, QRectF(*B_KON), "#07060c", "#3a3550")
-        ix, iw = x0 + 1, w - 2
-        # barra de título
-        ty = y0 + 1
-        p.fillRect(QRectF(ix, ty, iw, KON_TITLE_H), color("#0f0d16"))
-        p.fillRect(QRectF(ix, ty + KON_TITLE_H - 1, iw, 1), color("#2b2738"))
-        cy = ty + (KON_TITLE_H - 1) / 2
-        _term_icon(p, ix + 10, cy - 7.5)
-        bx = ix + iw - 8
-        dot(p, bx - 3, cy, 6, M_GREEN)
-        nx = bx - 6 - 5
-        nx -= tx(p, nx, mid(cy, "mono", 9), "NODE 01", px=9, ls=0.08, c=M_DIM, align=R)
-        # o título cabe antes do NODE 01: a Barlow local é um pouco mais larga que a do navegador
-        tx0 = ix + 10 + 15 + 8
-        room = nx - 8 - tx0
-        px, ls = next(((px, ls) for px, ls in ((16, 0.05), (16, 0.02), (16, 0.0), (15, 0.0))
-                       if tw("CLAUDE CODE", "cond", px, 600, ls) <= room), (15, 0.0))
-        tx(p, tx0, mid(cy, "cond", px, 600), "CLAUDE CODE", key="cond", px=px, weight=600, ls=ls,
-           c=M_TEXT, max_w=room)
-        # barra de status (fundo; o texto é do grupo "claude_status")
-        p.fillRect(QRectF(ix, KON_STATUS_TOP, iw, KON_STATUS_H), color("#0f0d16"))
-        p.fillRect(QRectF(ix, KON_STATUS_TOP, iw, 1), color("#2b2738"))
 
     def _scene_frame(self, p: QPainter, s: float, mono: float | None) -> None:
         """"cam 01": céu da hora, camada animada (``mono``; None = parado, no estático),
@@ -1612,8 +1542,7 @@ class MainScreen(Screen):
             "history": [mq(499 + 1, 620.2, 476, 226)],
             "spec": [mq(1029, 615, 277, 120), mq(1029, 783, 277, 64)],
             "player": [mq(1356, 141, 278, 210)],
-            "radio": [mq(1356, 432, 278, 40)],
-            "claude_status": [CLAUDE_STATUS],
+            "radio": [mq(1356, RADIO_LIST_TOP, 278, RADIO_LINES * RADIO_ITEM_H)],
             "footer": [FOOTER],
             "lm_summary": [SUMMARY_RECT],  # por último: sobrepõe o SPEC (LM4.6)
             "pairing": [SUMMARY_RECT],  # código de pareamento (Y6.6c): por cima do LAST SESSION
@@ -1660,10 +1589,6 @@ class MainScreen(Screen):
                     t.cover.cacheKey() if t.cover is not None else None)
         if name == "radio":
             return tuple(sn.news[:RADIO_LINES])
-        if name == "claude_status":
-            c = sn.claude
-            return (sn.project, sn.git_branch, sn.git_added, sn.git_removed, sn.claude_online,
-                    short_num(None if c is None else c.tokens))
         if name == "footer":
             return tuple(sn.events)
         if name == "lm_summary":
@@ -1997,47 +1922,22 @@ class MainScreen(Screen):
             p.fillRect(QRectF(ex + i * 5, 350 - hh, 3, hh), color(M_SPARK))
 
     def _g_radio(self, p, snap, now, s):
-        tops = (434.0, 434 + 15.84 + 4)
+        x0, x1 = 1357.0, 1633.0
         if not snap.news:
-            tx(p, 1357, tops[0] + asc("mono", 12), "nenhuma notícia ainda", px=12, c="#c9c2e6")
-            tx(p, 1357, tops[1] + asc("mono", 12), 'diga "novidades"', px=12, c="#c9c2e6")
+            y = RADIO_LIST_TOP + asc("mono", 12)
+            tx(p, x0, y, "nenhuma notícia ainda", px=12, c="#c9c2e6")
+            tx(p, x0, y + 15.84 + 4, 'diga "novidades"', px=12, c="#c9c2e6")
             return
+        hora_w = tw("00:00", "mono", 10) + 8
         for i, (hhmm, ttl) in enumerate(snap.news[:RADIO_LINES]):
-            yb = tops[i] + asc("mono", 12)
-            x = 1357 + tx(p, 1357, yb, hhmm, px=10, c=M_LILAC if i == 0 else M_DIM) + 8
-            tx(p, x, yb, ttl, px=12, c="#c9c2e6" if i == 0 else M_DIM, max_w=1633 - x)
-
-    # ---------------------------------------------------------------- CLAUDE CODE
-
-    def _g_claude_status(self, p, snap, now, s):
-        x0, x1 = 1351.0, 1639.0
-        y1 = KON_STATUS_TOP + 1 + 5 + asc("mono", 9.5)
-        y2 = y1 + 9.5 * LH["mono"] + 2
-        sep = "#3d3752"
-
-        def seg(x, txt, c=M_DIM, max_w=None):
-            return x + tx(p, x, y1 if seg.line == 1 else y2, txt, px=9.5, c=c, max_w=max_w)
-
-        seg.line = 1
-        branch = snap.git_branch or NA
-        add = "" if snap.git_added is None else f"+{snap.git_added}"
-        rem = "" if snap.git_removed is None else f"-{snap.git_removed}"
-        tail = tw(" | ", "mono", 9.5) * 2 + tw(branch, "mono", 9.5) + tw(f"{add} {rem}", "mono", 9.5) + 14
-        x = seg(x0, project_label(snap.project), max_w=max(40.0, x1 - x0 - tail))
-        x = seg(x + 7, "|", sep)
-        x = seg(x + 7, branch, max_w=80)
-        if add or rem:
-            x = seg(x + 7, "|", sep)
-            x = seg(x + 7, add, "#6fd49a")
-            seg(x + tw(" ", "mono", 9.5), rem, "#e88f8f")
-        seg.line = 2
-        c = snap.claude
-        x = seg(x0, "CLAUDE CODE")
-        x = seg(x + 7, "|", sep)
-        seg(x + 7, f"TOKENS {short_num(None if c is None else c.tokens)}")
-        on = bool(snap.claude_online)
-        w = tx(p, x1, y2, "ONLINE" if on else "OFFLINE", px=9.5, c="#6fd49a" if on else M_DIM, align=R)
-        dot(p, x1 - w - 5 - 3, y2 - 3.5, 6, M_GREEN if on else M_DARK)
+            y = RADIO_LIST_TOP + i * RADIO_ITEM_H + asc("mono", 12)
+            atual = i == 0
+            tx(p, x0, y, hhmm, px=10, c=M_LILAC if atual else M_DIM)
+            x, w, c = x0 + hora_w, x1 - x0 - hora_w, "#c9c2e6" if atual else M_DIM
+            linhas = wrap_lines(ttl, w, key="mono", px=12) or [""]
+            tx(p, x, y, linhas[0], px=12, c=c, max_w=w)
+            if len(linhas) > 1:  # o que não coube na 2ª linha sai com reticências
+                tx(p, x, y + 15.84, " ".join(linhas[1:]), px=12, c=c, max_w=w)
 
     # ---------------------------------------------------------------- rodapé
 
@@ -2066,7 +1966,7 @@ class MainScreen(Screen):
                 "card:ram": UNITS[2]}
 
 
-__all__ = ["CAM", "CARDS", "CLAUDE_CARD", "CLAUDE_STATUS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA",
+__all__ = ["CAM", "CARDS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA",
            "Pilot", "Screen", "Snapshot", "Track", "accent", "draw_learning_box", "draw_learning_btn",
            "draw_causas", "draw_mood", "draw_mood_dela", "led_lit", "mood_color", "mood_dela_key", "mq",
            "tip_rect"]

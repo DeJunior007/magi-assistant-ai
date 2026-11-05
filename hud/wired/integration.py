@@ -115,7 +115,7 @@ def build_snapshot(data: dict, *, spec=(), pads=(), gaming: bool = False, fps: F
     """Snapshot das telas. `data` = `Sensors.data`; `spec` = `system_info()`; `pads` = `controllers()`.
     Sem GPU (`vram_txt == "--"`) as leituras de GPU/VRAM viram None ("– –", R23.3). `extra` =
     `SysExtra.poll()` (clock, swap, disco), `netinfo` = `net_info()` (IP, gateway, DNS), `git` =
-    `GitStatus.poll()` (branch e +/- do projeto, card CLAUDE CODE)."""
+    `GitStatus.poll()` (branch e +/- do projeto; o ``head`` alimenta as reações)."""
     d = data or {}
     has_gpu = d.get("vram_txt") not in (None, "--")
     sp = dict(spec)

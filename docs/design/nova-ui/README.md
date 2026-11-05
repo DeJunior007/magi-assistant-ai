@@ -50,11 +50,8 @@ Caixas do mockup (x, y, w, h) → base 1920:
 7. **UNIT SPEC** com PILOTS; **NOW PLAYING** compacto (capa 80, controles 36×32, EQ).
 8. **RÁDIO AYANAMI:** desenho da Rei à direita (`assets/rei.png`, mix lighten ~0.85),
    `LIVE HH:MM`, duas linhas de texto.
-9. **CLAUDE CODE:** card só de status (barra de título e barra de status com projeto | branch |
-   +/- | CLAUDE CODE | TOKENS | ● ONLINE; ONLINE = `claude` rodando num terminal de fora, visto
-   pelo `ClaudeStats`). O Konsole embutido (terminal interativo no card, expandido no lugar do
-   CAM 01) saiu em 2026-10-29 a pedido do Pedro ("não vamos mais codar por dentro dela"); o
-   mockup `painel.dc.html` ainda o desenha.
+9. **CLAUDE CODE:** o card saiu em 2026-11-05; a **Rádio Ayanami** ocupa a coluna até o rodapé. As reações
+   ao Claude Code de fora continuam (`det_claude`).
 10. **Rodapé:** MAGI MULTI AGENT GUIDANCE INTERFACE · log de eventos · META+M · PAINEL COMPLETO.
 11. **Clima:** scanlines discretas + vinheta; nenhum elemento pisca quando ocioso.
 
