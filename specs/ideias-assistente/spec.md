@@ -902,7 +902,8 @@ gosto = 2
 `magi/games/iniciativa.py:IniciativaJogos(sink, repo: IniciativaRepo, cfg, agora, jogo_aberto: Callable[[],
 bool], escolher_parado: Callable[[], Awaitable[tuple[Jogo, str] | None]], conquistas_novas:
 Callable[[int, float, float], list[Achievement]], marcar_zerado: Callable[[Jogo], Awaitable[None]],
-abrir: Callable[[Jogo], Awaitable[ActionResult]], dormir=asyncio.sleep)`:
+abrir: Callable[[Jogo], Awaitable[ActionResult]], status: StatusRepo | None = None, dormir=asyncio.sleep)`
+(`status` entrou na IL6.5: é por ele que a pergunta de zerado confere se o jogo já está `zerado`; `None` = não confere):
 - `async on_game(event)`: no `closed`, guarda o jogo e as conquistas novas da sessão (`appid`, `since`,
   `at`); espera `brecha_apos_fechar_s` (via `dormir`) e chama `tentar("fechou")`.
 - `async on_steam_aberta()`: chamado pela montagem quando o processo `steam` aparece com o PC ligado há
