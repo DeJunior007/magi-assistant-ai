@@ -965,3 +965,104 @@ intents:
       - "código do celular"
       - "código de pareamento"
       - "gera o código do celular"
+
+  # -- Biblioteca de jogos (ideias-assistente §17.9, IL6.6, DSJ6) ---------------
+  # Sem "larguei (o jogo) {text}": empata com o ``news.drop`` ("larguei {franchise}") e fica com a
+  # tool ``jogos_marcar`` do agente. Sem ``reply``: o ``JogosHandler`` responde pelo ``ServicoJogos``. ``{text}`` é resolvido na
+  # ação pela biblioteca inteira (o ``{game}`` só conhece os instalados). Slot constante ``query``:
+  # ``status``, ``status:gosto`` ou ``:gosto`` no ``jogo.marcar``; o tipo no ``jogos.indicar``;
+  # ``falta``/``cabe`` no ``lazer.backlog``.
+  - id: jogo.marcar
+    label: "marcar o jogo {text}"
+    phrases:
+      - say: "ja zerei {text}"
+        slots: {query: "zerado"}
+      - say: "zerei {text}"
+        slots: {query: "zerado"}
+      - say: "platinei {text}"
+        slots: {query: "zerado"}
+      - say: "terminei o jogo {text}"
+        slots: {query: "zerado"}
+      - say: "desisti do jogo {text}"
+        slots: {query: "largado"}
+      - say: "desisti de {text}"
+        slots: {query: "largado"}
+      - say: "nao curti o jogo {text}"
+        slots: {query: "nao_curti"}
+      - say: "odiei o jogo {text}"
+        slots: {query: "nao_curti:-2"}
+      - say: "adoro o jogo {text}"
+        slots: {query: ":2"}
+      - say: "esquece esse jogo"
+        slots: {query: "largado"}
+        label: "esquecer esse jogo"
+
+  - id: jogos.indicar
+    label: "indicar um jogo"
+    phrases:
+      - "o que eu jogo hoje"
+      - "o que jogar hoje"
+      - "o que eu jogo agora"
+      - "me indica um jogo"
+      - "indica um jogo"
+      - "me indica algo tipo {text}"
+      - "me indica um jogo tipo {text}"
+      - say: "tenho o que de coop"
+        slots: {query: "coop"}
+      - say: "tenho o que de co-op"
+        slots: {query: "coop"}
+      - say: "me indica um jogo coop"
+        slots: {query: "coop"}
+      - say: "me indica um jogo pra comprar"
+        slots: {query: "novos"}
+      - say: "que jogo eu compro"
+        slots: {query: "novos"}
+
+  - id: jogos.parados
+    label: "ver os jogos parados"
+    phrases:
+      - "quais jogos eu larguei"
+      - "que jogo eu parei"
+      - "quais jogos eu parei"
+      - "que jogos eu larguei"
+      - "quais jogos estao parados"
+
+  - id: jogos.favorito
+    label: "ver seus jogos favoritos"
+    phrases:
+      - "qual meu jogo favorito"
+      - "quais meus jogos favoritos"
+      - "quais meus favoritos"
+      - "qual o jogo que eu mais gosto"
+
+  # Só vale até 2 min depois de uma indicação (a ação confere; fora disso responde "Tá.").
+  - id: jogos.recusar
+    label: "recusar esse jogo"
+    phrases:
+      - "esse nao"
+      - "esse jogo nao"
+      - "outro jogo"
+      - "me indica outro"
+      - "me indica outro jogo"
+
+  # "quanto falta em {text}": o "em" antes do rabo livre dá a pena de rabo vago do roteador (nota 80,
+  # "você quis dizer…?"); "quanto falta do {text}" executa direto.
+  - id: lazer.backlog
+    label: "ver o que falta do jogo"
+    phrases:
+      - say: "quanto falta em {text}"
+        slots: {query: "falta"}
+      - say: "quanto falta do {text}"
+        slots: {query: "falta"}
+      - say: "o que cabe no feriado"
+        slots: {query: "cabe"}
+        label: "ver o que cabe no feriado"
+      - say: "o que cabe no fim de semana"
+        slots: {query: "cabe"}
+        label: "ver o que cabe no fim de semana"
+      - say: "o que da pra jogar em {amount} horas"
+        slots: {query: "cabe"}
+        label: "ver o que cabe em {amount} horas"
+      - say: "o que cabe em {amount} horas"
+        slots: {query: "cabe"}
+        label: "ver o que cabe em {amount} horas"

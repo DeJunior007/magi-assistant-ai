@@ -214,6 +214,12 @@ lazy:
   - "Ah, essa eu quero responder bem."
   - "Essa é das boas, calma."
   - "Deixa eu organizar a cabeça aqui."
+  # biblioteca de jogos (ideias-assistente §17.9, IL6.6): ``SAY_*`` do ``ServicoJogos`` e das tools
+  - "Qual jogo?"
+  - "Não consegui pesquisar agora."
+  - "Nenhum jogo parado agora."
+  - "Ainda não sei seus favoritos: não tenho horas nem o que você disse dos jogos."
+  - "Não indiquei nenhum jogo agora."
 
 templates:
   # TV (C2.1, spec §13.2): {nome} = nome da TV, do app ou da entrada; em "Mais de uma TV" os
@@ -241,3 +247,7 @@ templates:
   - "Hm, {jogo}… deixa eu lembrar."
   - "{jogo}, hein… deixa eu pensar."
   - "Ah, {jogo}, essa é das boas."
+  # biblioteca de jogos (ideias-assistente §17.9, IL6.6)
+  - "Qual: {a} ou {b}?"
+  - "Marco o quê de {jogo}?"
+  - "{jogo} já estava marcado pelo que você disse; mantive."

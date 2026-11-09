@@ -331,6 +331,7 @@ class Core:
     autofix: Any = None  # magi.maintenance.autofix.Autofix: autoconserto com o Claude Code
     casa: Any = None  # magi.core.actions.tv.TvActions (C2.2): aquece o elo em ``start_proactive``
     ayanami: Any = None  # magi.elo.pc.NoPc (ayanami-central Y6.2): só com ``[ayanami]``
+    jogos: Any = None  # magi.games.servico.ServicoJogos (ideias-assistente IL6.6): só com ``[games]``
     _brain_args: tuple | None = None  # (config, catalog, agent) para ``revive``
     _revived_at: float = -1e9
 
@@ -547,6 +548,7 @@ async def assemble(
     found = _wire_memory_store(core, found)
     found = _wire_mood(core, config, hud_sink, found)
     found = _wire_news_query(core, found)
+    found = _wire_jogos(core, config, found)  # biblioteca de jogos (ideias-assistente IL6.6)
     if core.autofix is not None:
         from magi.maintenance.autofix import AutofixHandler
 
@@ -645,6 +647,7 @@ async def _wire_brain(core: Core, config: Config, catalog: GameCatalog, agent: A
     _wire_profile(core)
     _wire_help(core)
     _wire_news_agent(core)
+    _wire_jogos_agent(core)
     learning_voice.wire_persona(config, core.deps)  # bloco "Learning Mode" com sessão ativa (LM1.4)
     core.self_model.agent_ready = core.deps.agent is not None
 
@@ -826,6 +829,180 @@ def _wire_news_agent(core: Core) -> None:
     if not tools:
         return
     agent.add_tools(tools)
+    if core.self_model is not None:
+        core.self_model.tools = agent.tool_specs
+
+
+def _wire_jogos(core: Core, config: Config, found: list[ActionHandler]) -> list[ActionHandler]:
+    """Biblioteca de jogos (ideias-assistente §17.9, IL6.6), só com ``[games] enabled`` (padrão
+    ligado) e a Steam local: ``BibliotecaLocal``, repos (Pg sobre a conexão do núcleo; sem banco, em
+    memória com aviso, DSJ8), ``LojaSteam``, ``HltbCache``, ``ServicoJogos`` e o ``JogosHandler``;
+    ``RegistroSessoes`` e ``IniciativaJogos`` no ``GameWatcher``; seed, aquecimento das tags e a
+    vigia da Steam aberta em segundo plano (``core.tasks``). As tools entram em ``_wire_jogos_agent``."""
+    from magi.games.config import GamesConfig
+
+    try:
+        cfg = GamesConfig.de_raw(config.raw)
+    except ConfigError as e:
+        core.warn(f"{e}; biblioteca de jogos com os padrões")
+        cfg = GamesConfig()
+    if not cfg.enabled or core.steam is None or any(IntentId.JOGOS_INDICAR.value in h.intents for h in found):
+        return found
+    try:
+        return _montar_jogos(core, config, cfg, found)
+    except Exception as e:  # nada derruba a partida
+        core.warn(f"biblioteca de jogos desligada: {type(e).__name__}: {e}")
+        return found
+
+
+def _montar_jogos(core: Core, config: Config, cfg: Any, found: list[ActionHandler]) -> list[ActionHandler]:
+    from magi.agent.tools.search import search_tools
+    from magi.common.contracts import (
+        ActionRequest,
+        ActionResult,
+        Intent,
+        Slot,
+        SlotName,
+        TurnContext,
+        WakeSource,
+    )
+    from magi.core.actions.jogos import JogosHandler
+    from magi.core.catalog import custom_games
+    from magi.core.steam_tags import CACHE_FILE, SteamTags
+    from magi.games import hltb, pontuacao, protondb
+    from magi.games.biblioteca import BibliotecaLocal
+    from magi.games.indicar import motivo
+    from magi.games.iniciativa import IniciativaJogos
+    from magi.games.loja import LojaSteam
+    from magi.games.seed import aplicar_seed, pesos_tag
+    from magi.games.servico import ServicoJogos, vigiar_steam
+    from magi.games.sessoes import RegistroSessoes
+    from magi.games.tipos import Indicacao, Jogo, StatusJogo
+    from magi.memory import game_status_repo as gr
+
+    conn = core.repos.conn if core.repos is not None else None
+    if conn is not None:
+        status_repo: Any = gr.PgStatusRepo(conn)
+        sessoes_repo: Any = gr.PgSessoesRepo(conn)
+        ini_repo: Any = gr.PgIniciativaRepo(conn)
+        ind_repo: Any = gr.PgIndicacoesRepo(conn)
+    else:
+        core.warn("biblioteca de jogos sem banco: status, sessões, indicações e cota só em memória")
+        status_repo, sessoes_repo = gr.InMemoryStatusRepo(), gr.InMemorySessoesRepo()
+        ini_repo, ind_repo = gr.InMemoryIniciativaRepo(), gr.InMemoryIndicacoesRepo()
+
+    game_raw = config.raw.get("game") if isinstance(config.raw, dict) else None
+    game_raw = game_raw if isinstance(game_raw, dict) else {}
+    custom = custom_games(game_raw.get("custom"))
+    known = game_raw.get("known_processes")
+    conhecidos = {str(k): str(v) for k, v in known.items()} if isinstance(known, dict) else {}
+    horas: dict[str, tuple[int, float]] = {}  # sessões fora da Steam (o repo é assíncrono)
+    steam = core.steam
+    biblioteca = BibliotecaLocal(steam.root, steam, custom, conhecidos, lambda: horas)
+    cache = config.paths.cache_dir
+    tags = SteamTags(cache / CACHE_FILE, ttl_days=cfg.cache_dias)
+    loja = LojaSteam(tags, protondb.ProtonDb(cache / protondb.CACHE_FILE, ttl_dias=cfg.cache_dias))
+    hltb_cache = hltb.HltbCache(cache / hltb.CACHE_FILE, ttl_dias=cfg.cache_dias)
+    raw_user = config.raw.get("user") if isinstance(config.raw, dict) else None
+    nome = str(raw_user.get("name") or "") if isinstance(raw_user, dict) else ""
+    busca = next(iter(search_tools(core.providers, private_terms=(nome,) if nome else ())), None)
+    memoria = core.memory
+
+    async def lembrar(texto: str) -> None:
+        if memoria is not None:
+            memoria.remember(texto, "game")
+
+    servico = ServicoJogos(
+        biblioteca, status_repo, sessoes_repo, ind_repo, loja, hltb_cache, busca, cfg, time.time,
+        lembrar if memoria is not None else None, pesos_tag(),
+    )
+    core.jogos = servico
+    watcher = core.game
+
+    def jogo_aberto() -> bool:
+        return bool(watcher is not None and watcher.running() is not None)
+
+    def conquistas_novas(appid: int, inicio: float, fim: float) -> list[Any]:
+        return [a for a in steam.achievements(appid)
+                if a.got and a.unlocked_at is not None and inicio <= a.unlocked_at <= fim]
+
+    async def escolher_parado() -> tuple[Jogo, str] | None:
+        agora = time.time()
+        jogos = await asyncio.to_thread(biblioteca.jogos)
+        status = {s.chave: s for s in await status_repo.todos()}
+        lista = pontuacao.parados(jogos, status, cfg, agora)
+        if not lista:
+            return None
+        jogo = lista[0][0]
+        ultima = None
+        if jogo.appid is not None:  # só as não secretas: o nome de uma secreta pode ser spoiler
+            feitas = [a for a in steam.achievements(jogo.appid) if a.got and a.unlocked_at and not a.hidden]
+            ultima = max(feitas, key=lambda a: a.unlocked_at).name if feitas else None
+        ind = Indicacao(jogo.nome, "parado", "", chave=jogo.chave, appid=jogo.appid, instalado=jogo.instalado)
+        return jogo, motivo(ind, [], jogo=jogo, cfg=cfg, agora=agora, ultima_conquista=ultima)
+
+    async def marcar_zerado(jogo: Jogo) -> None:
+        s = StatusJogo(jogo.chave, jogo.nome, "zerado", fonte="fala", atualizado_em=time.time())
+        await status_repo.marcar(s)
+        await lembrar(f"Zerou {jogo.nome}")
+
+    async def abrir(jogo: Jogo) -> ActionResult:
+        achado = next((j for j in await asyncio.to_thread(biblioteca.jogos) if j.chave == jogo.chave), None)
+        if achado is None or not achado.instalado or achado.appid is None or core.deps.actions is None:
+            return ActionResult(ok=False, speech=f"{jogo.nome} não está instalado.")
+        slot = Slot(SlotName.GAME, str(achado.appid), display=achado.nome)
+        intent = Intent(IntentId.GAME_OPEN.value, slots=(slot,))
+        ctx = TurnContext(satellite="local", source=WakeSource.PTT, started_at=datetime.now(UTC))
+        return await core.deps.actions.run(ActionRequest(intent=intent, ctx=ctx))
+
+    iniciativa = None
+    if core.proactive is not None:
+        iniciativa = IniciativaJogos(core.proactive, ini_repo, cfg, time.time, jogo_aberto, escolher_parado,
+                                     conquistas_novas, marcar_zerado, abrir, status=status_repo)
+    registro = RegistroSessoes(sessoes_repo)
+    pendentes: set[asyncio.Task[Any]] = set()
+
+    async def ao_jogo(event: Any) -> None:
+        await registro.on_game(event)
+        if event.kind == "closed" and event.game.appid is None:
+            horas.update(await sessoes_repo.horas())
+        if iniciativa is not None:  # espera a brecha (120 s) fora do laço do GameWatcher
+            t = asyncio.create_task(iniciativa.on_game(event), name="jogos-iniciativa")
+            pendentes.add(t)
+            t.add_done_callback(pendentes.discard)
+
+    if watcher is not None:
+        watcher.subscribe(ao_jogo)
+
+    async def fundo() -> None:  # seed uma vez, sessões e o aquecimento das tags (para com jogo aberto)
+        try:
+            horas.update(await sessoes_repo.horas())
+            jogos = await asyncio.to_thread(biblioteca.jogos)
+            await aplicar_seed(status_repo, biblioteca)
+            appids = [j.appid for j in jogos if j.appid is not None]
+            await tags.aquecer(appids, cfg.aquecer_intervalo_s, parar=jogo_aberto)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("biblioteca de jogos: falha no segundo plano")
+
+    core.tasks.append(asyncio.create_task(fundo(), name="jogos-fundo"))
+    if iniciativa is not None:
+        core.tasks.append(asyncio.create_task(vigiar_steam(iniciativa.on_steam_aberta), name="jogos-steam"))
+    ultimo = (lambda: iniciativa.ultimo) if iniciativa is not None else None
+    log.info("biblioteca de jogos ligada (%s)", "banco" if conn is not None else "memória")
+    return [*found, JogosHandler(servico, ultimo)]
+
+
+def _wire_jogos_agent(core: Core) -> None:
+    """Dá ao ``GraphAgent`` as tools ``jogos_indicar``/``jogos_ver``/``jogos_marcar`` (IL6.6)."""
+    from magi.agent.graph import GraphAgent
+    from magi.agent.tools.jogos import jogos_tools
+
+    agent = core.deps.agent
+    if core.jogos is None or not isinstance(agent, GraphAgent):
+        return
+    agent.add_tools(jogos_tools(core.jogos))
     if core.self_model is not None:
         core.self_model.tools = agent.tool_specs
 

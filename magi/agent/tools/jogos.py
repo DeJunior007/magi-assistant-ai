@@ -9,8 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from magi.common.contracts import ActionResult, ToolSpec, TurnContext
+from magi.agent.tools.base import arg_int, arg_str
+from magi.common.contracts import ActionResult, Expression, ToolSpec, TurnContext
 from magi.games.servico import ServicoJogos
+from magi.games.tipos import STATUS, Pedido, Resposta
+
+_TIPOS = ("hoje", "biblioteca", "novos", "coop")
+SAY_QUAL_JOGO = "Qual jogo?"
 
 JOGOS_INDICAR_SPEC = ToolSpec(
     name="jogos_indicar",
@@ -74,19 +79,40 @@ JOGOS_MARCAR_SPEC = ToolSpec(
 )
 
 
+def _num(args: Mapping[str, Any], key: str) -> float | None:
+    v = args.get(key)
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def para_action(r: Resposta) -> ActionResult:
+    """``Resposta`` → ``ActionResult``: fala curta e ``full_text`` = legenda."""
+    return ActionResult(
+        ok=r.ok, speech=r.fala, full_text=r.legenda or None,
+        expression=None if r.ok else Expression.CONFUSED,
+    )
+
+
 class _JogosTool:
     spec: ToolSpec
     danger = False
 
     def __init__(self, servico: ServicoJogos) -> None:
-        raise NotImplementedError("IL6.6")
+        self.servico = servico
 
     @property
     def name(self) -> str:
         return self.spec.name
 
     async def run(self, args: Mapping[str, Any], ctx: TurnContext, text: str = "") -> ActionResult:
-        raise NotImplementedError("IL6.6")
+        return para_action(await self._chamar(args))
+
+    async def _chamar(self, args: Mapping[str, Any]) -> Resposta:
+        raise NotImplementedError
 
 
 class JogosIndicarTool(_JogosTool):
@@ -94,14 +120,60 @@ class JogosIndicarTool(_JogosTool):
 
     spec = JOGOS_INDICAR_SPEC
 
+    async def _chamar(self, args: Mapping[str, Any]) -> Resposta:
+        tipo = arg_str(args, "tipo") or "hoje"
+        if tipo not in _TIPOS:
+            tipo = "hoje"
+        jogadores = arg_int(args, "jogadores")
+        return await self.servico.indicar(Pedido(
+            tipo=tipo,  # type: ignore[arg-type]
+            parecido_com=arg_str(args, "parecido_com") or None,
+            jogadores=jogadores if jogadores and jogadores > 0 else None,
+            horas=_num(args, "horas"),
+        ))
+
 
 class JogosVerTool(_JogosTool):
     """``jogos_ver`` → o método do ``ServicoJogos`` com o nome de ``o_que``."""
 
     spec = JOGOS_VER_SPEC
 
+    async def _chamar(self, args: Mapping[str, Any]) -> Resposta:
+        o_que = arg_str(args, "o_que")
+        jogo = arg_str(args, "jogo")
+        if o_que == "favoritos":
+            return await self.servico.favoritos()
+        if o_que == "parados":
+            return await self.servico.parados()
+        if o_que == "por_que":
+            jogo = jogo or self.servico.ultima_indicada or ""
+            return await self.servico.por_que(jogo) if jogo else Resposta(SAY_QUAL_JOGO, ok=False)
+        if o_que == "quanto_falta":
+            return await self.servico.quanto_falta(jogo) if jogo else Resposta(SAY_QUAL_JOGO, ok=False)
+        if o_que == "cabe":
+            horas = _num(args, "horas")
+            if horas is None or horas <= 0:
+                return Resposta("Quantas horas você tem?", ok=False)
+            return await self.servico.cabe(horas)
+        return Resposta("Ver o quê: favoritos, parados, por que, quanto falta ou o que cabe?", ok=False)
+
 
 class JogosMarcarTool(_JogosTool):
     """``jogos_marcar`` → ``ServicoJogos.marcar``."""
 
     spec = JOGOS_MARCAR_SPEC
+
+    async def _chamar(self, args: Mapping[str, Any]) -> Resposta:
+        st = arg_str(args, "status") or None
+        return await self.servico.marcar(
+            arg_str(args, "jogo"),
+            status=st if st in STATUS else None,  # type: ignore[arg-type]
+            gosto=arg_int(args, "gosto"),
+            nota=arg_int(args, "nota"),
+            motivo=arg_str(args, "motivo") or None,
+        )
+
+
+def jogos_tools(servico: ServicoJogos) -> list[_JogosTool]:
+    """As 3 tools da biblioteca de jogos sobre o mesmo serviço das intents."""
+    return [JogosIndicarTool(servico), JogosVerTool(servico), JogosMarcarTool(servico)]
