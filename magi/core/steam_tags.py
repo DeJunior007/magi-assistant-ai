@@ -13,12 +13,13 @@ tentada de novo depois de ``retry_s``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -155,6 +156,34 @@ class SteamTags:
         self._load()[appid] = info
         self._save()
         return info
+
+    async def aquecer(
+        self,
+        appids: Iterable[int],
+        intervalo_s: float,
+        parar: Callable[[], bool],
+        dormir: Callable[[float], Awaitable[object]] = asyncio.sleep,
+    ) -> int:
+        """Busca, um por vez e com ``intervalo_s`` entre buscas, só os appids sem cache válido (e fora
+        da espera de ``retry_s`` depois de uma falha); para assim que ``parar()`` (jogo aberto) for
+        verdade (spec §17.6). Devolve quantos foram buscados."""
+        feitos = 0
+        vistos: set[int] = set()
+        for appid in appids:
+            appid = int(appid)
+            if appid in vistos or self._fresh(self.get(appid)):
+                continue
+            vistos.add(appid)
+            last_fail = self._failed.get(appid)
+            if last_fail is not None and self.clock() - last_fail < self.retry_s:
+                continue
+            if feitos and intervalo_s > 0:
+                await dormir(intervalo_s)
+            if parar():
+                break
+            await self.fetch(appid)
+            feitos += 1
+        return feitos
 
     @staticmethod
     async def _store(c: httpx.AsyncClient, appid: int) -> SteamAppInfo | None:

@@ -1,0 +1,15 @@
+{
+  "367520": {
+    "success": true,
+    "data": {
+      "price_overview": {
+        "currency": "BRL",
+        "initial": 4699,
+        "final": 1879,
+        "discount_percent": 60,
+        "initial_formatted": "R$ 46,99",
+        "final_formatted": "R$ 18,79"
+      }
+    }
+  }
+}

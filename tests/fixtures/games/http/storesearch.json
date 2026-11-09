@@ -1,0 +1,34 @@
+{
+  "total": 3,
+  "items": [
+    {
+      "type": "app",
+      "name": "Hollow Knight: Silksong",
+      "id": 1030300,
+      "price": {"currency": "BRL", "initial": 5999, "final": 5999},
+      "tiny_image": "https://exemplo.invalid/capsule_231x87.jpg",
+      "metascore": "",
+      "platforms": {"windows": true, "mac": true, "linux": true},
+      "streamingvideo": false
+    },
+    {
+      "type": "app",
+      "name": "Hollow Knight",
+      "id": 367520,
+      "price": {"currency": "BRL", "initial": 4699, "final": 4699},
+      "tiny_image": "https://exemplo.invalid/capsule_231x87.jpg",
+      "metascore": "87",
+      "platforms": {"windows": true, "mac": true, "linux": true},
+      "streamingvideo": false
+    },
+    {
+      "type": "app",
+      "name": "Hollow Knight - Official Soundtrack",
+      "id": 384760,
+      "tiny_image": "https://exemplo.invalid/capsule_231x87.jpg",
+      "metascore": "",
+      "platforms": {"windows": true, "mac": true, "linux": true},
+      "streamingvideo": false
+    }
+  ]
+}
