@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 
 from magi.core.game_context import GameEvent
-from magi.games.tipos import SessoesRepo
+from magi.games.tipos import SessoesRepo, chave_local
+
+log = logging.getLogger(__name__)
 
 MIN_SESSAO_S = 60.0  # sessão mais curta que isso é ignorada
 
@@ -16,7 +19,16 @@ class RegistroSessoes:
     (``inicio = game.since``, ``fim = event.at``), ignorando < 1 min."""
 
     def __init__(self, repo: SessoesRepo, agora: Callable[[], float] = time.time) -> None:
-        raise NotImplementedError("IL6.2")
+        self._repo = repo
+        self._agora = agora
 
     async def on_game(self, event: GameEvent) -> None:
-        raise NotImplementedError("IL6.2")
+        game = event.game
+        if event.kind != "closed" or game.appid is not None or not game.name:
+            return  # jogos da Steam têm horas pela própria Steam
+        fim = event.at or self._agora()
+        if fim - game.since < MIN_SESSAO_S:
+            return
+        chave = chave_local(game.name)
+        await self._repo.somar(chave, game.name, game.since, fim)
+        log.info("sessão de %s somada: %.0f min", chave, (fim - game.since) / 60)
