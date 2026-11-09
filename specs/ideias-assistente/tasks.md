@@ -415,7 +415,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
   - Pronto: `tests/games/test_contratos.py` e `tests/memory/test_migrate.py` verdes; `tests/core` verde.
   - Paralelo: —
 
-- [ ] **IL6.1 Biblioteca inteira** — `parse_binary_vdf(data, strings=None)` (DSJ4), `ler_appinfo` v29,
+- [x] **IL6.1 Biblioteca inteira** — `parse_binary_vdf(data, strings=None)` (DSJ4), `ler_appinfo` v29,
   `ler_colecoes`, `BibliotecaLocal` (união, recache por `mtime`, `achar`, queda sem `appinfo`).
   - Lê: spec §17.1, §17.4; RL.12, RL.13; `magi/core/steam_local.py`, `magi/core/catalog.py` (`grep -n "def "` e o `_score`), o pedido do Pedro (formato v29) está na §17.4
   - Escreve: `magi/core/steam_local.py` (só `parse_binary_vdf`), `magi/games/{appinfo,colecoes,biblioteca}.py`, `tests/games/test_appinfo.py`, `tests/games/test_biblioteca.py`, `tests/fixtures/games/` (construtor de VDF em `tests/games/vdf_fixture.py`)
@@ -424,7 +424,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
   - Pronto: CA-I49, CA-I50; `tests/core/test_steam_local.py` segue verde.
   - Paralelo: IL6.2, IL6.3, IL6.4, IL6.5
 
-- [ ] **IL6.2 Repos, sessões e seed** — `Pg*`/`InMemory*` de status, sessões, iniciativa e indicações;
+- [x] **IL6.2 Repos, sessões e seed** — `Pg*`/`InMemory*` de status, sessões, iniciativa e indicações;
   `RegistroSessoes`; `aplicar_seed` e `pesos_tag`.
   - Lê: spec §17.1, §17.3, §17.5; RL.14, D23, D24, D28; `magi/memory/taste_repo.py` e `tests/memory/test_taste_repo.py` (padrão), `magi/memory/conn.py`
   - Escreve: `magi/memory/game_status_repo.py`, `magi/games/{sessoes,seed}.py`, `tests/memory/test_game_status_repo.py`, `tests/games/test_sessoes.py`, `tests/games/test_seed.py`
@@ -433,7 +433,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
   - Pronto: CA-I51.
   - Paralelo: IL6.1, IL6.3, IL6.4, IL6.5
 
-- [ ] **IL6.3 Loja, ProtonDB e HLTB** — `SteamTags.aquecer`, `ProtonDb`, `LojaSteam` (info, buscar,
+- [x] **IL6.3 Loja, ProtonDB e HLTB** — `SteamTags.aquecer`, `ProtonDb`, `LojaSteam` (info, buscar,
   preço BR), `HltbCache` com import preguiçoso.
   - Lê: spec §17.1, §17.6; RL.17, RL.18, RL.20, D27, D29; `magi/core/steam_tags.py`, `tests/core/test_game_context.py` (testes do `SteamTags` com `MockTransport`)
   - Escreve: `magi/core/steam_tags.py` (só `aquecer`), `magi/games/{protondb,loja,hltb}.py`, `tests/games/test_protondb.py`, `tests/games/test_loja.py`, `tests/games/test_hltb.py`, `tests/fixtures/games/http/`
@@ -442,7 +442,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
   - Pronto: CA-I52; `tests/core/test_game_context.py` verde.
   - Paralelo: IL6.1, IL6.2, IL6.4, IL6.5
 
-- [ ] **IL6.4 Pontuação e indicações** — `favorito`, `ranking`, `parados`, `explicar`;
+- [x] **IL6.4 Pontuação e indicações** — `favorito`, `ranking`, `parados`, `explicar`;
   `indicar_biblioteca`, `motivo`, `quanto_falta`, `cabe`; `montar_prompt` e `sugerir` (novos). Funções
   puras sobre os tipos da §17.1 (fakes de `FonteLoja`/`Pesquisa` no teste).
   - Lê: spec §17.1, §17.2, §17.7; RL.15–RL.20, RL.7 (só premissa); `magi/agent/tools/search.py` (`lookup`, `SearchResult`)
@@ -452,7 +452,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
   - Pronto: CA-I53, CA-I54, CA-I55.
   - Paralelo: IL6.1, IL6.2, IL6.3, IL6.5
 
-- [ ] **IL6.5 Iniciativa de jogo** — `IniciativaJogos` (brecha ao fechar e ao abrir a Steam, cota diária,
+- [x] **IL6.5 Iniciativa de jogo** — `IniciativaJogos` (brecha ao fechar e ao abrir a Steam, cota diária,
   pausa por jogo, pergunta de zerado com `FINAL_RE`, `ultimo`), com `ProactiveSink` falso.
   - Lê: spec §17.8; RL.21, D22, D26; `magi/core/proactive/sink.py` (docstring, `deliver`, `Offer`), `magi/core/proactive/music.py` (padrão de ouvinte do `GameWatcher`), `magi/core/game_context.py` (`GameEvent`, `RunningGame`)
   - Escreve: `magi/games/iniciativa.py`, `tests/games/test_iniciativa.py`
@@ -725,6 +725,12 @@ S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
 
 (agentes anotam aqui o que faltou no pacote ou ficou para depois)
 
+- **IL6.0 (d730363):** além da spec: `chave_steam`/`chave_local`/`STATUS` em `tipos.py`; `SeedRepo` (StatusRepo + `seed_aplicado`/`marcar_seed`) para o `game_seed`; `ProtonDb.tier/get`; `client` como fábrica; `HltbCache.buscar` devolve `None` = sem resultado (grava) e levanta = falha (não grava); `JogosHandler` também atende `LAZER_BACKLOG`; `ServicoJogos.pesquisa` aceita `None`. Fora do *Escreve*: `tests/memory/test_migrate.py` (lista de versões e tabelas com a 007).
+- **IL6.5 (8cc10c1):** `IniciativaJogos` ganhou `status: StatusRepo | None` (para não perguntar "zerou?" de jogo já zerado); §17.8 ajustada. Pausa de 14 dias por `repo.ultima(chave)` (qualquer tipo); parado em pausa não puxa outro; conquista de final vale só para a última sessão fechada. IL6.6: passar `status=`, `marcar_zerado` grava `zerado`/`fala`, repo em memória sem banco com aviso (DSJ8).
+- **IL6.2 (31066ae):** `marcar` no Pg é um `INSERT … ON CONFLICT` com `COALESCE` e guarda contra inferido sobre fala; `recusar` grava linha nova (`recentes` inclui recusados); `no_dia` pelo fuso da máquina em Python; `atualizado_em = 0` vira agora; seed inválido vira `None` com log. A nota do `achar` é de 0 a 1 (o `_score` do catálogo é 0–100; avisado às IL6.1, IL6.3 e IL6.4).
+- **IL6.3 (6b63bee):** `buscar` prefere o nome idêntico (normalizado) antes do 1º com nota ≥ 85, porque o `_score` dá 100 para "Hollow Knight" × "Hollow Knight: Silksong"; `Preco(0)` só com `is_free` ou gênero "Free to Play" no cache (com `filters=price_overview` a Steam manda `data: []` para grátis e sem preço); ProtonDB e HLTB devolvem o cache vencido em erro de rede; auxiliares de cache públicos no `protondb.py`; `aquecer` ganhou `dormir`.
+- **IL6.1 (c44da7f):** no disco real: 199 games entre os 472 appids, `appinfo` em 0,07 s, `jogos()` em 0,47 s na 1ª chamada. Escolhas: na queda sem `appinfo` só entram os instalados (os com horas não instalados ficam fora, sem nome); parte Steam em cache até o `mtime` mudar ou 300 s (`TTL_STEAM`); instalado de outro tipo (tool, dlc) fica fora; `[[game.custom]]` sai `instalado=True`, `conhecidos` sai `False`; `local:` só das sessões, sem custom nem conhecido, não entra; tipo 10 lido como int64 com sinal.
+- **IL6.4 (acb6c31):** `motivo` ganhou `infos=` opcional (para o molde "tem {tag1} e {tag2}, como {fav}"; spec §17.7 ajustada); `indicar_biblioteca` devolve todos os candidatos, sem corte (a IL6.6 decide a legenda); top só com pontuação > 0; co-op sem `InfoLoja` fica fora; `cabe` tira zerado, nao_curti e Ocultos; prompt de novos com até 150 nomes de "já tenho"; `parados` só tira zerado/nao_curti/largado com fonte `fala`; `quero_jogar` sem outro motivo cai em "está na sua biblioteca e você ainda não abriu".
 - **Biblioteca de jogos, v2 e depois (brainstorm 5 §3, fora da IL6):** "e aí, curtiu?" na 1ª sessão (8), "largou
   cedo" inferido (9), "hoje cabe quanto?" pela hora e média de sessão (11), humor (12), sequência chegando
   pela rádio (16), instalar por voz `steam://install` (24), "que jogador eu sou?" (26), tamanho no disco (4),
