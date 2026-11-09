@@ -134,3 +134,18 @@ def test_preco_gratis_sem_preco_e_erro(tmp_path: Path):
     steam.fora = False
     assert asyncio.run(loja.preco(2)) is None  # erro não ficou guardado: perguntou de novo
     assert steam.caminhos().count("/api/appdetails") >= 3
+
+
+def test_buscar_limite_na_escala_0_a_100(tmp_path, monkeypatch):
+    """``_score`` devolve 0..100: 0,85 vira 85 (84,9 recusa, 85 aceita; 0,85 cru recusaria tudo)."""
+    from magi.games import loja as mod
+
+    steam, relogio = Steam(), Relogio()
+    steam.busca = {"total": 1, "items": [{"type": "app", "name": "Outro Nome", "id": 42}]}
+    lj = montar(tmp_path, steam, relogio)
+    monkeypatch.setattr(mod, "_score", lambda q, k: (84.9, 84.9))
+    assert asyncio.run(lj.buscar("Nome Pedido")) is None
+    monkeypatch.setattr(mod, "_score", lambda q, k: (85.0, 85.0))
+    assert asyncio.run(lj.buscar("Nome Pedido")) == 42
+    monkeypatch.setattr(mod, "_score", lambda q, k: (0.9, 0.9))  # 0,9 em 0..100 é nota baixíssima
+    assert asyncio.run(lj.buscar("Nome Pedido")) is None
