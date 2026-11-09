@@ -17,6 +17,7 @@ import logging
 import struct
 import time
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,8 +31,21 @@ __all__ = ["Achievement", "GameStats", "SteamLocal", "parse_binary_vdf"]
 LANGS = ("brazilian", "portuguese", "english")
 
 
-def parse_binary_vdf(data: bytes) -> dict[str, Any]:
-    """KeyValues binário da Steam (tipos 0 objeto, 1 texto, 2 int32, 3 float, 7 uint64, 8 fim)."""
+def parse_binary_vdf(data: bytes, strings: Sequence[str] | None = None) -> dict[str, Any]:
+    """KeyValues binário da Steam (DSJ4): tipos 0 objeto, 1 texto, 2 int32, 3 float, 7 uint64,
+    10 int64 e 8/0x0B fim.
+
+    Sem ``strings``, a chave é texto terminado em ``\\0`` (``appcache/stats``); com ``strings``, é um
+    ``u32`` índice nessa tabela (``appinfo.vdf`` v29)."""
+
+    def key_at(i: int) -> tuple[str, int]:
+        if strings is None:
+            end = data.index(b"\0", i)
+            return data[i:end].decode("utf-8", "replace"), end + 1
+        idx = struct.unpack_from("<I", data, i)[0]
+        if idx >= len(strings):
+            raise ValueError(f"chave {idx} fora da tabela de strings ({len(strings)})")
+        return strings[idx], i + 4
 
     def node(i: int) -> tuple[dict[str, Any], int]:
         out: dict[str, Any] = {}
@@ -40,9 +54,7 @@ def parse_binary_vdf(data: bytes) -> dict[str, Any]:
             i += 1
             if kind in (0x08, 0x0B):
                 return out, i
-            end = data.index(b"\0", i)
-            key = data[i:end].decode("utf-8", "replace")
-            i = end + 1
+            key, i = key_at(i)
             if kind == 0x00:
                 out[key], i = node(i)
             elif kind == 0x01:
@@ -55,8 +67,11 @@ def parse_binary_vdf(data: bytes) -> dict[str, Any]:
             elif kind == 0x03:
                 out[key] = struct.unpack_from("<f", data, i)[0]
                 i += 4
-            elif kind in (0x07, 0x0A):
+            elif kind == 0x07:
                 out[key] = struct.unpack_from("<Q", data, i)[0]
+                i += 8
+            elif kind == 0x0A:
+                out[key] = struct.unpack_from("<q", data, i)[0]
                 i += 8
             else:
                 raise ValueError(f"tipo {kind:#x} desconhecido na posição {i - 1}")
