@@ -884,7 +884,8 @@ gosto = 2
 - `motivo(ind, top, ...) -> str` (molde, uma frase, na ordem do que pesou mais): "é do mesmo estúdio do
   {fav}, que você jogou {h} h" · "é da série {franquia}" · "tem {tag1} e {tag2}, como {fav}" · parado: "você
   tem {h} h e parou há {tempo}" (+ ", a última conquista foi {x}" se houver). Aviso Proton abaixo de `gold`:
-  ", mas no Linux roda {tier}". Nunca mais de uma frase.
+  ", mas no Linux roda {tier}". Nunca mais de uma frase. Keyword opcional `infos` (appid → `InfoLoja` do
+  top): sem ele o molde das tags não entra (o `indicar_biblioteca` sempre passa).
 - `quanto_falta(jogo, duracao) -> str` e `cabe(jogos, status, duracoes, horas) -> list[Jogo]` (RL.20).
 
 `magi/games/novos.py`:
