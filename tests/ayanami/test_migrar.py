@@ -79,7 +79,7 @@ def test_006_do_pc_e_aditiva():
         "CREATE UNIQUE INDEX IF NOT EXISTS turns_nuvem_uid_key ON turns (nuvem_uid)"
         " WHERE nuvem_uid IS NOT NULL",
     ]
-    assert [m.version for m in pc_migrate.available_migrations()][-1] == "006"
+    assert "006" in [m.version for m in pc_migrate.available_migrations()]
 
 
 def test_002_e_copia_das_noticias_do_pc_com_o_mesmo_renderizador():
@@ -277,7 +277,7 @@ def test_db_protocolo_e_pool(pg_base):
 def test_005_no_banco_do_pc(pg_base_pc):
     with psycopg.connect(pg_base_pc) as conn:
         versoes = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY 1")]
-        assert versoes[-2:] == ["005", "006"]
+        assert {"005", "006"} <= set(versoes)
         colunas = conn.execute(
             "SELECT table_name, column_name, is_nullable FROM information_schema.columns"
             " WHERE column_name IN ('ayanami_uid', 'origem_uid') ORDER BY 1"

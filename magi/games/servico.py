@@ -192,7 +192,7 @@ class ServicoJogos:
         aviso = self.biblioteca.aviso
         if aviso and self.biblioteca.aproximada and self._aviso_na_fala():
             fala = fala.rstrip(".") + " (lista aproximada)."
-        legenda = "\n".join([*linhas[:LEGENDA_MAX], *([f"({aviso})"] if aviso else [])])
+        legenda = "\n".join([*linhas[:LEGENDA_MAX], *([f"— {aviso}"] if aviso else [])])
         return Resposta(fala=fala, legenda=legenda)
 
     def _achar(self, nome: str) -> Jogo | Resposta:
@@ -266,6 +266,8 @@ class ServicoJogos:
             jogos, status, self._infos(jogos), self._duracoes(jogos), self.cfg, agora, pedido,
             recentes, recusas, self.pesos_tag, parecido,
         )
+        # sem nada em comum com os favoritos (nota 0) só entra se não sobrar outro
+        inds = [i for i in inds if i.pontos > 0 or i.origem == "parado"] or inds
         if not inds:
             return dataclasses.replace(self._lista(SAY_NADA, []), ok=False)
         n = max(1, self.cfg.fala_max)

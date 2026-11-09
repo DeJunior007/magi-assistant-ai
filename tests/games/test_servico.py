@@ -176,7 +176,7 @@ async def test_o_que_eu_jogo_hoje_fala_ate_3_com_motivo_e_legenda_com_aviso() ->
     assert "é da série Red Dead" in r.fala  # motivo pelo favorito
     assert "Hollow Knight:" in r.fala  # o parado entra em 2º no "hoje"
     linhas = r.legenda.splitlines()
-    assert linhas[-1] == f"({AVISO})"
+    assert linhas[-1] == f"— {AVISO}"
     assert all(ln.startswith("- ") for ln in linhas[:-1])
     assert any("Ghost of Tsushima" in ln and "~25 h de história (HLTB)" in ln for ln in linhas)
     assert "Jogo Escondido" not in r.legenda
@@ -188,7 +188,7 @@ async def test_o_que_eu_jogo_hoje_fala_ate_3_com_motivo_e_legenda_com_aviso() ->
 
     r2 = await servico.indicar(Pedido(tipo="biblioteca"))
     assert "lista aproximada" not in r2.fala  # só na 1ª do dia
-    assert r2.legenda.endswith(f"({AVISO})")
+    assert r2.legenda.endswith(f"— {AVISO}")
     assert not set(_nomes_na_fala(r2.fala)) & set(nomes)  # recentes não repetem
 
 
@@ -212,7 +212,7 @@ async def test_tipo_x_e_esse_nao() -> None:
     rec = await servico.recusar_ultima()
     recusas = await ind.recusas()
     assert {j.chave for j in JOGOS if j.nome in falados} <= set(recusas)
-    assert rec.fala.startswith("Tá.")
+    assert rec.fala.startswith("Tá")  # próximos ou "não tenho outro" (nota 0 fica fora)
     assert not set(_nomes_na_fala(rec.fala)) & set(falados)
 
 
@@ -314,7 +314,7 @@ async def test_favoritos_e_parados() -> None:
     p = await servico.parados()
     assert "Hollow Knight: você tem 30 h e parou há" in p.fala
     assert "Red Dead Redemption 2" not in p.fala  # zerado não é parado
-    assert p.legenda.endswith(f"({AVISO})")
+    assert p.legenda.endswith(f"— {AVISO}")
 
 
 # -- HLTB ---------------------------------------------------------------------------------------
@@ -337,7 +337,7 @@ async def test_o_que_cabe_consulta_hltb_e_sem_duracao_diz_nao_sei() -> None:
     assert r.ok and r.fala.startswith("Em 10 h cabe: Celeste")
     assert "Ghost" not in r.fala
     assert hltb.pedidos and GHOST.chave in hltb.pedidos
-    assert r.legenda.endswith(f"({AVISO})")
+    assert r.legenda.endswith(f"— {AVISO}")
 
     servico, *_ = montar()
     r = await servico.cabe(10)

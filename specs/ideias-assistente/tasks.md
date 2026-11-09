@@ -461,7 +461,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
   - Pronto: CA-I56.
   - Paralelo: IL6.1, IL6.2, IL6.3, IL6.4
 
-- [ ] **IL6.6 Serviço, tools, intents e montagem** — `ServicoJogos` (§17.9), as 3 tools, ações e frases
+- [x] **IL6.6 Serviço, tools, intents e montagem** — `ServicoJogos` (§17.9), as 3 tools, ações e frases
   das intents, montagem no `assemble.py` (repos, seed, ouvintes, aquecimento, detecção da Steam aberta para
   o `on_steam_aberta`), teste de ponta a ponta com biblioteca de fixture.
   - Lê: spec §17.9 (e §17.1 para os tipos); RL.14, RL.19; `magi/agent/tools/steam.py`, `magi/agent/tools/memory.py` (`RememberTool`), `magi/core/actions/games.py` (padrão de handler), `magi/core/assemble.py` por trecho (`grep -n "SteamGameTool\|_game_watcher\|_wire_suggest\|open_postgres" magi/core/assemble.py`), `magi/core/intents.yaml` por trecho
@@ -731,6 +731,8 @@ S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
 - **IL6.3 (6b63bee):** `buscar` prefere o nome idêntico (normalizado) antes do 1º com nota ≥ 85, porque o `_score` dá 100 para "Hollow Knight" × "Hollow Knight: Silksong"; `Preco(0)` só com `is_free` ou gênero "Free to Play" no cache (com `filters=price_overview` a Steam manda `data: []` para grátis e sem preço); ProtonDB e HLTB devolvem o cache vencido em erro de rede; auxiliares de cache públicos no `protondb.py`; `aquecer` ganhou `dormir`.
 - **IL6.1 (c44da7f):** no disco real: 199 games entre os 472 appids, `appinfo` em 0,07 s, `jogos()` em 0,47 s na 1ª chamada. Escolhas: na queda sem `appinfo` só entram os instalados (os com horas não instalados ficam fora, sem nome); parte Steam em cache até o `mtime` mudar ou 300 s (`TTL_STEAM`); instalado de outro tipo (tool, dlc) fica fora; `[[game.custom]]` sai `instalado=True`, `conhecidos` sai `False`; `local:` só das sessões, sem custom nem conhecido, não entra; tipo 10 lido como int64 com sinal.
 - **IL6.4 (acb6c31):** `motivo` ganhou `infos=` opcional (para o molde "tem {tag1} e {tag2}, como {fav}"; spec §17.7 ajustada); `indicar_biblioteca` devolve todos os candidatos, sem corte (a IL6.6 decide a legenda); top só com pontuação > 0; co-op sem `InfoLoja` fica fora; `cabe` tira zerado, nao_curti e Ocultos; prompt de novos com até 150 nomes de "já tenho"; `parados` só tira zerado/nao_curti/largado com fonte `fala`; `quero_jogar` sem outro motivo cai em "está na sua biblioteca e você ainda não abriu".
+- **IL6.6 (90cdf46):** "larguei (o jogo) {text}" empata com o `news.drop` e ficou só com a tool `jogos_marcar`; "quanto falta em {text}" pede confirmação (pena do roteador), por isso entrou "quanto falta do {text}"; "o que dá pra jogar em {amount} horas"; "o que cabe no feriado" = 12 h (`FERIADO_H`); `cabe` consulta no máximo 12 jogos no HLTB; "não curti esse jogo" cai em `jogos.recusar`; vigia da Steam aberta por `/proc` a cada 30 s. Fora do *Escreve*: `magi/core/phrases.yaml` (`SAY_*` novas no cache de frases) e, no `assemble.py`, o campo `Core.jogos` e `_wire_jogos_agent` (tools sobrevivem ao `revive`).
+- **Fechamento da IL6 (orquestrador, 2026-11-09):** `howlongtobeatpy` no `pyproject.toml`/`uv.lock` (`uv add --no-sync` + `uv sync --inexact --extra ayanami --extra ayanami-ml`); `tests/ayanami/test_migrar.py` e `tests/learning/test_interview_store.py` deixaram de fixar "006" como a última migração do PC; a legenda não mostra indicação com nota 0 se houver outra e o aviso sai como "— lista aproximada (cache da Steam)". Teste no disco real (repos em memória, sem rede): 199 jogos, seed com 15 (6 zerados não estão na biblioteca Steam e viraram `local:`), favoritos com a conta certa (RDR2 14,1), parados e indicações com motivo. **Co-op e tags só ficam bons depois do `aquecer`** (~199 × 2 s, sem jogo aberto): antes disso só os instalados têm tags.
 - **Biblioteca de jogos, v2 e depois (brainstorm 5 §3, fora da IL6):** "e aí, curtiu?" na 1ª sessão (8), "largou
   cedo" inferido (9), "hoje cabe quanto?" pela hora e média de sessão (11), humor (12), sequência chegando
   pela rádio (16), instalar por voz `steam://install` (24), "que jogador eu sou?" (26), tamanho no disco (4),
@@ -743,7 +745,7 @@ S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
   tarefa no condessa-celular (`MessagingStyle`, resposta ditada → `/v1/turno`), sem nada novo na Ayanami.
 - Dependências novas ainda fora do `pyproject.toml` (o Pedro adiciona no extra `ayanami`/`ayanami-ml`;
   agente não roda `uv lock`): `trafilatura` (já pedido pela plataforma), `icalendar`, `py-fsrs`,
-  `howlongtobeatpy`, `youtube-transcript-api`, `pypdfium2`, `tinytuya`; pacote de sistema
+  `youtube-transcript-api`, `pypdfium2`, `tinytuya`; pacote de sistema
   `tesseract-ocr-por` no `worker-lento` e no PC.
 - Tarefas a pedir no **condessa-celular** (orquestrador cria lá quando o servidor daqui estiver no
   `main`): aba Compras offline (IV3.1), alvo de compartilhar (IN2.1), sonda casa/fora (IN3.1, D2), leitor

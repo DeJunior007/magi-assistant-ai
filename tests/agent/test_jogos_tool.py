@@ -30,7 +30,7 @@ async def test_jogos_indicar_hoje() -> None:
     await _zerado_rdr2(status)
     res = await JogosIndicarTool(servico).run({"tipo": "hoje"}, CTX)
     assert res.ok and res.speech.startswith("Que tal ")
-    assert res.full_text is not None and res.full_text.endswith(f"({AVISO})")
+    assert res.full_text is not None and res.full_text.endswith(f"— {AVISO}")
 
 
 async def test_jogos_indicar_tipo_invalido_vira_hoje_e_jogadores_zero_some() -> None:
