@@ -402,7 +402,7 @@ IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─
                  └─ IL6.5 iniciativa (brecha, cota) ──────────────────┘
 ```
 
-- [ ] **IL6.0 Contratos da biblioteca de jogos** — `magi/games/__init__.py`, `magi/games/tipos.py` (todos os
+- [x] **IL6.0 Contratos da biblioteca de jogos** — `magi/games/__init__.py`, `magi/games/tipos.py` (todos os
   tipos e protocolos da §17.1), `magi/games/config.py` (`GamesConfig.de_raw`, §17.2), seção `[games]` no
   `config.example.toml`, `magi/memory/migrations/007_jogos.sql` (§17.3), `magi/games/seed.toml` (§17.5,
   lista completa do D28), `IntentId` novos (§17.9) e módulos stub com as assinaturas exatas das §17.4–17.9

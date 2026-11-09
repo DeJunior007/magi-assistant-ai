@@ -528,6 +528,12 @@ class IntentId(StrEnum):
     TELA_GUARDAR = "tela.guardar"
     ESQUECE = "esquece"
     COFRE_VER = "cofre.ver"
+    # Biblioteca de jogos (ideias-assistente §17.9, IL6); "quanto falta"/"o que cabe" = LAZER_BACKLOG
+    JOGO_MARCAR = "jogo.marcar"  # "já zerei {text}", "esquece esse jogo"
+    JOGOS_INDICAR = "jogos.indicar"  # "o que eu jogo hoje"
+    JOGOS_PARADOS = "jogos.parados"  # "quais jogos eu larguei"
+    JOGOS_FAVORITO = "jogos.favorito"  # "qual meu jogo favorito"
+    JOGOS_RECUSAR = "jogos.recusar"  # "esse não" (até 2 min depois de uma indicação)
 
 
 @dataclass(frozen=True, slots=True)

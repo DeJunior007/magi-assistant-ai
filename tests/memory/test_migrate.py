@@ -22,6 +22,7 @@ TABLES = {
     "learning_sessions", "learning_messages", "learning_observations",  # 003 (LM1.1)
     "learning_action_results", "learning_saved_words",
     "learning_jobs", "learning_interviews",  # 004 (LI0.2)
+    "game_status", "game_sessoes", "game_iniciativa", "game_indicacoes", "game_seed",  # 007 (IL6.0)
 }
 
 
@@ -111,7 +112,7 @@ def _dim(conn, schema, table):
 
 @pytest.mark.db
 def test_cria_esquema_e_e_idempotente(schema, conn):
-    assert mig.migrate(conn, schema=schema) == ["001", "002", "003", "004", "005", "006"]
+    assert mig.migrate(conn, schema=schema) == ["001", "002", "003", "004", "005", "006", "007"]
     assert _tables(conn, schema) == TABLES
     assert _dim(conn, schema, "memories") == 1536
     assert _dim(conn, schema, "news_items") == 768
@@ -123,7 +124,7 @@ def test_cria_esquema_e_e_idempotente(schema, conn):
 
     assert mig.migrate(conn, schema=schema) == []
     rows = conn.execute("SELECT version, params FROM schema_migrations ORDER BY version").fetchall()
-    assert [r[0] for r in rows] == ["001", "002", "003", "004", "005", "006"]
+    assert [r[0] for r in rows] == ["001", "002", "003", "004", "005", "006", "007"]
     assert rows[0] == ("001", {"MEMORIES_DIM": 1536, "NEWS_DIM": 768})
 
 

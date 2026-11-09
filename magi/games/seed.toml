@@ -1,0 +1,83 @@
+# Seed do que o Pedro já contou (ideias-assistente D28, spec §17.5). Aplicado uma vez por versão
+# (tabela game_seed) por magi/games/seed.py:aplicar_seed. Casado por nome com a biblioteca
+# (nota >= 0,85); o que não casar vira 'local:<slug>' com o nome daqui. Fonte sempre "fala".
+versao = 1
+
+# --- zerados ------------------------------------------------------------------------------------
+
+[[jogo]]
+nome = "Red Dead Redemption 2"   # o favorito
+status = "zerado"
+gosto = 2
+
+[[jogo]]
+nome = "Kingdom Come: Deliverance II"
+status = "zerado"
+
+[[jogo]]
+nome = "Ghost of Tsushima"
+status = "zerado"
+
+[[jogo]]
+nome = "Baldur's Gate 3"
+status = "zerado"
+
+[[jogo]]
+nome = "Clair Obscur: Expedition 33"
+status = "zerado"
+
+[[jogo]]
+nome = "Metaphor: ReFantazio"
+status = "zerado"
+
+[[jogo]]
+nome = "Subnautica"
+status = "zerado"
+
+# --- "gosto de" ---------------------------------------------------------------------------------
+
+[[jogo]]
+nome = "Detroit: Become Human"
+gosto = 1
+
+[[jogo]]
+nome = "Undertale"
+gosto = 1
+
+[[jogo]]
+nome = "Inscryption"
+gosto = 1
+
+[[jogo]]
+nome = "Slay the Princess"
+gosto = 1
+
+[[jogo]]
+nome = "The Forest"
+gosto = 1
+
+[[jogo]]
+nome = "REMATCH"
+gosto = 1
+
+[[jogo]]
+nome = "Unturned"
+gosto = 1
+
+[[jogo]]
+nome = "Totally Accurate Battle Simulator"
+gosto = 1
+
+# --- gêneros que ele disse que gosta (nomes das tags do SteamSpy) -------------------------------
+
+[tags]
+"Open World" = 1.0
+"Story Rich" = 1.0
+"Choices Matter" = 1.0
+"RPG" = 0.8
+"JRPG" = 1.0
+"Turn-Based Combat" = 1.0
+"Survival" = 1.0
+"Narrative" = 0.8
+"Co-op" = 0.8
+"Online Co-Op" = 0.8

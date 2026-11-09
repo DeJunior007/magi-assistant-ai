@@ -210,6 +210,30 @@ grace_h       = 2            # entrega mais nova que isso ainda não conta como 
 recent_h      = 6            # "não curti" vale para a notícia entregue até essas horas atrás
 max_age_h     = 48           # igual a [news.delivery] max_age_h
 
+[games]
+# Biblioteca de jogos do PC (ideias-assistente spec §17.2, RL.12–RL.21): indicações, favoritos,
+# parados, status falado ("já zerei X") e um lembrete por dia. enabled = false desliga tudo.
+enabled             = true
+parado_min_horas    = 3
+parado_dias         = 30
+recente_dias        = 60
+top_favoritos       = 10
+fala_max            = 3      # jogos na fala; o resto vai à legenda
+novos_max           = 5
+nao_repetir_dias    = 14
+pausa_jogo_dias     = 14     # lembrete do mesmo jogo
+cota_dia            = 1      # falas de jogo por dia (lembrete + pergunta, D26)
+brecha_apos_fechar_s = 120
+cache_dias          = 30     # tags da loja, ProtonDB, HLTB
+aquecer_intervalo_s = 2.0    # ritmo do aquecimento das tags
+peso_horas          = 1.0    # × ln(1 + horas)
+bonus_recente       = 1.0
+peso_conquistas     = 2.0    # × fração 0–1
+peso_gosto          = 3.0    # × gosto falado (−2..+2); nao_curti sem gosto conta −2
+peso_favorito_steam = 1.5
+proton_esconde      = ["borked"]
+proton_avisa_abaixo = "gold"
+
 # TVs pela magi-casa (ayanami-central C2.2, spec §16.1). Sem a seção: ligado, 127.0.0.1:10760.
 # Sem a magi-casa rodando (ou sem ~/.config/magi/casa.token) a Condessa só diz
 # "A casa está fora do ar.". Apelidos de entrada ("console" = hdmi2) vêm do casa.toml.
