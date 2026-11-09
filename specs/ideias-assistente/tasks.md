@@ -31,6 +31,8 @@ lazer/onde parei, IL3.2 backlog/conquistas/grátis · **13** IA3.1 YouTube, IA3.
 IV6.1 pausas/sono/dormir · **14** IL4.1 assistindo, IP3.1 modo rua, IP4.1 widget · **15** IL5.1
 retrospectiva · IF.8 · **16** IV7.1 Tuya (depois do IF.9) · IF.11 (2 semanas depois da onda 2) · IF.13.
 
+**Fase IL6 (biblioteca de jogos, PC)** roda fora dessas ondas, nas suas próprias (J1–J3; ver a fase).
+
 Android Auto (RP.10) **saiu** (D17, 2026-10-29): sem tarefa; ver *Sobras*.
 
 ## Regras para o agente
@@ -352,6 +354,8 @@ IF.9 Tuya ── IV7.1 · tudo ── IF.13 validação
 
 - [ ] **IL3.2 Backlog, conquistas e jogos grátis** — `lazer.hltb`, `lazer.conquistas`, `lazer.gratis`;
   tool `backlog`; fala de conquista no pós-batalha pelo porteiro.
+  **Desde 2026-11-09 (D29):** a parte HLTB do RL.6 saiu para a IL6.3/IL6.6 (PC); aqui ficam conquistas e
+  grátis, e a `backlog` passa a ler o `game_status` da IL6.2.
   - Lê: spec §4 (`backlog`), §5, §10 (5º item); RL.6, RL.9, RL.10; `magi/core/steam_tags.py` (`grep -n "def "`)
   - Escreve: `ayanami/workers/lazer_extra.py`, `ayanami/mcp_tools/lazer.py` (sua tool), `ayanami/fila.py`, intents/ações suas, `tests/ayanami/test_lazer_extra.py`
   - Depende de: IL3.1
@@ -375,6 +379,96 @@ IF.9 Tuya ── IV7.1 · tudo ── IF.13 validação
   - Depende de: IL3.2, IF.8
   - Orçamento: ~45k
   - Pronto: CA-I2 (023), CA-I10 (etapa 6 só no dia 1); nada de trabalho no card (teste).
+  - Paralelo: —
+
+## Fase IL6 — Biblioteca de jogos (PC; brainstorm 5, aprovado em 2026-11-09)
+
+Roda **à parte das ondas 1–16**: não depende do porteiro, da IL3.1 nem de rota `/v1`; só do `magi-core`.
+Implementa RL.12–RL.21 e D21–D29 pela spec §17. Testes desta fase: `uv run pytest -q -x tests/games
+tests/core tests/agent tests/memory` (confira o código de saída) e `uv run ruff check <seus arquivos>`.
+Regras 1–10 acima valem, com estas trocas: fixtures em `tests/fixtures/games/` (VDF **gerado no teste**);
+banco só com a marca `db` em schema temporário e `MAGI_DB_DSN=postgresql://ayanami:teste@127.0.0.1:54340/ayanami_teste` (o `ayanami-pg-teste`)
+(nunca o `magi-pg` 54329); **nenhum id de conta Steam, SteamID ou caminho `/home/...` em código, teste ou
+log**; sem `uv sync` (o `howlongtobeatpy` é import preguiçoso, DSJ7).
+
+**Ondas da IL6:** **J1** IL6.0 · **J2** IL6.1, IL6.2, IL6.3, IL6.4, IL6.5 (paralelas) · **J3** IL6.6 ·
+fechamento do orquestrador (dependência HLTB, suíte inteira, *Sobras*).
+
+```
+IL6.0 contratos ─┬─ IL6.1 biblioteca (appinfo v29, coleções, união) ─┐
+                 ├─ IL6.2 repos, sessões e seed ──────────────────────┤
+                 ├─ IL6.3 loja, ProtonDB, HLTB ───────────────────────┼─ IL6.6 serviço, tools, intents, montagem
+                 ├─ IL6.4 pontuação e indicações ─────────────────────┤
+                 └─ IL6.5 iniciativa (brecha, cota) ──────────────────┘
+```
+
+- [ ] **IL6.0 Contratos da biblioteca de jogos** — `magi/games/__init__.py`, `magi/games/tipos.py` (todos os
+  tipos e protocolos da §17.1), `magi/games/config.py` (`GamesConfig.de_raw`, §17.2), seção `[games]` no
+  `config.example.toml`, `magi/memory/migrations/007_jogos.sql` (§17.3), `magi/games/seed.toml` (§17.5,
+  lista completa do D28), `IntentId` novos (§17.9) e módulos stub com as assinaturas exatas das §17.4–17.9
+  (`raise NotImplementedError`), para as tarefas paralelas preencherem sem conflito.
+  - Lê: spec §17 inteira; D21–D29; `magi/core/steam_tags.py` e `magi/memory/migrations/006_*.sql` (padrão),
+    `grep -n "class IntentId" -A5 magi/common/contracts.py`, `magi/memory/migrate.py` (cabeçalho)
+  - Escreve: `magi/games/{__init__,tipos,config}.py`, stubs `magi/games/{appinfo,colecoes,biblioteca,sessoes,seed,protondb,loja,hltb,pontuacao,indicar,novos,iniciativa,servico}.py`, `magi/memory/game_status_repo.py` (stub), `magi/agent/tools/jogos.py` (stub), `magi/core/actions/jogos.py` (stub), `magi/games/seed.toml`, `magi/memory/migrations/007_jogos.sql`, `config.example.toml` (só `[games]`), `magi/common/contracts.py` (só os `IntentId`), `tests/games/__init__.py`, `tests/games/test_contratos.py` (tipos importam, config com padrões, migração aplica em schema temporário com marca `db`)
+  - Depende de: —
+  - Orçamento: ~35k
+  - Pronto: `tests/games/test_contratos.py` e `tests/memory/test_migrate.py` verdes; `tests/core` verde.
+  - Paralelo: —
+
+- [ ] **IL6.1 Biblioteca inteira** — `parse_binary_vdf(data, strings=None)` (DSJ4), `ler_appinfo` v29,
+  `ler_colecoes`, `BibliotecaLocal` (união, recache por `mtime`, `achar`, queda sem `appinfo`).
+  - Lê: spec §17.1, §17.4; RL.12, RL.13; `magi/core/steam_local.py`, `magi/core/catalog.py` (`grep -n "def "` e o `_score`), o pedido do Pedro (formato v29) está na §17.4
+  - Escreve: `magi/core/steam_local.py` (só `parse_binary_vdf`), `magi/games/{appinfo,colecoes,biblioteca}.py`, `tests/games/test_appinfo.py`, `tests/games/test_biblioteca.py`, `tests/fixtures/games/` (construtor de VDF em `tests/games/vdf_fixture.py`)
+  - Depende de: IL6.0
+  - Orçamento: ~55k
+  - Pronto: CA-I49, CA-I50; `tests/core/test_steam_local.py` segue verde.
+  - Paralelo: IL6.2, IL6.3, IL6.4, IL6.5
+
+- [ ] **IL6.2 Repos, sessões e seed** — `Pg*`/`InMemory*` de status, sessões, iniciativa e indicações;
+  `RegistroSessoes`; `aplicar_seed` e `pesos_tag`.
+  - Lê: spec §17.1, §17.3, §17.5; RL.14, D23, D24, D28; `magi/memory/taste_repo.py` e `tests/memory/test_taste_repo.py` (padrão), `magi/memory/conn.py`
+  - Escreve: `magi/memory/game_status_repo.py`, `magi/games/{sessoes,seed}.py`, `tests/memory/test_game_status_repo.py`, `tests/games/test_sessoes.py`, `tests/games/test_seed.py`
+  - Depende de: IL6.0
+  - Orçamento: ~50k
+  - Pronto: CA-I51.
+  - Paralelo: IL6.1, IL6.3, IL6.4, IL6.5
+
+- [ ] **IL6.3 Loja, ProtonDB e HLTB** — `SteamTags.aquecer`, `ProtonDb`, `LojaSteam` (info, buscar,
+  preço BR), `HltbCache` com import preguiçoso.
+  - Lê: spec §17.1, §17.6; RL.17, RL.18, RL.20, D27, D29; `magi/core/steam_tags.py`, `tests/core/test_game_context.py` (testes do `SteamTags` com `MockTransport`)
+  - Escreve: `magi/core/steam_tags.py` (só `aquecer`), `magi/games/{protondb,loja,hltb}.py`, `tests/games/test_protondb.py`, `tests/games/test_loja.py`, `tests/games/test_hltb.py`, `tests/fixtures/games/http/`
+  - Depende de: IL6.0
+  - Orçamento: ~50k
+  - Pronto: CA-I52; `tests/core/test_game_context.py` verde.
+  - Paralelo: IL6.1, IL6.2, IL6.4, IL6.5
+
+- [ ] **IL6.4 Pontuação e indicações** — `favorito`, `ranking`, `parados`, `explicar`;
+  `indicar_biblioteca`, `motivo`, `quanto_falta`, `cabe`; `montar_prompt` e `sugerir` (novos). Funções
+  puras sobre os tipos da §17.1 (fakes de `FonteLoja`/`Pesquisa` no teste).
+  - Lê: spec §17.1, §17.2, §17.7; RL.15–RL.20, RL.7 (só premissa); `magi/agent/tools/search.py` (`lookup`, `SearchResult`)
+  - Escreve: `magi/games/{pontuacao,indicar,novos}.py`, `tests/games/test_pontuacao.py`, `tests/games/test_indicar.py`, `tests/games/test_novos.py`
+  - Depende de: IL6.0
+  - Orçamento: ~60k
+  - Pronto: CA-I53, CA-I54, CA-I55.
+  - Paralelo: IL6.1, IL6.2, IL6.3, IL6.5
+
+- [ ] **IL6.5 Iniciativa de jogo** — `IniciativaJogos` (brecha ao fechar e ao abrir a Steam, cota diária,
+  pausa por jogo, pergunta de zerado com `FINAL_RE`, `ultimo`), com `ProactiveSink` falso.
+  - Lê: spec §17.8; RL.21, D22, D26; `magi/core/proactive/sink.py` (docstring, `deliver`, `Offer`), `magi/core/proactive/music.py` (padrão de ouvinte do `GameWatcher`), `magi/core/game_context.py` (`GameEvent`, `RunningGame`)
+  - Escreve: `magi/games/iniciativa.py`, `tests/games/test_iniciativa.py`
+  - Depende de: IL6.0
+  - Orçamento: ~45k
+  - Pronto: CA-I56.
+  - Paralelo: IL6.1, IL6.2, IL6.3, IL6.4
+
+- [ ] **IL6.6 Serviço, tools, intents e montagem** — `ServicoJogos` (§17.9), as 3 tools, ações e frases
+  das intents, montagem no `assemble.py` (repos, seed, ouvintes, aquecimento, detecção da Steam aberta para
+  o `on_steam_aberta`), teste de ponta a ponta com biblioteca de fixture.
+  - Lê: spec §17.9 (e §17.1 para os tipos); RL.14, RL.19; `magi/agent/tools/steam.py`, `magi/agent/tools/memory.py` (`RememberTool`), `magi/core/actions/games.py` (padrão de handler), `magi/core/assemble.py` por trecho (`grep -n "SteamGameTool\|_game_watcher\|_wire_suggest\|open_postgres" magi/core/assemble.py`), `magi/core/intents.yaml` por trecho
+  - Escreve: `magi/games/servico.py`, `magi/agent/tools/jogos.py`, `magi/core/actions/jogos.py`, `magi/core/intents.yaml` (só as frases da §17.9), `magi/core/assemble.py` (só a função `_wire_jogos` e a chamada dela), `tests/games/test_servico.py`, `tests/agent/test_jogos_tool.py`, `tests/core/test_intents_jogos.py`
+  - Depende de: IL6.1, IL6.2, IL6.3, IL6.4, IL6.5
+  - Orçamento: ~65k
+  - Pronto: CA-I57, CA-I58; `tests/core` e `tests/agent` verdes; **não reiniciar o `magi-core` nem o HUD**.
   - Paralelo: —
 
 ## Fase IA — Aprender
@@ -593,7 +687,7 @@ IF.9 Tuya ── IV7.1 · tudo ── IF.13 validação
   - Pronto: critérios de sucesso 2–8 medidos.
   - Paralelo: —
 
-## Cobertura dos critérios (CA-I1..I48)
+## Cobertura dos critérios (CA-I1..I58)
 
 | CA | Tarefa | CA | Tarefa |
 | --- | --- | --- | --- |
@@ -617,6 +711,9 @@ IF.9 Tuya ── IV7.1 · tudo ── IF.13 validação
 | I43 | IP1.3 | I44, I45 | IP2.1 |
 | I46 | IP1.2 | I47 | IP3.1 |
 | I48 | IN2.3 + cada tarefa com intent | | |
+| I49, I50 | IL6.1 | I51 | IL6.2 |
+| I52 | IL6.3 | I53, I54, I55 | IL6.4 |
+| I56 | IL6.5 | I57, I58 | IL6.6 |
 
 Sem CA próprio (teste no *Pronto*): IV4.2 domingo, IA1.2 aula, IA3.2 ler junto, IL5.1 retrospectiva,
 IV7.1 Tuya. Medições (spec §16): S1 → IF.2 · S2 → IF.5 · S3 → IF.1 · S4, S5, S6 → IF.12 · S7 → IF.10 ·
@@ -627,6 +724,14 @@ S8 → IF.3 · M1 → IF.11 · M2–M7 → IF.13.
 - **I0.1 fechada pelo orquestrador (2026-11-05):** o patch das *Sobras* entrou (`EventoTipo`, `MODULOS`, `elo.schema.json`, `test_poda.py`, testes CA-I6/I7/I8). **CA-I7:** o Pedro decidiu em 2026-11-05 manter o token `mcp` padrão sem `pessoal-ler` (notas e diário fora do modelo pago); a spec foi emendada para "com `pessoal-ler` lista, padrão não lista", que é o que o teste cobre.
 
 (agentes anotam aqui o que faltou no pacote ou ficou para depois)
+
+- **Biblioteca de jogos, v2 e depois (brainstorm 5 §3, fora da IL6):** "e aí, curtiu?" na 1ª sessão (8), "largou
+  cedo" inferido (9), "hoje cabe quanto?" pela hora e média de sessão (11), humor (12), sequência chegando
+  pela rádio (16), instalar por voz `steam://install` (24), "que jogador eu sou?" (26), tamanho no disco (4),
+  horas do Ryujinx (5), lista de desejos local (17), quem é a galera (19), feriado pela agenda (23), estante
+  com capas (25), retrospectiva (27), lembrete no bom dia de sábado (precisa do bom dia no PC).
+- **IL2.1 (RL.3):** "larguei {text}" / "terminei {text}" deve tentar a `Biblioteca.achar` (IL6.1) antes do
+  AniList, para não brigar com o `jogo.marcar`.
 
 - **Android Auto (RP.10) fora do plano** (D17, 2026-10-29: o Pedro não tem carro com AA). Se voltar:
   tarefa no condessa-celular (`MessagingStyle`, resposta ditada → `/v1/turno`), sem nada novo na Ayanami.

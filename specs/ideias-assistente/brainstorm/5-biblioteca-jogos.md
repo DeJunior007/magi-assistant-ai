@@ -171,3 +171,13 @@ Paralelo depois de um contrato (dataclasses + migração `007` + chaves do `conf
 6. Brecha e cota diária (lembrete + perguntas) no `ProactiveSink`.
 
 Integração e testes de ponta a ponta comigo no final.
+
+## 7. Decisões do Pedro (2026-11-09)
+
+"Muito bom", com uma troca: **D9 = HLTB já nesta onda**. As demais seguem a recomendação: D1 (a) tudo no
+PC, D2 (a) brecha pelo `GameWatcher` e `ProactiveSink`, D3 (a) coluna `gosto`, D4 (a) `nunca_abri`
+calculado, D5 sim nas duas, D6 cota única, D7 `borked` some, D8 seed como proposto.
+
+Fica: **v1** = núcleo do pedido + 1, 2, 3, 6 (HLTB), 7, 10, 13, 14, 15, 18, 20, 21, 22. O resto segue no
+*Sobras* do `tasks.md`. Nos requisitos as decisões viraram **D21–D29** e os requisitos **RL.12–RL.21**;
+tarefas na fase **IL6** do `tasks.md`.

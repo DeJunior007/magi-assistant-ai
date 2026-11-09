@@ -3,7 +3,8 @@
 Fonte: [APROVACAO-2026-10-29.md](APROVACAO-2026-10-29.md), **que manda** (só entram as ideias marcadas
 **Sim**), e os detalhes dos brainstorms em [brainstorm/](brainstorm/): [contexto](brainstorm/contexto.md),
 [1 vida prática](brainstorm/1-vida-pratica.md), [2 lazer](brainstorm/2-lazer.md),
-[3 aprender e lembrar](brainstorm/3-aprender-lembrar.md) e [4 presença](brainstorm/4-presenca.md). Este
+[3 aprender e lembrar](brainstorm/3-aprender-lembrar.md), [4 presença](brainstorm/4-presenca.md) e
+[5 biblioteca de jogos](brainstorm/5-biblioteca-jogos.md) (aprovado à parte em 2026-11-09). Este
 arquivo é o **PRD**. A arquitetura está em [design.md](design.md). Contratos e tarefas virão em
 `spec.md`/`tasks.md`.
 
@@ -32,7 +33,7 @@ Critérios em EARS, como na plataforma:
 
 Numeração: `R<frente>.<n>` com as frentes **N** (núcleo compartilhado), **V** (vida prática), **L**
 (lazer), **A** (aprender) e **P** (presença) — p.ex. `RN.3`, `RL.7`. As decisões deste SDD são
-`D1…D20`; as da plataforma aparecem como "plataforma D4" e as do celular como "celular D5". Sugestão
+`D1…D29` (D21–D29: biblioteca de jogos); as da plataforma aparecem como "plataforma D4" e as do celular como "celular D5". Sugestão
 para o `tasks.md`: prefixar as tarefas com `I` (`IN1.1`, `IV2.1`…), para não colidir com as tarefas
 `A1.x`–`A6.x` do condessa-celular.
 
@@ -161,6 +162,8 @@ públicos ou locais.
 7. Nada toca os produtos do Pedro nem o node 1; dado financeiro, documentos e cofre nunca vão a API
    paga.
 8. Papel de parede vivo gasta < 2% de bateria por dia (medido no celular dele).
+9. Biblioteca de jogos: nenhuma indicação de jogo que ele já tem, zerou ou não curtiu, nem de jogo
+   `borked` no Proton; no máximo 1 fala de jogo por dia, nunca com jogo aberto.
 
 ## Requisitos funcionais
 
@@ -330,6 +333,78 @@ estiver na lista de desejos ou bater com as tags que ele joga. O resgate é semp
 **RL.11 Retrospectiva do mês.** No dia 1, áudio gravado na madrugada (molde + Kokoro) com horas por
 jogo, conquistas, episódios, top artistas do Last.fm (D9), placar do mês e um "destaque" dela; card no
 HUD e no celular. Só lazer; trabalho nunca entra. Texto da nuvem só se ele pedir.
+
+### RL — Biblioteca de jogos (brainstorm 5, aprovado em 2026-11-09)
+
+Fonte: [brainstorm/5-biblioteca-jogos.md](brainstorm/5-biblioteca-jogos.md) §7 e o pedido do Pedro
+(`~/Documentos/prompt-magi-jogos.md`). Estende a IL3.2 e o RL.6. Roda **no PC** (D21): os dados estão no
+disco dele. Decisões D21–D29.
+
+**RL.12 Biblioteca inteira.** O `magi-core` DEVE conhecer todos os jogos da conta, não só os instalados:
+os appids de `appcache/librarycache/` cruzados com o `appcache/appinfo.vdf` (formato v29, `type == "game"`,
+nome, desenvolvedor e franquia de `common.associations`), mais os instalados (`appmanifest_*.acf`), os
+jogos fora da Steam do `[[game.custom]]` e os que o `GameWatcher` reconhece (Minecraft e afins). Toda
+resposta sobre a biblioteca DEVE avisar que a lista é **aproximada**: o cache pode ter jogo de Family
+Sharing ou grátis adicionado, e pode faltar jogo que a Steam nunca carregou. SE o `appinfo.vdf` não puder
+ser lido (formato novo, arquivo ausente), ENTÃO a biblioteca DEVE cair para "instalados + os com horas" e
+dizer isso, sem quebrar a resposta.
+
+**RL.13 Sinais que ele já deu.** A coleção **Favoritos** da Steam (lida do
+`userdata/<conta>/config/cloudstorage/cloud-storage-namespace-1.json`) DEVE contar como gosto inferido na
+pontuação; a coleção **Ocultos** DEVE ficar fora de toda indicação e lembrete (D25). As horas e a última vez
+vêm do `localconfig.vdf` (`SteamLocal.playtime`); jogo fora da Steam soma o tempo de sessão visto pelo
+`GameWatcher` numa tabela própria.
+
+**RL.14 Status e gosto.** Cada jogo PODE ter, no magi-pg, `status` (`zerado`, `jogando`, `largado`,
+`nao_curti`, `quero_jogar`, `nunca_abri`), `gosto` (−2 a +2), `nota` (1 a 5), `fonte` (`fala` ou
+`inferido`) e `atualizado_em` (D23). **A fala manda:** "já zerei X" grava `zerado` com fonte `fala`, e nada
+inferido sobrescreve fala; fala nova sobrescreve fala antiga ("não, eu não zerei esse"). Quando ele der um
+motivo, ele também DEVE ir para o `remember` ("largou Bayonetta: achou o combate confuso"). `nunca_abri`
+não é gravado em massa: sai das horas zeradas e só é guardado quando ele fala (D24). O que ele já contou
+entra como seed com fonte `fala` (D28).
+
+**RL.15 Favoritos com conta aberta.** A pontuação DEVE ser `log(1 + horas)` + bônus se jogou nos últimos
+60 dias + fração de conquistas + peso grande do `gosto` falado (negativo para `nao_curti`) + peso menor
+para a coleção Favoritos. Os pesos ficam no `config.example.toml`. QUANDO ele perguntar "por quê?", ela
+DEVE mostrar as parcelas da conta.
+
+**RL.16 Jogo parado.** É parado o jogo com **≥ 3 h**, `LastPlayed` há **≥ 30 dias**, fora dos Ocultos e com
+status diferente de `zerado`, `nao_curti` e `largado` dito por ele. Os limites ficam no
+`config.example.toml`. "Quais jogos eu larguei?" lista os parados por pontuação.
+
+**RL.17 Indicação da biblioteca.** "O que eu jogo hoje?" e "me indica algo tipo X" DEVEM indicar os jogos
+`nunca_abri` ou `quero_jogar` com mais tags em comum com o top 10 de favoritos (ou com X), desempatando por
+mesmo estúdio, mesma franquia ou o que ele falou. Regras fixas:
+- jogo que o ProtonDB marca como `borked` não é indicado; abaixo de `gold` vem com aviso (D27);
+- entre as faladas, no máximo 2 com a mesma tag principal;
+- o que ela indicou não volta por 14 dias, e "não" para uma indicação baixa o peso dela;
+- um jogo parado PODE ocupar uma das vagas, com o gancho de onde ele parou (RL.5, sem spoiler);
+- "tenho o quê de co-op pra 4?" filtra pelas categorias da loja (online, local, LAN).
+
+**RL.18 Indicação nova.** "Me indica um jogo pra comprar" DEVE mandar à tool `pesquisar` (sob pedido) o top
+de favoritos, os zerados, os `nao_curti` e o que ele já tem, pedindo até 5 sugestões. Depois disso, **o código
+DEVE filtrar** tudo que já está na biblioteca ou no `game_status`, achar o appid na loja e trazer o preço em
+reais (`appdetails` com `cc=br`, sem chave) e a nota do ProtonDB. SE a pesquisa falhar, ENTÃO ela diz que não
+conseguiu pesquisar agora e não inventa nada.
+
+**RL.19 Fala e tela.** Na fala vão **no máximo 3 jogos, cada um com o motivo em uma frase** ("é do mesmo
+estúdio do Detroit, que você jogou 16 h"). A lista completa vai para a legenda do HUD, como no
+`steam_game`. Motivo da biblioteca é molde, sem LLM. Nunca citar enredo além da premissa (RL.7). Gênero ou
+tag que a loja não trouxe é "não sei", nunca inventado.
+
+**RL.20 Duração (HLTB) já nesta onda (D29).** O HowLongToBeat, com cache mensal por jogo, DEVE responder
+"quanto falta em X no meu ritmo?" e "o que cabe em N horas / no feriado?", e cada indicação PODE levar a
+duração da história principal. SE o HLTB falhar, ENTÃO ela diz que não sabe a duração. Isso cumpre a parte
+HLTB do RL.6; a IL3.2 fica com conquistas e jogos grátis.
+
+**RL.21 Iniciativa de jogo.** Fora de pedido, ela PODE falar de jogo só numa **brecha**: 2 min depois de
+fechar um jogo (sem outro aberto) ou ao abrir a Steam com o PC já em uso, nunca com jogo aberto ou em call.
+**No máximo uma fala de jogo por dia**, somando lembrete de jogo parado e pergunta de status (D26). Tipos:
+- **lembrete de parado**, com o gancho (horas, há quanto tempo, última conquista); o mesmo jogo não volta
+  antes de 14 dias; "esquece esse jogo" vira `largado` com fonte `fala`;
+- **pergunta de zerado**: QUANDO ele pegar na sessão uma conquista de final ("vi a conquista do final de
+  Subnautica, marco zerado?"); só o "sim" grava, com fonte `fala`.
+Até o porteiro (IN1.1) existir, a brecha usa o `GameWatcher` e o `ProactiveSink` do PC (D22).
 
 ### RA — Aprender
 
@@ -507,6 +582,23 @@ Todo o resto é US$ 0 (regra, molde, fontes públicas, `llm-local`).
   residencial), como a legenda do YouTube.
 - **D20 Rastreio.** Endpoint do app dos Correios + páginas públicas; agregador pago (TrackingMore) fica
   fora.
+
+- **D21 Biblioteca de jogos no PC** (Pedro, 2026-11-09). Módulo `magi/games/`, tabelas no magi-pg
+  (migração `magi/memory/migrations/007_jogos.sql`), tools no agente local. A `backlog` do servidor
+  (`ayanami/mcp_tools/lazer.py`) vira depois um espelho de leitura para o celular.
+- **D22 Brecha sem porteiro.** Até a IN1.1, a iniciativa de jogo usa `GameWatcher` + `ProactiveSink` e uma
+  cota própria no magi-pg; quando o porteiro sair, passa a pedir a ele.
+- **D23 Gosto separado do status.** Coluna `gosto` (−2 a +2) ao lado de `status`: RDR2 é `zerado` e
+  `gosto = +2`.
+- **D24 `nunca_abri` calculado.** Sai de `Playtime = 0`; só é gravado quando ele fala.
+- **D25 Coleções da Steam.** Favoritos = gosto inferido (peso menor que a fala); Ocultos fora de indicação e
+  lembrete.
+- **D26 Cota única.** Lembrete de parado e pergunta de status somam **1 fala de jogo por dia**.
+- **D27 Linux.** ProtonDB `borked` some da indicação; abaixo de `gold` vem com aviso.
+- **D28 Seed do que ele já contou.** Zerados (RDR2 favorito, KCD2, Ghost of Tsushima, BG3, Clair Obscur,
+  Metaphor, Subnautica) com fonte `fala`; os jogos citados em "gosto de" ganham `gosto = +1`; os gêneros
+  viram peso de tag.
+- **D29 HLTB nesta onda** (Pedro, 2026-11-09: "o d9 já entra agora").
 
 ## O que precisa do Pedro (resumo)
 

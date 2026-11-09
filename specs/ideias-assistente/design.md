@@ -1,6 +1,6 @@
 # Design — Ideias de assistente (vida prática, lazer, aprender, presença)
 
-Requisitos em [requirements.md](requirements.md) (RN, RV, RL, RA, RP; D1–D20; orçamento). Este
+Requisitos em [requirements.md](requirements.md) (RN, RV, RL, RA, RP; D1–D29; orçamento). Este
 documento diz **onde cada peça roda**, como o núcleo compartilhado se encaixa no que já existe, as
 dependências com os outros SDDs, os dados e a privacidade, e a ordem de entrega por valor. Contratos
 (tabelas com colunas, payloads, tools com parâmetros) ficam para a `spec.md`.
@@ -256,3 +256,40 @@ Open-Meteo e títulos de obra/jogo às APIs de lazer.
   cheia, taxa de teclas sem keylogger (contagem de eventos, sem conteúdo).
 - **S7:** 5 amostras Kokoro (mistura + `speed`) para o Pedro ouvir (D18).
 - **S8:** texto real das notificações dos bancos do Pedro para os moldes de regex (D4).
+
+## 12. Biblioteca de jogos (RL.12–RL.21, D21–D29)
+
+Tudo no **PC**, dentro do `magi-core` (D21). Nenhuma peça no node 2 nesta onda.
+
+```
+ disco da Steam                         rede (sem chave, cache mensal)       magi-pg (007_jogos)
+ ─ librarycache/<appid>                 ─ Store appdetails (tags, cc=br)     ─ game_status
+ ─ appinfo.vdf v29 ── appinfo.py ─┐     ─ storesearch (nome → appid)         ─ game_sessoes
+ ─ cloudstorage (coleções) ───────┤     ─ ProtonDB summaries                 ─ game_iniciativa
+ ─ localconfig (horas) ───────────┼─▶ biblioteca.py ─▶ Jogo[]               ─ game_indicacoes
+ ─ appmanifest (instalados) ──────┤          │          loja.py · protondb.py · hltb.py
+ ─ [[game.custom]] + GameWatcher ─┘          ▼                │
+                                   pontuacao.py (favorito, parado, conta) ◀┘
+                                   indicar.py (biblioteca, co-op, HLTB) · novos.py (pesquisar → filtro)
+                                             │
+                     servico.py (ServicoJogos) ─┬─▶ tools jogos_indicar · jogos_ver · jogos_marcar
+                                               ├─▶ intents locais (jogo.marcar, jogos.*)
+                                               └─▶ iniciativa.py ─▶ ProactiveSink (brecha, 1/dia)
+```
+
+- **Leitura barata e local.** `appinfo.vdf` (~algumas dezenas de MB) é lido uma vez por boot e de novo só
+  se o `mtime` mudar; o resultado fica em memória. Horas e coleções são relidas a cada pergunta (arquivos
+  pequenos).
+- **Chave estável.** Jogo da Steam = `steam:<appid>`; fora da Steam = `local:<slug do nome>` (o appid do
+  `[[game.custom]]` muda com a ordem da config, então não serve de chave).
+- **Rede só com cache.** Tags e categorias reaproveitam o `steam_tags.py` (TTL vira `[games] cache_dias`).
+  O aquecimento da biblioteca inteira roda em segundo plano, 1 pedido a cada 2 s, sem jogo aberto. ProtonDB
+  e HLTB têm cache próprio em `~/.cache/magi/`. Falha nunca vira dado inventado.
+- **LLM só sob pedido.** Indicação da biblioteca, motivo, parado e conta são regra e molde. Só o "jogo
+  novo pra comprar" chama a `pesquisar` (que já é sob pedido), e o resultado é filtrado no código.
+- **Iniciativa.** Ouve os eventos do `GameWatcher`; a brecha e a cota diária ficam no magi-pg; a entrega é
+  o `ProactiveSink.deliver(..., offer=...)`. Quando o porteiro (IN1.1) existir, a decisão passa a ele
+  (D22) sem mudar o resto.
+- **Ligação com o resto da spec.** RL.5 (onde eu parei) e RL.9 (caça às conquistas) continuam na IL3.1 e
+  IL3.2 e vão ler o `game_status`. RL.3 ("larguei Z") da IL2.1 deve tentar primeiro a biblioteca antes de
+  ir ao AniList.

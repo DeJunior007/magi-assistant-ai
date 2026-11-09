@@ -1,12 +1,12 @@
 # Spec — Ideias de assistente (vida prática, lazer, aprender, presença)
 
 Contratos, números e tabelas. Implementa [requirements.md](requirements.md) (RN, RV, RL, RA, RP,
-RNF-I*, D1–D20) segundo o [design.md](design.md) ("design §n"), dentro do aprovado em
+RNF-I*, D1–D29) segundo o [design.md](design.md) ("design §n"), dentro do aprovado em
 [APROVACAO-2026-10-29.md](APROVACAO-2026-10-29.md) (**ele manda**, inclusive as decisões do fim: D2, D3,
 D17). "plataforma §n" = [`specs/ayanami-plataforma/spec.md`](../ayanami-plataforma/spec.md); "celular §n" =
 [`specs/condessa-celular/spec.md`](../condessa-celular/spec.md); "pet §n" =
 [`specs/condessa-pet/spec.md`](../condessa-pet/spec.md); "Ayanami §n" = `specs/ayanami-central/spec.md`.
-Escolhas que o design deixou abertas vêm marcadas **[DSIn]**. Critérios de aceite **CA-I1…CA-I48** no
+Escolhas que o design deixou abertas vêm marcadas **[DSIn]**. Critérios de aceite **CA-I1…CA-I58** no
 fim de cada seção; todos rodam **sem rede real**: ASGI em memória, fontes externas com
 `httpx.MockTransport` e fixtures em `tests/ayanami/fixtures/ideias/`, relógio e rng injetados,
 `llm-local`/Kokoro/Tesseract falsos (subprocesso injetado), Postgres de teste `ayanami-pg-teste`
@@ -39,6 +39,7 @@ migração **003** são do celular; o chibi 3D é do pet. Aqui só o que **este*
 14. Telas (HUD e app)
 15. Dependências com outros SDDs
 16. Spikes e medições ao vivo
+17. Biblioteca de jogos (PC; RL.12–RL.21)
 
 ### Decisões desta spec
 
@@ -614,3 +615,378 @@ Não são CA de teste; cada um tem nota em `docs/spikes/ideias-<id>.md` escrita 
 | M5 | Alerta INMET real → aviso ≤ 15 min | node 2 (IF.13, quando houver) | critério 5 |
 | M6 | Wallpaper < 2% de bateria/dia | celular (IF.13) | critério 8 |
 | M7 | Janela noturna: `noite.ideias` termina antes de 09:55 UTC em ≥ 80% de 14 noites | node 2 (IF.13) | design §6 |
+
+## 17. Biblioteca de jogos (RL.12–RL.21, D21–D29, design §12)
+
+Roda **no PC** (`magi-core`). Não usa `ayanami/`, rota `/v1` nem MCP. Testes em `tests/games/`, fixtures em
+`tests/fixtures/games/` (VDF binário **gerado pelo próprio teste** com um construtor pequeno, sem copiar
+arquivo do disco dele), HTTP com `httpx.MockTransport`, relógio injetado (`agora: Callable[[], float]`),
+nada lido de `~/.local` ou `~/.config` reais.
+
+### Decisões desta seção
+
+| # | Decisão |
+| --- | --- |
+| DSJ1 | Pacote novo `magi/games/`. Tipos e protocolos em `magi/games/tipos.py` (I0 desta fase, IL6.0); cada módulo tem um dono só. |
+| DSJ2 | Chave do jogo: `steam:<appid>` ou `local:<slug>` (`slug` = `catalog.normalize(nome)` com espaço → `-`). Todas as tabelas usam essa chave. |
+| DSJ3 | Migração **`magi/memory/migrations/007_jogos.sql`** (série do PC, separada das 008–023 do node 2). |
+| DSJ4 | `parse_binary_vdf(data, strings=None)`: com `strings`, a chave é um `u32` índice na tabela (v29); sem, segue texto terminado em `\0` como hoje. Tipos aceitos: 0 mapa, 1 texto, 2 int32, 3 float, 7 uint64, 10 int64 (como uint64 com sinal), 8 e 0x0B fim. |
+| DSJ5 | Seed por **nome** (`magi/games/seed.toml`), resolvido pela `Biblioteca.achar` no 1º boot com banco; o que não casar com nota ≥ 0,85 é gravado como `local:<slug>` com o nome dado. Marca `game_seed` impede rodar de novo. |
+| DSJ6 | Frases de status em intent local (`jogo.marcar`), com `{text}` resolvido na ação pela biblioteca (o `{game}` do roteador só conhece os instalados). O resto ("o que eu jogo hoje?") tem intent local **e** tool do agente, os dois chamando o mesmo `ServicoJogos`. |
+| DSJ7 | `howlongtobeatpy` é import preguiçoso: sem o pacote, `Hltb.duracao` devolve `None` ("não sei"). O orquestrador acrescenta a dependência no fim (sem agente rodar `uv sync`). |
+| DSJ8 | A iniciativa conta a cota no banco (`game_iniciativa`), não em memória: reiniciar o `magi-core` não libera outra fala no dia. Sem banco, cota em memória e log de aviso. |
+
+### 17.1 Tipos (`magi/games/tipos.py`)
+
+```python
+Status = Literal["zerado", "jogando", "largado", "nao_curti", "quero_jogar", "nunca_abri"]
+Fonte = Literal["fala", "inferido"]
+Origem = Literal["biblioteca", "parado", "novo"]
+
+@dataclass(frozen=True, slots=True)
+class Jogo:
+    chave: str                      # DSJ2
+    nome: str
+    appid: int | None = None        # None fora da Steam
+    instalado: bool = False
+    minutos: int | None = None      # None = sem horas conhecidas; 0 = nunca abriu
+    ultima_vez: float | None = None # epoch
+    fonte_horas: Literal["steam", "sessoes"] | None = None
+    favorito_steam: bool = False
+    oculto_steam: bool = False
+    desenvolvedores: tuple[str, ...] = ()
+    franquias: tuple[str, ...] = ()
+    conquistas: tuple[int, int] | None = None   # (feitas, total); None = sem conquistas
+
+@dataclass(frozen=True, slots=True)
+class StatusJogo:
+    chave: str
+    nome: str
+    status: Status | None = None
+    gosto: int | None = None        # −2..+2
+    nota: int | None = None         # 1..5
+    fonte: Fonte = "fala"
+    atualizado_em: float = 0.0
+
+@dataclass(frozen=True, slots=True)
+class Duracao:                      # horas do HLTB
+    principal: float | None = None
+    extra: float | None = None
+    completo: float | None = None
+
+@dataclass(frozen=True, slots=True)
+class Preco:
+    centavos: int
+    desconto_pct: int = 0
+    moeda: str = "BRL"
+
+@dataclass(frozen=True, slots=True)
+class InfoLoja:
+    appid: int
+    tags: tuple[str, ...] = ()       # SteamSpy, mais votadas primeiro
+    generos: tuple[str, ...] = ()
+    categorias: tuple[str, ...] = () # "Online Co-op", "Shared/Split Screen Co-op", "LAN Co-op", …
+    proton: str | None = None        # platinum|gold|silver|bronze|borked|native|None
+    hltb: Duracao | None = None
+    preco: Preco | None = None
+
+@dataclass(frozen=True, slots=True)
+class Parcela:
+    rotulo: str                      # "horas (102 h)", "jogou há 3 dias", "conquistas 64%", "você disse que adora"
+    valor: float
+
+@dataclass(frozen=True, slots=True)
+class Conta:
+    chave: str
+    total: float
+    partes: tuple[Parcela, ...]
+
+@dataclass(frozen=True, slots=True)
+class Indicacao:
+    nome: str
+    origem: Origem
+    motivo: str                      # uma frase, sem enredo
+    chave: str | None = None         # None para jogo novo sem appid achado
+    appid: int | None = None
+    instalado: bool = False
+    info: InfoLoja | None = None
+    pontos: float = 0.0
+
+@dataclass(frozen=True, slots=True)
+class Pedido:
+    tipo: Literal["hoje", "biblioteca", "novos", "coop"] = "hoje"
+    parecido_com: str | None = None  # "tipo Red Dead"
+    jogadores: int | None = None     # co-op
+    horas: float | None = None       # "o que cabe em 10 h"
+
+@dataclass(frozen=True, slots=True)
+class Resposta:
+    fala: str                        # ≤ [games] fala_max jogos, cada um com motivo
+    legenda: str = ""                # lista completa para o HUD (ActionResult.full_text)
+    ok: bool = True
+```
+
+Protocolos (mesmo arquivo; implementações nas tarefas donas):
+
+| Protocolo | Métodos | Dono |
+| --- | --- | --- |
+| `Biblioteca` | `jogos() -> list[Jogo]` · `achar(nome, limite=3) -> list[tuple[Jogo, float]]` · `aproximada: bool` · `aviso: str` | IL6.1 |
+| `StatusRepo` | `async get(chave) -> StatusJogo \| None` · `async todos() -> list[StatusJogo]` · `async marcar(s: StatusJogo) -> bool` (False = inferido sobre fala, nada gravado) | IL6.2 |
+| `SessoesRepo` | `async somar(chave, nome, inicio, fim) -> None` · `async horas() -> dict[str, tuple[int, float]]` (minutos, última vez) | IL6.2 |
+| `IniciativaRepo` | `async registrar(tipo, chave, quando) -> None` · `async no_dia(dia: date) -> int` · `async ultima(chave) -> float \| None` | IL6.2 |
+| `IndicacoesRepo` | `async registrar(chaves_ou_nomes, quando) -> None` · `async recentes(desde) -> set[str]` · `async recusar(chave_ou_nome, quando) -> None` · `async recusas() -> dict[str, int]` | IL6.2 |
+| `FonteLoja` | `async info(appid) -> InfoLoja \| None` (tags + categorias + proton) · `async buscar(nome) -> int \| None` · `async preco(appid) -> Preco \| None` · `get(appid) -> InfoLoja \| None` (só cache, sem rede) | IL6.3 |
+| `Hltb` | `async duracao(nome, chave) -> Duracao \| None` · `get(chave) -> Duracao \| None` (só cache) | IL6.3 |
+| `Pesquisa` | `async lookup(prompt) -> tuple[SearchResult \| None, bool]` (é o `SearchTool.lookup`) | existe |
+
+### 17.2 Configuração (`config.example.toml`, seção nova `[games]`)
+
+```toml
+[games]
+enabled             = true
+parado_min_horas    = 3
+parado_dias         = 30
+recente_dias        = 60
+top_favoritos       = 10
+fala_max            = 3      # jogos na fala; o resto vai à legenda
+novos_max           = 5
+nao_repetir_dias    = 14
+pausa_jogo_dias     = 14     # lembrete do mesmo jogo
+cota_dia            = 1      # falas de jogo por dia (lembrete + pergunta, D26)
+brecha_apos_fechar_s = 120
+cache_dias          = 30     # tags da loja, ProtonDB, HLTB
+aquecer_intervalo_s = 2.0    # ritmo do aquecimento das tags
+peso_horas          = 1.0    # × ln(1 + horas)
+bonus_recente       = 1.0
+peso_conquistas     = 2.0    # × fração 0–1
+peso_gosto          = 3.0    # × gosto falado (−2..+2); nao_curti sem gosto conta −2
+peso_favorito_steam = 1.5
+proton_esconde      = ["borked"]
+proton_avisa_abaixo = "gold"
+```
+
+Leitura em `magi/games/config.py:GamesConfig.de_raw(config.raw)` (dataclass com esses campos e os
+padrões acima; chave desconhecida é ignorada com log; `enabled = false` desliga tudo).
+
+### 17.3 Banco (`007_jogos.sql`)
+
+| Tabela | Colunas |
+| --- | --- |
+| `game_status` | `chave text PK`, `nome text not null`, `status text null check (in os 6)`, `gosto smallint null check (−2..2)`, `nota smallint null check (1..5)`, `fonte text not null check (fala, inferido)`, `atualizado_em timestamptz not null default now()` |
+| `game_sessoes` | `id bigserial PK`, `chave text`, `nome text`, `inicio timestamptz`, `fim timestamptz`, `minutos int`; índice `(chave)` |
+| `game_iniciativa` | `id bigserial PK`, `tipo text check (parado, zerado)`, `chave text`, `quando timestamptz`; índice `(quando)` |
+| `game_indicacoes` | `id bigserial PK`, `chave text` (ou `nome:<slug>` para jogo novo sem appid), `quando timestamptz`, `recusada bool default false`; índice `(chave)` |
+| `game_seed` | `versao int PK`, `aplicado_em timestamptz` |
+
+Regra do `marcar` (CA-I51): linha com `fonte = 'fala'` só muda com outra fala. Campo `None` no `StatusJogo`
+de entrada mantém o valor que já existe (fala "adoro X" não apaga o `zerado`).
+
+### 17.4 Biblioteca (IL6.1)
+
+- `magi/games/appinfo.py:ler_appinfo(path) -> dict[int, AppInfo]` com `AppInfo(appid, nome, tipo,
+  desenvolvedores, franquias)`. Formato v29: magic `0x07564429` (`<IIq`: magic, universe, offset da tabela de
+  strings); tabela = `u32` contagem + strings `\0`; por app: `appid u32` (0 encerra), `size u32`, 60 bytes de
+  cabeçalho, KeyValues binário com chaves pela tabela (DSJ4). Campos: `appinfo.common.name`,
+  `appinfo.common.type` (comparar sem caixa), `appinfo.common.associations` (`type` = `developer` /
+  `franchise`, `name`). Outro magic → `AppinfoFormatError` com o magic em hex.
+- `magi/games/colecoes.py:ler_colecoes(userdata_conta) -> Colecoes(favoritos: frozenset[int], ocultos:
+  frozenset[int])`: lê o `cloud-storage-namespace-1.json` (lista de pares `[chave, {value, is_deleted}]`),
+  chaves `user-collections.favorite` e `user-collections.hidden`, `value` é JSON com `added`. Arquivo
+  ausente ou quebrado → coleções vazias.
+- `magi/games/biblioteca.py:BibliotecaLocal(steam_root, steam: SteamLocal, custom: list[Game],
+  conhecidos: Mapping[str, str], sessoes: Callable[[], Mapping[str, tuple[int, float]]], agora)`:
+  `jogos()` une, nesta ordem: appids do `librarycache` com `AppInfo.tipo == "game"` → horas do
+  `SteamLocal.playtime` → `instalado` pelos `appmanifest` (`catalog.scan_games`) → coleções → conquistas
+  (`SteamLocal.achievements`, contadas) → jogos `[[game.custom]]` e `conhecidos` como `local:<slug>` com
+  horas de `sessoes()`. Recache só se o `mtime` do `appinfo.vdf` mudar. `achar` usa o `normalize`/`_score` do
+  `catalog.py` (sem duplicar a regra). `aproximada = True` sempre; `aviso` = "lista aproximada (cache da
+  Steam)" ou, na queda do RL.12, "só os instalados e os que têm horas (não consegui ler o appinfo)".
+- A conta (`userdata/<id>`) vem de `SteamLocal.account()`; **o id nunca vai para código, teste ou log.**
+
+### 17.5 Status, sessões e seed (IL6.2)
+
+- `magi/memory/game_status_repo.py`: `PgStatusRepo`, `PgSessoesRepo`, `PgIniciativaRepo`,
+  `PgIndicacoesRepo` (conexão `SerialConn` do núcleo) e as versões `InMemory*` no mesmo arquivo, que passam
+  nos mesmos testes (testes parametrizados; o Pg com a marca `db`, num schema temporário como o
+  `test_taste_repo.py`, apontando `MAGI_DB_DSN` para o `ayanami-pg-teste`; sem banco, pula).
+- `magi/games/sessoes.py:RegistroSessoes(repo, agora)`: ouvinte do `GameWatcher`; em `closed` de jogo
+  **sem appid**, soma a sessão (`inicio = game.since`, `fim = event.at`), ignorando < 1 min.
+- `magi/games/seed.py:aplicar_seed(repo, biblioteca, caminho=SEED_PATH, versao=1) -> int` (quantos
+  gravou) e `pesos_tag(caminho) -> dict[str, float]`. `magi/games/seed.toml`:
+
+```toml
+versao = 1
+[[jogo]]
+nome = "Red Dead Redemption 2"   # status, gosto opcionais; fonte sempre "fala"
+status = "zerado"
+gosto = 2
+# … Kingdom Come: Deliverance II, Ghost of Tsushima, Baldur's Gate 3, Clair Obscur: Expedition 33,
+#   Metaphor: ReFantazio, Subnautica → status = "zerado"
+# … Detroit: Become Human, Undertale, Inscryption, Slay the Princess, The Forest, REMATCH, Unturned,
+#   Totally Accurate Battle Simulator → gosto = 1
+[tags]   # peso de tag dos gêneros que ele disse que gosta (nomes das tags do SteamSpy)
+"Open World" = 1.0
+"Story Rich" = 1.0
+"Choices Matter" = 1.0
+"RPG" = 0.8
+"JRPG" = 1.0
+"Turn-Based Combat" = 1.0
+"Survival" = 1.0
+"Narrative" = 0.8
+"Co-op" = 0.8
+"Online Co-Op" = 0.8
+```
+
+### 17.6 Loja, ProtonDB e HLTB (IL6.3)
+
+- `steam_tags.py`: `SteamTags(..., ttl_days=cfg.cache_dias)` (já aceita `ttl_days`; conferir) e
+  `async aquecer(appids, intervalo_s, parar: Callable[[], bool])`: busca só os sem cache válido, um por vez,
+  e para quando `parar()` (jogo aberto) for verdade.
+- `magi/games/protondb.py:ProtonDb(path, client, agora, ttl_dias)`: `GET
+  https://www.protondb.com/api/v1/reports/summaries/{appid}.json` → `tier` (ou `trendingTier` se `tier`
+  faltar); 404 → `None` gravado como "sem relatório"; erro de rede → `None` sem gravar, nova tentativa em 1 h.
+  Cache `~/.cache/magi/protondb.json`.
+- `magi/games/loja.py:LojaSteam(tags: SteamTags, proton: ProtonDb, client, agora)` implementa `FonteLoja`:
+  `info` junta `SteamAppInfo` + tier; `buscar(nome)` usa `GET store.steampowered.com/api/storesearch/?term=&l=portuguese&cc=br`
+  e aceita o 1º item com `catalog._score ≥ 0,85` contra o nome; `preco(appid)` usa `appdetails?appids=&cc=br&filters=price_overview`
+  (`final` em centavos, `discount_percent`; grátis → `Preco(0)`; sem preço → `None`). Preço não vai para cache
+  (muda todo dia), só memória por 1 h.
+- `magi/games/hltb.py:HltbCache(path, agora, ttl_dias, buscar=None)`: `buscar` padrão = `howlongtobeatpy`
+  (`HowLongToBeat().async_search(nome)`, maior `similarity` ≥ 0,8, `main_story`, `main_extra`,
+  `completionist`), import preguiçoso (DSJ7). Sem pacote, erro ou sem resultado → `None` (falha não é gravada;
+  "sem resultado" é gravado). Cache `~/.cache/magi/hltb.json` por `chave`.
+
+### 17.7 Pontuação e indicações (IL6.4, funções puras)
+
+`magi/games/pontuacao.py`:
+- `favorito(jogo, status, cfg, agora) -> Conta`: `peso_horas·ln(1 + h)` + `bonus_recente` se `ultima_vez`
+  ≤ `recente_dias` + `peso_conquistas·feitas/total` + `peso_gosto·g` (g = `gosto` se fonte `fala`; `nao_curti`
+  sem gosto = −2) + `peso_favorito_steam` se `favorito_steam`. Cada termo ≠ 0 vira `Parcela` com rótulo em PT.
+- `ranking(jogos, status, cfg, agora) -> list[Conta]` (desc), sem Ocultos.
+- `parados(jogos, status, cfg, agora) -> list[tuple[Jogo, Conta]]`: RL.16, ordenados pela pontuação.
+- `explicar(conta) -> str`: "102 h (+4,6), jogou há 3 dias (+1), 64% das conquistas (+1,3), você disse que
+  adora (+6): 12,9".
+
+`magi/games/indicar.py`:
+- `indicar_biblioteca(jogos, status, infos: Mapping[int, InfoLoja], duracoes: Mapping[str, Duracao], cfg,
+  agora, pedido, recentes: set[str], recusas: Mapping[str, int], pesos_tag, parecido: Jogo | None) ->
+  list[Indicacao]`:
+  1. top = `ranking[:top_favoritos]` (ou só `parecido`, se o pedido for "tipo X");
+  2. peso de cada tag = soma das pontuações normalizadas dos jogos do top que a têm + `pesos_tag` do seed;
+  3. candidatos: `minutos` 0/None e status `None`/`nunca_abri`/`quero_jogar`; fora Ocultos, `nao_curti`,
+     `recentes`, tier em `proton_esconde`;
+  4. nota = Σ pesos das tags em comum + 1,5 por desenvolvedor em comum com o top + 2 por franquia em comum
+     + 1 se `quero_jogar`; × 0,5 por recusa;
+  5. `coop`: só com categoria de co-op/multijogador; `pedido.jogadores` > 2 exige "Online Co-op" ou "LAN Co-op";
+  6. `pedido.horas`: só com `hltb.principal − horas jogadas ≤ horas`;
+  7. variedade: no máximo 2 com a mesma 1ª tag entre os `fala_max` primeiros;
+  8. no tipo `hoje`, o 1º parado (se houver) entra como 2º item, `origem = "parado"`.
+- `motivo(ind, top, ...) -> str` (molde, uma frase, na ordem do que pesou mais): "é do mesmo estúdio do
+  {fav}, que você jogou {h} h" · "é da série {franquia}" · "tem {tag1} e {tag2}, como {fav}" · parado: "você
+  tem {h} h e parou há {tempo}" (+ ", a última conquista foi {x}" se houver). Aviso Proton abaixo de `gold`:
+  ", mas no Linux roda {tier}". Nunca mais de uma frase.
+- `quanto_falta(jogo, duracao) -> str` e `cabe(jogos, status, duracoes, horas) -> list[Jogo]` (RL.20).
+
+`magi/games/novos.py`:
+- `montar_prompt(top, zerados, nao_curti, tenho: Sequence[str], n) -> str`: pede `n` jogos **de PC** que ele
+  não tem, formato uma linha por jogo `Nome | motivo curto`, só premissa, sem enredo; não manda horas
+  exatas nem nada pessoal além dos nomes.
+- `async sugerir(pesquisa, loja, biblioteca, status, cfg, ...) -> list[Indicacao]`: chama
+  `pesquisa.lookup`, extrai as linhas `Nome | motivo`, tira as que casam (≥ 0,85) com a biblioteca ou o
+  `game_status`, acha o appid (`loja.buscar`), tira de novo se o appid estiver na biblioteca, busca
+  `preco` e `info`, tira `borked`, corta o motivo na 1ª frase, devolve ≤ `novos_max`. Pesquisa falhou →
+  `[]` e o serviço diz "não consegui pesquisar agora".
+
+### 17.8 Iniciativa (IL6.5)
+
+`magi/games/iniciativa.py:IniciativaJogos(sink, repo: IniciativaRepo, cfg, agora, jogo_aberto: Callable[[],
+bool], escolher_parado: Callable[[], Awaitable[tuple[Jogo, str] | None]], conquistas_novas:
+Callable[[int, float, float], list[Achievement]], marcar_zerado: Callable[[Jogo], Awaitable[None]],
+abrir: Callable[[Jogo], Awaitable[ActionResult]], dormir=asyncio.sleep)`:
+- `async on_game(event)`: no `closed`, guarda o jogo e as conquistas novas da sessão (`appid`, `since`,
+  `at`); espera `brecha_apos_fechar_s` (via `dormir`) e chama `tentar("fechou")`.
+- `async on_steam_aberta()`: chamado pela montagem quando o processo `steam` aparece com o PC ligado há
+  ≥ 10 min; chama `tentar("steam")`.
+- `tentar`: sai se `jogo_aberto()` ou `sink.in_call`, ou se `repo.no_dia(hoje) ≥ cota_dia`. Prioridade:
+  (1) pergunta de zerado, se alguma conquista nova casa `FINAL_RE` (`final|ending|epílogo|epilogue|credits|
+  créditos|zer(ou|ar)|beat the game|finish(ed)? the (game|story)|complete(d)? the (game|story)`, sem caixa,
+  em nome ou descrição) e o jogo não está `zerado` → "Vi a conquista {x} em {jogo}. Zerou? Marco como
+  zerado?" com `Offer(accept = marcar_zerado)`; (2) senão, `escolher_parado()` que não teve lembrete há
+  `pausa_jogo_dias` → "{jogo}: {gancho}. Bora voltar?" com `Offer(accept = abrir)`. Entrega
+  `sink.deliver("jogo", fala, priority=Priority.VOICE, offer=...)` e registra no repo (conta para a cota
+  mesmo se cair para legenda).
+- O "esquece esse jogo" é a intent `jogo.marcar` (§17.9) sobre o último jogo lembrado
+  (`IniciativaJogos.ultimo`).
+
+### 17.9 Serviço, tools e intents (IL6.6)
+
+`magi/games/servico.py:ServicoJogos(biblioteca, status, sessoes, indicacoes, loja, hltb, pesquisa, cfg,
+agora, lembrar: Callable[[str], Awaitable[None]] | None, pesos_tag)`, todos os métodos `async` devolvendo
+`Resposta`:
+`indicar(pedido)`, `favoritos()`, `parados()`, `por_que(nome)`, `marcar(nome, status=None, gosto=None,
+nota=None, motivo=None)`, `quanto_falta(nome)`, `cabe(horas)`, `recusar_ultima()`. Nome ambíguo
+(2 candidatos com nota a menos de 0,05) → pergunta "Qual: A ou B?"; não achado → "Não achei {x} na sua
+biblioteca". Toda resposta de lista termina a legenda com o `biblioteca.aviso`; a fala diz "lista aproximada"
+só na 1ª resposta do dia. `marcar` com `motivo` chama `lembrar("{verbo} {jogo}: {motivo}")`.
+`indicar` registra o que foi **falado** em `game_indicacoes`; "não" logo depois (intent `jogos.recusar`)
+chama `recusar_ultima`.
+
+Tools (`magi/agent/tools/jogos.py`, padrão do `steam.py`: `ToolSpec`, `danger = False`, fala curta,
+`full_text` = legenda):
+
+| Tool | Parâmetros | Chama |
+| --- | --- | --- |
+| `jogos_indicar` | `tipo` (`hoje`\|`biblioteca`\|`novos`\|`coop`), `parecido_com?`, `jogadores?`, `horas?` | `indicar` |
+| `jogos_ver` | `o_que` (`favoritos`\|`parados`\|`por_que`\|`quanto_falta`\|`cabe`), `jogo?`, `horas?` | o método do mesmo nome |
+| `jogos_marcar` | `jogo`, `status?`, `gosto?` (−2..2), `nota?` (1..5), `motivo?` | `marcar` |
+
+`IntentId` novos (`magi/common/contracts.py`): `JOGO_MARCAR = "jogo.marcar"`, `JOGOS_INDICAR =
+"jogos.indicar"`, `JOGOS_PARADOS = "jogos.parados"`, `JOGOS_FAVORITO = "jogos.favorito"`, `JOGOS_RECUSAR =
+"jogos.recusar"`; o `LAZER_BACKLOG` já existente atende "quanto falta" e "o que cabe". Ações em
+`magi/core/actions/jogos.py`. Frases (amostra; o teste de colisão manda):
+
+| Intent | Frases |
+| --- | --- |
+| `jogo.marcar` | "já zerei {text}", "zerei {text}", "platinei {text}", "larguei o jogo {text}", "desisti de {text}", "não curti o jogo {text}", "odiei o jogo {text}", "adoro o jogo {text}", "esquece esse jogo" (slot constante `status=largado` e jogo = último lembrado) |
+| `jogos.indicar` | "o que eu jogo hoje", "me indica um jogo", "me indica algo tipo {text}", "tenho o que de coop", "me indica um jogo pra comprar" (`tipo=novos`) |
+| `jogos.parados` | "quais jogos eu larguei", "que jogo eu parei" |
+| `jogos.favorito` | "qual meu jogo favorito", "quais meus jogos favoritos" |
+| `jogos.recusar` | "esse não", "outro jogo" (só vale até 2 min depois de uma indicação; fora disso não concorre) |
+| `lazer.backlog` | "quanto falta em {text}", "o que cabe no feriado", "o que da pra jogar em {text} horas" |
+
+"Por quê?" logo depois de uma resposta de jogos vai à tool `jogos_ver(o_que=por_que)` pelo modelo do turno
+(não há intent local: "por quê" sozinho é genérico demais).
+
+Montagem (`magi/core/assemble.py`, só com `[games] enabled` e `core.steam`): cria `BibliotecaLocal`,
+repos (Pg com banco, InMemory sem), `LojaSteam`, `HltbCache`, `ServicoJogos`; registra as 3 tools e o
+handler de ações; assina `RegistroSessoes.on_game` e `IniciativaJogos.on_game` no `GameWatcher`; aplica o
+seed; lança o `aquecer` em segundo plano (`core.tasks`).
+
+**Aceite.**
+- **CA-I49** `appinfo`: VDF v29 gerado no teste com 3 apps (game, dlc, tool) → só o game, com nome,
+  desenvolvedor e franquia; `parse_binary_vdf` antigo segue passando nos testes do `steam_local`; magic
+  errado → `AppinfoFormatError`.
+- **CA-I50** Biblioteca: fixture com `librarycache`, `localconfig`, `appmanifest`, coleções e um
+  `[[game.custom]]` → lista unida com `instalado`, horas, favorito/oculto e `local:<slug>` com horas das
+  sessões; sem `appinfo` → queda com o `aviso` certo; `achar("red dead")` acha o não instalado.
+- **CA-I51** Repos (InMemory e Pg, mesmo teste): inferido sobre fala → `False` e nada muda; fala sobre fala
+  troca; campo `None` mantém; seed grava 1 vez (2ª chamada → 0), não casou → `local:<slug>`.
+- **CA-I52** Fontes com `MockTransport`: tier do ProtonDB e cache; 404 gravado, erro não; `buscar` acha o
+  appid com nota ≥ 0,85 e recusa nome diferente; `preco` lê `final` e `discount_percent`; HLTB sem pacote
+  → `None`.
+- **CA-I53** Pontuação: conta exata numa fixture (ln, bônus, conquistas, gosto, favorito Steam) e
+  `explicar` com as parcelas; `parados` respeita 3 h / 30 dias da config e tira `zerado`, `nao_curti`,
+  `largado` (fala) e Ocultos.
+- **CA-I54** Indicação da biblioteca: só nunca abertos / `quero_jogar`; Oculto, `borked` e recente fora;
+  recusa baixa; no máximo 2 com a mesma 1ª tag; `hoje` põe um parado em 2º; co-op e `horas` filtram;
+  `motivo` tem uma frase e cita o favorito, o estúdio ou a série.
+- **CA-I55** Novos: pesquisa falsa com 7 nomes (2 que ele tem, 1 zerado, 1 `borked`) → ≤ 5 sem esses,
+  com preço; pesquisa falhou → `[]`; nada é gravado no `game_status`.
+- **CA-I56** Iniciativa (relógio e `dormir` falsos): jogo aberto ou call → nada; 2 fechamentos no mesmo dia
+  → 1 fala; mesmo jogo antes de 14 dias → não; conquista de final → pergunta, e o `accept` grava `zerado`
+  com fonte `fala`.
+- **CA-I57** Serviço e tools: "o que eu jogo hoje" → fala com ≤ 3 jogos e motivo, legenda com a lista e o
+  aviso; "já zerei o Subnautica" → `zerado` + `lembrar` com o motivo quando houver; `por_que` mostra a
+  conta; nome ambíguo pergunta.
+- **CA-I58** Intents: cada frase da tabela e 3 variações caem no intent certo pelo roteador de regras;
+  o teste de colisão do `intents.yaml` passa (inclui "não curti" da notícia e "esquece isso").
