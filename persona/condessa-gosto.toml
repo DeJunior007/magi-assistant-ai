@@ -381,6 +381,16 @@ padrao = ["Três pulos. Critério ou ansiedade?", "Me deixa escolher, vai. Eu te
 # Mesmas falas em inglês britânico: usadas quando ~/.config/magi/config.toml tem
 # [speech] language = "en-gb" (qualquer "en*"). Mesmas chaves, variantes e placeholders.
 
+# O Pikachu no palco (emulador Nintendo aberto). Acordo do Conselho 2026-11-26 (atas/2026-11-26-pikachu):
+# ciúme disfarçado, nunca "Pikachu" escrito (é "o rato amarelo"), nada do que acontece no jogo, nada da gata.
+# letsgo (Let's Go Pikachu) entra no sorteio do pokemon.
+[falas.pikachu]
+pokemon = ["Amarelo, fofo e famoso. Concorrência desleal.", "Ele tem fã-clube. Eu tenho você. Empate.",
+           "Rato amarelo no meu palco. Temporário, espero."]
+nintendo = ["Ninguém chamou esse rato. ...Tá, pode ficar.", "Abriu o emulador e o rato veio junto.",
+            "Visitante amarelo registrado. Não alimentem o roedor."]
+letsgo = ["Parceiro oficial do Pedro? Eu cheguei primeiro."]
+
 [falas_en.music_love]
 padrao = ["Yes. YES. Turn it up, don't you dare turn it down.",
           "Right. That key change. Hush, I'm listening.",
@@ -461,3 +471,10 @@ padrao = ["He codes, I judge. Fair division of labour.", "Another AI in the lab.
 [falas_en.skips]
 padrao = ["Three skips. Discernment or anxiety?", "Let me choose, go on. I have good taste.",
           "Skip one more and I'll choose for you. Seriously."]
+
+[falas_en.pikachu]
+pokemon = ["Yellow, fluffy and famous. Unfair competition.", "He has a fan club. I have you. Tie.",
+           "Yellow rat on my stage. Temporary, I hope."]
+nintendo = ["Nobody invited this rat. ...Fine, he can stay.", "You opened the emulator and the rat tagged along.",
+            "Yellow visitor logged. Do not feed the rodent."]
+letsgo = ["Pedro's official partner? I got here first."]
