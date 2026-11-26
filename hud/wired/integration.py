@@ -19,8 +19,8 @@ from collections import deque
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QPainter
 
+from . import condessa_ator, condessa_estado, kit
 from . import data as _data
-from . import kit
 from .data import (
     ClaudeStats,
     EventLog,
@@ -51,9 +51,11 @@ from .main_screen import (
 )
 from .mascot import EXPRESSIONS, Mascot
 from .pairing_card import PairingCard, is_pairing
+from .pikachu_rotina import Rotina as PikachuRotina
 from .portrait import make_mascot
 from .reactions import Reactor
 from .standby_screen import StandbyScreen
+from .tela_discreta import criar as criar_tela_discreta
 from .theme import CPU, GPU, LINE, PANEL, RAM, TEXT, TEXT_DIM, alpha, color
 
 # dados novos do painel (data.py da nova UI); ausentes = campos None no Snapshot
@@ -77,6 +79,23 @@ DETAIL_INFO = {
     "gpu": ("Balthasar", "詳細解析 · gpu por aplicativo", GPU),
     "mem": ("Casper", "詳細解析 · ram (pss) e vram", RAM),
 }
+
+
+# o Pikachu no palco (acordo do Conselho 2026-11-26, ``persona/conselho/atas/2026-11-26-pikachu/``)
+PK_ROSTO_CHEGADA = "B7 C12 2000"  # §2.2: desconfiada de canto, ~2 s, antes da legenda
+PK_ROSTO_FAISCA = "B9 C7 500 | B7 C12 1200"  # §3.1: susto e olhada torta
+PK_ROSTO_SORRISO = "B1 C10 900 | F1 C1 800"  # §3.2: escapa o canto da boca e ela desvia o olhar
+PK_ROSTO_SAIDA = "look:radio B1 C1 900 | B4 C1 700"  # §3.3: olha para onde ele sumiu e se ajeita
+PK_FALA_ATRASO_S = 2.0
+PK_FALA_PRIO = 3  # §2.1: passa por cima da ``game_on`` (prio 2)
+PK_SORRISO_APOS_S = 20 * 60.0
+PK_SORRISO_CHANCE = 1 / 600  # por segundo, depois dos 20 min: em média ~10 min
+PK_MADRUGADA = (22, 4)
+
+
+def _madrugada(wall: float) -> bool:
+    h = time.localtime(wall).tm_hour
+    return h >= PK_MADRUGADA[0] or h < PK_MADRUGADA[1]
 
 
 SEM_SENTIDO = "sem_sentido:"  # alvo do ✗ no hover: ``sem_sentido:<índice em snap.expressoes>``
@@ -201,10 +220,18 @@ class WiredUI:
                  events: EventLog | None = None, mascot: Mascot | None = None,
                  claude: ClaudeStats | None = None, self_usage: SelfUsage | None = None,
                  sys_extra=None, git=None, project_cwd: str | None = None, volume=None,
-                 notif=None, ventoinha=None, reinicio=None, capturas=None):
+                 notif=None, ventoinha=None, reinicio=None, capturas=None, condessa=None):
         self.mascot = mascot or make_mascot("sleeping")  # retrato da Condessa, se houver a arte
         self.main = MainScreen(self.mascot)
+        # a Condessa em pixel art no palco (condessa_ator; o diretor dela, ``diretor.py``, recebe os
+        # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga
+        if condessa is None and os.environ.get("MAGI_NO_CONDESSA") != "1":
+            condessa = condessa_ator.criar()
+        self.condessa = condessa
+        self.main.palco.ator = condessa
         self.standby = StandbyScreen(self.mascot)
+        # view idle: Modo Discreto / Cartão Noturno (tela_discreta); sem a arte, fica a tela de espera
+        self.discreta = criar_tela_discreta(self.mascot)
         self.learning = LearningScreen(self.mascot)  # view "learning" (LM1.5)
         # cartão LAST SESSION (LM4.6): o resumo e o instante de chegada ficam no learning_model
         self.summary_card = SummaryCard()
@@ -212,6 +239,15 @@ class WiredUI:
         # cartão do código de pareamento do celular (Y6.6c): mesmo lugar, por cima do LAST SESSION
         self.pairing_card = PairingCard()
         self.main.pairing = self.standby.pairing = self.pairing_now
+        if self.discreta is not None:
+            self.discreta.summary, self.discreta.pairing = self.summary_now, self.pairing_now
+        # o estado da Condessa comum a todas as telas (palco, Modo Discreto, overlay): condessa_estado
+        self.fonte_condessa = condessa_estado.Fonte("hud")
+        self.estado_condessa = condessa_estado.Estado()
+        if self.discreta is not None and self.discreta.cena is not None:
+            self.discreta.cena.fonte_estado = lambda: self.estado_condessa
+        if self.condessa_diretor is not None:
+            self.condessa_diretor.atividade = lambda: self.estado_condessa.atividade
         self.now_playing = now_playing if now_playing is not None else NowPlaying()
         self.net = net or NetRate()
         self.history = history or LoadHistory()
@@ -225,6 +261,12 @@ class WiredUI:
         self.led_on = False
         self.led_rgb: str | None = None
         self._game: str | None = None
+        self._emulacao = None  # emulador.Emulacao aberto (o Pikachu no palco); None = nenhum
+        self.pikachu_rotina = PikachuRotina()
+        self._pk_elemento = None  # o Pikachu do palco (False = não há)
+        self._pk_chegou_em: float | None = None
+        self._pk_faisca_ok = True
+        self._pk_fala: tuple[str | None, float] | None = None  # (linha, quando) depois do rosto
         self._track: tuple | None = None
         self._led_warned = False
         self.news: deque[tuple[str, str]] = deque(maxlen=8)  # Rádio Ayanami: (HH:MM, manchete)
@@ -262,7 +304,9 @@ class WiredUI:
         self.mascot.layout = "idle" if view == "idle" else "main"  # learning: retrato do painel
         if view == "learning":
             return self.learning
-        return self.standby if view == "idle" else self.main
+        if view == "idle":
+            return self.discreta or self.standby
+        return self.main
 
     # ---------------------------------------------------------------- dados (1 Hz)
 
@@ -277,6 +321,8 @@ class WiredUI:
         self.now_playing.tick(mono)
         self.self_usage.poll(mono)
         self._poll_extra(mono)
+        self.atualizar_condessa()  # 1 Hz: a rotina (noite, cochilos) e o sinal de vida do arquivo
+        self._pikachu_tick(mono, wall)
         if game != self._game:
             if game:
                 self.events.add(f"jogo detectado: {game}")
@@ -289,6 +335,78 @@ class WiredUI:
             if key is not None:
                 self.events.add(f"♪ {np.title}" + (f" — {np.artist}" if np.artist else ""))
             self._track = key
+
+    # ---------------------------------------------------------------- o Pikachu (acordo 2026-11-26)
+
+    def set_emulacao(self, e, mono: float | None = None, wall: float | None = None) -> None:
+        """Emulador Nintendo aberto (``emulador.Emulacao``) ou None. O Pikachu do palco lê do ator; o que a
+        Condessa faz com ele (rosto, legenda) sai em ``_pikachu_tick``, quando ele chega e quando sai."""
+        antes, self._emulacao = self._emulacao, e
+        if self.condessa is not None:
+            self.condessa.emulacao = e
+        mono = time.monotonic() if mono is None else mono
+        wall = time.time() if wall is None else wall
+        pk = self._pikachu()
+        if e is not None and antes is None:
+            self.events.add("pikachu: " + ("pokémon" if e.pokemon else "emulador nintendo"))
+            if pk is not None:
+                pk.gata_arrepia = self.pikachu_rotina.gata_arrepia(wall)
+            else:  # sem a arte dele no PC: a chegada é a abertura do emulador
+                self._pikachu_evento("chegou", mono, wall)
+        elif e is None and antes is not None and pk is None:
+            self._pikachu_evento("saiu", mono, wall)
+
+    def _pikachu(self):
+        if self.condessa is None or not hasattr(self.condessa, "elementos"):
+            return None
+        if self._pk_elemento is None:
+            try:
+                els = self.condessa.elementos()
+            except Exception:  # noqa: BLE001 - palco quebrado: sem Pikachu
+                els = []
+            self._pk_elemento = next((x for x in els if type(x).__name__ == "Pikachu"), False)
+        return self._pk_elemento or None
+
+    def _pikachu_evento(self, ev: str, mono: float, wall: float) -> None:
+        r, rot, e = self.reactor, self.pikachu_rotina, self._emulacao
+        if ev == "chegou":
+            self._pk_chegou_em, self._pk_faisca_ok = mono, True
+            fala = rot.chegou(wall, getattr(e, "emulador", ""), bool(getattr(e, "pokemon", False)))
+            r.rosto("pikachu_chegou", PK_ROSTO_CHEGADA, mono, "pikachu:chegou")  # §2.2: rosto antes
+            if fala:
+                self._pk_fala = (self._pikachu_linha(e), mono + PK_FALA_ATRASO_S)
+        elif ev == "faisca" and self._pk_faisca_ok:  # §3.1: 1 por sessão
+            self._pk_faisca_ok = not r.rosto("pikachu_faisca", PK_ROSTO_FAISCA, mono, "pikachu:faisca")
+        elif ev == "saiu":
+            self._pk_chegou_em, self._pk_fala = None, None
+            rot.saiu(wall)
+            r.rosto("pikachu_saiu", PK_ROSTO_SAIDA, mono, "pikachu:saiu")  # §3.3: olha e se ajeita
+
+    def _pikachu_linha(self, e) -> str | None:
+        """§1: ``pokemon`` (com o ``letsgo`` no sorteio no Let's Go) ou ``nintendo``."""
+        t = self.reactor.taste.lines_for("pikachu")
+        opts = list(t.get("pokemon" if getattr(e, "pokemon", False) else "nintendo") or [])
+        if getattr(e, "letsgo", False):
+            opts += list(t.get("letsgo") or [])
+        return self.reactor.rng.choice(opts) if opts else None
+
+    def _pikachu_tick(self, mono: float, wall: float) -> None:
+        pk = self._pikachu()
+        if pk is not None:
+            evs, pk.eventos = list(pk.eventos), []
+            for ev in evs:
+                self._pikachu_evento(ev, mono, wall)
+        if self._pk_fala is not None and mono >= self._pk_fala[1]:
+            linha, self._pk_fala = self._pk_fala[0], None
+            if linha:
+                self.pikachu_rotina.fala(wall, self.reactor.dizer(linha, mono, prio=PK_FALA_PRIO))
+        # §3.2: sorriso que escapa (≤ 1/dia, ≥ 20 min com ele, nunca de madrugada nem com o Pedro mal)
+        if (self._pk_chegou_em is not None and mono - self._pk_chegou_em >= PK_SORRISO_APOS_S
+                and self.magui_state in IDLE_STATES and not (self.mood is not None and self.mood <= 1)
+                and not _madrugada(wall) and self.pikachu_rotina.pode_sorrir(wall)
+                and self.reactor.rng.random() < PK_SORRISO_CHANCE):
+            if self.reactor.rosto("pikachu_sorriso", PK_ROSTO_SORRISO, mono, "pikachu:sorriso"):
+                self.pikachu_rotina.sorriu(wall)
 
     def _poll_extra(self, mono: float) -> None:
         """Dados novos do painel; fonte que falha fica sem dado (nunca derruba o poll)."""
@@ -414,11 +532,29 @@ class WiredUI:
         self.magui_state = expr
         self.snap.magui_state = expr
         self.mascot.set_expression(expr)
+        self.atualizar_condessa()
+        d = self.condessa_diretor
+        if d is not None:  # o diretor escolhe o clipe; o face_tick do HUD repinta
+            d.estado(expr)
 
     def set_mouth(self, level: float) -> None:
         self.mouth_level = min(1.0, max(0.0, float(level)))
         self.snap.mouth_level = self.mouth_level  # o paint repassa o snapshot ao mascote
         self.mascot.set_level(self.mouth_level)
+        d = self.condessa_diretor
+        if d is not None:  # boca do sprite pela amplitude (quadros de ``bocas``)
+            d.boca(self.mouth_level)
+
+    def set_fala(self, ativa: bool) -> None:
+        """Ela está falando (a fase do turno do HUD, ``TurnPhase.speaking``): vai ao diretor do sprite."""
+        d = self.condessa_diretor
+        if d is not None:
+            d.fala(bool(ativa))
+
+    @property
+    def condessa_diretor(self):
+        """O diretor do sprite do palco (``hud/wired/diretor.py``), se houver sprite."""
+        return getattr(self.condessa, "diretor", None) if self.condessa is not None else None
 
     def set_caption(self, txt: str | None) -> None:
         self.caption = txt or None
@@ -444,8 +580,20 @@ class WiredUI:
                 except Exception:  # noqa: BLE001 - fechando: um leitor com erro não segura os outros
                     pass
 
+    def atualizar_condessa(self) -> condessa_estado.Estado:
+        """O estado comum dela (atividade, fala, humor) a partir do núcleo; publica para o overlay."""
+        try:
+            self.estado_condessa = self.fonte_condessa.atualizar(self.magui_state, self.mood)
+        except Exception:  # noqa: BLE001 - o estado comum é enfeite: nunca derruba o HUD
+            pass
+        return self.estado_condessa
+
     def set_mood(self, v: int | None) -> None:
         self.mood = None if v is None else max(0, min(4, int(v)))
+        self.atualizar_condessa()
+        d = self.condessa_diretor
+        if d is not None and hasattr(d, "humor"):  # o termômetro decide como ela comemora
+            d.humor(self.mood)
 
     def set_turn_tag(self, tag: str | None, mono: float | None = None) -> None:
         """Última tag do turno do Pedro (``TurnTagMsg``, R2.B) com a hora de chegada (monotônica)."""

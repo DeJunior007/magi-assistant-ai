@@ -222,3 +222,120 @@ __all__ = [
     "CHAMFER", "alpha", "device_rect", "draw_scanlines", "heading", "label", "lit_count", "panel",
     "panel_path", "scanlines_pixmap", "seal", "segment_colors", "segments", "sparkline", "text",
 ]
+
+
+# ------------------------------------------------------------------ nova UI pixel (2026-11-09)
+
+def moldura_path(rect: QRectF, chamfer: float = 3.0) -> QPainterPath:
+    """Contorno com os quatro cantos chanfrados em 45° (a moldura "pixel" dos cards)."""
+    r = QRectF(rect)
+    c = min(chamfer, r.width() / 2, r.height() / 2)
+    path = QPainterPath()
+    path.addPolygon(QPolygonF([
+        QPointF(r.left() + c, r.top()), QPointF(r.right() - c, r.top()), QPointF(r.right(), r.top() + c),
+        QPointF(r.right(), r.bottom() - c), QPointF(r.right() - c, r.bottom()),
+        QPointF(r.left() + c, r.bottom()), QPointF(r.left(), r.bottom() - c), QPointF(r.left(), r.top() + c),
+    ]))
+    path.closeSubpath()
+    return path
+
+
+def moldura(p: QPainter, rect: QRectF, *, fill: str | QColor | None, border: str | QColor,
+            lw: float = 2.0, chamfer: float = 3.0, shadow: str | QColor | None = None) -> QPainterPath:
+    """Card da nova UI: miolo, moldura de ``lw`` por dentro de ``rect`` com cantos chanfrados e, se
+    pedido, um contorno escuro de 2 px por fora. Devolve o contorno (para clip)."""
+    r = QRectF(rect)
+    outer = moldura_path(r, chamfer)
+    inner = moldura_path(r.adjusted(lw, lw, -lw, -lw), max(0.0, chamfer - lw * 0.4))
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.setPen(Qt.PenStyle.NoPen)
+    if shadow is not None:
+        p.fillPath(moldura_path(r.adjusted(-2, -2, 2, 2), chamfer + 1).subtracted(outer), color(shadow))
+    if fill is not None:
+        p.fillPath(outer, color(fill))
+    p.fillPath(outer.subtracted(inner), color(border))
+    p.restore()
+    return outer
+
+
+def losango(p: QPainter, cx: float, cy: float, size: float, color_: str | QColor, *,
+            hollow: float = 0.0, hole: str | QColor | None = None) -> None:
+    """Losango de lado a lado ``size`` centrado em (cx, cy); ``hollow`` > 0 = só o contorno com essa
+    espessura; ``hole`` = um ponto central nessa cor."""
+    h = size / 2
+    path = QPainterPath()
+    path.addPolygon(QPolygonF([QPointF(cx, cy - h), QPointF(cx + h, cy), QPointF(cx, cy + h),
+                               QPointF(cx - h, cy)]))
+    path.closeSubpath()
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    if hollow > 0:
+        k = h - hollow * 1.4142
+        if k > 0:
+            sub = QPainterPath()
+            sub.addPolygon(QPolygonF([QPointF(cx, cy - k), QPointF(cx + k, cy), QPointF(cx, cy + k),
+                                      QPointF(cx - k, cy)]))
+            sub.closeSubpath()
+            path = path.subtracted(sub)
+    p.fillPath(path, color(color_))
+    if hole is not None:
+        losango(p, cx, cy, size * 0.3, hole)
+    p.restore()
+
+
+def coluna_losangos(p: QPainter, cx: float, top: float, color_: str | QColor, hole: str | QColor) -> None:
+    """Coluna de losangos ao lado das caixas do topo (mockup: 8, 13, um ponto e 11 com miolo escuro;
+    ``top`` = alto do primeiro)."""
+    losango(p, cx, top + 4, 8, color_)
+    losango(p, cx, top + 17, 13, color_)
+    p.fillRect(QRectF(cx - 1, top + 26, 2, 2), alpha(color_, 170))
+    losango(p, cx, top + 38, 11, color_, hole=hole)
+
+
+def laco(p: QPainter, cx: float, cy: float, color_: str | QColor, dark: str | QColor) -> None:
+    """Lacinho sobre a regra do topo (perto do relógio): duas alças e o nó, em blocos de pixel."""
+    c, d = color(color_), color(dark)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    blocos = ((-7, -4, 5, 6, c), (-5, -5, 3, 1, c), (2, -4, 5, 6, c), (3, -5, 3, 1, c),
+              (-2, -2, 4, 4, d), (-1, -1, 2, 2, c), (-4, 2, 2, 4, c), (2, 2, 2, 4, alpha(c, 150)))
+    for x, y, w, h, col in blocos:
+        p.fillRect(QRectF(cx + x, cy + y, w, h), col)
+    p.restore()
+
+
+def divisa(p: QPainter, cx: float, y: float, color_: str | QColor, light: str | QColor) -> None:
+    """Divisa pendurada na regra do rodapé: duas faixas em V que descem até um losango."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    for k, col in ((-1, color(color_)), (1, color(light))):
+        for off in (0, 6):
+            path = QPainterPath()
+            x0 = cx + k * (19 - off)
+            path.addPolygon(QPolygonF([QPointF(x0, y), QPointF(x0 + k * -4, y),
+                                       QPointF(cx + k * (4 - off * 0.3), y + 12 - off * 0.6),
+                                       QPointF(cx + k * (8 - off * 0.3), y + 12 - off * 0.6)]))
+            path.closeSubpath()
+            p.fillPath(path, col if off == 0 else alpha(col, 150))
+    p.restore()
+    losango(p, cx, y + 13, 7, color_)
+
+
+def trio(p: QPainter, cx: float, y: float, color_: str | QColor) -> None:
+    """Losango sobre a regra do rodapé e três abaixo (o meio do rodapé)."""
+    losango(p, cx, y + 1, 9, color_)
+    for dx, dy in ((-11, 10), (0, 11), (11, 9)):
+        losango(p, cx + dx, y + dy, 7, color_)
+
+
+def pixmap_nitido(p: QPainter, rect: QRectF, pm: QPixmap) -> None:
+    """Desenha pixel art sem suavizar (cada pixel vira um bloco)."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+    p.drawPixmap(rect, pm, QRectF(pm.rect()))
+    p.restore()
+
+
+__all__ += ["coluna_losangos", "divisa", "laco", "losango", "moldura", "moldura_path", "pixmap_nitido",
+            "trio"]

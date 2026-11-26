@@ -1,5 +1,7 @@
 # Roteiro da modelagem 3D da Condessa pet (execução autônoma)
 
+> **Suspenso em 2026-11-05:** o Pedro abandonou o 3D. Ver "Mudança de rumo" em `APROVACAO-2026-10-29.md`.
+
 O objetivo é o Claude executar a modelagem do começo ao fim, perguntando ao Pedro só nos marcos.
 As decisões abaixo já estão tomadas e não precisam de pergunta. Decisões de origem:
 `APROVACAO-2026-10-29.md`, com o estilo das Guerreiras do K-Pop e o rosto 2D.

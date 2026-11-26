@@ -51,12 +51,12 @@ def test_paint_empty_and_full(cls, snap):
     if cls is StandbyScreen:
         assert img.pixelColor(5, 5) == QColor("#09080d")
         return
-    # painel: fundo do mockup (#09080f) no vão entre colunas, longe da vinheta (scanline: +4 no máximo)
-    c = img.pixelColor(round(472 * ms.F * 4 / 3), round(480 * ms.F * 4 / 3))
+    # painel (nova UI pixel): fundo do mockup na margem esquerda e no canto (sem vinheta nem scanlines)
     bg = QColor(ms.M_BG)
-    pairs = ((c.red(), bg.red()), (c.green(), bg.green()), (c.blue(), bg.blue()))
-    assert all(abs(x - y) <= 5 for x, y in pairs)
-    assert img.pixelColor(2, 2).lightness() <= bg.lightness()  # canto escurecido pela vinheta
+    for x, y in ((8, 300), (8, 488), (2, 2)):
+        c = img.pixelColor(round(x * ms.F * 4 / 3), round(y * ms.F * 4 / 3))
+        pairs = ((c.red(), bg.red()), (c.green(), bg.green()), (c.blue(), bg.blue()))
+        assert all(abs(a - b) <= 2 for a, b in pairs), (x, y, c.name())
 
 
 def test_paint_other_size():
@@ -129,11 +129,15 @@ def test_standby_clock_only_on_minute():
 
 
 def test_mascot_tick_region():
+    # painel: o retrato saiu (a Condessa é o sprite do palco); o mascote segue vivo sem repintar
     sc = MainScreen()
     render(sc, Snapshot(magui_state="listening"))
     rect, nxt = sc.mascot_tick(100.0, SIZE)
-    assert rect is not None and nxt > 100.0
-    assert rect.width() < 600
+    assert rect is None and nxt > 100.0
+    sb = StandbyScreen()  # na espera o retrato continua
+    render(sb, Snapshot(magui_state="listening"))
+    rect, nxt = sb.mascot_tick(100.0, SIZE)
+    assert rect is not None and rect.width() < 600
 
 
 def test_partial_paint_matches_full():

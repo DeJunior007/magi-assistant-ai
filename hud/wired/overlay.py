@@ -39,7 +39,8 @@ REGISTRO_FILE = Path.home() / ".local/state/magi/reacoes-overlay.jsonl"
 ATIVIDADE_FILE = Path.home() / ".local/state/magi/atividade-overlay.json"
 POS_FILE = Path.home() / ".local/state/magi/overlay-pos.json"  # O4.2: {"tela", "ancora"}
 
-TAMANHO_MIN, TAMANHO_MAX = 120, 480
+TAMANHO_MIN, TAMANHO_MAX = 120, 480  # card/solto
+CARTAO_MIN, CARTAO_PADRAO, CARTAO_MAX = 288, 576, 1152  # estilo cartao: ``tamanho`` = largura (px)
 MARGEM_MAX = 400
 ALTURA_FATOR = 1.15  # o retrato é TALL: quadro = tamanho × tamanho·1,15 (spec §5)
 
@@ -47,7 +48,9 @@ CANTOS = ("sup_esq", "sup_dir", "inf_esq", "inf_dir")
 RENDERERS = ("cpu", "gl")
 EM_JOGO = ("oposto", "esconde", "fica")  # D3
 COM_HUD = ("esconde", "independente")  # D2
-ESTILOS = ("card", "solto")  # O4.1: card com moldura (padrão) | só o rosto solto (antigo)
+# cartão noturno em pixel art (padrão, 2026-11-12) | card com o retrato (O4.1) | só o rosto solto
+ESTILOS = ("cartao", "card", "solto")
+QUADRO_CARTAO = (576, 287)  # estilo "cartao" no tamanho padrão (2 × 2,5 px por célula); ver largura_cartao
 PLATAFORMAS = ("xcb", "wayland")  # O4.2: XWayland (padrão, o app se posiciona) | nativo
 # O4.2: pontos de encaixe por tela — 4 cantos + o meio de cada borda
 ANCORAS = ("sup_esq", "sup_meio", "sup_dir", "meio_esq", "meio_dir", "inf_esq", "inf_meio",
@@ -58,12 +61,12 @@ ANCORAS = ("sup_esq", "sup_meio", "sup_dir", "meio_esq", "meio_dir", "inf_esq", 
 class Config:
     """``~/.config/magi/overlay.toml`` (tabela ``[overlay]``). Padrões = decisões de 2026-10-10."""
 
-    tamanho: int = 220  # lado do quadro em px lógicos, preso em 120..480
+    tamanho: int = 220  # card/solto: lado do quadro (120..480); cartao: a largura (288..1152)
     tela: str | None = None  # QScreen.name(); None = principal
     canto: str = "sup_dir"  # sup_esq | sup_dir | inf_esq | inf_dir      (D6)
     margem: int = 24  # px da borda da tela até o quadro                (D6)
     fundo: bool = False  # True = desenha o fundo de hexágonos do retrato (no card é sempre True)
-    estilo: str = "card"  # "card" | "solto"                             (O4.1)
+    estilo: str = "cartao"  # "cartao" | "card" | "solto"               (O4.1; cartao 2026-11-12)
     renderer: str = "cpu"  # "cpu" | "gl" (sobrepõe o portrait.toml só no overlay)
     em_jogo: str = "oposto"  # "oposto" | "esconde" | "fica"            (D3)
     tela_jogo: str | None = None  # monitor do jogo; None = principal     (D3)
@@ -97,6 +100,8 @@ class Config:
                     setattr(cfg, chave, limpo)
                 else:
                     log.warning("overlay.toml: %s = %r inválido, usando o padrão", chave, valor)
+        if cfg.estilo != "cartao":  # card/solto: o lado vai até 480 (o cartão vai até 1152)
+            cfg.tamanho = min(TAMANHO_MAX, cfg.tamanho)
         return cfg
 
     def gravar(self, caminho: Path | None = None) -> None:
@@ -137,7 +142,7 @@ def _texto_ou_nada(v: Any) -> tuple[bool, Any]:
 
 
 _VALIDA: dict[str, Callable[[Any], tuple[bool, Any]]] = {
-    "tamanho": lambda v: (_inteiro(v), min(TAMANHO_MAX, max(TAMANHO_MIN, v)) if _inteiro(v) else v),
+    "tamanho": lambda v: (_inteiro(v), min(CARTAO_MAX, max(TAMANHO_MIN, v)) if _inteiro(v) else v),
     "tela": _texto_ou_nada,
     "canto": _escolha(CANTOS),
     "margem": lambda v: (_inteiro(v), min(MARGEM_MAX, max(0, v)) if _inteiro(v) else v),
@@ -157,14 +162,33 @@ _VALIDA: dict[str, Callable[[Any], tuple[bool, Any]]] = {
 }
 
 
+def largura_cartao(cfg: Config) -> int:
+    """Largura do cartão (estilo ``cartao``): ``tamanho`` em 288..1152; um ``tamanho`` menor que 288 é
+    o lado de um card (o padrão 220 de quem trocou de estilo) e vale o padrão 576."""
+    t = cfg.tamanho
+    return CARTAO_PADRAO if t < CARTAO_MIN else min(CARTAO_MAX, t)
+
+
+def altura_cartao(largura: int) -> int:
+    """A altura que mantém a proporção do cartão: 115 células de 2,5 × L/576 px (bordas por floor,
+    igual a ``tela_cartao.tamanho_overlay``)."""
+    return math.floor(115 * 2.5 * largura / QUADRO_CARTAO[0] + 1e-9)
+
+
 def tamanho_quadro(cfg: Config) -> tuple[int, int]:
-    """Largura e altura do quadro da janela (px lógicos)."""
-    return cfg.tamanho, round(cfg.tamanho * ALTURA_FATOR)
+    """Largura e altura do quadro da janela (px lógicos); no ``cartao`` a largura é livre (288..1152) e
+    a altura segue a proporção."""
+    if cfg.estilo == "cartao":
+        L = largura_cartao(cfg)
+        return L, altura_cartao(L)
+    t = min(TAMANHO_MAX, cfg.tamanho)
+    return t, round(t * ALTURA_FATOR)
 
 
 def fundo_efetivo(cfg: Config) -> bool:
-    """No ``card`` o fundo do retrato é sempre ligado (O4.1); no ``solto`` vale ``cfg.fundo``."""
-    return True if cfg.estilo == "card" else cfg.fundo
+    """No ``card`` o fundo do retrato é sempre ligado (O4.1); no ``solto`` vale ``cfg.fundo``; no
+    ``cartao`` não há retrato (fica ligado, sem efeito)."""
+    return True if cfg.estilo in ("card", "cartao") else cfg.fundo
 
 
 def _gravar_json(dados: dict, caminho: Path | None) -> None:

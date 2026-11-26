@@ -1,0 +1,58 @@
+# Folha da Condessa (pixel art)
+
+`condessa-sheet.png` + `condessa-sheet.json`: cópia da exportação do Aseprite em
+`~/Documentos/condessa-pet/pixel-art/sprites/` (projeto `aseprite/condessa-idle.aseprite`, montado por
+`para_aseprite.py`/`aseprite/montar.lua`; roteiro e aprovações em `PLANO.md` e `clipes/*.py` de lá),
+copiada em 2026-11-09 para o HUD não depender de um caminho fora do repositório.
+
+- Formato: json-array, layout "packed" (o recorte de cada quadro vem de `frames[i].frame`), quadros
+  158×260 sem trim, durações em ms, 22 tags em `meta.frameTags`.
+- `condessa-bocas.{png,json}` + `condessa-cabeca.json` (2026-11-10, mesma origem): a boca da fala como
+  camada (5 níveis × frente/virada, com `pos`) e, para cada quadro da folha, a cabeça (`frente`, `virada`
+  ou `null` = sem boca) e o `dy` dela. O ator cola a boca sobre o quadro atual durante a fala.
+- Quem usa: `hud/wired/condessa_ator.py` (desenho; os clipes vêm do diretor, `hud/wired/diretor.py`);
+  as regras de encadeamento estão em `hud/wired/sprites.py` (`REGRAS`) e são conferidas
+  pixel a pixel em `tests/hud/test_condessa_ator.py`.
+- Para atualizar: exporte de novo do Aseprite, copie os dois arquivos para cá e rode
+  `.venv/bin/python -m pytest tests/hud/test_condessa_ator.py`
+  (se mudar a ordem/duração dos quadros, as exceções de `REGRAS` podem precisar de ajuste).
+
+SHA-256 das cópias:
+
+    228936a8947d4a944fbfef613fbcb470cc3ba7cecee32636dc575a7867b8fcd7  condessa-sheet.png
+    9b4582e695f5e9ea9eb1f833e666ad2214082e081781b9cd30ae58f64b6b04b7  condessa-sheet.json
+    f900e683dc9d96b92c9b480b45fe64224b9a9abb0193391788602a66f7243c0c  condessa-bocas.json
+    e43b62e0857070c632987011ef5ab4a4c714f253ad46120fc82ff94c5b5276d3  condessa-bocas.png
+    800e32615141fb581e53b6a73af26426531964d8ec7870bf03a657948a3b4922  condessa-cabeca.json
+
+## Temas da onda 2 e a gata (2026-11-11)
+
+Pastas `fogueira/`, `costas2/`, `terreno/`, `comer/`, `expr2/` (Condessa) e `gato/` (a gata Ayanami):
+cópias das exportações em `~/Documentos/condessa-pet/pixel-art/aseprite/<tema>/`, feitas por
+
+    .venv/bin/python hud/tools/condessa_temas.py
+
+(re-copiável: rode de novo quando a arte de lá mudar; ele reescreve tudo aqui e imprime os pontos de
+encaixe calibrados). Cada tema vira `<tema>-sheet.png` + `<tema>-sheet.json` no formato json-array do
+Aseprite (o mesmo da folha oficial), com:
+
+- quadros copiados pixel a pixel (nada reamostrado; quadros idênticos dividem o recorte), as tags com os
+  nomes originais (o ator põe `tema:` na frente) e o ms de cada quadro;
+- `frames[i].ref`: o **ponto de encaixe** do quadro no canvas dele (x do corpo, linha do chão), o ponto que
+  o ator cola na posição dela no palco. Calibrado contra a folha oficial (ref (79, 255) no idle 7): o
+  `sentar[0]` da fogueira é o idle-virada 7; o `virar-costas[0]` é a `piscada[0]`; o fim das expressões é
+  o idle 6. Terreno e comer não têm quadro em comum com a oficial: alinha a cabeça e o chão (o ator passa
+  por um dissolve pontilhado curto nessas entradas);
+- `meta.magi`: posição do fogo e da luz da fogueira e do pilar do parapeito relativas ao ref, repousos,
+  origem e SHA-256 dos arquivos de origem.
+
+Não entram: o andar da gata e o `andar2` (vão ser refeitos), `ayanami/` (carinho/colo, reprovado) e
+`escada/` (depois). Quem usa: `hud/wired/condessa_ator.py` (folha montada: `hud/wired/folhas.py`),
+`hud/wired/condessa_pontos.py` (pontos, fogueira, parapeito, gata) e as rotinas de `hud/wired/diretor.py`.
+Conferência: `tests/hud/test_condessa_pontos.py` e `hud/tools/condessa_pontos_check.py` (prévias e custo).
+
+`cenario/itens.{png,json}` (2026-11-12): a fogueira (base, chama de 8 quadros com faíscas, luz) e o pedestal
+do parapeito **no padrão do palco**: 1 px = 1 célula da arte (480 na largura), paleta tirada do próprio
+cenário (pedras da torre, madeira da cerca, vidro da lanterna, contorno escuro), pé de sombra de 1 célula.
+Feitos por `.venv/bin/python hud/tools/condessa_cenario_estilo.py` (rode depois do `condessa_temas.py`);
+o HUD cola cada célula nas bordas da grade do fundo e gradua pela hora como a camada da frente.

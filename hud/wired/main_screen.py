@@ -1,22 +1,25 @@
-"""Painel completo "wired" (nova UI, 2026-10-08): composição dos cards do mockup aprovado
-(``docs/design/nova-ui/painel.dc.html``, desenhado em 1672×941) com os dados (U2 + HUD).
+"""Painel completo "wired" (nova UI pixel, 2026-11-09): o mockup "pixel edition" do Pedro
+(docs/design/nova-ui/PIXEL.md, 1672×941, a mesma grade do mockup de 2026-10-08) desenhado ao vivo no
+QPainter com os dados (U2 + HUD). O centro é o PALCO em pixel art (``palco.py``) onde a Condessa
+mora; os cards ficam por cima dele, com a moldura lilás de 2 px.
 
 Entrada desacoplada: um `Snapshot` com tudo o que a tela mostra; campo `None`/vazio vira "– –"
 ou estado vazio (R23.3) — nada é simulado aqui. Desenho na grade lógica 1920×1080 com
 `painter.scale(size.width() / 1920)` (2560×1440 → 4/3); os cards são desenhados nas medidas do
 mockup com mais um `scale(F)` (F = 1920/1672).
 
-Desempenho (R23.8): fundo, cards e rótulos fixos ficam num QPixmap do
+Desempenho (R23.8): fundo, as duas camadas do palco, cards e rótulos fixos ficam num QPixmap do
 tamanho do dispositivo (cache por tamanho). O resto é dividido em grupos com retângulo próprio;
 `dirty_regions(snap, now, size)` compara a chave de cada grupo com a do último desenho e devolve só
 os retângulos (pixels do dispositivo) que mudaram — o relógio todo segundo, os dados quando mudam.
-O mascote anima à parte: `mascot_tick(mono, size)` diz quando e onde redesenhar. No `paintEvent`,
-passe `region=event.rect()` para `paint`: o fundo sai do cache e só os grupos tocados são
-redesenhados; por cima vão as scanlines e a vinheta (também em cache).
+O sprite da Condessa (``self.palco.ator``, o ``condessa_ator``) anima à parte:
+`scene_tick(mono, size)` diz quando e onde redesenhar; o balão de fala é o grupo ``talk``. No
+`paintEvent`, passe `region=event.rect()` para `paint`: o fundo sai do cache e só os grupos tocados
+são redesenhados.
 
 `hit_test(pos, size)` devolve "learning" (botão do topo), "led", "prev", "playpause", "next",
 "card:cpu", "card:gpu", "card:ram" (as unidades MELCHIOR/BALTHASAR/CASPER) ou None (pos em pixels
-do dispositivo).
+do dispositivo). O espaço dela no palco (``MASCOT_RECT``) é o "face" do ``WiredUI.hit``.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetricsF,
-    QLinearGradient,
+    QImage,
     QPainter,
     QPainterPath,
     QPen,
@@ -43,7 +46,7 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
-from . import fonts, kit, scene, sky
+from . import fonts, kit, palco, scene, sky
 from . import learning_summary as lsum
 from . import pairing_card as pcard
 from .caption_scroll import CaptionScroll
@@ -56,6 +59,32 @@ from .theme import (
     GPU,
     HOT,
     LINE_STRONG,
+    PX_BG,
+    PX_BG_FOOT,
+    PX_BLUE,
+    PX_BORDER,
+    PX_BORDER_HI,
+    PX_DIM,
+    PX_DIM2,
+    PX_GOLD,
+    PX_GREEN,
+    PX_GREEN_TXT,
+    PX_GRID,
+    PX_LILAC,
+    PX_PANEL,
+    PX_PINK,
+    PX_PINK_ORN,
+    PX_RAM_LINE,
+    PX_RULE,
+    PX_RULE_DIM,
+    PX_RULE_FOOT,
+    PX_RULE_TOP,
+    PX_SELF_BAR,
+    PX_SHADOW,
+    PX_TEAL,
+    PX_TEXT,
+    PX_TEXT2,
+    PX_UNIT,
     SEG_OFF,
     TEXT,
     TEXT_DIM,
@@ -706,7 +735,12 @@ class Screen:
         return ()
 
     def set_time(self, now: datetime) -> None:
-        """Dia e noite: paleta do céu para ``now`` (o fundo em cache muda junto, a cada 5 min)."""
+        """Dia e noite: paleta do céu para ``now`` (o fundo em cache muda junto, a cada 5 min).
+        Chamado a cada pintura: só recalcula quando muda o degrau de ``sky.STEP_MIN`` minutos."""
+        degrau = (now.hour * 60 + now.minute) // sky.STEP_MIN
+        if getattr(self, "_sky_degrau", None) == degrau:
+            return
+        self._sky_degrau = degrau
         self.sky = sky.sky_at(now)
         self.anim.set_sky(self.sky)
 
@@ -826,12 +860,13 @@ class Screen:
         return None
 
 
-# ====================================================================== geometria do painel (nova UI)
+# ====================================================================== geometria do painel (nova UI pixel)
 #
-# Fonte da verdade: docs/design/nova-ui/painel.dc.html, desenhado em 1672×941. Tudo aqui é medido
-# em coordenadas do mockup e convertido para a base 1920 pelo fator F (o painter desenha os cards
-# com ``p.scale(F, F)``, então fontes, traços e espaçamentos saem na proporção exata do mockup).
-# Caixas de clique e de repintura (base 1920) vêm de ``mq`` (arredondadas a 0,5 px).
+# Fonte da verdade: o mockup "pixel edition" do Pedro (2026-11-09, 1672×941, a mesma grade do mockup
+# de 2026-10-08), medido em docs/design/nova-ui/PIXEL.md. Tudo aqui é medido em coordenadas do
+# mockup e convertido para a base 1920 pelo fator F (o painter desenha os cards com
+# ``p.scale(F, F)``). Caixas de clique e de repintura (base 1920) vêm de ``mq`` (0,5 px).
+# As caixas dos cards são as externas, com a moldura de 2 px por dentro.
 
 MOCK_W, MOCK_H = 1672.0, 941.0
 F = W / MOCK_W  # 1,14833
@@ -846,139 +881,143 @@ def mq(x: float, y: float, w: float, h: float) -> QRectF:
     return QRectF(_h(x), _h(y), _h(x + w) - _h(x), _h(y + h) - _h(y))
 
 
-# paleta do mockup
-M_BG = "#09080f"
-M_PANEL = "#0e0d15"
-M_LINE = "#262333"
-M_RULE = "#221f2e"
-M_TEXT = "#e2deee"
-M_TEXT2 = "#ddd8ea"
-M_BRIGHT = "#f1eef8"
-M_DIM = "#a39eb8"
-M_LILAC = "#b49af0"
-M_GREEN = "#5fd38d"
-M_SPARK = "#8f89a6"
-M_OFF = "#222030"  # barra apagada
-M_DARK = "#4a4560"  # LED/LEARNING apagados, borda do chip parado
-M_TERM_BG = "#08070d"
-M_TERM_IDLE = "#3d3752"
-M_OK_LINE = "#2a2738"
+# paleta do mockup (nomes antigos mantidos para quem importa; valores da nova UI)
+M_BG = PX_BG
+M_PANEL = PX_PANEL
+M_LINE = PX_BORDER
+M_RULE = PX_RULE
+M_TEXT = PX_TEXT2
+M_TEXT2 = PX_TEXT2
+M_BRIGHT = PX_TEXT
+M_DIM = PX_DIM
+M_LILAC = "#b49af0"  # cursor da fala, ✗ do hover, chip falando
+M_GREEN = PX_GREEN
+M_SPARK = PX_DIM
+M_OFF = "#2c1b4a"  # barra apagada
+M_DARK = "#4a3a6e"  # LED/LEARNING apagados, borda do chip parado
+M_OK_LINE = "#3a2a5e"
 LH = {"mono": 1.32, "cond": 1.2, "jp": 1.448, "mincho": 1.448}  # line-height "normal" (em)
 
-# caixas do mockup (x, y, w, h)
-B_MAGI = (23, 125, 440, 353)
-B_ACT = (23, 493, 440, 218)
-B_NET = (23, 727, 440, 132)
-B_CAM = (482, 125, 509, 428)
-B_HIST = (482, 572, 509, 287)
-B_COND = (1012, 125, 310, 428)
-B_SPEC = (1012, 572, 310, 287)
-B_NP = (1340, 125, 310, 240)
-B_RADIO = (1340, 381, 310, 478)  # até o rodapé: ocupou o lugar do antigo card do Claude Code
+# caixas do mockup (x, y, w, h), externas
+B_MAGI = (16, 132, 469, 348)
+B_ACT = (16, 495, 462, 198)
+B_NET = (16, 703, 462, 163)
+B_HIST = (491, 645, 546, 225)
+B_SPEC = (1052, 646, 351, 247)
+B_NP = (1360, 132, 296, 247)
+B_RADIO = (1360, 390, 296, 215)
 MAGI = mq(*B_MAGI)
 CARD_ACT = mq(*B_ACT)
 CARD_NET = mq(*B_NET)
-CAM = mq(*B_CAM)
-SCENE = CAM  # o "cam 01" ocupa o card inteiro (o detalhe por processo cobre esta área)
 HIST = mq(*B_HIST)
-CONDESSA = mq(*B_COND)
 SPEC = mq(*B_SPEC)
 NP = mq(*B_NP)
 RADIO = mq(*B_RADIO)
-CARDS = {"magi": MAGI, "activity": CARD_ACT, "network": CARD_NET, "cam": CAM, "history": HIST,
-         "condessa": CONDESSA, "spec": SPEC, "player": NP, "radio": RADIO}
-TOP_RULE_Y, FOOT_RULE_Y = 100.0, 876.0  # linhas do topo e do rodapé (mockup)
+CARDS = {"magi": MAGI, "activity": CARD_ACT, "network": CARD_NET, "history": HIST, "spec": SPEC,
+         "player": NP, "radio": RADIO}
+TOP_RULE_Y, FOOT_RULE_Y = 101.0, 900.0  # regras do topo (2 px) e do rodapé (3 px), mockup
 
-# topo: botão LEARNING no lugar dos indicadores (LM1.7)
-B_LEARN = (1068, 30, 196, 52)
+# palco (o centro e o canto de baixo à direita; os cards vão por cima) e a Condessa nele
+PALCO = palco.PALCO
+B_ATOR = palco.B_ATOR
+MASCOT_MAIN = palco.ATOR_AREA  # o espaço dela no palco (clique = push-to-talk); 272×272 do retrato
+# área livre do palco entre as colunas, acima do LOAD HISTORY/UNIT SPEC: o painel de detalhes por
+# processo cobre esta área (como cobria o "cam 01")
+SCENE = mq(500, 125, 845, 505)
+CAM = SCENE  # nome antigo
+
+# topo
+B_LOGO = (25.0, 14.0, 22 * 3.35, 21 * 3.35)  # gato 22×21 células
+B_FRASE = (608, 19, 442, 78)
+B_LEARN = (1074, 19, 244, 68)
 LEARN_BTN = mq(*B_LEARN)
 LEARN_W = LEARN_BTN.width()
-B_CLOCK = (1296, 18, 356, 74)  # data + relógio (alinhados à direita em 1650)
+B_CLOCK = (1340, 22, 322, 66)  # data + relógio
 HEADER_CLOCK = mq(*B_CLOCK)
+LOGO_PATH = palco.IMAGES / "gato-logo.png"
+GATO_RODAPE_PATH = palco.IMAGES / "gato-rodape.png"
+B_GATO_RODAPE = (25.5, 895.5, 14 * 2.85, 13 * 2.85)
 
-# MAGI SYSTEM: botão LED + três unidades de 84 (space-between no conteúdo de 323)
-_MX, _MY, _MW = 38.0, 140.0, 410.0
-LED_ROW_H = 2 + 16 + 11 * LH["jp"]  # borda + padding + linha do 消灯 (11 px)
-_UGAP = (323 - LED_ROW_H - 3 * 84) / 3
-U_BOXES = [(_MX, _MY + LED_ROW_H + _UGAP + i * (84 + _UGAP), _MW, 84.0) for i in range(3)]
-UNITS = [mq(*b) for b in U_BOXES]
-LED_W = 2 + 28 + 8 + 8 + 22 + 8 + 7 * 7.0  # "LED OFF" (o mais largo), mono 10 com .1em
-B_LED = (_MX + _MW - LED_W, _MY, LED_W, LED_ROW_H)
+# MAGI SYSTEM: botão LED + três unidades
+B_LED = (332.0, 143.0, 137.0, 33.0)
 LED_BTN = mq(*B_LED)
+LED_W = B_LED[2]
+U_BOXES = [(33.0, y, 436.0, 84.0) for y in (191.0, 287.0, 381.0)]
+UNITS = [mq(*b) for b in U_BOXES]
 UNIT_NAMES = (("MELCHIOR", "CPU"), ("BALTHASAR", "GPU"), ("CASPER", "MEMORY"))
-UNIT_STYLE = (  # (cor, fundo, borda, borda esquerda, cor do 正常)
-    (M_LILAC, "#b49af012", "#3d3560", M_LILAC, M_LILAC),
-    (M_GREEN, "#5fd38d12", "#2f5c43", M_GREEN, M_GREEN),
-    (M_TEXT2, None, M_OK_LINE, M_DARK, M_GREEN),
-)
-UNIT_BAR_COLOR = (M_LILAC, M_GREEN, M_DIM)
-BAR_AREA = 82.0  # 210 do miolo − rótulo 58 − valor 54 − 2 gaps de 8
-BARS = int((BAR_AREA + 2) // 6)  # barras de 4 px com gap 2 que cabem (14; o resto o overflow corta)
+UNIT_KEYS = ("cpu", "gpu", "ram")
+UNIT_BAR_COLOR = (PX_LILAC, PX_GREEN, "#e4c6f8")
+UNIT_SUB_COLOR = (PX_DIM2, PX_DIM2, "#9388d4")
+UNIT_ACCENT = ("#b75df5", PX_GREEN, PX_BLUE)
+SEG_X, SEG_W, SEG_GAP = 253.0, 4.5, 1.5  # barras de segmentos (coordenadas do mockup)
+BARS = 11
+BAR_AREA = BARS * (SEG_W + SEG_GAP) - SEG_GAP
 CLOCK_MAX_MHZ = 5000.0  # escala da barra do clock (5 GHz = cheia)
+ROW_DY = (29.0, 48.5, 68.0)  # linhas de base das 3 linhas da unidade (a partir do topo dela)
 
-# SYSTEM ACTIVITY (conteúdo x 40..446, corpo 544..696)
-ACT_BODY = (40.0, 544.0, 406.0, 152.0)
-ACT_SELF_X = 291.0  # coluna "MAGI 自己 · USO PRÓPRIO"
-# NETWORK (corpo 775..846)
-NET_BODY = (40.0, 775.0, 406.0, 71.0)
+# SYSTEM ACTIVITY (corpo) e NETWORK (corpo)
+ACT_BODY = (30.0, 538.0, 432.0, 150.0)
+ACT_SELF_X = 284.0  # coluna "MAGI 自己 · USO PRÓPRIO"
+SELF_ROWS_Y = (583.0, 611.0, 638.5, 666.0)  # centros das 4 linhas
+NET_BODY = (30.0, 738.0, 432.0, 122.0)
 
-# CONDESSA: retrato 272×272, chip, caixa de terminal com a fala
-_CX, _CY = 1013.0, 126.0  # origem da caixa de padding do card (dentro da borda)
-B_PORTRAIT = (_CX + 19, _CY + 30, 272, 272)
-MASCOT_MAIN = mq(*B_PORTRAIT)
-B_GAUGE = (1303.0, _CY + 34, 11.0, 262.0)  # régua "在 … 01" à direita do retrato (humor, R13.7)
+# balão de fala no palco (o que era o card CONDESSA): "◆ Condessa", chip, fala, medidor de humor
+B_BALAO = palco.B_BALAO
+BALAO = palco.BALAO
+TALK = BALAO
+TALK_PX, TALK_LH = 15, 23.0  # mono 15, linhas a cada 23 (mockup)
+TALK_TEXT = (656.0, 225.5, 238.0, 2 * TALK_LH)  # x, topo da 1ª linha, largura, altura
+CAPTION_VISIBLE = 2
+CAPTION_LH = TALK_LH * F
+CAPTION_RECT = mq(TALK_TEXT[0], TALK_TEXT[1], TALK_TEXT[2], CAPTION_VISIBLE * TALK_LH)
+TALK_PROMPT = ""  # sem "›": o balão já diz quem fala
+B_CHIP = (797.0, 198.0, 110.0, 18.0)  # canto direito do cabeçalho do balão (largura máxima)
+CHIP_RECT = mq(*B_CHIP)
+CHIP_TOP = CHIP_RECT.top()
+B_GAUGE = (630.0, 222.0, 12.0, 56.0)  # régua do humor, sob o ◆ do balão
 MOOD_MAIN = mq(*B_GAUGE)
 _TIP = tip_rect(QRectF(*B_GAUGE))
 TIP_MAIN = mq(_TIP.x(), _TIP.y(), _TIP.width(), _TIP.height())
-B_CHIP = (_CX + 14, _CY + 310, 210.0, 28.25)
-CHIP_RECT = mq(*B_CHIP)
-CHIP_TOP = CHIP_RECT.top()
-B_TALK = (_CX + 12, _CY + 342, 284.0, 74.0)
-TALK = mq(*B_TALK)
-TALK_PX, TALK_LH = 11, 11 * 1.55  # mono 11, line-height 1.55
-TALK_TEXT = (B_TALK[0] + 2 + 12, B_TALK[1] + 1 + 8, 284 - 2 - 1 - 12 - 10, 74 - 2 - 16)  # x, y, w, h
-CAPTION_VISIBLE = int(TALK_TEXT[3] // TALK_LH)  # 3 linhas à vista
-CAPTION_LH = TALK_LH * F
-CAPTION_RECT = mq(TALK_TEXT[0], TALK_TEXT[1], TALK_TEXT[2], CAPTION_VISIBLE * TALK_LH)
-# cartão LAST SESSION (LM4.6, P13): coluna da Condessa, abaixo do botão LEARNING e do retrato,
-# sobrepondo o topo do card SPEC enquanto visível (nunca o retrato nem o player)
+# cartão LAST SESSION (LM4.6, P13) e código de pareamento: por cima do topo do UNIT SPEC
 SUMMARY_PX = 11
 B_SUMMARY = (B_SPEC[0], B_SPEC[1], B_SPEC[2], lsum.card_height(SUMMARY_PX))
 SUMMARY_RECT = mq(*B_SUMMARY)
-TALK_PROMPT = "› "
 
-# NOW PLAYING (conteúdo 1357..1633 × 140..350, space-between)
-_NPG = (210 - (24 + 80 + 21.2 + 32)) / 3
-NP_ROW = 140 + 24 + _NPG
-NP_PROG = NP_ROW + 80 + _NPG
-NP_CTRL = 350 - 32
-B_COVER = (1357.0, NP_ROW, 80.0, 80.0)
+# NOW PLAYING
+B_COVER = (1381.0, 187.0, 87.0, 88.0)
 COVER = mq(*B_COVER)
-B_BTNS = {k: (1357.0 + i * 44, NP_CTRL, 36.0, 32.0) for i, k in enumerate(("prev", "playpause", "next"))}
+B_BTNS = {k: (1380.0 + i * 46.5, 327.0, 37.0, 35.0) for i, k in enumerate(("prev", "playpause", "next"))}
 BTNS = {k: mq(*b) for k, b in B_BTNS.items()}
-EQ = (8, 16, 12, 22, 28, 18, 24, 32, 20, 14, 26, 18, 10, 16, 8, 12)  # alturas decorativas do mockup
+NP_PROG_Y = 294.0
+EQ_N = 16  # blocos do medidor do player
+EQ_LIT = range(3, 13)  # acesos (rosa) tocando; os das pontas ficam lilás apagado
 
 # RÁDIO AYANAMI
-B_REI = (1499.0, 384.0, 146.0, 124.0)
-REI_PATH = Path(__file__).resolve().parent.parent / "images" / "rei.png"
-RADIO_LINES = 8  # manchetes na lista (cada uma em até 2 linhas)
-RADIO_LIST_TOP = 516.0  # a lista começa abaixo da Rei
-RADIO_ITEM_H = 41.0
+B_REI = (1511.0, 421.0, 126.0, 128.0)
+REI_PATH = palco.IMAGES / "rei.png"
+RADIO_LINES = 2  # manchetes à vista (as duas mais novas, uma linha cada)
+RADIO_LIST_TOP = 545.0
+RADIO_ITEM_H = 22.0
 
 PROJECT_CWD = str(Path(__file__).resolve().parents[2])  # repositório da MAGI (GitStatus)
 
-REC = mq(498, 160, 140, 22)
-
-LIVE = mq(1540, 400, 94, 22)
-FOOTER = mq(23, 884, 1627, 34)
-FOOT_Y = 905.0  # linha de base do rodapé
+LIVE = mq(1540, 404, 100, 20)
+FOOTER = mq(420, 908, 960, 22)
+FOOT_Y = 925.0  # linha de base do rodapé
+FOOT_LEFT = "MULTI AGENT GUIDANCE INTERFACE"
+FOOT_RIGHT = "META+M · CONDESSA · PIXEL EDITION"
 
 
 # ====================================================================== texto (coordenadas do mockup)
 
 
+MONO_W = 500  # o mono do mockup é mais encorpado que o 400 do canvas antigo
+
+
 def _fs(key: str, px: float, weight: int | None, ls: float) -> tuple[QFont, int]:
     """Fonte e fator: tamanho fracionário (10,5 px) vira fonte 2× desenhada com o painter a ½."""
+    if key == "mono" and weight is None:
+        weight = MONO_W
     k = 1 if float(px).is_integer() else 2
     return fonts.font(key, px * k, weight, ls), k
 
@@ -1050,12 +1089,19 @@ def tx(p: QPainter, x: float, y: float, s: str, *, key: str = "mono", px: float 
     return w
 
 
-def title(p: QPainter, x: float, y: float, s: str, jp: str | None = None, *, px: float = 20,
-          jp_px: float = 10, ls: float = 0.0, gap: float = 10) -> float:
-    """Título de card: Barlow Condensed 600 + o japonês pequeno em text-dim, mesma linha de base."""
-    w = tx(p, x, y, s, key="cond", px=px, weight=600, ls=ls, c=M_TEXT)
+TITLE_PX = 21.5
+
+
+def title(p: QPainter, x: float, y: float, s: str, jp: str | None = None, *, px: float = TITLE_PX,
+          jp_px: float = 10, ls: float = 0.0, gap: float = 8, gem=PX_GOLD) -> float:
+    """Título de card: Barlow Condensed 600, o losango dourado e o japonês pequeno, mesma linha de
+    base. ``gem=None`` = sem losango."""
+    w = tx(p, x, y, s, key="cond", px=px, weight=600, ls=ls, c=PX_TEXT)
+    if gem is not None:
+        kit.losango(p, x + w + gap + 4.5, y - px * 0.33, 9, gem)
+        w += gap + 9
     if jp:
-        w += gap + tx(p, x + w + gap, y, jp, key="jp", px=jp_px, c=M_DIM)
+        w += gap + tx(p, x + w + gap, y - 1, jp, key="jp", px=jp_px, c=PX_DIM)
     return w
 
 
@@ -1071,17 +1117,18 @@ def box(p: QPainter, r: QRectF, bg=None, border=None, lw: float = 1.0) -> None:
         p.fillRect(QRectF(r.right() - lw, r.top(), lw, r.height()), b)
 
 
-def card(p: QPainter, b: tuple, bg=M_PANEL, border=M_LINE) -> None:
-    box(p, QRectF(*b), bg, border)
+def card(p: QPainter, b: tuple, bg=PX_PANEL, border=PX_BORDER) -> None:
+    """Card da nova UI: moldura lilás de 2 px com cantos chanfrados e contorno escuro por fora."""
+    kit.moldura(p, QRectF(*b), fill=bg, border=border, shadow=PX_SHADOW)
 
 
 def dot(p: QPainter, cx: float, cy: float, d: float, c, *, ring: bool = False) -> None:
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     if ring:
-        p.setPen(QPen(color(c), 1))
+        p.setPen(QPen(color(c), 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawEllipse(QPointF(cx, cy), d / 2 - 0.5, d / 2 - 0.5)
+        p.drawEllipse(QPointF(cx, cy), d / 2 - 0.75, d / 2 - 0.75)
     else:
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(color(c))
@@ -1119,6 +1166,35 @@ def spark(p: QPainter, r: QRectF, vals, c, w: float, *, vmin: float | None = Non
 @lru_cache(maxsize=1)
 def rei_pixmap() -> QPixmap | None:
     pm = QPixmap(str(REI_PATH))
+    return None if pm.isNull() else pm
+
+
+REI_TINTA = (0xb4, 0x8c, 0xf0)  # o traço da Rei no mockup: lilás forte
+
+
+@lru_cache(maxsize=1)
+def rei_tingida() -> QPixmap | None:
+    """A Rei (desenho escuro, traço até ~#50566f) levada ao lilás do mockup: o brilho de cada pixel
+    acima do fundo do desenho, normalizado pelo mais claro, vira a intensidade do lilás (é desenhada
+    com Lighten, então o fundo some no card)."""
+    pm = rei_pixmap()
+    if pm is None:
+        return None
+    img = pm.toImage().convertToFormat(QImage.Format.Format_RGB32)
+    w, h = img.width(), img.height()
+    lum = [[max(QColor(img.pixel(x, y)).getRgb()[:3]) for x in range(w)] for y in range(h)]
+    top = max(1, max(max(r) for r in lum))
+    piso = sorted(v for r in lum for v in r)[len(lum) * w // 2]  # o fundo do desenho (mediana) vira 0
+    for y in range(h):
+        for x in range(w):
+            k = min(1.0, (max(0, lum[y][x] - piso) / max(1, top - piso)) ** 0.8 * 1.15)
+            img.setPixel(x, y, QColor(*(round(c * k) for c in REI_TINTA)).rgb())
+    return QPixmap.fromImage(img)
+
+
+@lru_cache(maxsize=4)
+def pixel_pixmap(path: str) -> QPixmap | None:
+    pm = QPixmap(path)
     return None if pm.isNull() else pm
 
 
@@ -1191,7 +1267,7 @@ def is_speaking(snap: Snapshot) -> bool:
 
 
 def main_chip(snap: Snapshot) -> tuple[str, str, str, bool]:
-    """(rótulo, japonês, cor, aceso) do chip do card: falando em lilás, ouvindo/pensando na cor de
+    """(rótulo, japonês, cor, aceso) do chip do balão: falando em lilás, ouvindo/pensando na cor de
     foco, parada em branco com borda apagada."""
     lbl, fg, lit = chip_label(snap)
     en, _, jp = lbl.partition(" · ")
@@ -1217,56 +1293,58 @@ def draw_learning_btn(p: QPainter, x: float, y: float, *, px: float = 12, color_
     return x - x0
 
 
+def _livro(p: QPainter, x: float, y: float, c) -> None:
+    """Ícone do livro aberto do botão LEARNING (31×26 no mockup), em traços de pixel."""
+    col = color(c)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    for rx, ry, rw, rh in ((0, 4, 2, 20), (29, 4, 2, 20), (2, 22, 12, 2), (17, 22, 12, 2), (14, 24, 3, 2),
+                           (2, 2, 4, 2), (6, 0, 7, 2), (13, 2, 2, 20), (16, 2, 2, 20), (18, 0, 7, 2),
+                           (25, 2, 4, 2), (5, 7, 6, 2), (5, 12, 6, 2), (20, 7, 6, 2), (20, 12, 6, 2)):
+        p.fillRect(QRectF(x + rx, y + ry, rw, rh), col)
+    p.restore()
+
+
 def draw_learning_box(p: QPainter, r: QRectF, active: bool = False, sub: str = "ENGLISH · B2") -> None:
-    """Botão LEARNING do topo do painel (LM1.7), no lugar dos indicadores: ponto, LEARNING 学習 e a
-    linha de baixo. ``r`` na base 1920; desenhado nas medidas do mockup (196×52)."""
+    """Botão LEARNING do topo do painel (LM1.7): livro, LEARNING 学習 e a linha de baixo, numa caixa
+    com a moldura da nova UI. ``r`` na base 1920; desenhado nas medidas do mockup (244×68)."""
     p.save()
     p.translate(r.left(), r.top())
     p.scale(r.width() / B_LEARN[2], r.height() / B_LEARN[3])
-    box(p, QRectF(0, 0, B_LEARN[2], B_LEARN[3]), "#b49af01f" if active else M_PANEL,
-        M_LILAC if active else "#34304a")
-    # coluna centrada: linha 1 (Barlow 19, 22,8) + gap 4 + linha 2 (mono 10, 13,2)
-    top = (52 - (22.8 + 4 + 13.2)) / 2
-    y1 = top_base(top, "cond", 19, weight=600)
-    dot(p, 14 + 3.5, top + 11.4, 7, M_LILAC if active else M_DARK)
-    x = 14 + 7 + 10
-    x += tx(p, x, y1, "LEARNING", key="cond", px=19, weight=600, ls=0.1, c="#ece8f5") + 10
-    tx(p, x, y1, "学習", key="jp", px=13, c=M_DIM)
-    tx(p, 14, top_base(top + 22.8 + 4, "mono", 10), sub, px=10, ls=0.12, c=M_DIM)
+    kit.moldura(p, QRectF(0, 0, B_LEARN[2], B_LEARN[3]), fill="#2a174c" if active else "#130c26",
+                border=PX_BORDER_HI if active else PX_BORDER, chamfer=4)
+    _livro(p, 22, 21, "#f0e2fb" if not active else PX_PINK)
+    tx(p, 70, 30, "LEARNING", key="cond", px=18, weight=600, c="#fae8fe")
+    tx(p, 147, 31, "学習", key="jp", px=14, c="#bc9ddc")
+    tx(p, 70, 53, sub, px=12, c="#b998d2")
     p.restore()
 
 
 def _icon(p: QPainter, r: QRectF, kind: str, c) -> None:
-    """Ícones do player do mockup (viewBox 12, traço 1,3), centrados em ``r``."""
+    """Ícones do player em blocos de pixel (⏮ ▶ ⏭ e pausa), centrados em ``r``."""
+    col = color(c)
     p.save()
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.translate(r.center().x() - 6, r.center().y() - 6)
-    pen = QPen(color(c), 1.3)
-    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
-    p.setPen(pen)
-    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    cx, cy = round(r.center().x()), round(r.center().y())
 
-    def path(*pts, close=True):
-        pa = QPainterPath(QPointF(*pts[0]))
-        for pt in pts[1:]:
-            pa.lineTo(QPointF(*pt))
-        if close:
-            pa.closeSubpath()
-        p.drawPath(pa)
+    def tri(x0: float, right: bool) -> None:  # triângulo de 4 colunas de 2 px
+        for i in range(4):
+            h = 12 - i * 3
+            x = x0 + (i * 2 if right else -i * 2 - 2)
+            p.fillRect(QRectF(x, cy - h / 2, 2, h), col)
 
     if kind == "prev":
-        p.drawLine(QPointF(3, 2), QPointF(3, 10))
-        path((10, 2), (4.5, 6), (10, 10))
+        p.fillRect(QRectF(cx - 6, cy - 6, 2, 12), col)
+        tri(cx + 5, False)
     elif kind == "next":
-        p.drawLine(QPointF(9, 2), QPointF(9, 10))
-        path((2, 2), (7.5, 6), (2, 10))
+        p.fillRect(QRectF(cx + 4, cy - 6, 2, 12), col)
+        tri(cx - 5, True)
     elif kind == "pause":
-        p.drawLine(QPointF(4, 2), QPointF(4, 10))
-        p.drawLine(QPointF(8, 2), QPointF(8, 10))
+        p.fillRect(QRectF(cx - 5, cy - 6, 3, 12), col)
+        p.fillRect(QRectF(cx + 2, cy - 6, 3, 12), col)
     else:
-        path((3.5, 2), (9.5, 6), (3.5, 10))
+        tri(cx - 3, True)
     p.restore()
-
 
 
 def _bolt(p: QPainter, c: QPointF, col: QColor) -> None:
@@ -1283,23 +1361,34 @@ def _bolt(p: QPainter, c: QPointF, col: QColor) -> None:
     p.restore()
 
 
+def _nota(p: QPainter, x: float, y: float, c) -> None:
+    """♫ do Spotify em blocos (12×13), canto superior esquerdo em (x, y)."""
+    col = color(c)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    for rx, ry, rw, rh in ((3, 0, 9, 2), (3, 2, 2, 8), (10, 2, 2, 7), (0, 9, 5, 4), (7, 8, 5, 4)):
+        p.fillRect(QRectF(x + rx, y + ry, rw, rh), col)
+    p.restore()
+
 
 def talk_lines(snap: Snapshot) -> tuple[list[str], str]:
-    """Falas do estado (canvas). A de temperatura só aparece se estiver mesmo quente."""
+    """Fala parada do balão quando ela não está falando (o mockup: "Aqui é o MAGI. Tudo certo por
+    enquanto."). A de temperatura só aparece se estiver mesmo quente."""
     if snap.gaming:
         hot = any(t is not None and t >= 75 for t in (snap.cpu_temp, snap.gpu_temp))
         if hot:
             return ["「同期完了。見ているよ。」", "「温度、少し上がってる。」"], \
-                "Sync complete. I am watching. Temperature rising a little."
-        return ["「同期完了。見ているよ。」", "「異常なし。」"], "Sync complete. I am watching. No anomalies."
-    return ["「システムは正常です。」", "「少し眠いです…」"], "System is normal. A little sleepy…"
+                "Sincronizada, tô de olho. A temperatura subiu um pouco."
+        return ["「同期完了。見ているよ。」", "「異常なし。」"], \
+            "Sincronizada, tô de olho. Nada fora do normal."
+    return ["「システムは正常です。」", "「少し眠いです…」"], "Aqui é o MAGI. Tudo certo por enquanto."
 
 
 # ====================================================================== tela
 
 
 class MainScreen(Screen):
-    """Painel completo (nova UI, docs/design/nova-ui/painel.dc.html)."""
+    """Painel completo (nova UI pixel, docs/design/nova-ui/PIXEL.md)."""
 
     MASCOT_RECT = MASCOT_MAIN
     MASCOT_DIRTY = MASCOT_MAIN
@@ -1311,11 +1400,12 @@ class MainScreen(Screen):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.cap = CaptionScroll(CAPTION_VISIBLE)  # rolagem do terminal da fala (acompanha / lê para trás)
+        self.cap = CaptionScroll(CAPTION_VISIBLE)  # rolagem do balão (acompanha / lê para trás)
         self.tw = Typewriter()  # a fala digitada 1 caractere por vez
         self._cap_lines: tuple[str, list[str]] = ("", [])
-        self._overlay: tuple[tuple, QPixmap] | None = None
         self.clock = time.monotonic  # relógio da animação (os testes trocam)
+        self.palco = palco.Palco()  # o sprite da Condessa entra em ``self.palco.ator`` (condessa_ator)
+        self._clip_palco = palco.clip_palco(list(CARDS.values()))
 
     def tip_anchor(self) -> QRectF:
         return QRectF(*B_GAUGE)
@@ -1323,7 +1413,7 @@ class MainScreen(Screen):
     # ---------------------------------------------------------------- fala (digitação + rolagem)
 
     def caption_lines(self, txt: str | None) -> list[str]:
-        """Linhas do terminal para o texto já digitado (com o prompt ``›``)."""
+        """Linhas do balão para o texto já digitado."""
         txt = txt or ""
         if self._cap_lines[0] != txt:
             self._cap_lines = (txt, wrap_lines(TALK_PROMPT + txt, TALK_TEXT[2], key="mono", px=TALK_PX)
@@ -1331,12 +1421,17 @@ class MainScreen(Screen):
         return self._cap_lines[1]
 
     def caption_feed(self, txt: str | None, now: float | None = None) -> bool:
-        """Texto novo da fala (o já dito, da ``SpeechCaption``); ``True`` = o terminal precisa
+        """Texto novo da fala (o já dito, da ``SpeechCaption``); ``True`` = o balão precisa
         redesenhar (caractere novo ou rolagem)."""
         now = self.clock() if now is None else now
         changed = self.tw.feed(txt, now)
         shown = self.tw.shown
+        old = self.cap.text
         changed = self.cap.feed(shown, len(self.caption_lines(shown)), now) or changed
+        if shown and not (old and shown.startswith(old[:max(1, len(old) // 2)])) and self.tw.typing:
+            # fala nova ainda sendo digitada: o 1º salto da digitação pode passar das 2 linhas do
+            # balão, mas o resto vem embaixo; acompanha (a roda do mouse ainda volta para ler)
+            self.cap.acompanhar(now)
         return changed or self.cap.animating(now)
 
     def caption_deadline(self, now: float | None = None) -> float | None:
@@ -1345,210 +1440,177 @@ class MainScreen(Screen):
         return min(ds) if ds else None
 
     def caption_wheel(self, lines: float, now: float | None = None) -> bool:
-        """Roda do mouse no terminal da fala: ``lines`` > 0 volta para ler. ``True`` = rolou."""
+        """Roda do mouse no balão: ``lines`` > 0 volta para ler. ``True`` = rolou."""
         return self.cap.wheel(lines, self.clock() if now is None else now)
 
     def caption_hit(self, pos: QPoint | QPointF, size: QSize) -> bool:
         s = self.scale(size)
         return TALK.contains(QPointF(pos.x() / s, pos.y() / s))
 
-    # ---------------------------------------------------------------- pintura (+ clima por cima)
+    # ---------------------------------------------------------------- palco (sprite)
 
-    def paint(self, p: QPainter, size: QSize, snap: Snapshot, now: datetime | None = None,
-              mono: float | None = None, region: QRect | None = None) -> None:
-        """Como ``Screen.paint`` e, por cima da região, a máscara do retrato, as scanlines e a
-        vinheta (fora do cache estático: valem também sobre os grupos redesenhados)."""
-        super().paint(p, size, snap, now, mono, region)
-        full = QRect(0, 0, size.width(), size.height())
-        dev = full if region is None else region.intersected(full)
+    def mascot_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[QRect | None, float]:
+        """O retrato não aparece mais no painel (a Condessa é o sprite do palco): o mascote segue
+        vivo para as outras telas, mas aqui nunca pede repintura."""
+        _, nxt = self.mascot.tick(mono)
+        return None, nxt
+
+    def scene_rects(self) -> list[QRectF]:
+        return self.palco.rects()
+
+    def scene_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[list[QRect], float]:
+        """Avança o sprite do palco (se houver); (retângulos a redesenhar, próximo prazo)."""
+        size = size or QSize(round(W), round(H))
+        mono = time.monotonic() if mono is None else mono
+        self.palco.sky = getattr(self, "sky", None)
+        moved, nxt = self.palco.tick(mono)
+        if not moved:
+            return [], nxt
         s = self.scale(size)
-        p.save()
-        p.setClipRect(dev)
-        if dev.intersects(dev_rect(MASCOT_MAIN, s)):
-            p.save()
-            p.scale(s * F, s * F)
-            x, y, w, h = B_PORTRAIT
-            g = QLinearGradient(0, y + h * 0.9, 0, y + h)
-            g.setColorAt(0.0, alpha(M_PANEL, 0))
-            g.setColorAt(1.0, color(M_PANEL))
-            p.fillRect(QRectF(x, y + h * 0.9, w, h * 0.1 + 0.5), g)
-            p.restore()
-        p.drawPixmap(dev, self.overlay(size), dev)
-        p.restore()
+        full = QRect(0, 0, size.width(), size.height())
+        return [dev_rect(r, s).intersected(full) for r in self.palco.sujos()], nxt
 
-    def overlay(self, size: QSize) -> QPixmap:
-        """Scanlines discretas (1 px a 1,4% de branco a cada 3 px do mockup) + vinheta."""
-        key = (size.width(), size.height())
-        if self._overlay is None or self._overlay[0] != key:
-            pm = QPixmap(size)
-            pm.fill(Qt.GlobalColor.transparent)
-            q = QPainter(pm)
-            k = size.width() / MOCK_W
-            line = QColor(255, 255, 255, round(0.014 * 255))
-            y = 0.0
-            while y < size.height():
-                q.fillRect(QRectF(0, round(y), size.width(), max(1, round(k))), line)
-                y += 3 * k
-            w, h = size.width(), size.height()
-            q.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            q.translate(w / 2, h / 2)
-            q.scale(1.0, h / w)  # elipse "farthest-corner" do CSS: círculo esticado
-            rad = math.hypot(w / 2, w / 2)
-            g = QRadialGradient(QPointF(0, 0), rad)
-            g.setColorAt(0.0, QColor(0, 0, 0, 0))
-            g.setColorAt(0.6, QColor(0, 0, 0, 0))
-            g.setColorAt(1.0, QColor(0, 0, 0, round(0.4 * 255)))
-            q.fillRect(QRectF(-w, -w, 2 * w, 2 * w), g)
-            q.end()
-            self._overlay = (key, pm)
-        return self._overlay[1]
+    def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
+        self.palco.paint(p, mono, self._clip_palco)
 
     # ---------------------------------------------------------------- estático
 
     def draw_static(self, p: QPainter, s: float) -> None:
-        p.fillRect(QRectF(0, 0, W, H), color(M_BG))
+        p.fillRect(QRectF(0, 0, W, H), color(PX_BG))
+        p.fillRect(QRectF(0, _h(FOOT_RULE_Y + 3), W, H), color(PX_BG_FOOT))
+        palco.paint_camadas(p, s, PX_BG, getattr(self, "sky", None))
         p.save()
         p.scale(F, F)
-        # ---- topo
-        tx(p, 23, top_base(26, "mincho", 40, 40), "汎用監視システム", key="mincho", px=40, ls=0.05,
-           c=M_BRIGHT)
-        tx(p, 23, top_base(74, "mono", 12), "GENERAL PURPOSE MONITORING SYSTEM -- MAGI-01", px=12, ls=0.14,
-           c=M_DIM)
-        p.fillRect(QRectF(650, 30, 1, 52), color(M_RULE))
-        p.fillRect(QRectF(1039, 30, 1, 52), color(M_RULE))
-        h1, h2 = 15 * LH["jp"], 12 * LH["mono"]
-        t0 = 30 + (52 - (h1 + 10 + h2)) / 2
-        tx(p, 845, top_base(t0, "jp", 15), "私は、ここにいる。", key="jp", px=15, ls=0.18, c=M_TEXT2, align=C)
-        tx(p, 845, top_base(t0 + h1 + 10, "mono", 12), "// I AM HERE · NODE 01 ONLINE", px=12, ls=0.12,
-           c=M_DIM, align=C)
-        p.fillRect(QRectF(23, TOP_RULE_Y, 1650 - 23, 1), color(M_RULE))
-        # ---- cards
-        for b in (B_MAGI, B_ACT, B_NET, B_HIST, B_COND, B_SPEC, B_NP):
+        self._static_topo(p)
+        self._static_cards(p)
+        self._static_rodape(p)
+        p.restore()
+        draw_learning_box(p, LEARN_BTN)  # Learning Mode (LM1.7)
+
+    def _static_topo(self, p: QPainter) -> None:
+        logo = pixel_pixmap(str(LOGO_PATH))
+        if logo is not None:
+            kit.pixmap_nitido(p, QRectF(*B_LOGO), logo)
+        tx(p, 126, 53.5, "汎用監視システム", key="jp", px=36, weight=500, c="#f7e5fd")
+        tx(p, 126, 81, "MAGI GAMER // GENERAL PURPOSE MONITORING SYSTEM", px=13, c="#cbb1e1")
+        for cx in (588.5, 1066.5):
+            kit.coluna_losangos(p, cx, 39.5, PX_PINK_ORN, "#5a1438")
+        kit.moldura(p, QRectF(*B_FRASE), fill="#130c26", border=PX_BORDER, chamfer=4)
+        cx = B_FRASE[0] + B_FRASE[2] / 2
+        tx(p, cx, 53.5, "私は、ここにいる。", key="jp", px=19, ls=0.06, c="#ecdcf5", align=C)
+        tx(p, cx, 78, "// I AM HERE. - NODE 01 ONLINE", px=13, ls=0.08, c="#a183c2", align=C)
+        # regra do topo: losango, a pontinha e a linha de 2 px; lacinho perto do relógio
+        y = TOP_RULE_Y
+        hi, lo = PX_RULE_TOP
+        p.fillRect(QRectF(30, y - 1, 1615, 4), color("#05030f"))
+        p.fillRect(QRectF(30, y, 1615, 1), color(hi))
+        p.fillRect(QRectF(30, y + 1, 1615, 1), color(lo))
+        kit.losango(p, 20.5, y + 1, 11, PX_PINK_ORN)
+        kit.losango(p, 28.5, y + 1, 5, "#d070e0")
+        kit.losango(p, 1651.5, y + 1, 11, PX_PINK_ORN)
+        p.fillRect(QRectF(1340, y - 1, 20, 4), color(PX_BG))
+        kit.laco(p, 1350, y, PX_PINK_ORN, "#5a1438")
+
+    def _static_cards(self, p: QPainter) -> None:
+        for b in (B_MAGI, B_ACT, B_NET, B_HIST, B_SPEC, B_NP, B_RADIO):
             card(p, b)
-        title(p, _MX, mid(_MY + LED_ROW_H / 2, "cond", 21, 600), "MAGI SYSTEM", "三体合議制", px=21, ls=0.03)
-        title(p, 40, 508 + 20, "SYSTEM ACTIVITY", "システム動作状況")
-        p.fillRect(QRectF(274, 544, 1, 152), color(M_LINE))
-        tx(p, 40, 557, "FPS", key="cond", px=13, c=M_TEXT2)
-        tx(p, 40, 614.35, "ネットワーク", key="jp", px=11, c=M_TEXT2)
+        # MAGI SYSTEM
+        tx(p, 35, 166, "MAGI SYSTEM", key="cond", px=23, weight=600, c=PX_TEXT)
+        dot(p, 161, 158.5, 9, PX_GREEN)
+        tx(p, 177, 164, "システム監視中", key="jp", px=12, weight=500, c=PX_GREEN_TXT)
+        # SYSTEM ACTIVITY
+        title(p, 35, 526, "SYSTEM ACTIVITY", "システム動作状況")
+        tx(p, 36, 555, "FPS", key="cond", px=15, weight=500, c=PX_TEXT2)
+        tx(p, 37, 617, "ネットワーク", key="jp", px=12, c=PX_TEXT2)
+        p.fillRect(QRectF(271, 545, 2, 145), color(PX_RULE))
         x = ACT_SELF_X
-        x += tx(p, x, 557, "MAGI", key="cond", px=13, c=M_TEXT2) + tw(" ", "cond", 13)
-        x += tx(p, x, 557, "自己", key="jp", px=10, c=M_DIM) + tw(" ", "cond", 13)
-        tx(p, x, 557, "· USO PRÓPRIO", px=11, c=M_DIM)
-        title(p, 40, 741 + 20, "NETWORK", "ネットワーク接続", jp_px=9)
+        x += tx(p, x, 554, "MAGI", key="cond", px=15, weight=600, c=PX_TEXT) + 4
+        x += tx(p, x, 554, "自己", key="jp", px=11, c=PX_DIM) + 4
+        tx(p, x, 554, "· USO PRÓPRIO", px=12, c=PX_TEXT2)
+        p.fillRect(QRectF(ACT_SELF_X, 561, 458 - ACT_SELF_X, 1), color(PX_RULE_DIM))
+        for i, k in enumerate(("CPU", "GPU", "RAM", "VRAM")):
+            tx(p, 286, mid(SELF_ROWS_Y[i], "mono", 12), k, px=12, c=PX_TEXT2)
+        # NETWORK
+        title(p, 35, 735, "NETWORK", "ネットワーク接続", gem="#b4d48a")
         for i, k in enumerate(("IP", "GATEWAY", "DNS")):
-            tx(p, 40, 794.9 + i * 19.2, k, px=10, c=M_TEXT2)
-        # load history
-        title(p, 499, 587 + 21, "LOAD HISTORY", "負荷履歴", px=21)
-        x = 974
-        for name, col in (("RAM", M_DIM), ("GPU", M_GREEN), ("CPU", M_LILAC)):
-            x -= tx(p, x, 608, name, px=11, c=M_TEXT2, align=R)
-            x -= 6 + 8
-            p.fillRect(QRectF(x, 608 - 4 - 4, 8, 8), color(col))
-            x -= 16
-        sx, sy = 499.0, 620.2
-        rule = color(M_RULE)
-        for gy in (10, 98, 186):
-            p.fillRect(QRectF(sx + 38, sy + gy, 438, 1), rule)
-        for gx in (38, 142, 246, 350, 454):
-            p.fillRect(QRectF(sx + gx, sy + 10, 1, 176), rule)
-        for lbl, lx, ly in (("100%", 0, 14), ("50%", 7, 102), ("0%", 14, 190)):
-            tx(p, sx + lx, sy + ly, lbl, px=11, c=M_DIM)
-        # condessa
-        tx(p, 1025, 138 + 10.19, "MAGI-01 // CONDESSA", px=10, ls=0.06, c=M_DIM)
-        tx(p, 1310, 138 + 11.59, "人格", key="jp", px=10, c=M_DIM, align=R)
-        for i in range(3):
-            dot(p, 1024.5, 279.5 + i * 16, 7, "#6d6884", ring=True)
-        # unit spec
-        title(p, 1029, 587 + 20, "UNIT SPEC", "機体情報")
-        p.fillRect(QRectF(1029, 750.28, 276, 1), color(M_LINE))
-        title(p, 1029, 775.28, "PILOTS", "操縦者", px=15, jp_px=9)
-        # now playing
-        title(p, 1357, 160, "NOW PLAYING", "再生中", jp_px=9)
-        # rádio ayanami
-        card(p, B_RADIO, "#0d0c15", "#2d2a3c")
-        rei = rei_pixmap()
+            tx(p, 36, 784 + i * 22, k, px=12, c=PX_TEXT2)
+        p.fillRect(QRectF(235, 756, 2, 90), color(PX_RULE))
+        # LOAD HISTORY: título, legenda, grade e eixo y
+        title(p, 509, 677, "LOAD HISTORY", "負荷履歴")
+        for x, name, col in ((847, "CPU", "#b455f0"), (907, "GPU", "#34e97a"), (966, "RAM", PX_RAM_LINE)):
+            p.fillRect(QRectF(x, 665, 10, 10), color(col))
+            tx(p, x + 15, 675, name, px=13, c=PX_TEXT2)
+        grid = color(PX_GRID)
+        for gy in (697, 761, 825):
+            p.fillRect(QRectF(556, gy, 452, 1), grid)
+        for gx in (660, 765, 870, 976):
+            p.fillRect(QRectF(gx, 697, 1, 128), grid)
+        p.fillRect(QRectF(556, 697, 1.5, 129), color("#5a4588"))
+        p.fillRect(QRectF(553, 824.5, 7, 1.5), color("#5a4588"))
+        for lbl, ly in (("100%", 702), ("50%", 765), ("0%", 829)):
+            tx(p, 538, ly, lbl, px=12, c=PX_DIM, align=R)
+        # UNIT SPEC + PILOTS
+        title(p, 1072, 678, "UNIT SPEC", "動作情報")
+        p.fillRect(QRectF(1070, 803, 320, 1.5), color(PX_RULE))
+        title(p, 1071, 826, "PILOTS", "操縦者", px=16.5, jp_px=9)
+        for i in range(2):
+            kit.moldura(p, QRectF(1070, 834 + i * 28, 320, 24), fill=None, border=M_OK_LINE, lw=1.5,
+                        chamfer=2)
+        # NOW PLAYING
+        title(p, 1379, 164, "NOW PLAYING", None, px=22, gem="#f0a07a")
+        p.fillRect(QRectF(1380, NP_PROG_Y, 256, 2), color("#6b4691"))
+        # RÁDIO AYANAMI
+        rei = rei_tingida()
         if rei is not None:
             p.save()
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Lighten)
-            p.setOpacity(0.85)
-            p.drawPixmap(QRectF(*B_REI), rei, QRectF(rei.rect()))
+            # sem os 3 px da moldura da própria imagem
+            p.drawPixmap(QRectF(*B_REI), rei, QRectF(rei.rect()).adjusted(0, 0, -3, -3))
             p.restore()
-        x = 1357 + title(p, 1357, 416, "RÁDIO AYANAMI", None, ls=0.02) + 8
-        x += tx(p, x, 416, "//", px=12, c=M_DIM) + 8
-        tx(p, x, 416, "放送", key="jp", px=11, c=M_DIM)
-        # ---- rodapé
-        p.fillRect(QRectF(23, FOOT_RULE_Y, 1650 - 23, 1), color(M_RULE))
-        x = 23 + tx(p, 23, FOOT_Y, "MAGI", px=13, weight=700, ls=0.1, c=M_BRIGHT)
-        tx(p, x, FOOT_Y, "  MULTI AGENT GUIDANCE INTERFACE", px=11, ls=0.1, c=M_DIM)
-        tx(p, 1650, FOOT_Y, "META+M · PAINEL COMPLETO", px=11, ls=0.1, c=M_DIM, align=R)
-        p.restore()
-        self._cam(p, s, None)
-        draw_learning_box(p, LEARN_BTN)  # Learning Mode (LM1.7)
+        x = 1379 + title(p, 1379, 422, "RÁDIO AYANAMI", None, px=22, gem=None) + 10
+        x += tx(p, x, 420, "//", px=13, c=PX_DIM) + 8
+        kit.losango(p, x + 3, 414, 5, PX_PINK_ORN)
 
-    def _scene_frame(self, p: QPainter, s: float, mono: float | None) -> None:
-        """"cam 01": céu da hora, camada animada (``mono``; None = parado, no estático),
-        scanlines, borda e legendas por cima (coordenadas base 1920 para a cena)."""
-        r = SCENE
-        p.save()
-        p.setClipRect(r, Qt.ClipOperation.IntersectClip)
-        p.drawPixmap(r, scene.main_scene(r.width(), r.height(), CPU, s, self.sky, live=False), QRectF())
-        self.anim.paint(p, r, CPU, mono)
-        p.restore()
-        kit.draw_scanlines(p, r)
-        p.save()
-        p.setClipRect(r, Qt.ClipOperation.IntersectClip)
-        p.scale(F, F)
-        box(p, QRectF(*B_CAM), None, M_LINE)
-        x = 499 + tx(p, 499, 153.9, "CAM 01 // ", px=12, ls=0.08, c=M_TEXT)
-        tx(p, x, 153.9, "電線", key="jp", px=12, ls=0.08, c=M_TEXT)
-        c1 = 974 - tw("LATENCY: 12ms", "mono", 11, None, 0.06)
-        c0 = c1 - 12 - tw("SIGNAL: 98%", "mono", 11, None, 0.06)
-        tx(p, c0, 151.2, "SIGNAL: 98%", px=11, ls=0.06, c=M_TEXT)
-        tx(p, c1, 151.2, "LATENCY: 12ms", px=11, ls=0.06, c=M_TEXT)
-        tx(p, 974, 170.7, "SOURCE: LOCAL", px=11, ls=0.06, c=M_TEXT, align=R)
-        gx = 964.0
-        tx(p, gx, 196 + 11.59, "電線", key="jp", px=10, c=M_DIM, align=C)
-        tx(p, gx, 196 + 14.47 + 6 + 10.19, "98%", px=10, c=M_DIM, align=C)
-        p.fillRect(QRectF(gx - 1, 235.67, 2, 515.53 - 235.67), color("#4a4566"))
-        p.fillRect(QRectF(gx - 6, 235.67, 12, 1), color(M_DIM))
-        tx(p, gx, 536 - 14.47 + 11.59, "電線", key="jp", px=10, c=M_DIM, align=C)
-        tx(p, 501, 504.96, "信号は、まだ届いている。", key="jp", px=18, ls=0.12, c="#ece8f5")
-        tx(p, 501, 528.4, "the signal is still arriving.", px=12, ls=0.06, c="#b5b0c8")
-        p.restore()
-
-    def _cam(self, p: QPainter, s: float, mono: float | None) -> None:
-        """O cam 01 (cenário, textos e scanlines)."""
-        self._scene_frame(p, s, mono)
-
-    def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
-        self._cam(p, s, mono)
-
-    def scene_rects(self) -> list[QRectF]:
-        return self.anim.regions(SCENE)
+    def _static_rodape(self, p: QPainter) -> None:
+        y = FOOT_RULE_Y
+        top, core, bottom = PX_RULE_FOOT
+        for x0, x1 in ((0, 22), (68, 1650)):
+            p.fillRect(QRectF(x0, y - 1, x1 - x0, 5), color("#05030f"))
+            p.fillRect(QRectF(x0, y, x1 - x0, 1), color(top))
+            p.fillRect(QRectF(x0, y + 1, x1 - x0, 1), color(core))
+            p.fillRect(QRectF(x0, y + 2, x1 - x0, 1), color(bottom))
+        for cx in (632, 1040):
+            kit.divisa(p, cx, y + 2, PX_PINK_ORN, "#c49ae0")
+        kit.trio(p, 835, y, PX_PINK_ORN)
+        gato = pixel_pixmap(str(GATO_RODAPE_PATH))
+        if gato is not None:
+            kit.pixmap_nitido(p, QRectF(*B_GATO_RODAPE), gato)
+        tx(p, 84, FOOT_Y, "MAGI", key="cond", px=18, weight=600, ls=0.06, c=PX_TEXT)
+        tx(p, 145, FOOT_Y, "//", px=13, c=PX_DIM)
+        tx(p, 179, FOOT_Y, FOOT_LEFT, px=12.5, ls=0.02, c="#ad7eb7")
+        tx(p, 1640, FOOT_Y, FOOT_RIGHT, px=12, ls=0.02, c="#a776af", align=R)
 
     # ---------------------------------------------------------------- grupos
 
     def groups(self) -> dict[str, list[QRectF]]:
-        g = {
-            "scene": self.scene_rects(),  # primeiro: REC e o resto do cam 01 vão por cima
-            "clock": [HEADER_CLOCK, REC, LIVE],
-            "magi": [mq(_MX, _MY - 1, _MW, 323 + 2)],
+        return {
+            "scene": self.scene_rects(),  # o sprite do palco (vazio sem ator); o balão vai por cima
+            "clock": [HEADER_CLOCK, LIVE],
+            "magi": [mq(33, 143, 436, 322)],
             "activity": [mq(*ACT_BODY)],
-            "network": [mq(*NET_BODY), mq(1300, 744, 147, 20)],
-            "mascot": [MASCOT_MAIN],
+            "network": [mq(*NET_BODY)],
+            "talk": [BALAO],  # balão: chip + fala (o medidor vem logo depois, por cima)
             "mood": [MOOD_MAIN],
-            "talk": [CHIP_RECT, TALK],
-            "history": [mq(499 + 1, 620.2, 476, 226)],
-            "spec": [mq(1029, 615, 277, 120), mq(1029, 783, 277, 64)],
-            "player": [mq(1356, 141, 278, 210)],
-            "radio": [mq(1356, RADIO_LIST_TOP, 278, RADIO_LINES * RADIO_ITEM_H)],
+            "history": [mq(500, 684, 525, 176)],
+            "spec": [mq(1066, 688, 330, 200)],
+            "player": [mq(1372, 140, 278, 232)],
+            "radio": [mq(1372, RADIO_LIST_TOP - 15, 278, RADIO_LINES * RADIO_ITEM_H + 12)],
             "footer": [FOOTER],
             "lm_summary": [SUMMARY_RECT],  # por último: sobrepõe o SPEC (LM4.6)
             "pairing": [SUMMARY_RECT],  # código de pareamento (Y6.6c): por cima do LAST SESSION
             "mood_tip": [TIP_MAIN],  # hover do medidor: por cima de tudo
         }
-        return g
 
     def group_key(self, name: str, snap: Snapshot, now: datetime) -> tuple:
         sn = snap
@@ -1565,8 +1627,6 @@ class MainScreen(Screen):
                     tuple(sn.net_series))
         if name == "scene":
             return (self.sky.key,)
-        if name == "mascot":
-            return (accent(sn).rgb(), sn.magui_state)
         if name == "mood":
             return mood_dela_key(sn) if sn.mood_dela is not None else mood_key(sn)
         if name == "mood_tip":
@@ -1575,7 +1635,8 @@ class MainScreen(Screen):
             mono = self.clock()
             self.caption_feed(sn.caption, mono)
             return (main_chip(sn), is_speaking(sn), self.tw.shown, sn.caption is None,
-                    round(self.cap.offset(mono) * CAPTION_LH * 2), talk_lines(sn)[1])
+                    round(self.cap.offset(mono) * CAPTION_LH * 2), talk_lines(sn)[1],
+                    momento_nome(sn.momento))
         if name == "history":
             return (tuple((k, tuple(v)) for k, v in sorted(sn.history.items())), tuple(sn.history_axis))
         if name == "spec":
@@ -1608,199 +1669,180 @@ class MainScreen(Screen):
     # ---------------------------------------------------------------- topo
 
     def _g_clock(self, p, snap, now, s):
-        right, bottom = 1650.0, 88.0
-        ss = f"{now.second:02d}"
-        tx(p, right, top_base(bottom - 26, "cond", 26, 26, 600), ss, key="cond", px=26, weight=600, c=M_LILAC,
-           align=R)
-        x = right - tw("00", "cond", 26, 600) - 6
-        hm_lh = 76 * 0.82
-        tx(p, x, top_base(bottom - hm_lh, "cond", 76, hm_lh, 600), now.strftime("%H:%M"), key="cond", px=76,
-           weight=600, c="#f3f0fa", align=R)
-        x -= tw("00:00", "cond", 76, 600) + 22
+        tx(p, 1621, 75, now.strftime("%H:%M"), key="cond", px=58, weight=600, c="#efd9fc", align=R)
+        tx(p, 1632, 72.5, f"{now.second:02d}", key="cond", px=27, weight=600, c=PX_PINK)
+        tx(p, 1467, 51, JP_DAYS[now.weekday()], key="jp", px=18, c="#c7a6e7", align=R)
         date = f"{PT_DAYS[now.weekday()]} {now.day:02d} {PT_MONTHS[now.month - 1]} {now.year}"
-        d_bottom = bottom - 4
-        tx(p, x, d_bottom - 13 * LH["mono"] + asc("mono", 13), date, px=13, ls=0.1, c=M_TEXT2, align=R)
-        jp_top = d_bottom - 13 * LH["mono"] - 8 - 17 * LH["jp"]
-        tx(p, x, jp_top + asc("jp", 17), JP_DAYS[now.weekday()], key="jp", px=17, c=M_DIM, align=R)
-        # REC do cam 01 e LIVE do rádio
-        p.save()
-        x = 499 + tx(p, 499, 176.6, "REC", px=11, ls=0.08, c=M_TEXT) + 7
-        dot(p, x + 3.5, 176.6 - 4, 7, M_LILAC)
-        tx(p, x + 7 + 7, 176.6, now.strftime("%H:%M:%S"), px=11, ls=0.08, c=M_TEXT)
-        p.restore()
-        tx(p, 1633, 416, f"LIVE {now:%H:%M}", px=10, ls=0.1, c=M_DIM, align=R)
+        tx(p, 1467, 72, date, px=13.5, c="#cfbae1", align=R)
+        tx(p, 1636, 418, f"LIVE {now:%H:%M}", px=12, ls=0.08, c="#d6c4e8", align=R)  # rádio
 
     # ---------------------------------------------------------------- MAGI SYSTEM
 
     def _g_magi(self, p, snap, now, s):
         lit = led_lit(snap)
         rgb = color(snap.led_rgb) if lit else None
-        # botão LED (消灯 LED OFF / 点灯 LED ON), à direita do título
+        # botão LED (消灯 LED OFF / 点灯 LED ON)
         jp, lbl = ("点灯", "LED ON") if lit else ("消灯", "LED OFF")
-        bw = 2 + 28 + 8 + 8 + tw(jp, "jp", 11) + 8 + tw(lbl, "mono", 10, None, 0.1)
-        b = QRectF(_MX + _MW - bw, _MY, bw, LED_ROW_H)
-        box(p, b, alpha(rgb, 20) if lit else "#100f18", mix(rgb, M_PANEL, 0.45) if lit else "#34304a")
+        b = QRectF(*B_LED)
+        kit.moldura(p, b, fill=alpha(rgb, 26) if lit else PX_PANEL,
+                    border=mix(rgb, PX_PANEL, 0.6) if lit else "#5e3d89")
         cy = b.center().y()
-        x = b.left() + 15
-        p.save()
         if lit:  # brilho do LED aceso
+            p.save()
             p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            g = QRadialGradient(QPointF(x + 4, cy), 9)
+            g = QRadialGradient(QPointF(b.left() + 19, cy), 10)
             g.setColorAt(0.0, alpha(rgb, 170))
             g.setColorAt(1.0, alpha(rgb, 0))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(g)
-            p.drawEllipse(QPointF(x + 4, cy), 9, 9)
-        p.restore()
-        dot(p, x + 4, cy, 8, rgb if lit else M_DARK)
-        fg = rgb if lit else color(M_DIM)
-        x += 8 + 8
-        x += tx(p, x, mid(cy, "jp", 11), jp, key="jp", px=11, c=fg) + 8
-        tx(p, x, mid(cy, "mono", 10), lbl, px=10, ls=0.1, c=fg)
+            p.drawEllipse(QPointF(b.left() + 19, cy), 10, 10)
+            p.restore()
+        dot(p, b.left() + 19, cy, 9, rgb if lit else "#8e78c0")
+        fg = rgb if lit else color(PX_TEXT2)
+        x = b.left() + 33
+        x += tx(p, x, mid(cy, "jp", 12), jp, key="jp", px=12, c=fg) + 8
+        tx(p, x, mid(cy, "mono", 12), lbl, px=12, ls=0.08, c=fg)
         # unidades
-        for bx, (name, sub), style, bar_c, rows in zip(U_BOXES, UNIT_NAMES, UNIT_STYLE, UNIT_BAR_COLOR,
-                                                      unit_rows(snap), strict=True):
-            fg_c, bg, border, left, ok_c = style
+        for i, (bx, (name, sub), rows) in enumerate(zip(U_BOXES, UNIT_NAMES, unit_rows(snap), strict=True)):
+            fg_c, bg, border, off = PX_UNIT[UNIT_KEYS[i]]
+            bar_c, left, sub_c, ok_c = UNIT_BAR_COLOR[i], UNIT_ACCENT[i], UNIT_SUB_COLOR[i], PX_GREEN
             if lit:
                 fg_c = bar_c = left = ok_c = rgb
-                bg, border = alpha(rgb, 18), mix(rgb, M_PANEL, 0.3)
+                bg, border, off = alpha(rgb, 22), mix(rgb, PX_PANEL, 0.4), mix(rgb, PX_PANEL, 0.18)
             x0, y0, w, h = bx
-            r = QRectF(*bx)
-            box(p, r, bg, border)
-            p.fillRect(QRectF(x0, y0, 3, h), color(left))
-            nt = y0 + (84 - (20 + 4 + 10 * LH["mono"])) / 2
-            tx(p, x0 + 17, top_base(nt, "cond", 20, 20, 600), name, key="cond", px=20, weight=600, ls=0.02,
-               c=fg_c)
-            tx(p, x0 + 17, nt + 24 + asc("mono", 10), sub, px=10, ls=0.08, c=M_DIM)
+            kit.moldura(p, QRectF(*bx), fill=bg, border=border, lw=1.5)
+            p.fillRect(QRectF(x0 + 1, y0 + 2, 6, h - 4), color(left))
+            tx(p, x0 + 21, y0 + 40, name, key="cond", px=22, weight=600, c=fg_c)
+            tx(p, x0 + 21, y0 + 60, sub, px=12, c=sub_c)
             for j, (k, pct, warn, val) in enumerate(rows):
-                cy = y0 + 24 + j * 18
-                tx(p, x0 + 123, mid(cy, "jp", 10), k, key="jp", px=10, c=M_DIM, max_w=58)
-                kit.segments(p, QRectF(x0 + 189, cy - 5, BARS * 6 - 2, 10), BARS, pct or 0.0, bar_c,
-                             warn_from=warn, gap=2.0, off=M_OFF)
-                tx(p, x0 + 333, mid(cy, "mono", 11), val, px=11, c=M_TEXT2 if pct is not None else M_DIM,
-                   align=R, max_w=54)
-            st = y0 + (84 - (14 * LH["jp"] + 2 + 8 * LH["mono"])) / 2
-            p.fillRect(QRectF(x0 + 343, st, 1, 84 - 2 * (st - y0)), color(M_OK_LINE))
-            tx(p, x0 + 377, st + asc("jp", 14), "正常", key="jp", px=14, c=ok_c, align=C)
-            tx(p, x0 + 377, st + 14 * LH["jp"] + 2 + asc("mono", 8), "NORMAL", px=8, ls=0.1, c=M_DIM,
-               align=C)
+                yb = y0 + ROW_DY[j]
+                kj, _, ke = k.partition(" ")
+                xl = 173 + tx(p, 173, yb, kj, key="jp", px=12.5, c="#bb98d8") + 4
+                tx(p, xl, yb, ke, px=12, c="#a077bf")
+                kit.segments(p, QRectF(SEG_X, yb - 10.5, BAR_AREA, 11), BARS, pct or 0.0, bar_c,
+                             warn_from=warn, gap=SEG_GAP, off=off)
+                tx(p, 384, yb, val, px=12, c=PX_TEXT2 if pct is not None else PX_DIM, align=R, max_w=62)
+            tx(p, 434, y0 + 42, "正常", key="jp", px=15, weight=500, c=ok_c, align=C)
+            tx(p, 434, y0 + 58, "NORMAL", px=9, ls=0.06, c="#925dbb", align=C)
 
     # ---------------------------------------------------------------- SYSTEM ACTIVITY e NETWORK
 
     def _g_activity(self, p, snap, now, s):
-        x = 40.0
         val = num(snap.fps) if snap.fps is not None else NA
-        tx(p, x, 589.2, val, key="cond", px=24, weight=600, c=M_BRIGHT if snap.fps is not None else M_DIM)
-        sx = x + tw("0000", "cond", 24, 600) + 12
-        spark(p, QRectF(sx, 565.6 + 2, 130, 24), snap.fps_series, M_SPARK, 1.2,
-              vmin=0.0, n=60)
+        tx(p, 37, 587, val, key="cond", px=30, weight=600, c=PX_TEXT if snap.fps is not None else PX_DIM)
+        spark(p, QRectF(108, 566, 138, 22), snap.fps_series, PX_GREEN, 1.4, vmin=0.0, n=60)
         up = snap.net_down is not None or snap.net_up is not None
-        c = M_TEXT2 if up else M_DIM
-        w = tx(p, x, 634.74, f"↓  {rate(snap.net_down)}", px=11, c=c)
-        tx(p, x + max(w, 66) + 20, 634.74, f"↑  {rate(snap.net_up)}", px=11, c=c)
+        c = PX_TEXT2 if up else PX_DIM
+        tx(p, 38, 639, f"↓  {rate(snap.net_down)}", px=12, c=c)
+        tx(p, 136, 639, f"↑  {rate(snap.net_up)}", px=12, c=c)
         if snap.gaming or snap.fps is not None:
-            w = tx(p, x, 693, "SIGNAL OK", key="cond", px=15, ls=0.04, c=M_GREEN)
-            tx(p, x + w + 12, 693, "ゲーム検出", key="jp", px=11, c=M_DIM)
+            w = tx(p, 36, 678, "SIGNAL OK", key="cond", px=18, weight=600, c=PX_GREEN)
+            tx(p, 36 + w + 12, 678, "ゲーム検出", key="jp", px=12, c=PX_TEXT2)
         else:
-            w = tx(p, x, 693, "NO SIGNAL", key="cond", px=15, ls=0.04, c=M_LILAC)
-            tx(p, x + w + 12, 693, "ゲーム未検出", key="jp", px=11, c=M_DIM)
+            w = tx(p, 36, 678, "NO SIGNAL", key="cond", px=18, weight=600, c="#bc66f3")
+            tx(p, 36 + w + 13, 678, "ゲーム未検出", key="jp", px=12, c=PX_TEXT2)
         # uso próprio
         rows = self_rows(snap)
-        gap = (152 - 16.3 - 56) / 4
         for i in range(4):
-            top = 544 + 16.3 + gap + i * (14 + gap)
-            cy = top + 7
-            k, v, pct = rows[i] if rows else (("CPU", "GPU", "RAM", "VRAM")[i], NA, 0.0)
-            tx(p, ACT_SELF_X, mid(cy, "mono", 10), k, px=10, c=M_TEXT2)
-            bar = QRectF(ACT_SELF_X + 34 + 10, cy - 4, 446 - 38 - 10 - (ACT_SELF_X + 44), 8)
-            p.fillRect(bar, color("#1b1926"))
+            cy = SELF_ROWS_Y[i]
+            _, v, pct = rows[i] if rows else (None, NA, 0.0)
+            bar = QRectF(333, cy - 3.5, 83, 9)
+            p.fillRect(bar, color("#2f1d51"))
             if rows:
-                p.fillRect(QRectF(bar.left(), bar.top(), bar.width() * max(pct, 1.5) / 100 if pct < 100
-                                  else bar.width(), 8), color(M_LILAC))
-            tx(p, 446, mid(cy, "mono", 10), v, px=10, c=M_TEXT2 if rows else M_DIM, align=R)
+                p.fillRect(QRectF(bar.left(), bar.top(), bar.width() * max(pct, 4.0) / 100 if pct < 100
+                                  else bar.width(), bar.height()), color(PX_SELF_BAR))
+            tx(p, 457, mid(cy, "mono", 12), v, px=12, c=PX_TEXT2 if rows else PX_DIM, align=R)
 
     def _g_network(self, p, snap, now, s):
         up = snap.net_down is not None or snap.net_up is not None or bool(snap.net_ip)
-        # 接続中 ● no cabeçalho
-        dot(p, 446 - 3.5, 761 - 4, 7, M_GREEN if up else M_DARK)
-        tx(p, 446 - 7 - 8, 761, "接続中" if up else "未接続", key="jp", px=10, c=M_DIM, align=R)
+        # linha + "接続中" + ● no cabeçalho (o texto diz o estado; a cor nunca vai sozinha)
+        st = "接続中" if up else "未接続"
+        sw = tw(st, "jp", 10)
+        p.fillRect(QRectF(34, 744, 443 - sw - 8 - 34, 1), color(PX_RULE_DIM))
+        tx(p, 445, 748, st, key="jp", px=10, c=PX_DIM, align=R)
+        dot(p, 455.5, 744.5, 9, PX_GREEN if up else M_DARK)
         vals = [snap.net_ip or NA, snap.net_gateway or NA, snap.net_dns or NA]
-        vw = min(96.0, max(72.0, *(tw(v, "mono", 10) for v in vals)))
         for i, v in enumerate(vals):
-            tx(p, 112, 794.9 + i * 19.2, v, px=10, c=M_TEXT2 if v != NA else M_DIM, max_w=vw)
-        bx = 112 + vw + 14
-        p.fillRect(QRectF(bx, 775, 1, 71), color(M_LINE))
-        rx = bx + 1 + 14
-        rw = 446 - rx
-        a = f"↓  {rate(snap.net_down)}"
-        b = f"↑  {rate(snap.net_up)}"
-        tot = tw(a, "mono", 11) + 26 + tw(b, "mono", 11)
-        x = rx + (rw - tot) / 2
-        c = M_TEXT2 if up else M_DIM
-        x += tx(p, x, 786.2, a, px=11, c=c) + 26
-        tx(p, x, 786.2, b, px=11, c=c)
+            tx(p, 119, 784 + i * 22, v, px=12, c=PX_TEXT2 if v != NA else PX_DIM, max_w=112)
+        c = PX_TEXT2 if up else PX_DIM
+        tx(p, 256, 777, f"↓  {rate(snap.net_down)}", px=12, c=c)
+        tx(p, 357, 777, f"↑  {rate(snap.net_up)}", px=12, c=c)
         vals = list(snap.net_series)
         if len(vals) >= 2:
             hi = max(max(v for v in vals if v is not None), 1.0)
-            spark(p, QRectF(rx, 812 + 2, rw, 30), vals, M_SPARK, 1.1, vmin=0.0, vmax=hi * 1.1, n=60)
+            spark(p, QRectF(256, 806, 202, 42), vals, PX_DIM, 1.3, vmin=0.0, vmax=hi * 1.1, n=60)
 
-    # ---------------------------------------------------------------- CONDESSA
+    # ---------------------------------------------------------------- balão da Condessa (no palco)
 
     def _g_mood(self, p, snap, now, s):
-        """Régua "在 … 01" à direita do retrato: o traço marca o humor (0 em baixo, 4 no topo, R13.7)
-        e o número embaixo diz o nível (a informação nunca vai só na cor). Com o medidor dela (acordo
-        §6), a barra do ânimo dela e o nome do momento."""
-        if snap.mood_dela is not None:
-            draw_mood_dela(p, QRectF(*B_GAUGE), snap)
-            return
+        """Régua do humor sob o ◆ do balão: o traço marca o humor (0 em baixo, 4 no topo, R13.7);
+        com o medidor dela (acordo §6), a barra do ânimo (−1 embaixo, +1 em cima) na cor do fundo
+        dela. O comprimento da barra carrega o valor (e o hover mostra as causas)."""
         x, y, w, h = B_GAUGE
         cx = x + w / 2
-        tx(p, cx, y + asc("jp", 9), "在", key="jp", px=9, c=M_DIM, align=C)
-        t0, t1 = y + 9 * LH["jp"] + 6, y + h - 9 * LH["mono"] - 6
-        p.fillRect(QRectF(cx - 1.5, t0, 3, t1 - t0), color("#1d1b28"))
+        p.fillRect(QRectF(cx - 1.5, y, 3, h), color("#2a1d44"))
+        if snap.mood_dela is not None:
+            mid_y = y + h / 2
+            p.fillRect(QRectF(cx - 4, mid_y, 8, 1), color(PX_DIM))  # o zero
+            v = max(-1.0, min(1.0, snap.mood_dela))
+            ty = mid_y - v * h / 2
+            col = mood_dela_color(snap)
+            p.fillRect(QRectF(cx - 1.5, min(ty, mid_y), 3, abs(mid_y - ty)), alpha(col, 170))
+            p.fillRect(QRectF(cx - 5, ty - 0.75, 10, 1.5), col)
+            return
         col = mood_color(snap)
         if snap.mood is None:
-            ty = t0 + 6
+            ty = y + 2
         else:
             m = max(0, min(MOOD_LEVELS - 1, int(snap.mood)))
-            ty = t1 - 6 - (t1 - t0 - 12) * m / (MOOD_LEVELS - 1)
-            p.fillRect(QRectF(cx - 1.5, ty, 3, t1 - ty), alpha(col, 110))
-        p.fillRect(QRectF(cx - 5.5, ty, 11, 1), col if col is not None else color(M_DIM))
-        tx(p, cx, y + h - 9 * LH["mono"] + asc("mono", 9), "–" if snap.mood is None else f"{snap.mood:02d}",
-           px=9, c=M_DIM, align=C)
+            ty = y + h - 2 - (h - 4) * m / (MOOD_LEVELS - 1)
+            p.fillRect(QRectF(cx - 1.5, ty, 3, y + h - ty), alpha(col, 120))
+        p.fillRect(QRectF(cx - 5, ty, 10, 1.5), col if col is not None else color(PX_DIM))
 
     def _g_talk(self, p, snap, now, s):
-        # chip de estado
+        # a moldura do balão acende com o chip (ouvindo/pensando na cor de foco, falando em lilás)
         en, jp, fg, lit = main_chip(snap)
-        speaking = is_speaking(snap)
-        x0, y0 = B_CHIP[0], B_CHIP[1]
-        w = 2 + 18 + tw(en, "cond", 14, None, 0.04) + tw(" ", "cond", 14) + tw(jp, "jp", 14)
-        chip = QRectF(x0, y0, w, B_CHIP[3])
+        b = QRectF(*B_BALAO)
+        kit.moldura(p, b, fill="#170c2e", border=fg if lit else "#5a3a86", shadow=PX_SHADOW)
+        kit.losango(p, 636.5, 205.5, 17, PX_PINK, hollow=3.2)
+        x = 656 + tx(p, 656, 211, "Condessa", px=15, c=PX_PINK)
+        # chip de estado à direita do cabeçalho; o momento (vida) entre o nome e o chip
+        cw = 10 + tw(en, "cond", 12, 600, 0.04) + 4 + tw(jp, "jp", 11)
+        chip = QRectF(B_CHIP[0] + B_CHIP[2] - cw, B_CHIP[1], cw, B_CHIP[3])
         if lit:
-            p.fillRect(chip, alpha(fg, 30))
-        box(p, chip, None, fg if lit else M_DARK)
-        yb = y0 + 1 + 3 + asc("jp", 14)
-        x = x0 + 10 + tx(p, x0 + 10, yb, en, key="cond", px=14, ls=0.04, c=fg)
-        tx(p, x + tw(" ", "cond", 14), yb, jp, key="jp", px=14, c=fg)
-        # caixa de terminal
-        tb = QRectF(*B_TALK)
-        box(p, tb, M_TERM_BG, M_LINE)
-        p.fillRect(QRectF(tb.left(), tb.top(), 2, tb.height()), color(M_LILAC if speaking else M_TERM_IDLE))
-        if snap.caption is None:  # sem fala: a linha de estado, inteira (nada é digitado nem pisca)
-            self._term_lines(p, wrap_lines(TALK_PROMPT + talk_lines(snap)[1], TALK_TEXT[2], key="mono",
-                                           px=TALK_PX), 0.0, None)
+            p.fillRect(chip, alpha(fg, 34))
+        kit.moldura(p, chip, fill=None, border=fg if lit else M_DARK, lw=1.0, chamfer=2)
+        xb = chip.left() + 5 + tx(p, chip.left() + 5, chip.top() + 13.5, en, key="cond", px=12, weight=600,
+                                  ls=0.04, c=fg)
+        tx(p, xb + 4, chip.top() + 13.5, jp, key="jp", px=11, c=fg)
+        nome = momento_nome(snap.momento)
+        if nome:
+            tx(p, x + 8, 211, f"· {nome}", px=11, c=PX_DIM, max_w=chip.left() - x - 16)
+        speaking = is_speaking(snap)
+        if snap.caption is None:  # sem fala: a linha parada, inteira (nada é digitado nem pisca)
+            lines = wrap_lines(talk_lines(snap)[1], TALK_TEXT[2], key="mono", px=TALK_PX)
+            self._term_lines(p, lines, 0.0, None)
+            self._seta(p, False)
             return
         mono = self.clock()
         self.caption_feed(snap.caption, mono)
         lines = self.caption_lines(self.tw.shown)
         self._term_lines(p, lines, self.cap.offset(mono), mono, cursor=speaking)
+        self._seta(p, len(lines) > CAPTION_VISIBLE and self.cap.offset(mono) < self.cap.max_off - 0.01)
+
+    def _seta(self, p: QPainter, more: bool) -> None:
+        """▼ no canto do balão (estilo caixa de diálogo); acesa quando há texto abaixo."""
+        c = color("#f0c8ff" if more else "#b89ad8")
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        for i, w in enumerate((10, 8, 6, 4, 2)):
+            p.fillRect(QRectF(903.5 - w / 2, 268 + i * 1.5, w, 1.5), c)
+        p.restore()
 
     def _term_lines(self, p: QPainter, lines: list[str], off: float, mono: float | None,
                     cursor: bool = False) -> None:
-        """Linhas do terminal da fala com o prompt ``›`` em lilás; cursor em bloco fixo no fim."""
+        """Linhas da fala no balão; cursor em bloco fixo no fim enquanto ela fala."""
         x, y, w, h = TALK_TEXT
-        if not lines:
-            lines = [TALK_PROMPT.rstrip()] if cursor else []
         p.save()
         p.setClipRect(QRectF(x - 2, y, w + 4, CAPTION_VISIBLE * TALK_LH), Qt.ClipOperation.IntersectClip)
         first = max(0, int(math.floor(off)) - 1)
@@ -1808,57 +1850,70 @@ class MainScreen(Screen):
         for i in range(first, min(len(lines), first + CAPTION_VISIBLE + 3)):
             top = y + (i - off) * TALK_LH
             yb = top_base(top, "mono", TALK_PX, TALK_LH)
-            ln = lines[i]
             a = 1.0 if mono is None else self.cap.alpha(i, mono)
-            c = color(M_TEXT2)
+            c = color("#e3d2f2")
             c.setAlphaF(a)
-            lx = x
-            if i == 0 and ln.startswith("›"):
-                pc = color(M_LILAC)
-                pc.setAlphaF(a)
-                lx += tx(p, lx, yb, "›", px=TALK_PX, c=pc)
-                ln = ln[1:]
-            lw = tx(p, lx, yb, ln, px=TALK_PX, c=c)
-            end_x, end_y = lx + lw, yb
+            lw = tx(p, x, yb, lines[i], px=TALK_PX, c=c)
+            end_x, end_y = x + lw, yb
         p.restore()
-        if cursor and end_x is not None and end_y < y + CAPTION_VISIBLE * TALK_LH:
-            cx = min(end_x + 2, x + w - 7 + 10)
-            p.fillRect(QRectF(cx, end_y + 2 - 13, 7, 13), color(M_LILAC))
+        if cursor:
+            if end_x is None:
+                end_x, end_y = x, top_base(y, "mono", TALK_PX, TALK_LH)
+            if end_y < y + CAPTION_VISIBLE * TALK_LH:
+                cx = min(end_x + 2, x + w)
+                p.fillRect(QRectF(cx, end_y + 2 - 15, 8, 15), color(M_LILAC))
         if mono is not None and len(lines) > CAPTION_VISIBLE:  # trilho de rolagem na borda direita
-            track = QRectF(x + w + 5, y + 2, 2, CAPTION_VISIBLE * TALK_LH - 4)
-            p.fillRect(track, color(M_LINE))
-            th = max(8.0, track.height() * CAPTION_VISIBLE / len(lines))
+            track = QRectF(x + w + 6, y + 2, 2, CAPTION_VISIBLE * TALK_LH - 14)
+            p.fillRect(track, color(PX_RULE_DIM))
+            th = max(6.0, track.height() * CAPTION_VISIBLE / len(lines))
             pos = self.cap.offset(mono) / max(1, self.cap.max_off)
             p.fillRect(QRectF(track.left(), track.top() + (track.height() - th) * pos, 2, th),
-                       color(M_DIM if self.cap.follow else M_LILAC))
+                       color(PX_DIM if self.cap.follow else M_LILAC))
 
     # ---------------------------------------------------------------- LOAD HISTORY e UNIT SPEC
 
     def _g_history(self, p, snap, now, s):
-        sx, sy = 499.0, 620.2
-        plot = QRectF(sx + 38, sy + 10, 416, 176)
-        for k, col, wd in (("ram", M_DIM, 1.4), ("gpu", M_GREEN, 1.3), ("cpu", M_LILAC, 1.3)):
+        plot = QRectF(556, 697, 452, 128)
+        ram = snap.history.get("ram") or []
+        if len([v for v in ram if v is not None]) >= 2:  # área sob a RAM, translúcida
+            n = max(120, len(ram))
+            dx = plot.width() / (n - 1)
+            x0 = plot.right() - dx * (len(ram) - 1)
+            path, last = QPainterPath(), None
+            for i, v in enumerate(ram):
+                if v is None:
+                    continue
+                pt = QPointF(x0 + i * dx, plot.bottom() - min(100.0, max(0.0, v)) / 100 * plot.height())
+                if last is None:
+                    path.moveTo(QPointF(pt.x(), plot.bottom()))
+                path.lineTo(pt)
+                last = pt
+            path.lineTo(QPointF(last.x(), plot.bottom()))
+            path.closeSubpath()
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            p.fillPath(path, alpha("#3c6a8a", 70))
+            p.restore()
+        for k, col, wd in (("ram", PX_RAM_LINE, 1.6), ("gpu", "#34e97a", 1.5), ("cpu", "#b455f0", 1.5)):
             vals = snap.history.get(k) or []
             if len(vals) >= 2:
                 kit.sparkline(p, plot, vals, col, wd, n=max(120, len(vals)))
         axis = snap.history_axis
         if not axis:
-            tx(p, sx + 22, sy + 214, NA, px=11, c=M_DIM)
+            tx(p, 556, 852, NA, px=12, c=PX_DIM, align=C)
             return
         for frac, hhmm in axis:
-            tx(p, sx + 38 + frac * 416, sy + 214, hhmm, px=11, c=M_DIM, align=C)
+            tx(p, 556 + frac * 420, 852, hhmm, px=12, c="#d0b8e6", align=C)
 
     def _g_spec(self, p, snap, now, s):
         rows = snap.specs[:6] or [("CPU", NA)]
         for i, (k, v) in enumerate(rows):
-            yb = 621 + i * 18.86 + asc("mono", 10.5)
-            tx(p, 1029, yb, str(k).upper(), px=10.5, c=M_DIM, max_w=42)
-            tx(p, 1073, yb, str(v or NA).upper(), px=10.5, c=M_TEXT2, max_w=232)
+            yb = 703 + i * 17.5
+            tx(p, 1072, yb, str(k).upper(), px=11.5, c="#c9b4e2", max_w=60)
+            tx(p, 1140, yb, str(v or NA).upper(), px=11.5, c=PX_TEXT2, max_w=250)
         for i in range(2):
-            top = 784.28 + i * (27.86 + 6)
-            r = QRectF(1029, top, 276, 27.86)
-            box(p, r, None, M_OK_LINE)
-            yb = top + 1 + 6 + asc("mono", 10.5)
+            top = 834 + i * 28
+            yb = top + 17
             if i < len(snap.pilots):
                 pl = snap.pilots[i]
                 bat = num(pl.battery, suffix="%")
@@ -1867,79 +1922,81 @@ class MainScreen(Screen):
                 except (TypeError, ValueError):
                     low = False
                 bc = WARN if (pl.charging or low) and pl.battery is not None else \
-                    (M_TEXT if pl.battery is not None else M_DIM)
-                bw = tx(p, 1294, yb, bat, px=10.5, c=bc, align=R)
+                    (PX_TEXT2 if pl.battery is not None else PX_DIM)
+                bw = tx(p, 1366, yb, bat, px=11.5, c=bc, align=R)
                 if pl.charging:  # ⚡ desenhado (a JetBrains Mono não tem o glifo)
-                    _bolt(p, QPointF(1294 - bw - 7, yb - 4), color(bc))
-                name = f"{i + 1:02d}   {pl.name}" + (f" {pl.conn}" if pl.conn else "")
-                tx(p, 1040, yb, name.upper(), px=10.5, c=M_TEXT, max_w=254 - bw - 20)
+                    _bolt(p, QPointF(1366 - bw - 7, yb - 4), color(bc))
+                dot(p, 1378.5, top + 12, 8, PX_GREEN)
+                tx(p, 1085, yb, f"{i + 1:02d}", px=11.5, c=PX_TEXT2)
+                name = pl.name + (f" {pl.conn}" if pl.conn else "")
+                tx(p, 1122, yb, name.upper(), px=11.5, c=PX_TEXT2, max_w=1366 - bw - 20 - 1122)
             else:
-                x = 1040 + tx(p, 1040, yb, f"{i + 1:02d}   ", px=10.5, c=M_DIM)
-                x += tx(p, x, yb, "未接続", key="jp", px=10.5, c=M_DIM)
-                tx(p, x, yb, " — empty", px=10.5, c=M_DIM)
+                tx(p, 1085, yb, f"{i + 1:02d}", px=11.5, c=PX_DIM)
+                x = 1122 + tx(p, 1122, yb, "未接続", key="jp", px=11.5, c=PX_DIM)
+                tx(p, x, yb, " - empty", px=11.5, c=PX_DIM)
+                dot(p, 1378.5, top + 12, 9, PX_DIM, ring=True)
 
     # ---------------------------------------------------------------- NOW PLAYING e RÁDIO
 
     def _g_player(self, p, snap, now, s):
         t = snap.track
         active = t is not None and bool(t.title)
-        g = M_GREEN if active else M_DIM
-        w = tx(p, 1633, 160 - 20 + 11.21 + (24 - 14.52) / 2, "spotify", px=11, c=g, align=R)
-        dot(p, 1633 - w - 6 - 3, 160 - 20 + 12, 6, g if active else M_DARK)
+        w = tx(p, 1636, 162, "Spotify", px=12.5, c=PX_TEXT2 if active else "#bcb9e2", align=R)
+        _nota(p, 1636 - w - 18, 150, PX_GREEN if active else PX_TEAL)
         cover = QRectF(*B_COVER)
         pm = cover_scaled(t.cover if active else None, cover.width() * F, cover.height() * F, s)
         if pm is not None:
             p.drawPixmap(cover, pm, QRectF())
-        else:
-            p.fillRect(cover, color("#1a1823"))
-            dot(p, cover.center().x(), cover.center().y(), 40, M_OK_LINE, ring=True)
-        x, wd = 1451.0, 1633 - 1451.0
-        y0 = NP_ROW + 2
+            box(p, cover, None, "#4a3470", 1.5)
+        else:  # disco parado (o mockup)
+            p.fillRect(cover, color("#2a1f45"))
+            box(p, cover, None, "#3e2c63", 1.5)
+            c = cover.center()
+            dot(p, c.x() + 1, c.y(), 62, "#1f1636")
+            dot(p, c.x() + 1, c.y(), 44, "#4a3a72", ring=True)
+            dot(p, c.x() + 1, c.y(), 5, "#140c26")
+            polyline(p, [(c.x() + 1, c.y()), (c.x() + 26, c.y() + 6)], "#4a3a72", 1.5)
+        x, wd = 1488.0, 1636 - 1488.0
         if active:
-            tx(p, x, top_base(y0, "cond", 22, 24.2), t.title, key="cond", px=22, c=M_BRIGHT, max_w=wd)
-            tx(p, x, y0 + 24.2 + 4 + asc("mono", 12), t.artist or NA, px=12, c=M_TEXT2, max_w=wd)
+            tx(p, x, 207, t.title, key="cond", px=21, weight=600, c=PX_TEXT, max_w=wd)
+            tx(p, x, 231, t.artist or NA, px=12, c=PX_TEXT2, max_w=wd)
             alb = " · ".join(str(v) for v in (t.album, t.year) if v) or NA
-            tx(p, x, y0 + 24.2 + 8 + 15.84 + asc("mono", 12), alb, px=12, c=M_TEXT2, max_w=wd)
+            tx(p, x, 250, alb, px=11, c=PX_DIM, max_w=wd)
         else:
-            tx(p, x, top_base(y0, "cond", 22, 24.2), NA, key="cond", px=22, c=M_DARK)
-            tx(p, x, y0 + 24.2 + 4 + asc("mono", 12), "nada tocando", px=12, c=M_DIM)
-        p.fillRect(QRectF(1357, NP_PROG, 276, 2), color(M_OK_LINE))
+            tx(p, x, 207, NA, px=12, c=PX_DIM)
+            tx(p, x, 232, "nada tocando", px=12, c=PX_TEXT2)
         if active and t.position is not None and t.length:
             frac = min(1.0, max(0.0, t.position / t.length))
-            p.fillRect(QRectF(1357, NP_PROG, 276 * frac, 2), color("#e3b977"))
-        ty = NP_PROG + 8 + asc("mono", 10)
-        tx(p, 1357, ty, mmss(t.position) if active else NA, px=10, c=M_DIM)
-        tx(p, 1633, ty, mmss(t.length) if active else NA, px=10, c=M_DIM, align=R)
+            p.fillRect(QRectF(1380, NP_PROG_Y, 256 * frac, 2), color(PX_PINK))
+        tx(p, 1381, 312, mmss(t.position) if active else NA, px=12, c=PX_DIM)
+        tx(p, 1636, 312, mmss(t.length) if active else NA, px=12, c=PX_DIM, align=R)
         playing = active and t.playing
-        ic = M_TEXT2 if active else M_DIM
-        for k, b in B_BTNS.items():
-            r = QRectF(*b)
-            box(p, r, "#12111a", "#2f2c40")
-            _icon(p, r, ("pause" if playing else "play") if k == "playpause" else k, ic)
-        ex = 1633 - (len(EQ) * 5 - 2)
-        for i, hh in enumerate(EQ):
-            hh = hh if playing else 3
-            p.fillRect(QRectF(ex + i * 5, 350 - hh, 3, hh), color(M_SPARK))
+        for k, bx in B_BTNS.items():
+            r = QRectF(*bx)
+            kit.moldura(p, r, fill="#1c1234", border="#5f3988", lw=1.5, chamfer=2)
+            ic = PX_PINK if k == "playpause" else "#e3b0f2"
+            _icon(p, r, ("pause" if playing else "play") if k == "playpause" else k, ic if active else
+                  ("#d070c8" if k == "playpause" else "#b48ad0"))
+        x0 = 1636 - EQ_N * 5 + 1
+        for i in range(EQ_N):
+            on = playing and i in EQ_LIT
+            p.fillRect(QRectF(x0 + i * 5, 353, 4, 7), color(PX_PINK if on else "#5b3f86"))
 
     def _g_radio(self, p, snap, now, s):
-        x0, x1 = 1357.0, 1633.0
+        x0, x1 = 1379.0, 1636.0
+        y0 = RADIO_LIST_TOP + 12
         if not snap.news:
-            y = RADIO_LIST_TOP + asc("mono", 12)
-            tx(p, x0, y, "nenhuma notícia ainda", px=12, c="#c9c2e6")
-            tx(p, x0, y + 15.84 + 4, 'diga "novidades"', px=12, c="#c9c2e6")
+            tx(p, x0, y0, "nenhuma notícia ainda", px=12, c="#e0d0f0")
+            tx(p, x0, y0 + RADIO_ITEM_H, 'diga "novidades"', px=12, c="#e0d0f0")
             return
-        hora_w = tw("00:00", "mono", 10) + 8
+        hora_w = tw("00:00", "mono", 11) + 8
         for i, (hhmm, ttl) in enumerate(snap.news[:RADIO_LINES]):
-            y = RADIO_LIST_TOP + i * RADIO_ITEM_H + asc("mono", 12)
+            y = y0 + i * RADIO_ITEM_H
             atual = i == 0
-            tx(p, x0, y, hhmm, px=10, c=M_LILAC if atual else M_DIM)
-            x, w, c = x0 + hora_w, x1 - x0 - hora_w, "#c9c2e6" if atual else M_DIM
-            linhas = wrap_lines(ttl, w, key="mono", px=12) or [""]
-            tx(p, x, y, linhas[0], px=12, c=c, max_w=w)
-            if len(linhas) > 1:  # o que não coube na 2ª linha sai com reticências
-                tx(p, x, y + 15.84, " ".join(linhas[1:]), px=12, c=c, max_w=w)
+            tx(p, x0, y, hhmm, px=11, c=PX_PINK if atual else PX_DIM)
+            tx(p, x0 + hora_w, y, ttl, px=12, c="#e0d0f0" if atual else PX_DIM, max_w=x1 - x0 - hora_w)
 
-    # ---------------------------------------------------------------- rodapé
+    # ---------------------------------------------------------------- rodapé e cartões
 
     def _g_pairing(self, p, snap, now, s):
         cur = self.pairing() if self.pairing else None
@@ -1952,11 +2009,10 @@ class MainScreen(Screen):
             lsum.paint_card(p, QRectF(*B_SUMMARY), cur, px=SUMMARY_PX)
 
     def _g_footer(self, p, snap, now, s):
-        lw = tw("MAGI", "mono", 13, 700, 0.1) + tw("  MULTI AGENT GUIDANCE INTERFACE", "mono", 11, None, 0.1)
-        rw = tw("META+M · PAINEL COMPLETO", "mono", 11, None, 0.1)
-        left, right = 23 + lw + 24, 1650 - rw - 24
-        msg = " · ".join(snap.events) if snap.events else NA
-        tx(p, (left + right) / 2, FOOT_Y, msg, px=11, ls=0.04, c=M_DIM, align=C, max_w=right - left)
+        """Log de eventos no meio do rodapé (o mockup deixa o espaço vazio; o log continua)."""
+        msg = " · ".join(snap.events) if snap.events else ""
+        if msg:
+            tx(p, 900, FOOT_Y, msg, px=11, ls=0.02, c="#7d5f9a", align=C, max_w=900)
 
     # ---------------------------------------------------------------- cliques
 
@@ -1966,7 +2022,7 @@ class MainScreen(Screen):
                 "card:ram": UNITS[2]}
 
 
-__all__ = ["CAM", "CARDS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA",
+__all__ = ["CAM", "CARDS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA", "PALCO",
            "Pilot", "Screen", "Snapshot", "Track", "accent", "draw_learning_box", "draw_learning_btn",
            "draw_causas", "draw_mood", "draw_mood_dela", "led_lit", "mood_color", "mood_dela_key", "mq",
            "tip_rect"]

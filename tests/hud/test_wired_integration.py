@@ -181,8 +181,9 @@ def test_termometro_nas_duas_telas_invalida_so_ele(cls):
 
 
 def test_barras_das_unidades_preenchem_a_coluna():
-    # mockup: 18 barras de 4 px num espaço de 82 px (overflow: hidden) → 14 inteiras à vista
-    assert ms.BARS == 14 and ms.BARS * 6 - 2 <= ms.BAR_AREA
+    # mockup pixel: 11 segmentos de 4,5 px com vão de 1,5 entre o rótulo (x 253) e o valor
+    assert ms.BARS == 11 and ms.BAR_AREA == pytest.approx(64.5)
+    assert ms.SEG_X + ms.BAR_AREA <= 384 - 62
 
 
 # ------------------------------------------------------------------ HUD real (gamerhud)
@@ -257,7 +258,8 @@ def test_cliques_wired(make_hud, monkeypatch):
     img = w.grab()  # painel de detalhes pintado por cima do "cam 01"
     assert not img.isNull()
     w.wired_click("detail")
-    assert w.detail is None and w.clickable(dev(DETAIL_RECT)) is None
+    # fechado: o meio do palco volta a ser dela (o espaço da Condessa é o "face"), não o detalhe
+    assert w.detail is None and w.clickable(dev(DETAIL_RECT)) != "detail"
 
 
 def test_led_liga_rgb_sync_persistente(make_hud):

@@ -5,3 +5,9 @@ import os
 
 for _var in ("MAGI_NO_VOLUME", "MAGI_NO_NOTIF", "MAGI_NO_EXTRAS"):
     os.environ.setdefault(_var, "1")
+
+# o estado comum da Condessa (wired/condessa_estado.py) nunca vai para o ~/.local/state real
+import tempfile  # noqa: E402
+
+os.environ.setdefault("MAGI_CONDESSA_ESTADO_FILE",
+                      os.path.join(tempfile.mkdtemp(prefix="magi-teste-"), "condessa-atividade.json"))

@@ -43,7 +43,9 @@ def test_faixa_e_valores_ruins(tmp_path):
         encoding="utf-8",
     )
     cfg = Config.ler(f)
-    assert cfg.tamanho == 480 and cfg.margem == 0
+    assert cfg.tamanho == 1152 and cfg.margem == 0  # estilo cartao (o padrão): a largura vai até 1152
+    f.write_text('[overlay]\nestilo = "card"\ntamanho = 9999\n', encoding="utf-8")
+    assert Config.ler(f).tamanho == 480  # card/solto: o lado vai até 480
     assert cfg.canto == "sup_dir" and cfg.em_jogo == "oposto" and cfg.fundo is False
     assert cfg.renderer == "gl" and cfg.ligado is False and cfg.tela is None
     f.write_text("[overlay]\ntamanho = 10\n", encoding="utf-8")
@@ -85,13 +87,16 @@ TELA = QRect(1920, 0, 2560, 1440)
     ],
 )
 def test_canto_para_posicao(canto, esperado):
-    assert canto_para_posicao(Config(canto=canto), TELA) == esperado
+    assert canto_para_posicao(Config(canto=canto, estilo="card"), TELA) == esperado  # quadro 220×253
 
 
 def test_canto_padrao_superior_direito_margem_24():
-    p = canto_para_posicao(Config(), QRect(0, 0, 1920, 1080))
+    p = canto_para_posicao(Config(estilo="card"), QRect(0, 0, 1920, 1080))
     assert p == QPoint(1920 - 24 - 220, 24)
-    assert canto_para_posicao(Config(margem=0, tamanho=200), QRect(0, 0, 800, 600)) == QPoint(600, 0)
+    # estilo cartão (o padrão): quadro fixo 576×287 no mesmo canto
+    assert canto_para_posicao(Config(), QRect(0, 0, 2560, 1440)) == QPoint(2560 - 24 - 576, 24)
+    cfg = Config(margem=0, tamanho=200, estilo="card")
+    assert canto_para_posicao(cfg, QRect(0, 0, 800, 600)) == QPoint(600, 0)
 
 
 # --- CA-O9 ---------------------------------------------------------------------------------------
@@ -150,3 +155,12 @@ def test_modulo_importa_sem_qapplication():
     r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "sup_dir"
+
+
+def test_cartao_largura_livre_com_proporcao():
+    from wired import overlay as ov
+    assert ov.tamanho_quadro(Config()) == (576, 287)  # o padrão 220 do card vale 576 no cartão
+    for L in (288, 300, 360, 577, 900, 1152):
+        w, h = ov.tamanho_quadro(Config(tamanho=L))
+        assert w == L and abs(h - L * 287 / 576) <= 1.0
+    assert ov.tamanho_quadro(Config(tamanho=480, estilo="card")) == (480, 552)

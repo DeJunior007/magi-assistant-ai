@@ -1,0 +1,42 @@
+{
+ "estandarte": {
+  "caixa": [
+   866,
+   226,
+   1032,
+   346
+  ],
+  "celula": 4.85,
+  "pecas": [
+   "barra",
+   "meio",
+   "ponta"
+  ]
+ },
+ "planta_ponte": {
+  "caixa": [
+   846,
+   526,
+   990,
+   641
+  ],
+  "celula": 4.55,
+  "pecas": [
+   "copa",
+   "folhas"
+  ]
+ },
+ "planta_varanda": {
+  "caixa": [
+   1196,
+   100,
+   1336,
+   236
+  ],
+  "celula": 4.05,
+  "pecas": [
+   "copa",
+   "folhas"
+  ]
+ }
+}

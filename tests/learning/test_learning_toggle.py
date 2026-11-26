@@ -96,6 +96,13 @@ BASE = QSize(1920, 1080)
 NOW = datetime(2026, 10, 7, 17, 42, 10)
 
 
+@pytest.fixture(autouse=True)
+def _tela_de_espera(monkeypatch):
+    """Estes testes são da tela de espera antiga (``StandbyScreen``): sem as telas do HUD em pixel art (Modo
+    Discreto/Cartão Noturno, que têm os seus em ``tests/hud/test_tela_*.py``) a view idle continua nela."""
+    monkeypatch.setenv("MAGI_NO_TELAS", "1")
+
+
 def center(r) -> QPoint:
     c = r.center()
     return QPoint(round(c.x()), round(c.y()))
@@ -140,14 +147,15 @@ def test_botao_learning_no_hit_test(view):
 def test_botao_learning_nao_cruza_fala_nem_player():
     w = WiredUI()
     ms = main_screen
-    # painel (nova UI): no topo, no lugar dos indicadores, entre o "私は、ここにいる。" e a data
+    # painel (nova UI pixel): no topo, entre o "私は、ここにいる。" e a data
     b = ms.LEARN_BTN
-    assert b == ms.mq(1068, 30, 196, 52)
+    assert b == ms.mq(1074, 19, 244, 68)
     assert b.bottom() <= ms.TOP_RULE_Y * ms.F  # acima da linha do topo
     assert b.left() >= 1040 * ms.F and b.right() <= ms.HEADER_CLOCK.left()
     assert not any(b.intersects(r) for r in ms.CARDS.values())
-    txt = 14 + 7 + 10 + ms.tw("LEARNING", "cond", 19, 600, 0.1) + 10 + ms.tw("学習", "jp", 13)
-    assert txt + 14 <= 196  # texto inteiro dentro da moldura (medidas do mockup)
+    txt = 70 + ms.tw("LEARNING", "cond", 18, 600)
+    assert txt <= 147 - 4 and 147 + ms.tw("学習", "jp", 14) + 14 <= 244  # dentro da moldura (mockup)
+    assert 70 + ms.tw("SESSION ACTIVE · B2", "mono", 12) + 14 <= 244
     assert 14 + ms.tw("SESSION ACTIVE · B2", "mono", 10, None, 0.12) <= 196
     sb = w.screen("idle")
     assert not sb.learn_btn.intersects(sb.talk)

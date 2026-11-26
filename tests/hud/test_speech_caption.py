@@ -111,7 +111,7 @@ def test_wired_redesenha_so_a_legenda():
     assert rects == ui.main.group_rects("talk", size) and rects
     assert ui.caption == ui.snap.caption == "Uma"
     assert ui.caption_rects("Uma", "full", size) == []  # nada mudou
-    assert ui.caption_rects("Uma aranha", "idle", size) == ui.standby.group_rects("talk", size)
+    assert ui.caption_rects("Uma aranha", "idle", size) == ui.screen("idle").group_rects("talk", size)
 
 
 def test_gamerhud_escreve_a_legenda_conforme_a_fala(make_hud, monkeypatch):  # noqa: F811 - fixture

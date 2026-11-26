@@ -41,6 +41,7 @@ from wired import fonts as wfonts  # noqa: E402
 from wired import learning_topic as wtopic  # noqa: E402
 from wired import theme as wtheme  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
+from wired.emulador import emulacao_atual  # noqa: E402
 from wired.integration import CARD_DETAIL, WiredUI, learning_toggle, rgb_hex  # noqa: E402
 from wired.learning_model import LearningModel, check_say  # noqa: E402
 from wired.learning_overlay import BridgeProvider  # noqa: E402
@@ -48,6 +49,9 @@ from wired.learning_overlay import BridgeProvider  # noqa: E402
 TARGET_SCREEN = os.environ.get("GAMERHUD_SCREEN", "DP-1")
 CACHE = os.path.expanduser("~/.cache/gamerhud")
 FPS_DIR = os.path.join(CACHE, "fps")
+# Apps flatpak (ex.: Ryujinx) veem a home só leitura: o MangoHud deles grava em
+# ~/.var/app/<id>/cache/gamerhud/fps (config em ~/.var/app/<id>/config/MangoHud/).
+FLATPAK_FPS_GLOB = os.path.expanduser("~/.var/app/*/cache/gamerhud/fps")
 WP_STATE = os.path.join(CACHE, "wallpaper_state.json")
 RGB_STATE = os.path.join(CACHE, "last_rgb.json")
 SETTINGS = os.path.expanduser("~/.config/gamerhud/settings.json")
@@ -734,16 +738,21 @@ class FpsSource:
         self.last_cleanup = 0.0
         self.java_ok = False   # log `java_*` só vale com o cliente do Minecraft aberto (senão é o TLauncher)
 
+    def _folders(self):
+        return [self.folder] + glob.glob(FLATPAK_FPS_GLOB)
+
     def _newest(self):
         best = None
-        try:
-            for e in os.scandir(self.folder):
-                if e.name.endswith(".csv"):
-                    m = e.stat().st_mtime
-                    if best is None or m > best[1]:
-                        best = (e.path, m)
-        except OSError:
-            pass
+        for folder in self._folders():
+            try:
+                for e in os.scandir(folder):
+                    # _summary.csv: resumo que o MangoHud escreve ao parar o log, não é FPS ao vivo
+                    if e.name.endswith(".csv") and not e.name.endswith("_summary.csv"):
+                        m = e.stat().st_mtime
+                        if best is None or m > best[1]:
+                            best = (e.path, m)
+            except OSError:
+                pass
         return best
 
     def _last_row(self, path):
@@ -767,7 +776,7 @@ class FpsSource:
         if now - self.last_cleanup < 60:
             return
         self.last_cleanup = now
-        for p in glob.glob(os.path.join(self.folder, "*.csv")):
+        for p in (p for d in self._folders() for p in glob.glob(os.path.join(d, "*.csv"))):
             try:
                 if now - os.path.getmtime(p) > 3600:
                     os.remove(p)
@@ -1004,6 +1013,7 @@ class HUD(QWidget):
         self.pads = controllers()
         self.steam_game = steam_game()
         self.fpsrc.java_ok = self.steam_game == MINECRAFT
+        self.emulacao = emulacao_atual()   # emulador Nintendo aberto: o Pikachu no palco
         self.hist = {k: deque([0.0] * HISTORY, maxlen=HISTORY) for k in ("fps", "gpu", "cpu")}
         self.bars = {}        # valor mostrado (animado) de cada barra
         self.fps_scale = 60.0
@@ -1108,6 +1118,7 @@ class HUD(QWidget):
     def wired_poll(self):
         d = self.sensors.data
         self.wired.poll(d, self.fpsrc.fps, self.steam_game or self.fpsrc.name)
+        self.wired.set_emulacao(self.emulacao)
         self.wired_refresh()
 
     def wired_refresh(self, detail=False):
@@ -1228,6 +1239,7 @@ class HUD(QWidget):
         self.caption_tick()
         if self.wired:
             self.wired.set_state(expr)
+            self.wired.set_fala(self.turn_phase.speaking)   # diretor do sprite do palco
             self.wired_refresh()
         self.face_tick()
 
@@ -1241,6 +1253,7 @@ class HUD(QWidget):
             self.learning_refresh()   # onda de áudio do grupo input
         if self.wired:
             self.wired.set_mouth(level)
+            self.wired.set_fala(self.turn_phase.speaking)
         self.face_tick()
 
     def on_face_subtitle(self, text, full=""):
@@ -1257,6 +1270,9 @@ class HUD(QWidget):
         self.turn_phase.on_speech(time.monotonic())
         self.speech_caption.on_speech(text, dur if dur and dur > 0 else None, time.monotonic())
         self.learning_model.on_speech(text, dur if dur and dur > 0 else None, time.monotonic())
+        if self.wired:
+            self.wired.set_fala(self.turn_phase.speaking)
+            self.face_tick()
         self.caption_tick()
 
     def caption_tick(self):
@@ -1309,6 +1325,7 @@ class HUD(QWidget):
             self.turn_phase = TurnPhase()
             if self.wired:
                 self.wired.snap.chip = self.wired.snap.chip_tool = None
+                self.wired.set_fala(False)
             self.caption_timer.stop()
             if self.wired:
                 self.wired.on_connected(False)
@@ -1441,6 +1458,7 @@ class HUD(QWidget):
             self.pads = controllers()
             self.steam_game = steam_game()
             self.fpsrc.java_ok = self.steam_game == MINECRAFT
+            self.emulacao = emulacao_atual()
         if self.detail:
             if time.monotonic() > self.detail_until:
                 self.detail = None    # fecha sozinho e volta pro FPS

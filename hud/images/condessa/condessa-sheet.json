@@ -1,0 +1,3698 @@
+{ "frames": [
+   {
+    "filename": "condessa-idle 0.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 1.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 2.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 3.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 4.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 5.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 6.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 7.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 640
+   },
+   {
+    "filename": "condessa-idle 8.aseprite",
+    "frame": { "x": 1264, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 9.aseprite",
+    "frame": { "x": 1422, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 10.aseprite",
+    "frame": { "x": 1580, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 11.aseprite",
+    "frame": { "x": 1738, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 12.aseprite",
+    "frame": { "x": 1896, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 13.aseprite",
+    "frame": { "x": 2054, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 14.aseprite",
+    "frame": { "x": 2212, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 15.aseprite",
+    "frame": { "x": 2370, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 16.aseprite",
+    "frame": { "x": 2528, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 800
+   },
+   {
+    "filename": "condessa-idle 17.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 18.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 19.aseprite",
+    "frame": { "x": 158, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 20.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 21.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 400
+   },
+   {
+    "filename": "condessa-idle 22.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 23.aseprite",
+    "frame": { "x": 158, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 24.aseprite",
+    "frame": { "x": 316, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 25.aseprite",
+    "frame": { "x": 474, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 60
+   },
+   {
+    "filename": "condessa-idle 26.aseprite",
+    "frame": { "x": 632, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 27.aseprite",
+    "frame": { "x": 790, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 28.aseprite",
+    "frame": { "x": 948, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 29.aseprite",
+    "frame": { "x": 1106, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 30.aseprite",
+    "frame": { "x": 1264, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 31.aseprite",
+    "frame": { "x": 1264, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 32.aseprite",
+    "frame": { "x": 1422, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 33.aseprite",
+    "frame": { "x": 1580, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 640
+   },
+   {
+    "filename": "condessa-idle 34.aseprite",
+    "frame": { "x": 1738, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 35.aseprite",
+    "frame": { "x": 1896, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 36.aseprite",
+    "frame": { "x": 2054, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 37.aseprite",
+    "frame": { "x": 2212, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 38.aseprite",
+    "frame": { "x": 2370, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 39.aseprite",
+    "frame": { "x": 2528, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 40.aseprite",
+    "frame": { "x": 2528, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 41.aseprite",
+    "frame": { "x": 2686, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 42.aseprite",
+    "frame": { "x": 0, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 800
+   },
+   {
+    "filename": "condessa-idle 43.aseprite",
+    "frame": { "x": 158, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 44.aseprite",
+    "frame": { "x": 474, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 45.aseprite",
+    "frame": { "x": 316, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 46.aseprite",
+    "frame": { "x": 158, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 47.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 60
+   },
+   {
+    "filename": "condessa-idle 48.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 49.aseprite",
+    "frame": { "x": 316, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 50.aseprite",
+    "frame": { "x": 474, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 51.aseprite",
+    "frame": { "x": 632, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 52.aseprite",
+    "frame": { "x": 790, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 53.aseprite",
+    "frame": { "x": 1580, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 54.aseprite",
+    "frame": { "x": 948, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 55.aseprite",
+    "frame": { "x": 1106, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 56.aseprite",
+    "frame": { "x": 1264, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 57.aseprite",
+    "frame": { "x": 1422, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 58.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 59.aseprite",
+    "frame": { "x": 474, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 60.aseprite",
+    "frame": { "x": 790, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 61.aseprite",
+    "frame": { "x": 316, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 62.aseprite",
+    "frame": { "x": 1264, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 63.aseprite",
+    "frame": { "x": 1422, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 64.aseprite",
+    "frame": { "x": 1580, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 65.aseprite",
+    "frame": { "x": 1738, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 66.aseprite",
+    "frame": { "x": 1896, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 67.aseprite",
+    "frame": { "x": 2054, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 68.aseprite",
+    "frame": { "x": 2212, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 69.aseprite",
+    "frame": { "x": 2370, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 70.aseprite",
+    "frame": { "x": 2528, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 71.aseprite",
+    "frame": { "x": 2686, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 72.aseprite",
+    "frame": { "x": 2370, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 73.aseprite",
+    "frame": { "x": 2528, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 74.aseprite",
+    "frame": { "x": 0, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 75.aseprite",
+    "frame": { "x": 158, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 76.aseprite",
+    "frame": { "x": 0, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 77.aseprite",
+    "frame": { "x": 316, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 78.aseprite",
+    "frame": { "x": 2528, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 79.aseprite",
+    "frame": { "x": 316, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 80.aseprite",
+    "frame": { "x": 474, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 81.aseprite",
+    "frame": { "x": 632, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 82.aseprite",
+    "frame": { "x": 474, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 83.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 84.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 85.aseprite",
+    "frame": { "x": 790, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 86.aseprite",
+    "frame": { "x": 948, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 87.aseprite",
+    "frame": { "x": 1106, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 88.aseprite",
+    "frame": { "x": 1264, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 89.aseprite",
+    "frame": { "x": 1422, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 90.aseprite",
+    "frame": { "x": 1580, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 91.aseprite",
+    "frame": { "x": 1738, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 92.aseprite",
+    "frame": { "x": 1896, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 93.aseprite",
+    "frame": { "x": 2054, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 94.aseprite",
+    "frame": { "x": 2212, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 95.aseprite",
+    "frame": { "x": 316, "y": 520, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 96.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 97.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 240
+   },
+   {
+    "filename": "condessa-idle 98.aseprite",
+    "frame": { "x": 2370, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 99.aseprite",
+    "frame": { "x": 2528, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 100.aseprite",
+    "frame": { "x": 2686, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 240
+   },
+   {
+    "filename": "condessa-idle 101.aseprite",
+    "frame": { "x": 0, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 102.aseprite",
+    "frame": { "x": 2370, "y": 780, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 280
+   },
+   {
+    "filename": "condessa-idle 103.aseprite",
+    "frame": { "x": 0, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 104.aseprite",
+    "frame": { "x": 158, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 105.aseprite",
+    "frame": { "x": 316, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 106.aseprite",
+    "frame": { "x": 474, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 107.aseprite",
+    "frame": { "x": 632, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 108.aseprite",
+    "frame": { "x": 790, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 109.aseprite",
+    "frame": { "x": 948, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 110.aseprite",
+    "frame": { "x": 1106, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 111.aseprite",
+    "frame": { "x": 1264, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 112.aseprite",
+    "frame": { "x": 1422, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 113.aseprite",
+    "frame": { "x": 1580, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 114.aseprite",
+    "frame": { "x": 1738, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 115.aseprite",
+    "frame": { "x": 1896, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 116.aseprite",
+    "frame": { "x": 2054, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 117.aseprite",
+    "frame": { "x": 2212, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 400
+   },
+   {
+    "filename": "condessa-idle 118.aseprite",
+    "frame": { "x": 2370, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 119.aseprite",
+    "frame": { "x": 2528, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 120.aseprite",
+    "frame": { "x": 2686, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 121.aseprite",
+    "frame": { "x": 0, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 122.aseprite",
+    "frame": { "x": 158, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 123.aseprite",
+    "frame": { "x": 316, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 124.aseprite",
+    "frame": { "x": 474, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 125.aseprite",
+    "frame": { "x": 632, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 126.aseprite",
+    "frame": { "x": 790, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 127.aseprite",
+    "frame": { "x": 948, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 128.aseprite",
+    "frame": { "x": 1106, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 129.aseprite",
+    "frame": { "x": 1264, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 130.aseprite",
+    "frame": { "x": 1422, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 131.aseprite",
+    "frame": { "x": 1580, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 132.aseprite",
+    "frame": { "x": 1738, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 133.aseprite",
+    "frame": { "x": 1896, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 134.aseprite",
+    "frame": { "x": 2054, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 135.aseprite",
+    "frame": { "x": 2212, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 136.aseprite",
+    "frame": { "x": 2370, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 137.aseprite",
+    "frame": { "x": 2528, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 138.aseprite",
+    "frame": { "x": 2686, "y": 1300, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 139.aseprite",
+    "frame": { "x": 0, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 140.aseprite",
+    "frame": { "x": 158, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 141.aseprite",
+    "frame": { "x": 316, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 142.aseprite",
+    "frame": { "x": 474, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 143.aseprite",
+    "frame": { "x": 632, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 144.aseprite",
+    "frame": { "x": 790, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 145.aseprite",
+    "frame": { "x": 948, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 146.aseprite",
+    "frame": { "x": 1106, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 147.aseprite",
+    "frame": { "x": 1264, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 148.aseprite",
+    "frame": { "x": 1422, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 149.aseprite",
+    "frame": { "x": 1580, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 150.aseprite",
+    "frame": { "x": 1738, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 151.aseprite",
+    "frame": { "x": 1896, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 152.aseprite",
+    "frame": { "x": 2054, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 153.aseprite",
+    "frame": { "x": 2212, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 154.aseprite",
+    "frame": { "x": 2370, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 155.aseprite",
+    "frame": { "x": 2528, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 156.aseprite",
+    "frame": { "x": 2686, "y": 1560, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 157.aseprite",
+    "frame": { "x": 0, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 158.aseprite",
+    "frame": { "x": 158, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 159.aseprite",
+    "frame": { "x": 2212, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 160.aseprite",
+    "frame": { "x": 316, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 161.aseprite",
+    "frame": { "x": 2212, "y": 1040, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 162.aseprite",
+    "frame": { "x": 474, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 163.aseprite",
+    "frame": { "x": 632, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 164.aseprite",
+    "frame": { "x": 790, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 165.aseprite",
+    "frame": { "x": 948, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 166.aseprite",
+    "frame": { "x": 1106, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 167.aseprite",
+    "frame": { "x": 1264, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 168.aseprite",
+    "frame": { "x": 1422, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 169.aseprite",
+    "frame": { "x": 1580, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 170.aseprite",
+    "frame": { "x": 1738, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 240
+   },
+   {
+    "filename": "condessa-idle 171.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 172.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 240
+   },
+   {
+    "filename": "condessa-idle 173.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 174.aseprite",
+    "frame": { "x": 158, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 175.aseprite",
+    "frame": { "x": 0, "y": 260, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 176.aseprite",
+    "frame": { "x": 1106, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 177.aseprite",
+    "frame": { "x": 1896, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 178.aseprite",
+    "frame": { "x": 2054, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 179.aseprite",
+    "frame": { "x": 2212, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 180.aseprite",
+    "frame": { "x": 2370, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 181.aseprite",
+    "frame": { "x": 2528, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 182.aseprite",
+    "frame": { "x": 2686, "y": 1820, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 183.aseprite",
+    "frame": { "x": 0, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 184.aseprite",
+    "frame": { "x": 158, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 185.aseprite",
+    "frame": { "x": 316, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 186.aseprite",
+    "frame": { "x": 474, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 187.aseprite",
+    "frame": { "x": 632, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 188.aseprite",
+    "frame": { "x": 790, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 189.aseprite",
+    "frame": { "x": 948, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 190.aseprite",
+    "frame": { "x": 1106, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 191.aseprite",
+    "frame": { "x": 1264, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 192.aseprite",
+    "frame": { "x": 1422, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 193.aseprite",
+    "frame": { "x": 1580, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 194.aseprite",
+    "frame": { "x": 1738, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 195.aseprite",
+    "frame": { "x": 1896, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 196.aseprite",
+    "frame": { "x": 2054, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 197.aseprite",
+    "frame": { "x": 2212, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 198.aseprite",
+    "frame": { "x": 2370, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 199.aseprite",
+    "frame": { "x": 2528, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 280
+   },
+   {
+    "filename": "condessa-idle 200.aseprite",
+    "frame": { "x": 2686, "y": 2080, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 201.aseprite",
+    "frame": { "x": 0, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 202.aseprite",
+    "frame": { "x": 158, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 203.aseprite",
+    "frame": { "x": 316, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 204.aseprite",
+    "frame": { "x": 474, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 205.aseprite",
+    "frame": { "x": 632, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 206.aseprite",
+    "frame": { "x": 790, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 207.aseprite",
+    "frame": { "x": 948, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 208.aseprite",
+    "frame": { "x": 1106, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 760
+   },
+   {
+    "filename": "condessa-idle 209.aseprite",
+    "frame": { "x": 1264, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 210.aseprite",
+    "frame": { "x": 1422, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 211.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 240
+   },
+   {
+    "filename": "condessa-idle 212.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 213.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 214.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 215.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 216.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 217.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 218.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 219.aseprite",
+    "frame": { "x": 1580, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 220.aseprite",
+    "frame": { "x": 1738, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 221.aseprite",
+    "frame": { "x": 1896, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 222.aseprite",
+    "frame": { "x": 2054, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 223.aseprite",
+    "frame": { "x": 2212, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 224.aseprite",
+    "frame": { "x": 2370, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 225.aseprite",
+    "frame": { "x": 2528, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 226.aseprite",
+    "frame": { "x": 2686, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 227.aseprite",
+    "frame": { "x": 0, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 228.aseprite",
+    "frame": { "x": 158, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 229.aseprite",
+    "frame": { "x": 316, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 230.aseprite",
+    "frame": { "x": 474, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 231.aseprite",
+    "frame": { "x": 632, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 680
+   },
+   {
+    "filename": "condessa-idle 232.aseprite",
+    "frame": { "x": 790, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 233.aseprite",
+    "frame": { "x": 948, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 234.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 235.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 236.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 237.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 238.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 239.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 240.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 241.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 242.aseprite",
+    "frame": { "x": 1106, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 243.aseprite",
+    "frame": { "x": 1264, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 360
+   },
+   {
+    "filename": "condessa-idle 244.aseprite",
+    "frame": { "x": 1422, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 245.aseprite",
+    "frame": { "x": 1580, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 246.aseprite",
+    "frame": { "x": 1738, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 247.aseprite",
+    "frame": { "x": 1896, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 248.aseprite",
+    "frame": { "x": 2054, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 249.aseprite",
+    "frame": { "x": 2212, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 250.aseprite",
+    "frame": { "x": 2370, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 251.aseprite",
+    "frame": { "x": 2528, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 252.aseprite",
+    "frame": { "x": 2686, "y": 2600, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 720
+   },
+   {
+    "filename": "condessa-idle 253.aseprite",
+    "frame": { "x": 0, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 254.aseprite",
+    "frame": { "x": 158, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 255.aseprite",
+    "frame": { "x": 1422, "y": 2340, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 256.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 280
+   },
+   {
+    "filename": "condessa-idle 257.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 258.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 259.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 260.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 261.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 262.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 263.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 264.aseprite",
+    "frame": { "x": 316, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 265.aseprite",
+    "frame": { "x": 474, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 266.aseprite",
+    "frame": { "x": 632, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 267.aseprite",
+    "frame": { "x": 790, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 268.aseprite",
+    "frame": { "x": 948, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 269.aseprite",
+    "frame": { "x": 1106, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 270.aseprite",
+    "frame": { "x": 1264, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 271.aseprite",
+    "frame": { "x": 1422, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 272.aseprite",
+    "frame": { "x": 1580, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 273.aseprite",
+    "frame": { "x": 1738, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 274.aseprite",
+    "frame": { "x": 1896, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 275.aseprite",
+    "frame": { "x": 2054, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 276.aseprite",
+    "frame": { "x": 2212, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 277.aseprite",
+    "frame": { "x": 2370, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 278.aseprite",
+    "frame": { "x": 2528, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 680
+   },
+   {
+    "filename": "condessa-idle 279.aseprite",
+    "frame": { "x": 2686, "y": 2860, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 280.aseprite",
+    "frame": { "x": 0, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 281.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 282.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 283.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 284.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 285.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 286.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 287.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 288.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 289.aseprite",
+    "frame": { "x": 158, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 290.aseprite",
+    "frame": { "x": 316, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 360
+   },
+   {
+    "filename": "condessa-idle 291.aseprite",
+    "frame": { "x": 474, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 292.aseprite",
+    "frame": { "x": 632, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 293.aseprite",
+    "frame": { "x": 790, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 294.aseprite",
+    "frame": { "x": 948, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 295.aseprite",
+    "frame": { "x": 1106, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 296.aseprite",
+    "frame": { "x": 1264, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 297.aseprite",
+    "frame": { "x": 1422, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 298.aseprite",
+    "frame": { "x": 1580, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 299.aseprite",
+    "frame": { "x": 1738, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 760
+   },
+   {
+    "filename": "condessa-idle 300.aseprite",
+    "frame": { "x": 1896, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 301.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 302.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 303.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 304.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 305.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 306.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 307.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 308.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 309.aseprite",
+    "frame": { "x": 2054, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 310.aseprite",
+    "frame": { "x": 2212, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 311.aseprite",
+    "frame": { "x": 2370, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 312.aseprite",
+    "frame": { "x": 2528, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 160
+   },
+   {
+    "filename": "condessa-idle 313.aseprite",
+    "frame": { "x": 2370, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 314.aseprite",
+    "frame": { "x": 2686, "y": 3120, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 315.aseprite",
+    "frame": { "x": 0, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 316.aseprite",
+    "frame": { "x": 158, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 317.aseprite",
+    "frame": { "x": 316, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 318.aseprite",
+    "frame": { "x": 474, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 319.aseprite",
+    "frame": { "x": 632, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 320.aseprite",
+    "frame": { "x": 790, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 321.aseprite",
+    "frame": { "x": 948, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 322.aseprite",
+    "frame": { "x": 1106, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 323.aseprite",
+    "frame": { "x": 1264, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 324.aseprite",
+    "frame": { "x": 1422, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 325.aseprite",
+    "frame": { "x": 1580, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 326.aseprite",
+    "frame": { "x": 1738, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 327.aseprite",
+    "frame": { "x": 1896, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 520
+   },
+   {
+    "filename": "condessa-idle 328.aseprite",
+    "frame": { "x": 2054, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 329.aseprite",
+    "frame": { "x": 2528, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 330.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 331.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 332.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 333.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 334.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 335.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 336.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 337.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 338.aseprite",
+    "frame": { "x": 2212, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 339.aseprite",
+    "frame": { "x": 2370, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 340.aseprite",
+    "frame": { "x": 2528, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 341.aseprite",
+    "frame": { "x": 2686, "y": 3380, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 342.aseprite",
+    "frame": { "x": 0, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 343.aseprite",
+    "frame": { "x": 158, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 344.aseprite",
+    "frame": { "x": 316, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 345.aseprite",
+    "frame": { "x": 474, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 346.aseprite",
+    "frame": { "x": 632, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 347.aseprite",
+    "frame": { "x": 790, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 348.aseprite",
+    "frame": { "x": 948, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 349.aseprite",
+    "frame": { "x": 1106, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 680
+   },
+   {
+    "filename": "condessa-idle 350.aseprite",
+    "frame": { "x": 1264, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 351.aseprite",
+    "frame": { "x": 1422, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 352.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 353.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 354.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 355.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 356.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 357.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 358.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 359.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 360.aseprite",
+    "frame": { "x": 1580, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 361.aseprite",
+    "frame": { "x": 1738, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 362.aseprite",
+    "frame": { "x": 1896, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 363.aseprite",
+    "frame": { "x": 2054, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 280
+   },
+   {
+    "filename": "condessa-idle 364.aseprite",
+    "frame": { "x": 2212, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 365.aseprite",
+    "frame": { "x": 2370, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 366.aseprite",
+    "frame": { "x": 2528, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 367.aseprite",
+    "frame": { "x": 2686, "y": 3640, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 368.aseprite",
+    "frame": { "x": 0, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 369.aseprite",
+    "frame": { "x": 158, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 370.aseprite",
+    "frame": { "x": 316, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 371.aseprite",
+    "frame": { "x": 474, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 372.aseprite",
+    "frame": { "x": 632, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 680
+   },
+   {
+    "filename": "condessa-idle 373.aseprite",
+    "frame": { "x": 790, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 374.aseprite",
+    "frame": { "x": 948, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 375.aseprite",
+    "frame": { "x": 2686, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 320
+   },
+   {
+    "filename": "condessa-idle 376.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 377.aseprite",
+    "frame": { "x": 158, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 378.aseprite",
+    "frame": { "x": 316, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 379.aseprite",
+    "frame": { "x": 474, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 380.aseprite",
+    "frame": { "x": 632, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 381.aseprite",
+    "frame": { "x": 790, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 382.aseprite",
+    "frame": { "x": 948, "y": 0, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 383.aseprite",
+    "frame": { "x": 1106, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 384.aseprite",
+    "frame": { "x": 1264, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 385.aseprite",
+    "frame": { "x": 1422, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 386.aseprite",
+    "frame": { "x": 1580, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 60
+   },
+   {
+    "filename": "condessa-idle 387.aseprite",
+    "frame": { "x": 1738, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 388.aseprite",
+    "frame": { "x": 1896, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 389.aseprite",
+    "frame": { "x": 2054, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 390.aseprite",
+    "frame": { "x": 2212, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 391.aseprite",
+    "frame": { "x": 2370, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 392.aseprite",
+    "frame": { "x": 2528, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 393.aseprite",
+    "frame": { "x": 2686, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 394.aseprite",
+    "frame": { "x": 0, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 395.aseprite",
+    "frame": { "x": 158, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 396.aseprite",
+    "frame": { "x": 316, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 397.aseprite",
+    "frame": { "x": 474, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 398.aseprite",
+    "frame": { "x": 632, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 399.aseprite",
+    "frame": { "x": 790, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 120
+   },
+   {
+    "filename": "condessa-idle 400.aseprite",
+    "frame": { "x": 948, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 401.aseprite",
+    "frame": { "x": 1106, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 402.aseprite",
+    "frame": { "x": 1264, "y": 4160, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 200
+   },
+   {
+    "filename": "condessa-idle 403.aseprite",
+    "frame": { "x": 1580, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 40
+   },
+   {
+    "filename": "condessa-idle 404.aseprite",
+    "frame": { "x": 1422, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 405.aseprite",
+    "frame": { "x": 1264, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 80
+   },
+   {
+    "filename": "condessa-idle 406.aseprite",
+    "frame": { "x": 1106, "y": 3900, "w": 158, "h": 260 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 158, "h": 260 },
+    "sourceSize": { "w": 158, "h": 260 },
+    "duration": 60
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.x-3669f47-dev",
+  "image": "condessa-sheet.png",
+  "format": "RGBA8888",
+  "size": { "w": 2844, "h": 4420 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "idle", "from": 0, "to": 17, "direction": "forward", "color": "#000000ff" },
+   { "name": "piscada", "from": 18, "to": 21, "direction": "forward", "color": "#000000ff" },
+   { "name": "virar", "from": 22, "to": 25, "direction": "forward", "color": "#000000ff" },
+   { "name": "idle-virada", "from": 26, "to": 43, "direction": "forward", "color": "#000000ff" },
+   { "name": "desvirar", "from": 44, "to": 47, "direction": "forward", "color": "#000000ff" },
+   { "name": "bocas", "from": 48, "to": 57, "direction": "forward", "color": "#000000ff" },
+   { "name": "falar", "from": 58, "to": 96, "direction": "forward", "color": "#000000ff" },
+   { "name": "adormecer", "from": 97, "to": 117, "direction": "forward", "color": "#000000ff" },
+   { "name": "dormindo", "from": 118, "to": 161, "direction": "forward", "color": "#000000ff" },
+   { "name": "acordar", "from": 162, "to": 176, "direction": "forward", "color": "#000000ff" },
+   { "name": "pulinho", "from": 177, "to": 195, "direction": "forward", "color": "#000000ff" },
+   { "name": "happy", "from": 196, "to": 218, "direction": "forward", "color": "#000000ff" },
+   { "name": "confused", "from": 219, "to": 241, "direction": "forward", "color": "#000000ff" },
+   { "name": "alert", "from": 242, "to": 263, "direction": "forward", "color": "#000000ff" },
+   { "name": "thinking", "from": 264, "to": 288, "direction": "forward", "color": "#000000ff" },
+   { "name": "listening", "from": 289, "to": 308, "direction": "forward", "color": "#000000ff" },
+   { "name": "acenar", "from": 309, "to": 337, "direction": "forward", "color": "#000000ff" },
+   { "name": "orgulhosa", "from": 338, "to": 359, "direction": "forward", "color": "#000000ff" },
+   { "name": "emburrada", "from": 360, "to": 382, "direction": "forward", "color": "#000000ff" },
+   { "name": "comecar", "from": 383, "to": 389, "direction": "forward", "color": "#000000ff" },
+   { "name": "andar", "from": 390, "to": 397, "direction": "forward", "color": "#000000ff" },
+   { "name": "parar", "from": 398, "to": 406, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

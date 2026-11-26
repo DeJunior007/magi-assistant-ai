@@ -1,0 +1,400 @@
+{
+ "tela": [
+  2560,
+  1440
+ ],
+ "escala": 9,
+ "canvas_celulas": [
+  285,
+  160
+ ],
+ "corte_tela_esquerda_px": 2,
+ "arte_no_canvas": [
+  7,
+  2
+ ],
+ "ambiente": "#0e0b16",
+ "camadas": {
+  "ceu": {
+   "caixa": [
+    185,
+    41,
+    233,
+    95
+   ],
+   "pixels": 2538
+  },
+  "lua": {
+   "caixa": [
+    216,
+    41,
+    232,
+    56
+   ],
+   "pixels": 220
+  },
+  "cidade": {
+   "caixa": [
+    185,
+    68,
+    233,
+    95
+   ],
+   "pixels": 1043
+  },
+  "cidade_apagada": {
+   "caixa": [
+    185,
+    68,
+    233,
+    95
+   ],
+   "pixels": 1043
+  },
+  "quarto": {
+   "caixa": [
+    0,
+    0,
+    284,
+    159
+   ],
+   "pixels": 43062
+  },
+  "chao_brilho": {
+   "caixa": [
+    138,
+    109,
+    276,
+    129
+   ],
+   "pixels": 1703
+  },
+  "livros": {
+   "caixa": [
+    231,
+    93,
+    263,
+    109
+   ],
+   "pixels": 432
+  },
+  "planta": {
+   "caixa": [
+    244,
+    67,
+    270,
+    92
+   ],
+   "pixels": 212
+  },
+  "particulas": {
+   "caixa": [
+    139,
+    40,
+    270,
+    116
+   ],
+   "pixels": 31
+  }
+ },
+ "ordem": [
+  "ceu",
+  "lua",
+  "cidade",
+  "quarto",
+  "chao_brilho",
+  "livros",
+  "planta",
+  "particulas"
+ ],
+ "lua": {
+  "centro": [
+   224,
+   49
+  ]
+ },
+ "janelas_cidade": [
+  [
+   214,
+   71,
+   214,
+   71
+  ],
+  [
+   220,
+   71,
+   220,
+   72
+  ],
+  [
+   215,
+   74,
+   215,
+   75
+  ],
+  [
+   228,
+   78,
+   228,
+   79
+  ],
+  [
+   187,
+   80,
+   187,
+   80
+  ],
+  [
+   202,
+   95,
+   204,
+   95
+  ]
+ ],
+ "particulas": [
+  [
+   145,
+   40,
+   145,
+   40
+  ],
+  [
+   166,
+   44,
+   167,
+   45
+  ],
+  [
+   170,
+   51,
+   170,
+   51
+  ],
+  [
+   268,
+   53,
+   269,
+   54
+  ],
+  [
+   140,
+   65,
+   140,
+   65
+  ],
+  [
+   139,
+   67,
+   140,
+   67
+  ],
+  [
+   151,
+   72,
+   151,
+   72
+  ],
+  [
+   244,
+   78,
+   244,
+   78
+  ],
+  [
+   251,
+   78,
+   253,
+   80
+  ],
+  [
+   270,
+   79,
+   270,
+   79
+  ],
+  [
+   159,
+   82,
+   160,
+   83
+  ],
+  [
+   242,
+   88,
+   242,
+   88
+  ],
+  [
+   159,
+   115,
+   160,
+   115
+  ],
+  [
+   208,
+   116,
+   209,
+   116
+  ]
+ ],
+ "planta_faixas": [
+  {
+   "nome": "topo",
+   "y0": 62,
+   "y1": 72
+  },
+  {
+   "nome": "meio",
+   "y0": 73,
+   "y1": 82
+  },
+  {
+   "nome": "base",
+   "y0": 83,
+   "y1": 93
+  }
+ ],
+ "vidros": [
+  [
+   185,
+   41,
+   204,
+   56
+  ],
+  [
+   207,
+   41,
+   233,
+   56
+  ],
+  [
+   185,
+   58,
+   204,
+   95
+  ],
+  [
+   207,
+   58,
+   233,
+   95
+  ]
+ ],
+ "paleta": [
+  "#0e0b16",
+  "#0f0c19",
+  "#120c1b",
+  "#140e1f",
+  "#160e24",
+  "#171021",
+  "#171423",
+  "#181025",
+  "#181626",
+  "#191827",
+  "#1b1129",
+  "#1b1a2a",
+  "#1d122c",
+  "#1e1b2f",
+  "#1f142f",
+  "#221532",
+  "#232035",
+  "#241636",
+  "#27173b",
+  "#2a193f",
+  "#2e1b43",
+  "#321d48",
+  "#361f4d",
+  "#3c2253",
+  "#43265f",
+  "#583176"
+ ],
+ "textos_tela": {
+  "rotulo_modo": {
+   "rect": [
+    214,
+    518,
+    891,
+    554
+   ],
+   "texto": "// MODO OCIOSO",
+   "obs": "linha fina até x 582"
+  },
+  "titulo": {
+   "rect": [
+    253,
+    625,
+    1115,
+    701
+   ],
+   "texto": "Você está longe agora."
+  },
+  "subtitulo": {
+   "rect": [
+    253,
+    723,
+    958,
+    769
+   ],
+   "texto": "A Condessa está descansando..."
+  },
+  "aviso": {
+   "rect": [
+    256,
+    874,
+    1098,
+    942
+   ],
+   "texto": "Volte em breve para continuar sua jornada, mestre.",
+   "obs": "caixa com moldura de 1 px, ícone (i) à esquerda e losango à direita"
+  },
+  "topo": {
+   "rect": [
+    0,
+    0,
+    2560,
+    159
+   ],
+   "obs": "faixa do topo do HUD (logo, título, LEARNING, data, relógio), como na tela principal"
+  },
+  "rodape": {
+   "rect": [
+    0,
+    1304,
+    2560,
+    1441
+   ],
+   "obs": "regra do rodapé e 'MAGI // MULTI AGENT GUIDANCE INTERFACE' / 'META-H · CONDESSA · IDLE MODE'"
+  },
+  "balao_zzz": {
+   "rect": [
+    1993,
+    609,
+    2125,
+    692
+   ],
+   "obs": "balão 'zzz' acima da Condessa (é do sprite/efeito, não do cenário)"
+  }
+ },
+ "apoio": {
+  "condessa": {
+   "tela": [
+    1896,
+    1014
+   ],
+   "celula": [
+    210,
+    112
+   ]
+  },
+  "gata": {
+   "tela": [
+    1531,
+    988
+   ],
+   "celula": [
+    170,
+    109
+   ]
+  }
+ }
+}

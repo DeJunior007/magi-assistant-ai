@@ -1,5 +1,9 @@
 # Nova UI do painel (Meta+M · PAINEL COMPLETO) — 2026-10-08
 
+> **2026-11-09:** a tela principal foi refeita no mockup "pixel edition" (palco em pixel art no
+> centro, balão da Condessa, molduras lilás): ver [`PIXEL.md`](PIXEL.md). As caixas abaixo são do
+> layout anterior (CAM 01 e card CONDESSA saíram); a conversão F e as fontes continuam valendo.
+
 Fonte da verdade: `painel.dc.html` (mockup aprovado pelo Pedro, versão 12 do artefato
 "Condessa Learning Console"). Referências: `ref/e53ab4ec-….png` (composição),
 `ref/Captura_de_tela_20261008_093840.png` (Konsole), `ref/Captura_de_tela_20261008_094546.png`

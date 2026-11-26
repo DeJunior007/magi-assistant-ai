@@ -86,6 +86,14 @@ class CaptionScroll:
         self._go(0, now, animate=False)
         return True
 
+    def acompanhar(self, now: float) -> None:
+        """Volta a acompanhar a última linha (com a subida suave). Para quem revela o texto aos
+        poucos (a digitação do balão): o 1º trecho de uma fala nova pode já passar da janela e,
+        mesmo assim, o resto ainda vai aparecer embaixo."""
+        self.follow = True
+        if self._to != self.max_off:
+            self._go(self.max_off, now)
+
     def wheel(self, lines: float, now: float) -> bool:
         """Roda do mouse: ``lines`` > 0 volta (sobe o texto), < 0 avança. ``True`` = mexeu."""
         if self.max_off == 0:

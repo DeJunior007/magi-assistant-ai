@@ -87,7 +87,7 @@ def janela(fabrica):
 
 @pytest.fixture
 def card(fabrica):
-    return fabrica(Config())  # padrão: card
+    return fabrica(Config(estilo="card"))  # O4.1 (o padrão agora é o cartão)
 
 
 def test_abre_pinta_mascara_e_fecha_soltando_a_trava(janela):
@@ -215,8 +215,27 @@ def test_segunda_instancia_sai_com_zero(tmp_path, monkeypatch):
 
 
 def test_sem_arte_em_partes_sai_com_zero(monkeypatch):
+    Config(estilo="card").gravar()  # o card precisa do retrato em partes; o cartão não
     monkeypatch.setattr(co, "OverlayWindow", lambda *a, **k: pytest.fail("abriu janela"))
     assert co.main(["x"]) == 0  # MAGI_PORTRAIT_DIR inexistente (conftest)
+
+
+def test_cartao_sobe_sem_o_retrato_em_partes(monkeypatch):
+    from wired import tela_base
+    if not tela_base.ok("cartao"):
+        pytest.skip("sem a arte das telas")
+    abertas = []
+
+    class Janela:
+        def __init__(self, cfg, portrait, *a, cena=None, **k):
+            abertas.append((cfg.estilo, type(portrait).__name__, cena))
+            raise SystemExit(0)
+
+    monkeypatch.setattr(co, "OverlayWindow", Janela)
+    with pytest.raises(SystemExit):
+        co.main(["x"])  # padrão (sem a chave estilo): cartão, mesmo sem a arte em partes
+    estilo, retrato, cena = abertas[0]
+    assert estilo == "cartao" and retrato == "RetratoNulo" and cena is not None
 
 
 def test_desligado_sai_com_zero(monkeypatch):
@@ -244,13 +263,14 @@ def _mouse(w, tipo, botao, pos):
 
 def test_config_estilo(tmp_path):
     f = tmp_path / "o.toml"
-    assert Config().estilo == "card" and overlay.fundo_efetivo(Config()) is True
+    assert Config().estilo == "cartao" and overlay.fundo_efetivo(Config()) is True
+    assert overlay.tamanho_quadro(Config()) == (576, 287)
     f.write_text('[overlay]\nestilo = "solto"\nfundo = false\n', encoding="utf-8")
     cfg = Config.ler(f)
     assert cfg.estilo == "solto" and overlay.fundo_efetivo(cfg) is False
     f.write_text('[overlay]\nestilo = "balao"\nfundo = false\n', encoding="utf-8")
     cfg = Config.ler(f)
-    assert cfg.estilo == "card" and overlay.fundo_efetivo(cfg) is True  # inválido → padrão
+    assert cfg.estilo == "cartao" and overlay.fundo_efetivo(cfg) is True  # inválido → padrão
 
 
 def test_card_pinta_moldura_e_placa(card):
@@ -442,13 +462,13 @@ def _ponto(nome, cfg):
 
 
 def test_xcb_nasce_no_d6_e_tela_ausente_vai_a_principal(fabrica):
-    w = fabrica(Config(), xcb=True)
+    w = fabrica(Config(estilo="card"), xcb=True)
     w.iniciar()
     assert w.pos() == _ponto("sup_dir", w.cfg) and w.ancora == (None, "sup_dir")
     w.move(0, 0)  # a regra do KWin lembrou outro lugar: o show reafirma a âncora
     w._reafirmar()
     assert w.pos() == _ponto("sup_dir", w.cfg)
-    v = fabrica(Config(), xcb=True)
+    v = fabrica(Config(estilo="card"), xcb=True)
     v.iniciar(ancora=("HDMI-SUMIU", "inf_meio"))
     assert v.pos() == _ponto("inf_meio", v.cfg)
     u = fabrica(Config(ancoras=["inf_esq", "inf_dir"]), xcb=True)
@@ -459,7 +479,7 @@ def test_xcb_nasce_no_d6_e_tela_ausente_vai_a_principal(fabrica):
 def test_xcb_arraste_proprio_e_solta_na_ancora_mais_proxima(fabrica, monkeypatch):
     from PySide6.QtCore import Qt
 
-    w = fabrica(Config(), xcb=True)
+    w = fabrica(Config(estilo="card"), xcb=True)
     w.iniciar()
     h = _Handle(True)
     monkeypatch.setattr(w, "windowHandle", lambda: h)
@@ -484,7 +504,7 @@ def test_xcb_arraste_proprio_e_solta_na_ancora_mais_proxima(fabrica, monkeypatch
 
 
 def test_xcb_d3_mesma_ancora_no_oposto_e_volta(fabrica):
-    w = fabrica(Config(), xcb=True)
+    w = fabrica(Config(estilo="card"), xcb=True)
     w.iniciar(ancora=(None, "inf_esq"))
     tela = QGuiApplication.primaryScreen()
     w.aplicar(Lugar(True, tela.name(), "jogo_oposto"))
@@ -497,7 +517,7 @@ def test_xcb_d3_mesma_ancora_no_oposto_e_volta(fabrica):
 
 
 def test_menu_grudar_em_move(fabrica):
-    w = fabrica(Config(), xcb=True)
+    w = fabrica(Config(estilo="card"), xcb=True)
     w.iniciar()
     sub = next(a.menu() for a in w.menu().actions() if a.text() == "Grudar em")
     nomes = [a.text() for a in sub.actions()]
@@ -508,7 +528,7 @@ def test_menu_grudar_em_move(fabrica):
     w._passo_anim()
     assert w.pos() == _ponto("inf_esq", w.cfg)
     assert overlay.ler_ancora([], TAM, 24)[1] == "inf_esq"
-    assert all(a.text() != "Grudar em" for a in fabrica(Config()).menu().actions())  # Wayland
+    assert all(a.text() != "Grudar em" for a in fabrica(Config(estilo="card")).menu().actions())  # Wayland
 
 
 def test_main_xcb_por_padrao(monkeypatch):
@@ -528,7 +548,7 @@ def test_main_xcb_por_padrao(monkeypatch):
 
 
 def test_hud_esconde_e_volta_no_laco_de_1hz(fabrica):
-    w = fabrica(Config(), xcb=True)
+    w = fabrica(Config(estilo="card"), xcb=True)
     w.iniciar()
     jogos = w.estado["jogos"]
     w.estado["hud"] = True
@@ -542,7 +562,7 @@ def test_hud_esconde_e_volta_no_laco_de_1hz(fabrica):
 
 
 def test_hud_vigia_na_trava(fabrica):
-    w = fabrica(Config())
+    w = fabrica(Config(estilo="card"))
     overlay.HUD_LOCK.parent.mkdir(parents=True, exist_ok=True)
     overlay.HUD_LOCK.write_text("", encoding="utf-8")
     w.iniciar()
@@ -551,3 +571,86 @@ def test_hud_vigia_na_trava(fabrica):
     w.estado["hud"] = True
     w._vigia.fileChanged.emit(str(overlay.HUD_LOCK))  # o HUD abriu a trava com "w"
     assert not w.isVisible()
+
+
+# -- estilo cartão (2026-11-12): o Cartão Noturno em pixel art -----------------------------------
+
+
+def test_cartao_pinta_repinta_so_o_sujo_e_arrasta(fabrica, monkeypatch):
+    from wired import tela_base
+    if not tela_base.ok("cartao"):
+        pytest.skip("sem a arte das telas")
+    w = fabrica(Config(estilo="cartao"))
+    assert w.viva is not None and w.cfg.estilo == "cartao"
+    w.iniciar()
+    assert (w.width(), w.height()) == (576, 287) == overlay.tamanho_quadro(w.cfg)
+    assert w.mask() == QRegion(w.rect())  # pega em qualquer ponto
+    img = w.grab().toImage()
+    assert img.pixelColor(0, 0).alpha() == 0 and img.pixelColor(288, 150).alpha() == 255
+    pedidos = []
+    monkeypatch.setattr(w, "update", lambda *a: pedidos.append(a))
+    w.on_state("listening")
+    assert pedidos and all(len(a) == 1 and a[0].width() < 576 for a in pedidos)  # só o sujo
+    assert w.viva.c.condessa.tag == "sentada" and w.viva.c.texto_estado == "OUVINDO"
+    pedidos.clear()
+    for _ in range(30):
+        w.relogio[0] += 0.2
+        w.quadro()
+    assert all(len(a) == 1 and a[0].width() < 576 for a in pedidos)
+    assert "Tamanho padrão" in [a.text() for a in w.menu().actions()]  # tamanho livre (ver abaixo)
+    from PySide6.QtCore import Qt
+    _mouse(w, "press", Qt.MouseButton.LeftButton, (100, 100))  # arrasta de qualquer ponto (como o card)
+    assert w.gestos._press is not None and w.gestos._press[3] is True
+
+
+def test_cartao_sem_arte_cai_no_card(fabrica, monkeypatch):
+    monkeypatch.setattr(co, "_cartao_vivo", lambda clock: None)
+    w = fabrica(Config(estilo="cartao"))
+    assert w.viva is None and w.cfg.estilo == "card" and w.card
+
+
+def test_cartao_tamanho_livre_roda_menu_e_canto(fabrica, monkeypatch):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from wired import tela_base
+    if not tela_base.ok("cartao"):
+        pytest.skip("sem a arte das telas")
+    w = fabrica(Config(estilo="cartao"), xcb=True)
+    w.iniciar()
+    assert (w.width(), w.height()) == (576, 287)
+    gravados = []
+    monkeypatch.setattr(w.cfg, "gravar", lambda *a: gravados.append(w.cfg.tamanho), raising=False)
+
+    def roda(dy, mods=Qt.KeyboardModifier.ControlModifier):
+        ev = QWheelEvent(QPointF(10, 10), QPointF(w.mapToGlobal(QPoint(10, 10))), QPoint(0, 0),
+                         QPoint(0, dy), Qt.MouseButton.NoButton, mods, Qt.ScrollPhase.NoScrollPhase, False)
+        w.wheelEvent(ev)
+
+    roda(120)  # Ctrl+roda pra cima: +5 %
+    assert w.width() == 605 and abs(w.height() - 605 * 287 / 576) <= 1
+    assert w.viva.imagem().size() == w.size() and gravados[-1] == 605
+    roda(-120)
+    assert w.width() == 576
+    roda(120, Qt.KeyboardModifier.NoModifier)  # sem Ctrl: nada
+    assert w.width() == 576
+    nomes = [a.text() for a in w.menu().actions()]
+    assert {"Tamanho +", "Tamanho −", "Tamanho padrão"} <= set(nomes)
+    w.mudar_largura(5000)  # preso no máximo (e na largura útil da tela)
+    assert w.width() <= 1152
+    w.mudar_largura(10)
+    assert w.width() == 288
+    alvo = w.posicao_ancora(*w.ancora)  # reencaixa depois de redimensionar
+    assert w.pos() == alvo
+    # Shift+arraste no canto de baixo à direita
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QMouseEvent
+    c = QPointF(w.width() - 5, w.height() - 5)
+    g0 = QPointF(w.mapToGlobal(c.toPoint()))
+    shift = Qt.KeyboardModifier.ShiftModifier
+    w.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, c, g0, Qt.MouseButton.LeftButton,
+                                  Qt.MouseButton.LeftButton, shift))
+    w.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, c, QPointF(g0.x() + 100, g0.y()),
+                                 Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, shift))
+    w.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, c, QPointF(g0.x() + 100, g0.y()),
+                                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, shift))
+    assert w.width() == 388 and gravados[-1] == 388

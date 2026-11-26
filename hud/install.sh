@@ -64,6 +64,7 @@ PYEOF
 }
 
 overlay_rule() {  # regra condessa-overlay-rule no kwinrulesrc (spec §4); sem D-Bus
+    # no XWayland a classe é condessa_overlay.py e o Qt.Tool vira Utility (257 = Normal|Utility)
     local F="$HOME/.config/kwinrulesrc" RULE=condessa-overlay-rule rules nova=0 key value
     rules="$(kreadconfig6 --file "$F" --group General --key rules 2>/dev/null || true)"
     case ",$rules," in
@@ -79,9 +80,9 @@ overlay_rule() {  # regra condessa-overlay-rule no kwinrulesrc (spec §4); sem D
         kwriteconfig6 --file "$F" --group "$RULE" --key "$key" "$value"
     done <<'EOF'
 Description=Condessa (overlay pequeno por cima do desktop)
-wmclass=condessa-overlay
-wmclassmatch=1
-types=1
+wmclass=^condessa[-_]overlay
+wmclassmatch=3
+types=257
 above=true
 aboverule=2
 acceptfocus=false
@@ -121,6 +122,7 @@ render "$SYS/applications/gamerhud.desktop" "$SHARE/applications/gamerhud.deskto
 render "$SYS/applications/magi-view.desktop" "$SHARE/applications/magi-view.desktop"
 render "$SYS/applications/condessa-record.desktop" "$SHARE/applications/condessa-record.desktop"
 render "$SYS/autostart/gamerhud-watch.desktop" "$HOME/.config/autostart/gamerhud-watch.desktop"
+render "$SYS/autostart/magi-tray.desktop" "$HOME/.config/autostart/magi-tray.desktop"
 
 echo "== overlay da Condessa: comando, menu e autostart"
 render "$SYS/bin/condessa-overlay" "$HOME/.local/bin/condessa-overlay"
@@ -152,7 +154,7 @@ render "$SYS/environment.d/mangohud.conf" "$HOME/.config/environment.d/mangohud.
 echo "== ícones"
 python3 "$HUD_DIR/gamerhud.py" --install-icons
 
-echo "== regra do KWin (abaixo das janelas, sem foco, fora do Alt+Tab)"
+echo "== regra do KWin (abaixo das janelas, sem foco, fora do Alt+Tab e da barra de tarefas)"
 F="$HOME/.config/kwinrulesrc"
 RULE=gamerhud-rule
 rules="$(kreadconfig6 --file "$F" --group General --key rules 2>/dev/null || true)"
@@ -176,6 +178,8 @@ skippager=true
 skippagerrule=2
 skipswitcher=true
 skipswitcherrule=2
+skiptaskbar=true
+skiptaskbarrule=2
 types=1
 wmclass=gamerhud
 wmclassmatch=1

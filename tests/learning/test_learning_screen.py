@@ -120,7 +120,7 @@ def test_wired_ui_screen_learning(tmp_path, monkeypatch):
     assert isinstance(scr, LearningScreen)
     assert scr.mascot is w.mascot
     assert w.mascot.layout == "main"
-    assert w.screen("full") is w.main and w.screen("idle") is w.standby
+    assert w.screen("full") is w.main and w.screen("idle") is (w.discreta or w.standby)
     assert w.hit(QPoint(10, 10), SIZE, "learning") is None  # sem mouse no LM1.5
 
 

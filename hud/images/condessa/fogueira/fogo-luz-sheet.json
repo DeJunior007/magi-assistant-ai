@@ -1,0 +1,211 @@
+{
+ "frames": [
+  {
+   "filename": "fogo-luz 0.aseprite",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 120
+  },
+  {
+   "filename": "fogo-luz 1.aseprite",
+   "frame": {
+    "x": 440,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 80
+  },
+  {
+   "filename": "fogo-luz 2.aseprite",
+   "frame": {
+    "x": 880,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 120
+  },
+  {
+   "filename": "fogo-luz 3.aseprite",
+   "frame": {
+    "x": 1320,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 160
+  },
+  {
+   "filename": "fogo-luz 4.aseprite",
+   "frame": {
+    "x": 1760,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 80
+  },
+  {
+   "filename": "fogo-luz 5.aseprite",
+   "frame": {
+    "x": 2200,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 120
+  },
+  {
+   "filename": "fogo-luz 6.aseprite",
+   "frame": {
+    "x": 2640,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 80
+  },
+  {
+   "filename": "fogo-luz 7.aseprite",
+   "frame": {
+    "x": 3080,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 440,
+    "h": 260
+   },
+   "sourceSize": {
+    "w": 440,
+    "h": 260
+   },
+   "duration": 160
+  }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.x-3669f47-dev",
+  "image": "fogo-luz-sheet.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 3520,
+   "h": 260
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "loop",
+    "from": 0,
+    "to": 7,
+    "direction": "forward",
+    "color": "#000000ff"
+   }
+  ]
+ },
+ "fogo": {
+  "pe_da_chama": [
+   47,
+   97
+  ],
+  "linha_do_chao": 110,
+  "camadas": [
+   "luz"
+  ],
+  "nota": "luz: alfa em 4 degraus (16/28/42/60 de 255), cor F2A03A"
+ }
+}

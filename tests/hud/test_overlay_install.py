@@ -83,7 +83,9 @@ def test_regra_nova_com_posicao_d6(ambiente):
     R = "condessa-overlay-rule"
     assert kv[("General", "rules")] == R
     assert kv[("General", "count")] == "1"
-    assert kv[(R, "wmclass")] == "condessa-overlay"
+    assert kv[(R, "wmclass")] == "^condessa[-_]overlay"
+    assert kv[(R, "wmclassmatch")] == "3"
+    assert kv[(R, "types")] == "257"
     assert kv[(R, "above")] == "true"
     assert kv[(R, "skipswitcher")] == "true"
     assert kv[(R, "positionrule")] == "4"

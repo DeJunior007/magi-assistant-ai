@@ -51,6 +51,15 @@ SUMMARY = {
 }
 BASE = QSize(1920, 1080)
 NOW = datetime(2026, 10, 7, 17, 42, 10)
+
+
+@pytest.fixture(autouse=True)
+def _tela_de_espera(monkeypatch):
+    """Estes testes são da tela de espera antiga (``StandbyScreen``): sem as telas do HUD em pixel art (Modo
+    Discreto/Cartão Noturno, que têm os seus em ``tests/hud/test_tela_*.py``) a view idle continua nela."""
+    monkeypatch.setenv("MAGI_NO_TELAS", "1")
+
+
 FORBIDDEN = ("SCORE", "STREAK", "XP", "%", "POINT", "GRADE", "BEST", "RANK", "LEVEL")
 
 

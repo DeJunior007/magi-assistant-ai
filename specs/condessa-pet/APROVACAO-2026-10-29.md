@@ -2,6 +2,8 @@
 
 Respostas dele às perguntas de `brainstorm.md`. **Este arquivo manda.**
 
+> **2026-11-05: o 3D foi abandonado, ver "Mudança de rumo" no fim deste arquivo.** As decisões de 3D abaixo ficam só como histórico.
+
 | Pergunta | Decisão |
 |---|---|
 | Estilo | **Chibi 3D**, referência: "Frieren Chibi — Blender Character Creation" (https://adiidiin.gumroad.com/l/gpfjdu) |
@@ -60,3 +62,9 @@ O concept final aprovado por ele vira a referência do modelo e das texturas.
   peça), cabelo solto e cabelo maria-chiquinhas.
 - Imagens de entrada (frente e costas de cada peça) em
   `~/.local/share/magi/condessa-pet/blender/tripo-entrada/`.
+
+## Mudança de rumo (decisão do Pedro, 2026-11-05)
+- **O modelo 3D da Condessa foi abandonado.** No lugar entra um **pet 2D**. As linhas "Chibi 3D", "3D VRM", "Quem faz o modelo", "Celular/TV com three-vrm" e "Estilo de render" acima não valem mais.
+- `design.md`, `spec.md`, `tasks.md` e `modelagem-roteiro.md` descrevem o 3D e estão **suspensos**. O pet 2D precisa de brainstorm e aprovação próprios antes de qualquer implementação.
+- **Continua valendo como ponto de partida:** comportamentos do MVP, roupas (padrão + kigurumi com troca automática), monitor secundário, o visual escolhido (fichas e paleta), o rosto 2D em camadas e a janela layer-shell aprovada no spike. Cada um ainda será reconfirmado no brainstorm do 2D.
+- **Arquivos:** ficaram `condessa_base.blend` (estado de 2026-10-30, com a blusa pela metade), o rosto 2D, as fichas e as imagens. As cópias intermediárias e o Blender 5.2.3 extraído foram para a Lixeira. O tarball continua em `~/Documentos/condessa-pet/blender/`.

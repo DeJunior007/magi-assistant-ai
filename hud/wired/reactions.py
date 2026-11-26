@@ -481,6 +481,22 @@ class Reactor:
                         Classe.MUSICA in d.classes)
         return self._passo(now)
 
+    def dizer(self, line: str | None, now: float, prio: int = 2) -> bool:
+        """Uma fala avulsa na legenda (sem voz), respeitando o intervalo entre falas; ``prio`` maior que a
+        da última fala passa por cima dela (o Pikachu sobre a ``game_on``, acordo 2026-11-26 §2.1)."""
+        return self._falar(line, now, prio, False)
+
+    def rosto(self, chave: str, seq: str, now: float, motivo: str, mood: str = "calm") -> bool:
+        """Uma sequência de rosto avulsa (passos do catálogo, ``"B7 C12 2000 | …"``), sem texto; não corta
+        uma sequência em curso (``False``: ela estava ocupada)."""
+        if self._seq is not None and now < self.until:
+            return False
+        d = Def(chave, chave, chave, _passos(seq), frozenset(), mood)
+        self.tocar(d, Disparo(chave, motivo), now)
+        self.ctx["ultima_expressao_em"] = self._rel(now)
+        self._log("gesto", chave, motivo, now, d)
+        return True
+
     def caption(self, now: float) -> str | None:
         if self.line is not None and now >= self.line_until:
             self.line = None

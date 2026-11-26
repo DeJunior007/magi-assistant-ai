@@ -1,0 +1,309 @@
+"""O Pikachu no palco: aparece enquanto um emulador Nintendo está aberto (aprovado pelo Pedro em 2026-11-26).
+
+Arte de terceiros (Pokémon): a folha **não** fica no repositório. Ela é gerada por
+``~/Documentos/condessa-pet/pixel-art/pikachu_folha.py`` em ``~/.local/share/magi/pikachu/``
+(``MAGI_PIKACHU_DIR`` muda); sem ela o palco segue sem o Pikachu.
+
+Comportamento (um ``palco.Elemento``, como a gata):
+
+- **chegar**: com ``ator.emulacao`` presente (o HUD põe o ``emulador.Emulacao`` no ator), ele sai de trás
+  do card do rádio (``BASTIDOR``) andando de 4 patas até o lugar dele ao lado da Condessa
+  (``PIKACHU_PONTOS``), para em pé e dá um pulinho; a gata desconfia dele (``Gata.desconfiar``);
+- **ficar**: em pé, sentado, deitado ou dormindo (mais à noite), trocando por dissolve curto; de vez em
+  quando um pulo ou uma faísca;
+- **seguir**: ela parada num ponto novo há ``SEGUE_S``: ele anda até lá (no outro piso, passa por trás
+  dos cards como ela);
+- **ir embora**: o emulador fechou: ele levanta e volta andando para trás do card do rádio.
+
+Coordenadas na base 1920 (as mesmas de ``condessa_pontos``); as poses olham para a esquerda e o andar
+para a direita é o espelho.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import random
+from pathlib import Path
+
+from PySide6.QtCore import QRect, QRectF
+from PySide6.QtGui import QPainter
+
+from . import condessa_pontos as cp
+from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
+from .sprites import Folha, Player
+
+log = logging.getLogger(__name__)
+
+PIKACHU_DIR = Path(os.environ.get("MAGI_PIKACHU_DIR", Path.home() / ".local/share/magi/pikachu"))
+PIKACHU_JSON = PIKACHU_DIR / "pikachu-sheet.json"
+
+#: onde ele fica (x na base 1920, piso) quando a Condessa está em cada ponto: do outro lado da gata
+PIKACHU_PONTOS: dict[str, tuple[float, str]] = {
+    "casa": (945.0, "ponte"),
+    "fogueira": (1490.0, "ponte"),
+    "parapeito": (1065.0, "ponte"),
+    "pc": (1480.0, "deck"),
+}
+VEL = 80.0  # base 1920 por segundo andando
+SEGUE_S = 4.0  # ela parada no ponto novo esse tempo: ele vai atrás
+POSES = ("em-pe", "sentado", "deitado", "dormindo")
+PONTE_PASSOS, PONTE_MS = 2, 90
+
+
+def _folha(json_path: Path) -> Folha:
+    m = Montador()
+    m.add_folha(json_path, "")
+    T = m.tag
+    um = {p: T(f"pk-{p}")[0] for p in POSES}
+    for p in POSES:
+        m.add_tag(f"pk:{p}", T(f"pk-{p}"))
+    andar = T("pk-andar")
+    m.add_tag("pk:andar", andar)
+    m.add_tag("pk:andar-d", [espelhar(q) for q in andar])
+    um["andar"], um["andar-d"] = andar[0], espelhar(andar[0])
+    # dissolves curtos entre as poses paradas e o andar (a ponte + o 1º quadro do destino)
+    nos = (*POSES, "andar", "andar-d")
+    for a in nos:
+        for b in nos:
+            if a != b:
+                m.add_tag(f"pk:{a}>{b}", ponte(um[a], um[b], PONTE_PASSOS, PONTE_MS))
+    m.add_tag("pk:pulo", T("pk-pulo"))
+    m.add_tag("pk:faisca", T("pk-faisca"))
+    return m.folha()
+
+
+class Pikachu:
+    """O Pikachu: terceiro ator do palco (um ``palco.Elemento``). Ver o docstring do módulo."""
+
+    def __init__(self, ator, gata=None, json_path: Path = PIKACHU_JSON,
+                 rng: random.Random | None = None) -> None:
+        self.ator = ator
+        self.gata = gata
+        self.rng = rng or random.Random()
+        self.folha = _folha(json_path)
+        self.quadros = Quadros(self.folha, cache=16)
+        self.player = Player(self.folha, regras={}, loop_inicial="pk:em-pe")
+        self.player.iniciar(0.0)
+        self.visivel = False
+        self.x, self.piso = cp.BASTIDOR, "ponte"
+        self.pose = "em-pe"  # pose parada atual (ou "andar"/"andar-d")
+        self._rota: list[tuple[float, str]] = []  # pontos (x, piso) a percorrer; troca de piso no bastidor
+        self._saindo = False
+        self._chegou_cb = False
+        self._prox = 0.0
+        self._t = None  # último mono do tick
+        self._ponto_dela: tuple | None = None
+        self._ponto_desde = 0.0
+        self._visto: tuple | None = None
+        self._rect_antes: QRectF | None = None
+        self._rects: list[QRectF] = []
+        #: o que aconteceu desde a última leitura do HUD ("chegou", "faisca", "saiu"): o rosto da Condessa
+        self.eventos: list[str] = []
+        #: §3.4 do acordo: nos 5 primeiros dias com ele a gata arrepia; depois, não liga (o HUD decide)
+        self.gata_arrepia = True
+
+    # -- estado de fora
+    def _ativo(self) -> bool:
+        return getattr(self.ator, "emulacao", None) is not None
+
+    def _noite(self) -> bool:
+        return bool(getattr(getattr(self.ator, "diretor", None), "noite", False))
+
+    @property
+    def camada(self) -> str:
+        _, piso_dela = self.ator.posicao
+        return "cima" if cp.PISOS[self.piso] > cp.PISOS[piso_dela] + 0.5 else "frente"
+
+    @property
+    def andando(self) -> bool:
+        return bool(self._rota)
+
+    # -- poses
+    def _para(self, pose: str, ms: float) -> None:
+        """Vai para ``pose`` (loop), pelo dissolve curto se vier de outra."""
+        if pose == self.pose and self.player.loop_atual == f"pk:{pose}":
+            return
+        ponte_tag = f"pk:{self.pose}>{pose}"
+        if self.player.tem(ponte_tag):
+            self.player.tocar(ponte_tag, ms, loop=False, destino=f"pk:{pose}")
+        else:
+            self.player.tocar(f"pk:{pose}", ms, loop=True)
+        self.pose = pose
+
+    def _one_shot(self, tag: str, ms: float) -> None:
+        self._para("em-pe", ms)
+        self.player.tocar(tag, ms, loop=False, destino="pk:em-pe")
+        if tag == "pk:faisca":
+            self.eventos.append("faisca")
+
+    def _rota_ate(self, alvo: tuple[float, str]) -> list[tuple[float, str]]:
+        x, piso = alvo
+        if piso == self.piso:
+            return [alvo]
+        return [(cp.BASTIDOR, self.piso), (cp.BASTIDOR, piso), alvo]
+
+    def _andar(self, rota: list[tuple[float, str]], ms: float) -> None:
+        self._rota = list(rota)
+        self._passo_rota(ms)
+
+    def _passo_rota(self, ms: float) -> None:
+        while self._rota:
+            x, piso = self._rota[0]
+            if piso != self.piso:  # troca de piso atrás dos cards (ninguém vê)
+                self.piso, self.x = piso, x
+                self._rota.pop(0)
+                continue
+            if abs(x - self.x) < 0.5:
+                self._rota.pop(0)
+                continue
+            self._para("andar" if x < self.x else "andar-d", ms)
+            return
+        # chegou
+        if self._saindo:
+            self._saindo = False
+            self.visivel = False
+            self._para("em-pe", ms)
+            self.eventos.append("saiu")
+            return
+        self._para("em-pe", ms)
+        if not self._chegou_cb:
+            self._chegou_cb = True
+            self.player.tocar("pk:pulo", ms, loop=False, destino="pk:em-pe")
+            self.eventos.append("chegou")
+            desconfiar = getattr(self.gata, "desconfiar", None) if self.gata_arrepia else None
+            if desconfiar is not None:
+                try:
+                    desconfiar()
+                except Exception:  # noqa: BLE001 - reação da gata é enfeite
+                    log.exception("gata: desconfiar falhou")
+        self._prox = (self._t or 0.0) + self.rng.uniform(20, 50)
+
+    def _mover(self, mono: float, dt: float) -> None:
+        if not self._rota or self.player.ocupado():
+            return
+        x, piso = self._rota[0]
+        passo = VEL * dt
+        if abs(x - self.x) <= passo:
+            self.x = x
+            self._rota.pop(0)
+            self._passo_rota(mono * 1000.0)
+        else:
+            self.x += passo if x > self.x else -passo
+
+    # -- cérebro
+    def _alvo(self) -> tuple[float, str]:
+        lugar = self.ator.lugar
+        return PIKACHU_PONTOS.get(lugar or "casa", PIKACHU_PONTOS["casa"])
+
+    def _cerebro(self, mono: float) -> None:
+        ms = mono * 1000.0
+        ativo = self._ativo()
+        if not self.visivel:
+            if ativo:
+                alvo = PIKACHU_PONTOS.get(self.ator.lugar or "casa", PIKACHU_PONTOS["casa"])
+                self.visivel, self._saindo, self._chegou_cb = True, False, False
+                self.x, self.piso = cp.BASTIDOR, alvo[1]
+                self.pose = "andar"
+                self.player.tocar("pk:andar", ms, loop=True)
+                self._andar([alvo], ms)
+            return
+        if not ativo and not self._saindo:
+            self._saindo = True
+            self._andar([(cp.BASTIDOR, self.piso)], ms)
+            return
+        if self._saindo or self._rota or self.player.ocupado():
+            return
+        # seguir a Condessa: ela parada num ponto novo há SEGUE_S
+        lugar = self.ator.lugar
+        x_dela, piso_dela = self.ator.posicao
+        chave = (lugar, round(x_dela), piso_dela)
+        if chave != self._ponto_dela:
+            self._ponto_dela, self._ponto_desde = chave, mono
+        alvo = self._alvo()
+        if lugar is not None and mono - self._ponto_desde >= SEGUE_S and (
+                abs(alvo[0] - self.x) > 0.5 or alvo[1] != self.piso):
+            self._andar(self._rota_ate(alvo), ms)
+            return
+        if mono < self._prox:
+            return
+        noite, r = self._noite(), self.rng.random()
+        p = self.pose
+        if p == "em-pe":
+            if r < 0.15:
+                self._one_shot("pk:pulo" if self.rng.random() < 0.5 else "pk:faisca", ms)
+            elif r < 0.7:
+                self._para("sentado", ms)
+            self._prox = mono + self.rng.uniform(25, 70)
+        elif p == "sentado":
+            if r < (0.55 if noite else 0.3):
+                self._para("deitado", ms)
+            elif r < 0.6:
+                self._para("em-pe", ms)
+            self._prox = mono + self.rng.uniform(40, 120)
+        elif p == "deitado":
+            if r < (0.7 if noite else 0.3):
+                self._para("dormindo", ms)
+            elif r < 0.8:
+                self._para("sentado", ms)
+            self._prox = mono + self.rng.uniform(60, 180)
+        elif p == "dormindo":
+            if not noite or r < 0.15:
+                self._para("deitado", ms)
+            self._prox = mono + self.rng.uniform(120, 360) * (2 if noite else 1)
+        else:
+            self._para("em-pe", ms)
+            self._prox = mono + 5
+
+    # -- palco.Elemento
+    def disp(self, s, o) -> QRect:
+        k = self.ator.escala_inteira(s)
+        q = self.folha.quadros[self.player.indice]
+        px, py = cp.disp(self.x, cp.PISOS[self.piso], s, o)
+        ref = q.ref if isinstance(q, QuadroM) else (0, 0)
+        return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
+
+    def tick(self, mono: float, sky) -> tuple[bool, float]:
+        dt = 0.0 if self._t is None else max(0.0, min(0.5, mono - self._t))
+        self._t = mono
+        self._cerebro(mono)
+        self._mover(mono, dt)
+        self.player.avancar(mono * 1000.0)
+        s, o = self.ator.escala_atual
+        r = cp.rect_base(self.disp(s, o), s, o) if self.visivel else None
+        visto = (self.visivel, self.player.indice, round(self.x, 1), self.piso)
+        mudou = visto != self._visto
+        self._visto = visto
+        rs = [x for x in (self._rect_antes, r) if x is not None]
+        self._rects = rs if not (len(rs) == 2 and rs[0] == rs[1]) else [r]
+        self._rect_antes = r
+        prazo = mono + 1.0
+        if self.visivel:
+            prazo = min(prazo, self.player.proximo_ms() / 1000.0)
+            if self._rota:
+                prazo = min(prazo, mono + 1 / 30)  # andando: ~30 quadros por segundo de posição
+        return mudou, prazo
+
+    def rects(self) -> list[QRectF]:
+        return list(self._rects)
+
+    def paint(self, p: QPainter, mono: float, sky) -> None:
+        if not self.visivel:
+            return
+        s, o = cp._sem_transformar(p)
+        cp._desenhar(p, self.quadros.imagem(self.player.indice), self.disp(s, o))
+        p.restore()
+
+
+def criar(ator, gata=None) -> Pikachu | None:
+    """O Pikachu, se a folha dele estiver no PC (fora do repositório)."""
+    if not PIKACHU_JSON.exists():
+        return None
+    try:
+        return Pikachu(ator, gata)
+    except (OSError, KeyError, ValueError) as e:
+        log.warning("pikachu desligado: %s", e)
+        return None
+
+
+__all__ = ["PIKACHU_JSON", "PIKACHU_PONTOS", "Pikachu", "criar"]

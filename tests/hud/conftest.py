@@ -9,6 +9,8 @@ os.environ["GAMERHUD_NO_WALLPAPER"] = "1"   # testes nunca tocam no papel de par
 os.environ["MAGI_PORTRAIT_DIR"] = "/nonexistent/magi-portrait"  # sem a arte real do PC: mascote vetorial
 os.environ["MAGI_NO_CLAUDE_STATS"] = "1"  # sem ler o ~/.claude real
 os.environ["MAGI_NO_VOLUME"] = "1"  # sem a thread do wpctl real (R2.D)
+os.environ["MAGI_PIKACHU_DIR"] = "/nonexistent/magi-pikachu"  # sem a arte do Pikachu do PC (fora do repo)
+os.environ["MAGI_NO_EMULADOR"] = "1"  # sem ler os emuladores abertos no PC
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud"))
 
 # QApplication (não só QGuiApplication): o gamerhud.HUD é um QWidget. Criada aqui, antes de
@@ -24,6 +26,9 @@ import pytest  # noqa: E402
 @pytest.fixture(autouse=True)
 def _reacoes_isoladas(tmp_path, monkeypatch):
     """As reações da Condessa nunca leem nem gravam os arquivos reais (gosto, artistas, faxina)."""
+    # o estado comum da Condessa: um arquivo por teste (um teste não lê o que o outro gravou)
+    monkeypatch.setenv("MAGI_CONDESSA_ESTADO_FILE", str(tmp_path / "condessa-atividade.json"))
+    monkeypatch.setenv("MAGI_PIKACHU_ESTADO", str(tmp_path / "pikachu.json"))  # habituação do Pikachu
     from wired import reactions
 
     for name in ("GENRES_FILE", "CLEANUP_FILE", "TASTE_FILE", "SEEN_FILE", "FAVORITES_FILE", "SPEECH_FILE"):

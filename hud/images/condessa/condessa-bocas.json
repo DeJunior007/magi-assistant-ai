@@ -1,0 +1,154 @@
+{
+ "imagem": "condessa-bocas.png",
+ "canvas": {
+  "w": 158,
+  "h": 260
+ },
+ "sprite_no_canvas": {
+  "x": 12,
+  "y": 24
+ },
+ "niveis": [
+  "fechada",
+  "entreaberta",
+  "meio",
+  "aberta",
+  "bem_aberta"
+ ],
+ "limiares": [
+  0.1,
+  0.3,
+  0.55,
+  0.8
+ ],
+ "nivel_por_amplitude": "o primeiro i com v < limiares[i]; senão 4 (falar_bocas.nivel_por_amplitude)",
+ "composicao": "quadro i da condessa-sheet em (X, Y); se cabeca[i] != null e nivel > 0: bocas[cabeca[i]][nivel] recortada de folha{x,y,w,h} desenhada em (X + pos.x, Y + pos.y + dy[i]) (pixels opacos, sem mistura; escala inteira, sem suavização)",
+ "bocas": {
+  "frente": [
+   {
+    "nivel": 0,
+    "nome": "fechada",
+    "vazia": true
+   },
+   {
+    "nivel": 1,
+    "nome": "entreaberta",
+    "folha": {
+     "x": 0,
+     "y": 0,
+     "w": 8,
+     "h": 4
+    },
+    "pos": {
+     "x": 63,
+     "y": 89
+    }
+   },
+   {
+    "nivel": 2,
+    "nome": "meio",
+    "folha": {
+     "x": 9,
+     "y": 0,
+     "w": 8,
+     "h": 5
+    },
+    "pos": {
+     "x": 63,
+     "y": 89
+    }
+   },
+   {
+    "nivel": 3,
+    "nome": "aberta",
+    "folha": {
+     "x": 18,
+     "y": 0,
+     "w": 8,
+     "h": 6
+    },
+    "pos": {
+     "x": 63,
+     "y": 89
+    }
+   },
+   {
+    "nivel": 4,
+    "nome": "bem_aberta",
+    "folha": {
+     "x": 27,
+     "y": 0,
+     "w": 8,
+     "h": 6
+    },
+    "pos": {
+     "x": 63,
+     "y": 89
+    }
+   }
+  ],
+  "virada": [
+   {
+    "nivel": 0,
+    "nome": "fechada",
+    "vazia": true
+   },
+   {
+    "nivel": 1,
+    "nome": "entreaberta",
+    "folha": {
+     "x": 36,
+     "y": 0,
+     "w": 5,
+     "h": 3
+    },
+    "pos": {
+     "x": 54,
+     "y": 90
+    }
+   },
+   {
+    "nivel": 2,
+    "nome": "meio",
+    "folha": {
+     "x": 42,
+     "y": 0,
+     "w": 5,
+     "h": 4
+    },
+    "pos": {
+     "x": 54,
+     "y": 90
+    }
+   },
+   {
+    "nivel": 3,
+    "nome": "aberta",
+    "folha": {
+     "x": 48,
+     "y": 0,
+     "w": 6,
+     "h": 5
+    },
+    "pos": {
+     "x": 54,
+     "y": 90
+    }
+   },
+   {
+    "nivel": 4,
+    "nome": "bem_aberta",
+    "folha": {
+     "x": 55,
+     "y": 0,
+     "w": 6,
+     "h": 6
+    },
+    "pos": {
+     "x": 54,
+     "y": 89
+    }
+   }
+  ]
+ }
+}

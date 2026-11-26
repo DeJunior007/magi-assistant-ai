@@ -1,0 +1,186 @@
+{
+ "o_que_e": "itens do cenário da Condessa na grade da arte (1 px = 1 célula); canto_cel = canto do item em células relativo ao ponto dela (x do ponto arredondado à célula, chão = linha 0)",
+ "imagem": "itens.png",
+ "cel_src": 5.733333333333333,
+ "itens": {
+  "fogueira_base": {
+   "canto_cel": [
+    -37,
+    -8
+   ],
+   "w": 18,
+   "h": 9,
+   "quadros": 1,
+   "ms": [
+    1000
+   ],
+   "camada": "frente",
+   "y": 0
+  },
+  "fogueira_frente": {
+   "canto_cel": [
+    -37,
+    -8
+   ],
+   "w": 18,
+   "h": 9,
+   "quadros": 1,
+   "ms": [
+    1000
+   ],
+   "camada": "frente",
+   "y": 9
+  },
+  "fogueira_chama": {
+   "canto_cel": [
+    -31,
+    -15
+   ],
+   "w": 7,
+   "h": 13,
+   "quadros": 8,
+   "ms": [
+    120,
+    80,
+    120,
+    160,
+    80,
+    120,
+    80,
+    160
+   ],
+   "camada": "frente",
+   "emissivo": true,
+   "y": 18
+  },
+  "fogueira_luz": {
+   "canto_cel": [
+    -70,
+    -27
+   ],
+   "w": 83,
+   "h": 50,
+   "quadros": 8,
+   "ms": [
+    120,
+    80,
+    120,
+    160,
+    80,
+    120,
+    80,
+    160
+   ],
+   "camada": "luz",
+   "emissivo": true,
+   "y": 31
+  },
+  "parapeito_tampo": {
+   "canto_cel": [
+    -10,
+    -24
+   ],
+   "w": 11,
+   "h": 5,
+   "quadros": 1,
+   "ms": [
+    1000
+   ],
+   "camada": "frente",
+   "y": 81
+  },
+  "parapeito_pilar": {
+   "canto_cel": [
+    -10,
+    -19
+   ],
+   "w": 11,
+   "h": 20,
+   "quadros": 1,
+   "ms": [
+    1000
+   ],
+   "camada": "cima",
+   "y": 86
+  }
+ },
+ "paleta": {
+  "pedra": [
+   [
+    64,
+    77,
+    72
+   ],
+   [
+    99,
+    108,
+    96
+   ],
+   [
+    152,
+    141,
+    136
+   ],
+   [
+    192,
+    172,
+    164
+   ],
+   [
+    216,
+    192,
+    178
+   ]
+  ],
+  "madeira": [
+   [
+    100,
+    45,
+    82
+   ],
+   [
+    125,
+    54,
+    80
+   ],
+   [
+    141,
+    69,
+    86
+   ],
+   [
+    183,
+    113,
+    113
+   ]
+  ],
+  "fogo": [
+   [
+    188,
+    110,
+    88
+   ],
+   [
+    231,
+    145,
+    91
+   ],
+   [
+    247,
+    174,
+    100
+   ],
+   [
+    252,
+    202,
+    114
+   ]
+  ],
+  "contorno": [
+   23,
+   13,
+   42
+  ]
+ },
+ "feito_por": "hud/tools/condessa_cenario_estilo.py"
+}

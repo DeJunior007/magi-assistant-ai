@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Condessa overlay: o retrato dela na área de trabalho (specs/condessa-overlay, spec §3, §5).
 
-Processo próprio (D1), mais um cliente do socket do HUD. Estilo ``card`` (O4.1, padrão): o retrato
+Processo próprio (D1), mais um cliente do socket do HUD. Estilo ``cartao`` (padrão desde 2026-11-12):
+o Cartão Noturno em pixel art (``wired/tela_cartao.CartaoVivo``, 576×287: o cartão recomposto a
+2 × 2,5 px por célula) — o quarto
+seguindo a hora, a Condessa sentada acordada e deitada dormindo, a gata, placa do título e do estado
+real; a máscara é o retângulo todo e só os retângulos sujos são repintados. Sem a arte do cartão cai no
+``card``. Estilo ``card`` (O4.1): o retrato
 com fundo num cartão com moldura na cor do humor, cantos marcados e uma placa ``CONDESSA`` + estado;
 a máscara é o retângulo todo e o botão esquerdo arrasta. Por padrão roda no XWayland (O4.2, D4
 revista): o app sabe e define a própria posição e, ao soltar, gruda num dos 8 pontos de encaixe da
@@ -58,6 +63,8 @@ GLITCH_MS = 2000  # núcleo caiu: interferência por 2 s
 ROSTO_Y = 0.32  # centro do rosto (fração da altura do quadro): acima = "alto" (arrasto)
 TAMANHO_PASSO = 20
 TAMANHO_MIN, TAMANHO_MAX = 120, 480
+CANTO_REDIM = 28  # px do canto de baixo à direita onde Shift+arraste redimensiona o cartão
+PASSO_CARTAO = 1.05  # Ctrl+roda / menu: ±5 % na largura do cartão
 POS_SALVAR_MS = 600  # sem release depois do startSystemMove: grava quando a janela parar
 ANIM_S = 0.18  # O4.2: do ponto solto até a âncora
 ANIM_MS = 16
@@ -152,6 +159,40 @@ def card_moldura(w: int, h: int, cor: str, dpr: float = 1.0) -> QPixmap:
     return pm
 
 
+class RetratoNulo:
+    """No estilo ``cartao`` não há retrato: o que a janela chama nele não faz nada."""
+
+    fundo = True
+    glitch = 0.0
+
+    def tick(self, now: float) -> tuple[bool, float]:
+        return False, now + 3600.0
+
+    def react(self, *_: Any) -> None:
+        pass
+
+    def set_rest(self, *_: Any) -> None:
+        pass
+
+    def set_expression(self, *_: Any) -> None:
+        pass
+
+    def set_level(self, *_: Any) -> None:
+        pass
+
+    def paint(self, *_: Any) -> None:
+        pass
+
+
+def _cartao_vivo(clock: Callable[[], float]) -> Any:
+    try:
+        from wired.tela_cartao import criar_vivo
+        return criar_vivo(relogio=clock)
+    except Exception:  # noqa: BLE001 - arte ou módulo quebrado: o card de sempre
+        log.exception("cartão do overlay não carregou")
+        return None
+
+
 def travar(caminho: Path) -> IO[str] | None:
     """Trava de instância única (flock não bloqueante). None = já tem um overlay rodando."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
@@ -182,9 +223,19 @@ class OverlayWindow(QWidget):
         jogo: Callable[[], bool] = overlay.jogo_aberto,
         hud: Callable[[], bool] = overlay.hud_aberto,
         xcb: bool = False,
+        cena: Any = None,
     ) -> None:
         super().__init__(None)
+        self.viva = None  # estilo "cartao": o CartaoVivo (pinta e diz o que repintar)
+        if cfg.estilo == "cartao":
+            self.viva = cena if cena is not None else _cartao_vivo(clock)
+            if self.viva is None:  # sem a arte do cartão: o card com o retrato
+                log.warning("sem a arte do cartão; usando o estilo card")
+                cfg = replace(cfg, estilo="card")
+            else:  # a largura gravada (tamanho livre, proporção fixa)
+                self.viva.redimensionar(overlay.largura_cartao(cfg), clock())
         self.cfg = cfg
+        self._redim: tuple[QPoint, int] | None = None  # Shift+arraste no canto: (ponto inicial, largura)
         self.portrait = portrait
         self.bridge = bridge
         self.reactor = reactor
@@ -300,8 +351,16 @@ class OverlayWindow(QWidget):
         return tela is not None and tela.geometry().contains(QPoint(pos[0], pos[1]))
 
     def quadro(self) -> None:
-        """Redesenho no ritmo do ``portrait.tick`` (60/40/6 fps), timer de disparo único."""
+        """Redesenho no ritmo do ``portrait.tick`` (60/40/6 fps), timer de disparo único. No
+        ``cartao``: o ``tick`` do cartão (só os retângulos que mudaram, no prazo que ele pede)."""
         now = self.clock()
+        if self.viva is not None:
+            rects, prazo = self.viva.tick(now)
+            if self.isVisible():
+                for r in rects:
+                    self.update(r)
+            self._t_quadro.start(max(5, min(1000, round((prazo - now) * 1000))))
+            return
         mudou, prazo = self.portrait.tick(now)
         if mudou and self.isVisible():
             self.update()
@@ -311,6 +370,9 @@ class OverlayWindow(QWidget):
         """Laço de 1 Hz: snapshot leve → ``Reactor`` → rosto (design §3, passo 3)."""
         self.checar_hud()  # O4.2: HUD abriu/fechou → some/volta em ≤ 1 s
         now = self.clock()
+        if self.viva is not None:  # a hora do quarto (degraus): refaz tudo só quando muda
+            for r in self.viva.atualizar(mono=now):
+                self.update(r)
         track = None
         np_ = self.now_playing
         if np_ is not None:
@@ -500,6 +562,10 @@ class OverlayWindow(QWidget):
         mudou = estado_curto(s) != estado_curto(self.magui)
         self.magui = s
         self.portrait.set_expression(s)
+        if self.viva is not None:  # atores e placa do estado: só o que mudou
+            for r in self.viva.estado(s, self.clock()):
+                self.update(r)
+            return
         if self.card and mudou:
             self.update()  # placa
 
@@ -525,9 +591,18 @@ class OverlayWindow(QWidget):
 
     # -- pintura e máscara --------------------------------------------------------------------
 
-    def paintEvent(self, _ev) -> None:  # noqa: N802
+    def paintEvent(self, ev) -> None:  # noqa: N802
         p = QPainter(self)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        if self.viva is not None:  # cartão: copia o pedaço pedido da imagem pronta (transparente fora)
+            img = self.viva.imagem()
+            if img is None:
+                self.viva.atualizar(mono=self.clock())
+                img = self.viva.imagem()
+            r = ev.rect()
+            p.drawImage(r, img, r)
+            p.end()
+            return
         p.fillRect(self.rect(), Qt.GlobalColor.transparent)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         if self.card:
@@ -572,9 +647,9 @@ class OverlayWindow(QWidget):
     def remascarar(self, now: float | None = None, forcar: bool = False) -> QRegion:
         """``setMask`` com a ``regiao_entrada`` (≤ 1×/s fora de show/resize); vazia → quadro todo.
 
-        No ``card`` a máscara é o retângulo inteiro (O4.1: dá para pegar em qualquer ponto).
+        No ``card`` e no ``cartao`` a máscara é o retângulo inteiro (O4.1: dá para pegar em qualquer ponto).
         """
-        if self.card:
+        if self.card or self.viva is not None:
             reg = QRegion(self.rect())
             if self.mask() != reg:
                 self.setMask(reg)
@@ -607,8 +682,14 @@ class OverlayWindow(QWidget):
         b = ev.button()
         pos = ev.position()
         self._press_global = ev.globalPosition().toPoint()
+        if (b == Qt.MouseButton.LeftButton and self.viva is not None
+                and ev.modifiers() & Qt.KeyboardModifier.ShiftModifier
+                and pos.x() >= self.width() - CANTO_REDIM and pos.y() >= self.height() - CANTO_REDIM):
+            self._redim = (QPoint(self._press_global), overlay.largura_cartao(self.cfg))  # redimensiona
+            return
         if b == Qt.MouseButton.LeftButton:
-            alto = self.card or pos.y() < self.height() * ROSTO_Y  # card: arrasta de qualquer ponto
+            alto = (self.card or self.viva is not None  # card/cartão: arrasta de qualquer ponto
+                    or pos.y() < self.height() * ROSTO_Y)
             self.gestos.press(pos.x(), pos.y(), alto, self.clock())
         elif b == Qt.MouseButton.MiddleButton:
             self.arrastar()  # dentro do press: o Wayland exige o serial do clique
@@ -616,6 +697,10 @@ class OverlayWindow(QWidget):
             self.menu().popup(ev.globalPosition().toPoint())
 
     def mouseMoveEvent(self, ev) -> None:  # noqa: N802
+        if self._redim is not None:  # Shift+arraste no canto de baixo à direita: a largura segue o mouse
+            p0, l0 = self._redim
+            self.mudar_largura(l0 + ev.globalPosition().toPoint().x() - p0.x(), gravar=False)
+            return
         if self._arrasto is not None:  # XWayland (O4.2) ou startSystemMove recusado: na mão
             self.move(ev.globalPosition().toPoint() - self._arrasto)
             return
@@ -624,6 +709,10 @@ class OverlayWindow(QWidget):
 
     def mouseReleaseEvent(self, ev) -> None:  # noqa: N802
         b = ev.button()
+        if self._redim is not None and b == Qt.MouseButton.LeftButton:
+            self._redim = None
+            self.mudar_largura(self.cfg.tamanho)  # grava e reencaixa
+            return
         if b == Qt.MouseButton.LeftButton:
             self.gestos.release(self.clock())
             self._t_gesto.start()  # vence a espera do duplo
@@ -632,7 +721,7 @@ class OverlayWindow(QWidget):
 
     def _hover(self, ev: str, agora: float) -> None:
         """Hover do ``Gestos``; no card o ``arrasto`` move a janela em vez de virar reação."""
-        if ev == "arrasto" and self.card:
+        if ev == "arrasto" and (self.card or self.viva is not None):
             self.arrastar()
             return
         self.reactor.on_hover(ev, agora)
@@ -642,6 +731,13 @@ class OverlayWindow(QWidget):
         super().leaveEvent(ev)
 
     def wheelEvent(self, ev) -> None:  # noqa: N802
+        """Ctrl+roda no cartão: tamanho ±5 % (a proporção fica); fora disso a roda passa adiante."""
+        if self.viva is not None and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            d = ev.angleDelta().y()
+            if d:
+                self.passo_tamanho(+1 if d > 0 else -1)
+            ev.accept()
+            return
         ev.ignore()
 
     def mover(self) -> bool:
@@ -701,13 +797,45 @@ class OverlayWindow(QWidget):
             sub = m.addMenu("Grudar em")
             for nome in self.cfg.ancoras or ANCORAS:
                 sub.addAction(ROTULO_ANCORA[nome], lambda n=nome: self.grudar(n))
-        m.addAction("Tamanho +", lambda: self.mudar_tamanho(+TAMANHO_PASSO))
-        m.addAction("Tamanho −", lambda: self.mudar_tamanho(-TAMANHO_PASSO))
+        if self.viva is not None:  # cartão: ±5 % com a proporção, e o padrão (576)
+            m.addAction("Tamanho +", lambda: self.passo_tamanho(+1))
+            m.addAction("Tamanho −", lambda: self.passo_tamanho(-1))
+            m.addAction("Tamanho padrão", lambda: self.mudar_largura(overlay.CARTAO_PADRAO))
+        else:
+            m.addAction("Tamanho +", lambda: self.mudar_tamanho(+TAMANHO_PASSO))
+            m.addAction("Tamanho −", lambda: self.mudar_tamanho(-TAMANHO_PASSO))
         m.addAction("Esconder 1 h", self.esconder_1h)
         m.addAction("Sair", self.close)
         return m
 
+    def passo_tamanho(self, sentido: int) -> None:
+        """Um passo de ~5 % na largura do cartão (Ctrl+roda, menu)."""
+        L = overlay.largura_cartao(self.cfg)
+        self.mudar_largura(round(L * PASSO_CARTAO) if sentido > 0 else round(L / PASSO_CARTAO))
+
+    def mudar_largura(self, largura: int, gravar: bool = True) -> None:
+        """Largura nova do cartão (presa em 288..1152 e à largura útil da tela; a altura segue a
+        proporção): refaz as camadas no tamanho novo, redimensiona e, ao gravar, reaplica a âncora."""
+        if self.viva is None:
+            return
+        teto = overlay.CARTAO_MAX
+        s = self.screen()
+        if s is not None:
+            teto = min(teto, s.availableGeometry().width())
+        L = max(overlay.CARTAO_MIN, min(teto, int(largura)))
+        self.cfg.tamanho = L
+        if self.viva.redimensionar(L, self.clock()):
+            self.resize(*tamanho_quadro(self.cfg))
+            self.update()
+        if gravar:
+            self.cfg.gravar()
+            if self.encaixe:  # a âncora (ex.: canto de cima à direita) segue valendo no tamanho novo
+                self._mover_ja(self.posicao_ancora(*self.ancora))
+
     def mudar_tamanho(self, delta: int) -> None:
+        if self.viva is not None:
+            self.passo_tamanho(1 if delta > 0 else -1)
+            return
         self.cfg.tamanho = max(TAMANHO_MIN, min(TAMANHO_MAX, self.cfg.tamanho + delta))
         self.cfg.gravar()
         self.gestos.redimensionar(self.cfg.tamanho)  # O4.5: limiar de arraste segue o card
@@ -760,8 +888,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     from wired.portrait import PartsAssets, PartsPortrait, is_parts, portrait_dir
 
+    viva = _cartao_vivo(time.monotonic) if cfg.estilo == "cartao" else None
+    if cfg.estilo == "cartao" and viva is None:
+        cfg = replace(cfg, estilo="card")  # sem a arte do cartão: o card com o retrato
     pasta = portrait_dir()
-    if not is_parts(pasta):
+    if viva is None and not is_parts(pasta):
         log.warning("sem a arte em partes em %s; o overlay não mostra o mascote vetorial", pasta)
         trava.close()
         return 0
@@ -777,13 +908,16 @@ def main(argv: list[str] | None = None) -> int:
     from wired.reacoes.atividade import Atividade
     from wired.reactions import Reactor
 
-    assets = PartsAssets(pasta)
-    assets.renderer = cfg.renderer  # o overlay sobrepõe o portrait.toml (cpu por padrão)
-    portrait = PartsPortrait(assets, "sleeping")
+    if viva is not None:
+        portrait = RetratoNulo()
+    else:
+        assets = PartsAssets(pasta)
+        assets.renderer = cfg.renderer  # o overlay sobrepõe o portrait.toml (cpu por padrão)
+        portrait = PartsPortrait(assets, "sleeping")
     reactor = Reactor(detectores=overlay.DETECTORES_OVERLAY, registro_file=overlay.REGISTRO_FILE,
                       atividade=Atividade(overlay.ATIVIDADE_FILE))
     win = OverlayWindow(cfg, portrait, HudBridge(), reactor, NowPlaying(poll=3.0), trava=trava,
-                        xcb=xcb)
+                        xcb=xcb, cena=viva)
     win.fechada.connect(app.quit)
     app.aboutToQuit.connect(win.close)
     for sig in (signal.SIGTERM, signal.SIGINT):

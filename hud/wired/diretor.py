@@ -1,0 +1,665 @@
+"""Diretor de comportamento da Condessa do palco: decide **qual clipe** ela toca a cada momento. Sem Qt.
+
+(Não confundir com ``reacoes/diretor.py``, o diretor das cenas de texto.)
+
+Quem desenha e toca as tags da folha (``condessa-sheet.json``) é o ator do palco; aqui só se decide
+o que pedir. O tempo vem de fora, em **segundos** (``time.monotonic()``), e o sorteio vem do ``rng``:
+com a mesma semente e os mesmos eventos, a mesma sequência de pedidos (testável).
+
+Uso (quem liga os sinais da ponte, ``hud_bridge``)::
+
+    d = Diretor(rng=random.Random())
+    bridge.state → d.estado(nome)      # sleeping, listening, thinking, speaking, happy, confused, alert
+    bridge.mouth → d.boca(v)           # amplitude 0–1 (~20/s enquanto ela fala)
+    início/fim da fala → d.fala(True/False)
+    bridge.mood  → d.humor(v)          # termômetro 0 (pega leve) .. 4 (pode zoar)
+    a cada quadro: for p in d.tick(agora, ocupado=ator.ocupado, cabeca=ator.cabeca): ator.aplicar(p)
+
+Pedidos (tuplas):
+
+- ``("tocar", tag)``: one-shot ou transição (``piscada``, ``happy``, ``virar``, ``adormecer``…);
+- ``("loop", tag)``: troca o loop de base (``idle``, ``idle-virada``, ``dormindo``). Uma transição
+  vem **sempre** seguida do loop de destino na mesma lista (``virar`` → ``idle-virada``,
+  ``desvirar``/``acordar`` → ``idle``, ``adormecer`` → ``dormindo``): o ator toca a transição e, ao
+  fim dela, segue no loop novo;
+- ``("boca", nivel)``: pose de fala com a boca 0..4 (o ator escolhe frente/virada pela cabeça);
+- ``("boca_fim",)``: a fala acabou, volta a respirar no loop de base.
+
+Prioridades (a de cima ganha):
+
+1. **fala** — enquanto ``fala(True)``, só sai ``("boca", n)`` quando o nível muda (``nivel_boca``)
+   e nada de gesto; uma expressão pendente é descartada (a fala ganha). Dormindo, ela acorda antes.
+2. **estado** — ``sleeping`` é a *parada* do núcleo (o estado de sempre entre conversas, ver
+   ``integration.IDLE_STATES``): ela cochila (``adormecer`` → ``dormindo``) depois de
+   ``dormir_apos`` segundos parada (0 = na hora; ``None`` = nunca) e ao sair dele ``acordar`` →
+   ``idle``. ``happy``/``confused``/``alert``/``thinking``/``listening`` tocam a tag de mesmo nome
+   uma vez ao entrar no estado (se a cabeça está virada, desvira antes). ``speaking`` não tem tag:
+   a boca vem pela fala. Depois vêm os gestos pedidos de fora (``comemorar``/``emburrar``).
+3. **gesto ocioso** — acordada, na parada e sem nada pendente, a cada 40–120 s (sem repetir o
+   anterior): ``acenar``, ``orgulhosa`` ou olhar para o lado (``virar`` → ``idle-virada`` por 3–6 s
+   → ``desvirar`` → ``idle``). Nunca menos de ``respiro`` (25 s, a regra "25 s entre duas
+   expressões" da persona) depois de uma expressão, gesto ou fala: orgulhosa e expressiva, nunca
+   agitada. ``pulinho``, ``emburrada`` e ``andar`` nunca saem sozinhos.
+4. **piscada** — acordada, de frente e livre, a cada 3–6 s (25% dupla); sem piscada até
+   ``folga_piscada`` depois de uma transição (``virar``/``desvirar``/expressões já piscam).
+
+Enquanto o ator está ``ocupado`` (tocando one-shot/transição) não sai pedido nenhum (nem boca):
+
+- o que é *estado* (fala, dormir/acordar, a expressão do estado atual) **espera** e sai no primeiro
+  tick livre — só a expressão mais recente vale (``listening`` → ``thinking`` com ela ocupada toca
+  só ``thinking``; uma expressão de um estado que já acabou é descartada);
+- gesto pedido de fora (``comemorar``/``emburrar``) espera numa vaga só: o pedido novo substitui o
+  antigo; um gesto que não sai em ``validade_gesto`` segundos (fala longa, expressões) é descartado
+  — comemoração atrasada não é comemoração;
+- gesto ocioso e piscada não esperam: o relógio deles é que é sorteado de novo.
+
+Assim a boca pode esperar o one-shot em curso acabar: no máximo uma expressão (~2,8 s) ou o
+``acordar`` (~1,5 s). Cortar no meio daria tranco no desenho; quem quiser a boca na hora corta do
+lado do ator.
+
+Depois de pedir um one-shot o diretor se considera ocupado por ``guarda`` segundos, mesmo que o
+ator ainda diga ``ocupado=False`` (ator que só aplica o pedido no próximo quadro): nunca sai um
+pedido em cima do outro.
+
+``comemorar()`` (vitória pequena = final de Copa, persona): ``pulinho``, a não ser com o humor
+baixo (termômetro ≤ ``humor_contido``, "pega leve"): aí ``orgulhosa``, que comemora sem pular.
+
+**Rotinas** (2026-11-11; só com ``rotinas=`` não vazio, o que o ator passa conforme as folhas
+carregadas: ``CondessaAtor.rotinas_disponiveis()``; sem isso o diretor é o de antes). A hora do dia vem
+de ``hora()`` (minutos desde a meia-noite, hora local; ``fogo_aceso``/``noite``/``dia``/``tarde``):
+
+- **noite** (``NOITE_DORMIR``): parada em casa, ela anda até a fogueira, vira, senta, cochila de vez em
+  quando, às vezes toma chá, adormece sentada ou deita; dorme até de manhã (``virar-dormindo`` de vez em
+  quando, deitada); de manhã acorda, levanta, desvira e volta para casa. A fogueira acende em
+  ``FOGO`` (``fogo_aceso``, o elemento ``condessa_pontos.Fogueira`` lê);
+- **dia**, a cada ``rotina_s`` (sem repetir a anterior): computador (de costas, digitando um tempo),
+  parapeito (debruçada), pétala (de dia), onigiri, chá (à tarde, sentada no lugar da fogueira);
+- **gestos**: com as expressões novas (``expr2``) o rodízio dos gestos ociosos ganha ``GESTOS_EXPR2`` e
+  passa a sair a cada ``GESTO_ROTINAS_S`` (4–6 min); as reações usam as novas quando fazem sentido
+  (``REACOES_EXPR2``: comemorar → rindo, emburrar → brava, thinking → pensando, alert → surpresa);
+- tudo entra e sai pelos repousos: cada passo é uma transição com o loop de destino; os passos esperam
+  o ator livre (``ocupado``) e, nos ``("ir", ponto)``, o ``lugar`` dele chegar no ponto;
+- **interrupção**: estado fora da parada, fala, expressão ou gesto pedido cancelam a rotina; fora do
+  idle ela volta à frente primeiro (``("loop", "idle")``: o ator encadeia as transições, com pressa) e
+  só então a boca/expressão sai. Depois da conversa ela volta para casa (ou para a fogueira, de noite).
+
+Pedidos novos: ``("ir", ponto)`` e ``("tocar", tag, False)`` (sem pressa: passo de rotina).
+"""
+
+from __future__ import annotations
+
+import random
+
+Pedido = tuple  # ("tocar", tag) | ("loop", tag) | ("boca", nivel) | ("boca_fim",)
+
+ESTADOS = frozenset({"sleeping", "listening", "thinking", "speaking", "happy", "confused", "alert"})
+REACOES = frozenset({"happy", "confused", "alert", "thinking", "listening"})  # tag de mesmo nome
+PARADA = "sleeping"  # o núcleo fica neste estado entre conversas
+GESTOS_OCIOSOS = ("acenar", "orgulhosa", "olhar")
+
+PISCADA_S = (3.0, 6.0)
+PISCADA_DUPLA = 0.25
+FOLGA_PISCADA_S = 1.5
+GESTO_S = (40.0, 120.0)
+OLHAR_S = (3.0, 6.0)
+RESPIRO_S = 25.0
+#: parada há mais que isso, ela cochila. O núcleo fica em ``sleeping`` entre todas as conversas:
+#: com 0 ela dormiria logo depois de cada resposta.
+DORMIR_APOS_S: float | None = 180.0
+GUARDA_S = 0.2
+VALIDADE_GESTO_S = 8.0
+HUMOR_CONTIDO = 1  # termômetro ≤ isto: comemora sem pular
+
+# ---- rotinas (com os temas da onda 2)
+FOGO = (19 * 60 + 15, 6 * 60 + 30)  # fogueira acesa (minutos do dia: de, até)
+NOITE_DORMIR = (20 * 60, 6 * 60)  # ela vai dormir na fogueira (= condessa_estado.NOITE, a fonte comum)
+DIA = (6 * 60 + 30, 18 * 60)  # pétala
+TARDE = (14 * 60, 6 * 60)  # chá (tarde e noite)
+ROTINA_S = (180.0, 420.0)  # entre duas rotinas de dia
+GESTO_ROTINAS_S = (240.0, 360.0)  # 1 gesto ocioso a cada 4–6 min (com as expressões novas)
+NOITE_ESPERA_S = (20.0, 60.0)  # parada esse tempo à noite: vai para a fogueira
+VOLTAR_S = (20.0, 45.0)  # depois de uma conversa fora de casa: volta
+GESTOS_EXPR2 = ("expr2:rindo", "expr2:envergonhada", "expr2:bocejo", "expr2:piscadinha", "expr2:pensando")
+REACOES_EXPR2 = {"pulinho": "expr2:rindo", "emburrada": "expr2:brava", "thinking": "expr2:pensando",
+                 "alert": "expr2:surpresa"}
+#: rotina → pesos do sorteio
+ROTINAS_DIA = {"pc": 3, "parapeito": 2, "petala": 2, "onigiri": 1, "cha": 2}
+LOOPS_FRENTE = ("idle", "idle-virada")
+
+
+def _hora_local() -> float:
+    from datetime import datetime
+    n = datetime.now()
+    return n.hour * 60 + n.minute + n.second / 60
+
+
+def _entre(m: float, faixa: tuple[int, int]) -> bool:
+    a, b = faixa
+    return a <= m < b if a < b else (m >= a or m < b)
+
+
+def nivel_boca(v: float) -> int:
+    """Amplitude 0–1 → abertura da boca 0–4 (quadros de ``bocas``)."""
+    if v < 0.1:
+        return 0
+    if v < 0.3:
+        return 1
+    if v < 0.55:
+        return 2
+    if v < 0.8:
+        return 3
+    return 4
+
+
+class Diretor:
+    """Recebe os eventos do HUD e, a cada ``tick``, devolve os pedidos para o ator."""
+
+    def __init__(self, rng: random.Random | None = None, *,
+                 piscada: tuple[float, float] = PISCADA_S, piscada_dupla: float = PISCADA_DUPLA,
+                 folga_piscada: float = FOLGA_PISCADA_S, gesto: tuple[float, float] = GESTO_S,
+                 olhar: tuple[float, float] = OLHAR_S, respiro: float = RESPIRO_S,
+                 dormir_apos: float | None = DORMIR_APOS_S, guarda: float = GUARDA_S,
+                 validade_gesto: float = VALIDADE_GESTO_S, humor_contido: int = HUMOR_CONTIDO,
+                 rotinas=None, hora=None, rotina_s: tuple[float, float] = ROTINA_S,
+                 noite_espera: tuple[float, float] = NOITE_ESPERA_S, ficar_k: float = 1.0) -> None:
+        self.rng = rng or random.Random()
+        #: o estado comum da Condessa (``condessa_estado``: "acordada" | "cochilando" | "dormindo"), o
+        #: mesmo do Modo Discreto e do overlay; quem cria liga (o ``WiredUI``). Ligado, ele manda:
+        #: dormindo → a rotina da fogueira (sem fogueira: o loop ``dormindo``), cochilando → o cochilo
+        #: (``adormecer`` → ``dormindo``), acordada → as rotinas de sempre (sem o cochilo por tempo parada)
+        self.atividade = None
+        #: o que as folhas permitem ("andar", "fogueira", "pc", "parapeito", "petala", "onigiri", "cha",
+        #: "expr2"); vazio = o diretor de sempre
+        self.rotinas = frozenset(rotinas or ())
+        self.hora = hora or _hora_local
+        self.rotina_s, self.noite_espera = rotina_s, noite_espera
+        self.ficar_k = ficar_k  # encurta as esperas das rotinas (prévias e testes)
+        if "expr2" in self.rotinas and gesto == GESTO_S:
+            gesto = GESTO_ROTINAS_S
+        if "fogueira" in self.rotinas:
+            dormir_apos = None  # ela dorme na fogueira, de noite (de dia, as rotinas)
+        self.piscada_s, self.piscada_dupla, self.folga_piscada = piscada, piscada_dupla, folga_piscada
+        self.gesto_s, self.olhar_s, self.respiro = gesto, olhar, respiro
+        self.dormir_apos, self.guarda, self.validade_gesto = dormir_apos, guarda, validade_gesto
+        self.humor_contido = humor_contido
+
+        self.estado_atual = PARADA  # o núcleo começa parado
+        self._estado_novo = True  # o tick carimba o início da parada
+        self._parada_desde: float | None = None
+        self._reacao: str | None = None  # expressão do estado esperando a vez
+        self._comando: tuple[str, float | None] | None = None  # (tag, pedido em); tempo vem no tick
+        self._humor: int | None = None
+        self._falando = False
+        self._nivel = 0.0
+        self._boca_enviada: int | None = None  # None = fora da pose de fala
+        self.loop = "idle"  # loop de base pedido por último (o ator começa no idle)
+        self._iniciado = False
+        self._guarda_ate = float("-inf")
+        self._livre_desde = float("-inf")  # último instante ocupado (folga da piscada)
+        self._prox_piscada = 0.0
+        self._piscada_extra = False
+        self._prox_gesto = 0.0
+        self._ultimo_gesto: str | None = None
+        self._olhar_ate: float | None = None
+        # rotinas
+        self._rotina: list | None = None
+        self._rotina_nome: str | None = None
+        self._ultima_rotina: str | None = None
+        self._passo_ini: float | None = None
+        self._ficar_fim = 0.0
+        self._extra_prox: dict[str, float] = {}
+        self._prox_rotina = 0.0
+        self._prox_noite = 0.0
+        self._voltar = False
+        self.log_rotinas: list[tuple[float, str]] = []
+
+    # ---------------------------------------------------------------- entradas
+
+    def estado(self, nome: str) -> None:
+        """Estado do núcleo (``StateMsg``). Repetir o estado atual não faz nada."""
+        if nome not in ESTADOS or nome == self.estado_atual:
+            return
+        self.estado_atual = nome
+        self._estado_novo = True
+        self._reacao = nome if nome in REACOES else None  # expressão velha não interessa mais
+
+    def boca(self, v: float) -> None:
+        """Amplitude 0–1 da voz; só vira pedido enquanto ``fala(True)``."""
+        self._nivel = max(0.0, min(1.0, float(v)))
+
+    def fala(self, ativa: bool) -> None:
+        self._falando = bool(ativa)
+        if not ativa:
+            self._nivel = 0.0
+
+    def humor(self, v: int | None) -> None:
+        """Termômetro 0..4 (``mood``); ``None`` = sem dado."""
+        self._humor = None if v is None else max(0, min(4, int(v)))
+
+    def comemorar(self) -> None:
+        """Vitória (pequena ou não): ``pulinho`` (ou, com as expressões novas, às vezes ``rindo``); com o
+        humor baixo, ``orgulhosa``."""
+        alto = self._humor is None or self._humor > self.humor_contido
+        self._pedir_gesto(self._variar("pulinho") if alto else "orgulhosa")
+
+    def emburrar(self) -> None:
+        self._pedir_gesto(self._variar("emburrada"))
+
+    def _variar(self, tag: str) -> str:
+        """Com as expressões novas, metade das vezes a variante (``REACOES_EXPR2``)."""
+        alt = REACOES_EXPR2.get(tag)
+        if alt and "expr2" in self.rotinas and self.rng.random() < 0.5:
+            return alt
+        return tag
+
+    def _pedir_gesto(self, tag: str) -> None:
+        self._comando = (tag, None)
+
+    # ---------------------------------------------------------------- consulta
+
+    @property
+    def falando(self) -> bool:
+        return self._falando
+
+    @property
+    def dormindo(self) -> bool:
+        """Dormindo ou adormecendo (o loop de base pedido é o ``dormindo``)."""
+        return self.loop == "dormindo"
+
+    # -- hora do dia (rotinas)
+    @property
+    def fogo_aceso(self) -> bool:
+        return "fogueira" in self.rotinas and _entre(self.hora(), FOGO)
+
+    @property
+    def noite(self) -> bool:
+        return _entre(self.hora(), FOGO)
+
+    @property
+    def noite_dormir(self) -> bool:
+        if self.atividade is not None:
+            return self.atividade() == "dormindo"
+        return _entre(self.hora(), NOITE_DORMIR)
+
+    @property
+    def dia(self) -> bool:
+        return _entre(self.hora(), DIA)
+
+    @property
+    def tarde(self) -> bool:
+        return _entre(self.hora(), TARDE)
+
+    @property
+    def rotina(self) -> str | None:
+        """Nome da rotina em curso (``None`` = nenhuma)."""
+        return self._rotina_nome if self._rotina is not None else None
+
+    # ---------------------------------------------------------------- tempo
+
+    def tick(self, agora: float, ocupado: bool = False, cabeca: str = "frente", lugar: str | None = "casa",
+             alcanca=None, loop: str | None = None) -> list[Pedido]:
+        """Pedidos para o ator neste instante (lista vazia = nada a mudar). ``lugar``/``alcanca``/``loop``:
+        onde o ator está, aonde ele consegue ir e o loop em que a fila dele termina (rotinas)."""
+        if not self._iniciado:
+            self._iniciado = True
+            self._prox_piscada = agora + self.rng.uniform(*self.piscada_s)
+            self._prox_gesto = agora + self.rng.uniform(*self.gesto_s)
+            self._prox_rotina = agora + self.rng.uniform(*self.rotina_s)
+            self._prox_noite = agora + self.rng.uniform(*self.noite_espera)
+        if self.rotinas:
+            return self._tick_rotinas(agora, ocupado, cabeca, lugar, alcanca, loop)
+        return self._tick(agora, ocupado, cabeca)
+
+    def _tick_rotinas(self, agora, ocupado, cabeca, lugar, alcanca, loop) -> list[Pedido]:
+        oc = ocupado or agora < self._guarda_ate
+        if loop is not None and not oc:
+            self.loop = loop  # o ator é quem sabe onde a fila dele termina
+        quer_frente = (self._falando or self.estado_atual != PARADA or self._reacao is not None
+                       or self._comando is not None)
+        if quer_frente:
+            if self._rotina is not None:
+                self._cancelar_rotina(agora)
+            if self.loop not in LOOPS_FRENTE and self.loop != "dormindo":
+                if oc:
+                    if self._falando:
+                        self._adiar_gesto(agora)
+                    return []
+                self._guarda_ate = agora + self.guarda
+                self.loop = "idle"
+                return [("loop", "idle")]  # o ator encadeia as transições até a frente
+            return self._tick(agora, ocupado, cabeca)
+        out = self._passo_rotina(agora, oc, lugar, alcanca or frozenset())
+        if out is not None:
+            return out
+        return self._tick(agora, ocupado, cabeca)
+
+    def _tick(self, agora: float, ocupado: bool, cabeca: str) -> list[Pedido]:
+        if self._estado_novo:
+            self._estado_novo = False
+            self._parada_desde = agora if self.estado_atual == PARADA else None
+        if self._comando is not None and self._comando[1] is None:
+            self._comando = (self._comando[0], agora)
+            self._parada_desde = agora if self.estado_atual == PARADA else None  # gesto pedido acorda
+
+        oc = ocupado or agora < self._guarda_ate
+        if oc:
+            self._livre_desde = agora
+        elif self.loop in ("idle", "idle-virada"):
+            # o ator é quem sabe da cabeça (pedido ignorado, por exemplo)
+            self.loop = "idle-virada" if cabeca == "virada" else "idle"
+
+        out: list[Pedido] = []
+        if self._comando is not None and agora - self._comando[1] > self.validade_gesto:
+            self._comando = None
+
+        # 1) fala
+        if self._falando:
+            self._reacao = None
+            self._adiar_gesto(agora)
+            if self._parada_desde is not None:
+                self._parada_desde = agora  # quem acabou de falar não cochila logo
+            if oc:
+                return out
+            if self.loop == "dormindo":
+                return self._transicao(out, agora, "acordar", "idle")
+            n = nivel_boca(self._nivel)
+            if n != self._boca_enviada:
+                self._boca_enviada = n
+                out.append(("boca", n))
+            return out
+        if self._boca_enviada is not None:
+            self._boca_enviada = None
+            out.append(("boca_fim",))
+            self._livre_desde = agora
+            self._adiar_gesto(agora)
+
+        # 2) estado: dormir / acordar
+        if self._quer_dormir(agora):
+            if self.loop == "dormindo" or oc:
+                return out
+            if self.loop == "idle-virada":
+                return self._desvirar(out, agora)  # adormece no próximo tick livre
+            return self._transicao(out, agora, "adormecer", "dormindo")
+        if self.loop == "dormindo":
+            if oc:
+                return out
+            self._transicao(out, agora, "acordar", "idle")
+            self._prox_piscada = agora + self.rng.uniform(*self.piscada_s)
+            self._adiar_gesto(agora)
+            return out
+
+        # 2b) expressão do estado, depois gesto pedido de fora
+        tag = self._reacao or (self._comando[0] if self._comando else None)
+        if tag is not None:
+            if oc:
+                return out
+            if self.loop == "idle-virada":
+                return self._desvirar(out, agora)
+            if self._reacao:
+                self._reacao = None
+                tag = self._variar(tag)
+            else:
+                self._comando = None
+            return self._tocar(out, agora, tag)
+
+        # 3) ocioso
+        if oc:
+            return out
+        if self.loop == "idle-virada":
+            if self._olhar_ate is None:
+                self._olhar_ate = agora + self.rng.uniform(*self.olhar_s)
+            elif agora >= self._olhar_ate:
+                self._desvirar(out, agora)
+            return out
+        if self._piscada_extra:
+            self._piscada_extra = False
+            return self._tocar(out, agora, "piscada", adia=False)
+        if self.estado_atual == PARADA and agora >= self._prox_gesto:
+            self._prox_gesto = agora + self.rng.uniform(*self.gesto_s)
+            pool = list(GESTOS_OCIOSOS)
+            if "expr2" in self.rotinas:
+                pool += list(GESTOS_EXPR2) + (["expr2:triste"] if self._humor == 0 else [])
+            g = self.rng.choice([g for g in pool if g != self._ultimo_gesto])
+            self._ultimo_gesto = g
+            if g == "olhar":
+                self._olhar_ate = None  # conta a partir do fim do virar
+                return self._transicao(out, agora, "virar", "idle-virada")
+            if g.startswith("expr2:"):
+                return self._tocar(out, agora, g, pressa=False)
+            return self._tocar(out, agora, g)
+
+        # 4) piscada
+        if agora >= self._prox_piscada:
+            if agora - self._livre_desde < self.folga_piscada:
+                self._prox_piscada = self._livre_desde + self.folga_piscada
+                return out
+            self._prox_piscada = agora + self.rng.uniform(*self.piscada_s)
+            self._piscada_extra = self.rng.random() < self.piscada_dupla
+            return self._tocar(out, agora, "piscada", adia=False)
+        return out
+
+    # ---------------------------------------------------------------- internos
+
+    def _quer_dormir(self, agora: float) -> bool:
+        if self.atividade is not None:  # o estado comum decide (igual em todas as telas)
+            a = self.atividade()
+            quer = a == "cochilando" or (a == "dormindo" and "fogueira" not in self.rotinas)
+            return quer and self.estado_atual == PARADA and self._comando is None
+        return (self.estado_atual == PARADA and self.dormir_apos is not None and self._comando is None
+                and self._parada_desde is not None and agora - self._parada_desde >= self.dormir_apos)
+
+    def _adiar_gesto(self, agora: float) -> None:
+        self._prox_gesto = max(self._prox_gesto, agora + self.respiro)
+
+    def _tocar(self, out: list[Pedido], agora: float, tag: str, adia: bool = True,
+               pressa: bool | None = None) -> list[Pedido]:
+        out.append(("tocar", tag) if pressa is None else ("tocar", tag, pressa))
+        self._guarda_ate = agora + self.guarda
+        self._livre_desde = agora
+        if adia:
+            self._adiar_gesto(agora)
+        return out
+
+    def _transicao(self, out: list[Pedido], agora: float, tag: str, loop: str) -> list[Pedido]:
+        self._tocar(out, agora, tag, adia=False)
+        out.append(("loop", loop))
+        self.loop = loop
+        return out
+
+    def _desvirar(self, out: list[Pedido], agora: float) -> list[Pedido]:
+        self._olhar_ate = None
+        return self._transicao(out, agora, "desvirar", "idle")
+
+    # ---------------------------------------------------------------- rotinas
+
+    def iniciar_rotina(self, nome: str) -> bool:
+        """Começa a rotina ``nome`` já (prévias, testes): ``noite``, ``pc``, ``parapeito``, ``petala``,
+        ``onigiri``, ``cha`` ou ``voltar``. Ela sai no próximo tick livre, parada no idle."""
+        if nome == "voltar":
+            passos = [("ir", "casa")]
+        else:
+            fn = getattr(self, f"_rotina_{nome}", None)
+            if fn is None:
+                return False
+            passos = fn()
+        self._rotina_nome, self._rotina = nome, list(passos)
+        self._passo_ini = None
+        self.log_rotinas.append((float("nan"), nome))
+        return True
+
+    def _cancelar_rotina(self, agora: float) -> None:
+        if self._rotina_nome:
+            self.log_rotinas.append((agora, f"-{self._rotina_nome}"))
+        self._rotina = None
+        self._rotina_nome = None
+        self._passo_ini = None
+        self._voltar = True
+        self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*VOLTAR_S))
+        self._prox_noite = agora + self.rng.uniform(30.0, 90.0)
+
+    def _escolher_rotina(self, agora: float, lugar: str | None, alcanca) -> tuple[str, list] | None:
+        r, rng = self.rotinas, self.rng
+        anda = "andar" in r
+        if ("fogueira" in r and self.noite_dormir and agora >= self._prox_noite
+                and (anda or lugar == "fogueira")):
+            return "noite", self._rotina_noite()
+        if agora < self._prox_rotina:
+            return None
+        self._prox_rotina = agora + rng.uniform(*self.rotina_s)
+        if self._voltar and lugar != "casa":
+            self._voltar = False
+            if anda and "casa" in alcanca:
+                return "voltar", [("ir", "casa")]
+        self._voltar = False
+        if self.noite_dormir and "fogueira" in r:
+            return None  # de noite, só a fogueira
+        ok = {}
+        for nome, peso in ROTINAS_DIA.items():
+            if nome not in r:
+                continue
+            ponto = "fogueira" if nome == "cha" else nome
+            if nome in ("pc", "parapeito", "cha") and not (anda and ponto in alcanca):
+                continue
+            if nome == "petala" and not self.dia or nome == "cha" and not self.tarde:
+                continue
+            if nome == "onigiri" and self.noite:
+                continue
+            ok[nome] = peso
+        if len(ok) > 1:
+            ok.pop(self._ultima_rotina, None)
+        if not ok:
+            return None
+        nomes = sorted(ok)
+        nome = rng.choices(nomes, weights=[ok[n] for n in nomes])[0]
+        return nome, getattr(self, f"_rotina_{nome}")()
+
+    # cada rotina é uma lista de passos: ("ir", ponto) | ("t", tag, loop de destino) |
+    # ("ficar", (min, max) s ou None, [(tag de vez em quando, (min, max) s)], "dia" = até de manhã)
+    def _rotina_noite(self) -> list:
+        rng = self.rng
+        S = "fogueira:sentada"
+        passos = [("ir", "fogueira"), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S),
+                  ("ficar", (40.0, 120.0), [("fogueira:cochilar", (20.0, 45.0))])]
+        if "cha" in self.rotinas and rng.random() < 0.35:
+            passos += [("t", "comer:cha", S), ("ficar", (10.0, 30.0), [])]
+        passos += [("ficar", (30.0, 90.0), [("fogueira:cochilar", (15.0, 35.0))])]
+        if rng.random() < 0.4:
+            DD = "fogueira:dormindo-deitada"
+            passos += [("t", "fogueira:deitar", DD),
+                       ("ficar", None, [("fogueira:virar-dormindo", (120.0, 360.0))], "dia"),
+                       ("t", "fogueira:erguer", S)]
+        else:
+            DS = "fogueira:dormindo-sentada"
+            passos += [("t", "fogueira:adormecer-sentada", DS), ("ficar", None, [], "dia"),
+                       ("t", "fogueira:acordar", S)]
+        passos += [("ficar", (4.0, 10.0), []), ("t", "fogueira:levantar", "idle-virada"),
+                   ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle"), ("ir", "casa")]
+        return passos
+
+    def _rotina_pc(self) -> list:
+        C, D = "costas2:costas", "costas2:digitando"
+        passos = [("ir", "pc"), ("t", "costas2:virar-costas", C), ("ficar", (2.0, 5.0), [])]
+        for _ in range(self.rng.randint(1, 3)):
+            passos += [("t", "costas2:comecar-digitar", D), ("ficar", (20.0, 60.0), []),
+                       ("t", "costas2:parar-digitar", C), ("ficar", (3.0, 8.0), [])]
+        return passos + [("t", "costas2:desvirar-costas", "idle"), ("ir", "casa")]
+
+    def _rotina_parapeito(self) -> list:
+        return [("ir", "parapeito"), ("t", "virar", "idle-virada"),
+                ("t", "terreno:chegar", "terreno:parapeito"), ("ficar", (30.0, 90.0), []),
+                ("t", "terreno:sair", "idle-virada"), ("ficar", (1.0, 3.0), []),
+                ("t", "desvirar", "idle"), ("ir", "casa")]
+
+    def _rotina_petala(self) -> list:
+        return [("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
+                ("t", "terreno:pegar-petala", "idle-virada"), ("ficar", (1.0, 3.0), []),
+                ("t", "desvirar", "idle")]
+
+    def _rotina_onigiri(self) -> list:
+        return [("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
+                ("t", "comer:onigiri", "idle-virada"), ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle")]
+
+    def _rotina_cha(self) -> list:
+        S = "fogueira:sentada"
+        return [("ir", "fogueira"), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S),
+                ("ficar", (5.0, 15.0), []), ("t", "comer:cha", S), ("ficar", (10.0, 30.0), []),
+                ("t", "fogueira:levantar", "idle-virada"), ("ficar", (1.0, 3.0), []),
+                ("t", "desvirar", "idle"), ("ir", "casa")]
+
+    def _passo_rotina(self, agora: float, oc: bool, lugar: str | None, alcanca) -> list[Pedido] | None:
+        """Anda a rotina; ``None`` = sem rotina (o diretor de sempre segue: piscada, gestos)."""
+        out: list[Pedido] = []
+        if self._rotina is None:
+            if oc or self.estado_atual != PARADA or self.loop != "idle" or self._piscada_extra:
+                return None
+            nova = self._escolher_rotina(agora, lugar, alcanca)
+            if nova is None:
+                return None
+            self._rotina_nome, self._rotina = nova[0], list(nova[1])
+            self._passo_ini = None
+            self.log_rotinas.append((agora, nova[0]))
+        while self._rotina:
+            passo = self._rotina[0]
+            tipo = passo[0]
+            if oc:
+                return out
+            if tipo == "ir":
+                alvo = passo[1]
+                if self._passo_ini is None:
+                    if lugar == alvo:
+                        self._rotina.pop(0)
+                        continue
+                    if alvo not in alcanca or self.loop != "idle":
+                        self._fim_rotina(agora, falhou=True)
+                        return out
+                    self._passo_ini = agora
+                    self._guarda_ate = agora + self.guarda
+                    out.append(("ir", alvo))
+                    return out
+                self._passo_ini = None
+                if lugar != alvo:
+                    self._fim_rotina(agora, falhou=True)
+                    return out
+                self._rotina.pop(0)
+                continue
+            if tipo == "t":
+                _, tag, dest = passo
+                self._rotina.pop(0)
+                self._guarda_ate = agora + self.guarda
+                self._livre_desde = agora
+                out += [("tocar", tag, False), ("loop", dest)]
+                self.loop = dest
+                return out
+            if tipo == "ficar":
+                faixa, extras = passo[1], dict(passo[2])
+                ate = passo[3] if len(passo) > 3 else None
+                if self._passo_ini is None:
+                    self._passo_ini = agora
+                    k = self.ficar_k
+                    self._ficar_fim = agora + self.rng.uniform(*faixa) * k if faixa else float("inf")
+                    self._extra_prox = {t: agora + self.rng.uniform(*iv) * k for t, iv in extras.items()}
+                if agora >= self._ficar_fim or (ate == "dia" and not self.noite_dormir):
+                    self._passo_ini = None
+                    self._rotina.pop(0)
+                    continue
+                for tag, t in self._extra_prox.items():
+                    if agora >= t:
+                        self._extra_prox[tag] = agora + self.rng.uniform(*extras[tag]) * self.ficar_k
+                        self._guarda_ate = agora + self.guarda
+                        return [("tocar", tag, False), ("loop", self.loop)]
+                return out
+            self._rotina.pop(0)  # passo desconhecido
+        self._fim_rotina(agora)
+        return out
+
+    def _fim_rotina(self, agora: float, falhou: bool = False) -> None:
+        if falhou and self._rotina_nome:
+            self.log_rotinas.append((agora, f"!{self._rotina_nome}"))
+        self._ultima_rotina = self._rotina_nome
+        self._rotina = None
+        self._rotina_nome = None
+        self._passo_ini = None
+        self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*self.rotina_s))
+        self._prox_noite = agora + self.rng.uniform(*self.noite_espera)
+        self._prox_piscada = agora + self.rng.uniform(*self.piscada_s)
+        self._adiar_gesto(agora)

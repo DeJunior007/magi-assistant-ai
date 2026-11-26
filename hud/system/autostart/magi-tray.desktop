@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MAGI (bandeja)
+Comment=Ícone do MAGI na bandeja do sistema: abre/fecha o HUD, overlay da Condessa e RGB Sync
+Exec=python3 @HOME@/.local/share/gamerhud/magi_tray.py
+Icon=gamerhud
+X-KDE-autostart-after=panel
+NoDisplay=true

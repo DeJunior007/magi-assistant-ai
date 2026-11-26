@@ -3,6 +3,10 @@
 ele termina (só se foi o vigia que abriu; se você fechar no meio do jogo, ele
 não reabre até o próximo jogo).
 
+O overlay da Condessa nunca fica ligado junto de um jogo: com jogo em andamento o
+vigia derruba o processo (antes de abrir o HUD e de novo se alguém religar) e, se
+derrubou, religa quando o jogo termina.
+
 Detecta jogos da Steam pelo processo `reaper SteamLaunch AppId=N`, o Minecraft pela
 linha de comando do cliente (`java … --gameDir … --assetsDir …`) e qualquer outro jogo
 pelo log em tempo real do MangoHud (o log `java_*` é do TLauncher quando não há cliente).
@@ -13,6 +17,7 @@ e alguma tela ficou presa num print de ~/.cache/gamerhud/stills/ (lido do applet
 leitura), chama `gamerhud.py --restore`, que devolve o plugin do Wallpaper Engine.
 """
 import fcntl
+import glob
 import json
 import os
 import re
@@ -23,8 +28,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUD = os.path.join(HERE, "gamerhud.py")
+OVERLAY = os.path.join(HERE, "condessa_overlay.py")
 CACHE = os.path.expanduser("~/.cache/gamerhud")
 FPS_DIR = os.path.join(CACHE, "fps")
+# MangoHud de apps flatpak (home só leitura no sandbox) — igual ao gamerhud.py
+FLATPAK_FPS_GLOB = os.path.expanduser("~/.var/app/*/cache/gamerhud/fps")
 SETTINGS = os.path.expanduser("~/.config/gamerhud/settings.json")
 PLUGIN_QML = os.path.expanduser(
     "~/.local/share/plasma/wallpapers/com.github.catsout.wallpaperEngineKde/contents/ui/main.qml")
@@ -91,9 +99,15 @@ def minecraft_game():
 
 
 def mango_game():
+    entries = []
+    for folder in [FPS_DIR] + glob.glob(FLATPAK_FPS_GLOB):
+        try:
+            entries.extend(e for e in os.scandir(folder)
+                           if e.name.endswith(".csv") and not e.name.endswith("_summary.csv"))
+        except OSError:
+            pass
     try:
-        newest = max((e for e in os.scandir(FPS_DIR) if e.name.endswith(".csv")),
-                     key=lambda e: e.stat().st_mtime, default=None)
+        newest = max(entries, key=lambda e: e.stat().st_mtime, default=None)
     except OSError:
         return None
     if newest and newest.name.startswith("java_"):
@@ -101,6 +115,38 @@ def mango_game():
     if newest and time.time() - newest.stat().st_mtime < 5:
         return "mango:" + re.sub(r"_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.csv$", "", newest.name)
     return None
+
+
+def overlay_pids():
+    """`python3 …/condessa_overlay.py` sem argumentos (como o padrão do condessa-overlay)."""
+    pids = []
+    for pid, raw in cmdlines():
+        args = raw.rstrip(b"\0").split(b"\0")
+        if (len(args) == 2 and os.path.basename(args[0]).startswith(b"python3")
+                and args[1].endswith(b"/condessa_overlay.py")):
+            pids.append(pid)
+    return pids
+
+
+def kill_overlay():
+    """SIGTERM no overlay da Condessa. True se havia algum rodando."""
+    pids = overlay_pids()
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    return bool(pids)
+
+
+def start_overlay():
+    if overlay_pids():
+        return
+    try:
+        subprocess.Popen(["python3", OVERLAY], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
 
 
 def stuck_stills(path=None):
@@ -166,6 +212,7 @@ def main():
     current = None        # jogo em andamento
     gone_since = None
     child = None          # HUD que o vigia abriu
+    overlay_down = False  # o vigia derrubou o overlay neste jogo: religa no fim
     next_rescue = 0.0     # 0 = já no login
     while True:
         if child and child.poll() is not None:
@@ -178,6 +225,8 @@ def main():
         game = steam_game() or minecraft_game() or mango_game()
         if game:
             gone_since = None
+            if kill_overlay():
+                overlay_down = True
             if game != current:
                 current = game
                 if cfg.get("auto_open", True) and hud_pid() is None:
@@ -194,6 +243,9 @@ def main():
                     except subprocess.TimeoutExpired:
                         pass
                     child = None
+                if overlay_down:
+                    overlay_down = False
+                    start_overlay()
         time.sleep(POLL_S)
 
 

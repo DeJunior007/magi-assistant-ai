@@ -1,0 +1,225 @@
+"""Cartão Noturno no overlay (``tela_cartao.CartaoVivo``, estilo ``cartao``): recomposto em 576×287
+(2 × 2,5 px por célula), o
+quarto pela hora o dia todo, ela sentada acordada e deitada dormindo com a gata, placa do estado real,
+lanterna, galhos e pétalas vivos, e o remendo pixel-idêntico ao cartão refeito."""
+
+from __future__ import annotations
+
+import random
+from datetime import datetime
+
+import numpy as np
+import pytest
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QImage, QPainter
+from wired import tela_base as tb
+from wired import tela_cartao
+
+TARDE = datetime(2026, 11, 9, 15, 3)
+MEIA_NOITE = datetime(2026, 11, 10, 0, 5)
+
+pytestmark = pytest.mark.skipif(not tb.ok("cartao"), reason="sem a arte das telas")
+
+
+def criar(clk, when=MEIA_NOITE, estado="sleeping", largura=576):
+    v = tela_cartao.criar_vivo(random.Random(11), relogio=lambda: clk[0], largura=largura)
+    assert v is not None
+    v.magui = estado
+    v.atualizar(when, clk[0])
+    return v
+
+
+def _alfa(img: QImage) -> np.ndarray:
+    img = img.convertToFormat(QImage.Format.Format_ARGB32)
+    a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine())
+    return a[:, : img.width() * 4].reshape(img.height(), img.width(), 4)[..., 3].copy()
+
+
+def test_tamanho_fixo_e_fundo_transparente_fora_da_arte():
+    v = criar([1000.0])
+    img = v.imagem()
+    assert (img.width(), img.height()) == tela_cartao.TAMANHO_OVERLAY == (576, 287)
+    a = _alfa(img)
+    assert a[0, 0] == 0 and a[286, 0] == 0 and a[286, 575] == 0  # cantos fora da moldura
+    assert a[150, 288] == 255  # o quarto é opaco
+
+
+def test_celula_2_por_2_e_meio_sem_interpolar():
+    """Colunas de 2 px e linhas alternando 2 e 3 px (a proporção 1 : 1,25 da arte), num padrão fixo."""
+    g = criar([1000.0]).c.grade
+    assert [g.x(i + 1) - g.x(i) for i in range(6)] == [2] * 6
+    assert [g.y(j + 1) - g.y(j) for j in range(6)] == [2, 3, 2, 3, 2, 3]
+    assert g.y(115) == 287
+
+
+def test_recomposicao_moldura_e_placas():
+    c = criar([1000.0]).c
+    n = c.cam.np
+    w, h = tela_cartao.OV_CELULAS
+    assert all(a.shape[:2] == (h, w) for a in n.values())
+    mo = n["moldura"][..., 3] > 0
+    meio = w // 2
+    assert mo[h - 4:, meio - 3:meio + 4].any()  # o losango de baixo no meio novo
+    assert mo[:, 0:12].any() and mo[:, w - 12:].any()  # os dois cantos
+    pt, pe = (c.cam.meta["textos"][k]["placa"] for k in ("placa_titulo", "placa_estado"))
+    assert pt[2] < pe[0]  # título à esquerda, estado à direita, sem se cruzar
+    assert (n["placa_titulo"][..., 3] > 0).any() and (n["placa_estado"][..., 3] > 0).any()
+
+
+def test_estado_dela_atores_e_placa():
+    clk = [1000.0]
+    v = criar(clk, MEIA_NOITE, "listening")
+    c = v.c
+    assert (c.condessa.tag, c.gata.tag, c.texto_estado) == ("sentada", "gato-deitado", "OUVINDO")
+    assert c.condessa.kx == 1 and c.condessa.folha.w > 150  # a folha original, em k = 1
+    rs = v.estado("sleeping")  # à noite, dormindo de verdade: deita, a gata dorme junto
+    assert (c.condessa.tag, c.gata.tag, c.texto_estado) == ("dormindo-deitada", "gato-dormindo", "DORMINDO")
+    placa = c.cel(c.cam.meta["textos"]["placa_estado"]["placa"])
+    assert rs and any(r.intersects(placa) for r in rs)
+    assert all(r.width() < 576 for r in rs)  # nunca o cartão inteiro
+    v2 = criar([1000.0], TARDE, "speaking")
+    assert (v2.c.condessa.tag, v2.c.gata.tag, v2.c.texto_estado) == ("sentada", "gato-sentado", "FALANDO")
+
+
+def test_parada_de_dia_fica_sentada_e_cochila_a_tarde():
+    clk = [1000.0]
+    v = criar(clk, TARDE, "sleeping")
+    c = v.c
+    assert (c.condessa.tag, c.texto_estado, c.zz_n) == ("sentada", "DESCANSANDO", 0)
+    c.cochilo_prox = clk[0] + 1.0
+    vistos, rects = [], []
+    for _ in range(150):
+        clk[0] += 0.25
+        rs, _ = v.tick(clk[0])
+        rects += rs
+        vistos.append((c.condessa.tag, c.texto_estado))
+    assert ("cochilar", "COCHILANDO") in vistos and vistos[-1] == ("sentada", "DESCANSANDO")
+    assert "dormindo-deitada" not in {t for t, _ in vistos} and c.zz_n == 0
+    placa = c.cel(c.cam.meta["textos"]["placa_estado"]["placa"])
+    assert any(r.intersects(placa) for r in rects)
+
+
+@pytest.mark.parametrize("tag", ["sentada", "dormindo-deitada"])
+def test_atores_no_chao_e_fora_das_placas(tag):
+    v = criar([1000.0], MEIA_NOITE, "sleeping" if tag != "sentada" else "listening")
+    c = v.c
+    placas = [c.cel(c.cam.meta["textos"][n]["placa"]) for n in ("placa_titulo", "placa_estado")]
+    for ator in (c.condessa, c.gata):
+        f, k = ator.folha, ator.kx
+        for i in range(len(f.tags[ator.tag])):
+            img, off = f.imagem(ator.tag, i, k, k)
+            pos = ator.rect().topLeft() + off
+            a = _alfa(img)
+            ys, xs = np.nonzero(a)
+            pts = {(int(x) + pos.x(), int(y) + pos.y()) for x, y in zip(xs, ys, strict=True)}
+            for pl in placas:
+                assert not any(pl.contains(*p) for p in pts), (ator.tag, i)
+            assert max(y for _, y in pts) < c.grade.y(101)  # pés no chão, acima da moldura de baixo
+            assert min(y for _, y in pts) >= c.grade.y(16)  # abaixo da borda de cima (cabe no teto)
+
+
+def test_quarto_segue_a_hora_o_dia_todo():
+    dia = criar([1000.0], TARDE).c
+    noite = criar([1000.0], MEIA_NOITE).c
+    imgs = {id(o.img) for o in dia.ops()}
+    assert id(dia.dev["lanterna_apagada"][0]) in imgs and not dia.fase.lua
+    imgs = {id(o.img) for o in noite.ops()}
+    assert id(noite.dev["lanterna"][0]) in imgs and noite.fase.lua
+    assert any(id(noite.dev[f"brilho{i}"][0]) in imgs for i in range(3))
+
+
+def test_lanterna_respira_e_tremula_a_noite():
+    clk = [1000.0]
+    v = criar(clk)
+    vistos = set()
+    for _ in range(400):
+        clk[0] += 0.05
+        v.tick(clk[0])
+        vistos.add((v.c.brilho, v.c.fraca))
+    assert {b for b, _ in vistos} == {1, 2} and any(f for _, f in vistos)
+
+
+@pytest.mark.parametrize("largura", [576, 900])
+def test_rajada_mexe_galhos_e_petalas_e_o_remendo_e_identico(largura):
+    clk = [1000.0]
+    v = criar(clk, largura=largura)
+    c = v.c
+    c.vento.rajadas = [tb.Rajada(1002.0, 1.0, 1.2, 3.0, 2.2)]
+    galhos, petalas = set(), set()
+    prazo = clk[0]
+    while clk[0] < 1060.0:
+        clk[0] = prazo
+        antes = v.imagem().copy()
+        rects, prazo = v.tick(clk[0])
+        assert prazo > clk[0]
+        a = antes.copy()
+        p = QPainter(a)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        for r in rects:
+            p.drawImage(r, v.imagem(), r)
+        p.end()
+        assert a == v.imagem()  # nada mudou fora dos retângulos devolvidos
+        galhos |= {b.niveis[0] for b in c.balancos.values()}
+        petalas |= {tuple(x) for x in c.pet}
+    assert galhos >= {-1, 1}  # ±1 célula
+    assert len(petalas) > len(c.petalas)  # alguma pétala saiu do lugar
+    remendada = v.imagem().copy()
+    v._compor([v.imagem().rect()])
+    assert remendada == v.imagem()
+
+
+def test_zz_so_dormindo():
+    clk = [1000.0]
+    v = criar(clk)
+    vistos = []
+    for _ in range(40):
+        clk[0] += 0.3
+        v.tick(clk[0])
+        vistos.append(v.c.zz_n)
+    assert set(vistos) == {0, 1, 2, 3}
+    v.estado("listening")
+    assert v.c.zz_n == 0
+
+
+def test_hora_nova_refaz_so_quando_o_degrau_muda():
+    clk = [1000.0]
+    v = criar(clk, TARDE)
+    assert v.atualizar(TARDE.replace(minute=4), clk[0]) == []  # mesmo degrau
+    assert v.atualizar(MEIA_NOITE, clk[0]) == [QRect(0, 0, 576, 287)]
+
+
+@pytest.mark.parametrize("largura", [288, 360, 900, 1152])
+def test_tamanho_livre_mantem_a_proporcao(largura):
+    v = criar([1000.0], largura=largura)
+    img = v.imagem()
+    assert img.width() == largura and abs(img.height() - largura * 287 / 576) <= 1.0
+    g = v.c.grade
+    larg = {g.x(i + 1) - g.x(i) for i in range(288)}
+    alt = {g.y(j + 1) - g.y(j) for j in range(115)}
+    assert max(larg) - min(larg) <= 1 and max(alt) - min(alt) <= 1  # blocos inteiros arredondados
+    assert abs(v.c.condessa.kx - largura / 576) < 1e-9  # os atores na mesma escala
+
+
+def _cores(img: QImage, fora: list[QRect]) -> set[int]:
+    img = img.convertToFormat(QImage.Format.Format_ARGB32)
+    a = np.frombuffer(img.constBits(), np.uint32, count=img.width() * img.height()).reshape(
+        img.height(), img.width()).copy()
+    for r in fora:
+        a[r.top():r.bottom() + 1, r.left():r.right() + 1] = 0
+    return set(np.unique(a).tolist())
+
+
+def test_outro_tamanho_nao_cria_cor_nova():
+    """Ampliar/reduzir é só repetir/pular pixels: nenhuma cor nova fora dos textos das placas."""
+    cores = []
+    for largura in (576, 900, 360):
+        v = criar([1000.0], largura=largura)
+        textos = [v._rect_celulas(k) for k in ("placa_titulo", "placa_estado")]
+        cores.append(_cores(v.imagem(), textos))
+    assert cores[1] <= cores[0] and cores[2] <= cores[0]
+
+
+def test_redimensionar_refaz_so_quando_muda():
+    v = criar([1000.0])
+    assert v.redimensionar(576) is False
+    assert v.redimensionar(700) is True and v.imagem().width() == 700

@@ -1,0 +1,304 @@
+"""Copia as folhas novas da Condessa (onda 2) e da gata Ayanami para ``hud/images/condessa/<tema>/``.
+
+Uso::
+
+    .venv/bin/python hud/tools/condessa_temas.py [--origem ~/Documentos/condessa-pet/pixel-art/aseprite]
+
+Lê cada tema exportado do Aseprite (formatos diferentes: json-array do Aseprite na fogueira; ``quadro``/
+``tags``/``quadros`` com tira horizontal nos outros; folha em grade na gata) e grava, para cada um, um
+par ``<tema>-sheet.png`` + ``<tema>-sheet.json`` **no formato json-array do Aseprite** (o mesmo da folha
+oficial; ``sprites.Folha.carregar`` lê direto), com:
+
+- ``frames[i].frame`` (recorte na PNG; quadros idênticos pixel a pixel dividem o mesmo recorte),
+  ``frames[i].duration`` (ms) e ``meta.frameTags`` (nomes originais, sem namespace: o ator põe
+  ``tema:`` na frente);
+- ``frames[i].ref`` = **ponto de encaixe** do quadro no canvas dele: o ponto que o ator cola na posição
+  dela no palco (x do corpo, linha do chão). Na folha oficial é (79, 255) (centro dos pixels opacos do
+  idle 7 e a linha logo abaixo das botas; ``condessa_ator._ancora``). Aqui ele é **calibrado pixel a
+  pixel** contra a folha oficial (o ``apoio`` dos JSON de origem não usa a mesma convenção em todos os
+  temas: 73, 90 ou 107 para o mesmo still):
+
+  - fogueira: ``sentar[0]`` é o idle-virada 7 da oficial (só muda o RGB de pixels transparentes);
+  - costas2: ``virar-costas[0]`` é a ``piscada[0]`` oficial; expr2: o fim de cada tag é o idle 6;
+  - terreno e comer não têm quadro em comum com a oficial (as poses de entrada são outras: o diretor
+    passa por um dissolve pontilhado, ver ``condessa_ator``): o encaixe alinha a cabeça (centro dos
+    pixels opacos nas 40 linhas de cima) com a do idle-virada 7 (ou, no chá, com a da ``sentada`` da
+    fogueira) e o chão com a linha abaixo dos pés. Dentro de cada grupo de tags encadeadas o canvas não
+    se mexe (o parapeito troca o apoio dos pés no meio do ``chegar``, mas a cabeça fica: o ref é um só);
+- ``meta.magi``: o que mais o HUD usa (fogo e luz da fogueira e parapeito, relativos ao ref; repousos;
+  de onde veio; SHA-256 das origens).
+
+Nada é reamostrado: os quadros são copiados pixel a pixel (o ator cola 1:1 em pixel inteiro).
+Não mexe na origem (só leitura).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import shutil
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+RAIZ = Path(__file__).resolve().parents[2]
+DESTINO = RAIZ / "hud" / "images" / "condessa"
+ORIGEM = Path.home() / "Documentos" / "condessa-pet" / "pixel-art" / "aseprite"
+OFICIAL = DESTINO / "condessa-sheet.json"
+REF_OFICIAL = (79, 255)
+LARGURA_MAX = 4096  # largura máxima da grade da PNG
+
+
+# ---------------------------------------------------------------- leitura
+
+
+def _rgba(path: Path) -> np.ndarray:
+    return np.array(Image.open(path).convert("RGBA"))
+
+
+def _oficial() -> tuple[list[np.ndarray], dict[str, tuple[int, int]]]:
+    d = json.loads(OFICIAL.read_text(encoding="utf-8"))
+    im = _rgba(OFICIAL.parent / d["meta"]["image"])
+    frs = []
+    for f in d["frames"]:
+        r = f["frame"]
+        frs.append(im[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]])
+    return frs, {t["name"]: (t["from"], t["to"]) for t in d["meta"]["frameTags"]}
+
+
+def _tira(png: Path, w: int, n: int) -> list[np.ndarray]:
+    im = _rgba(png)
+    return [im[:, i * w:(i + 1) * w].copy() for i in range(n)]
+
+
+def _sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _limpo(a: np.ndarray) -> np.ndarray:
+    """RGB zerado onde é transparente (o Aseprite guarda lixo de cor em alfa 0)."""
+    a = a.copy()
+    a[a[..., 3] == 0] = 0
+    return a
+
+
+def _bbox(a: np.ndarray) -> tuple[int, int, int, int]:
+    ys, xs = np.nonzero(a[..., 3])
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def _desloc_identico(ref: np.ndarray, q: np.ndarray) -> tuple[int, int]:
+    """(dx, dy) tal que ``q`` = ``ref`` colado em (dx, dy) do canvas de ``q`` (pixels opacos iguais)."""
+    br, bq = _bbox(ref), _bbox(q)
+    dx, dy = bq[0] - br[0], bq[1] - br[1]
+    a = _limpo(ref)[br[1]:br[3], br[0]:br[2]]
+    b = _limpo(q)[bq[1]:bq[3], bq[0]:bq[2]]
+    if a.shape != b.shape or not np.array_equal(a, b):
+        raise ValueError("os quadros de calibração não são idênticos")
+    return dx, dy
+
+
+def _cabeca_x(a: np.ndarray, linhas: int = 40) -> float:
+    x0, y0, _, _ = _bbox(a)
+    ys, xs = np.nonzero(a[y0:y0 + linhas, :, 3])
+    return float(xs.mean())
+
+
+def _ref_pela_cabeca(q: np.ndarray, base: np.ndarray, ref_base: tuple[int, int]) -> tuple[int, int]:
+    """Ref de ``q`` alinhando a cabeça com a de ``base`` (que tem ``ref_base``) e o chão com os pés."""
+    dx = _cabeca_x(q) - _cabeca_x(base)
+    return int(round(ref_base[0] + dx)), _bbox(q)[3]
+
+
+# ---------------------------------------------------------------- gravação
+
+
+def _gravar(tema: str, quadros: list[np.ndarray], durs: list[int], refs: list[tuple[int, int]],
+            tags: dict[str, tuple[int, int]], extra: dict) -> Path:
+    pasta = DESTINO / tema
+    pasta.mkdir(parents=True, exist_ok=True)
+    w = max(q.shape[1] for q in quadros)
+    h = max(q.shape[0] for q in quadros)
+    unicos: dict[bytes, int] = {}
+    idx = []
+    for q in quadros:
+        k = _limpo(q).tobytes() + bytes(str(q.shape), "ascii")
+        if k not in unicos:
+            unicos[k] = len(unicos)
+        idx.append(unicos[k])
+    n = len(unicos)
+    cols = max(1, min(n, LARGURA_MAX // w))
+    rows = math.ceil(n / cols)
+    folha = np.zeros((rows * h, cols * w, 4), np.uint8)
+    pos = {}
+    for q, u in zip(quadros, idx, strict=True):
+        if u in pos:
+            continue
+        x, y = (u % cols) * w, (u // cols) * h
+        folha[y:y + q.shape[0], x:x + q.shape[1]] = _limpo(q)
+        pos[u] = (x, y)
+    png = pasta / f"{tema}-sheet.png"
+    Image.fromarray(folha).save(png, optimize=True)
+    frames = []
+    for q, u, d, r in zip(quadros, idx, durs, refs, strict=True):
+        x, y = pos[u]
+        hh, ww = q.shape[:2]
+        frames.append({"frame": {"x": x, "y": y, "w": ww, "h": hh}, "sourceSize": {"w": ww, "h": hh},
+                       "trimmed": False, "duration": int(d), "ref": [int(r[0]), int(r[1])]})
+    js = {"frames": frames,
+          "meta": {"app": "hud/tools/condessa_temas.py", "image": png.name, "format": "RGBA8888",
+                   "size": {"w": int(folha.shape[1]), "h": int(folha.shape[0])},
+                   "frameTags": [{"name": k, "from": a, "to": b, "direction": "forward"}
+                                 for k, (a, b) in tags.items()],
+                   "magi": extra}}
+    out = pasta / f"{tema}-sheet.json"
+    out.write_text(json.dumps(js, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return out
+
+
+# ---------------------------------------------------------------- temas
+
+
+def fogueira(org: Path, of, oft) -> dict:
+    src = org / "fogueira"
+    d = json.loads((src / "fogueira-sheet.json").read_text(encoding="utf-8"))
+    w = d["frames"][0]["frame"]["w"]
+    qs = _tira(src / "fogueira-sheet.png", w, len(d["frames"]))
+    tags = {t["name"]: (t["from"], t["to"]) for t in d["meta"]["frameTags"]}
+    vir7 = of[oft["idle-virada"][0] + 7]
+    dx, dy = _desloc_identico(vir7, qs[tags["sentar"][0]])
+    ref = (REF_OFICIAL[0] + dx, REF_OFICIAL[1] + dy)
+    c = d["condessa"]
+    ap = c["apoio"]
+    fg = c["fogueira"]
+    rel = (ap["x"] - ref[0], ap["y"] - ref[1])  # apoio de origem → ref
+    fogo = {"sprite": "fogo-sheet.png", "json": "fogo-sheet.json",
+            "canto_rel_ref": [fg["canto_sup_esq_rel_apoio"]["x"] + rel[0],
+                              fg["canto_sup_esq_rel_apoio"]["y"] + rel[1]],
+            "luz": "fogo-luz-sheet.png", "luz_json": "fogo-luz-sheet.json",
+            "luz_canto_rel_ref": [fg["luz_canto_sup_esq_rel_apoio"]["x"] + rel[0],
+                                  fg["luz_canto_sup_esq_rel_apoio"]["y"] + rel[1]],
+            "luz_modo": "screen"}
+    pasta = DESTINO / "fogueira"
+    pasta.mkdir(parents=True, exist_ok=True)
+    for nome in ("fogo-sheet.png", "fogo-sheet.json", "fogo-luz-sheet.png", "fogo-luz-sheet.json"):
+        shutil.copyfile(src / nome, pasta / nome)
+    extra = {"origem": "fogueira/fogueira-sheet.{png,json}", "loops": c["loops"], "repousos": c["repouso"],
+             "fogo": fogo,
+             "sha256": {n: _sha(src / n) for n in ("fogueira-sheet.png", "fogueira-sheet.json")}}
+    _gravar("fogueira", qs, [f["duration"] for f in d["frames"]], [ref] * len(qs), tags, extra)
+    return {"ref": ref}
+
+
+def _simples(org: Path, tema: str, js: str, png: str):
+    d = json.loads((org / tema / js).read_text(encoding="utf-8"))
+    w, _h = d["quadro"]
+    qs = _tira(org / tema / png, w, len(d["quadros"]))
+    tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
+    return d, qs, tags
+
+
+def costas2(org: Path, of, oft) -> dict:
+    d, qs, tags = _simples(org, "costas2", "costas2.json", "costas2-sheet.png")
+    dx, dy = _desloc_identico(of[oft["piscada"][0]], qs[tags["virar-costas"][0]])
+    ref = (REF_OFICIAL[0] + dx, REF_OFICIAL[1] + dy)
+    extra = {"origem": "costas2/costas2-sheet.png + costas2.json",
+             "loops": ["costas", "digitando"],
+             "repousos": {"idle7": "virar-costas entra no lugar do idle 7; desvirar-costas devolve ao idle 7",
+                          "costas": "1º de costas (o loop)", "digitando": "1º de digitando (o loop)"},
+             "sha256": {n: _sha(org / "costas2" / n) for n in ("costas2.json", "costas2-sheet.png")}}
+    _gravar("costas2", qs, [q["ms"] for q in d["quadros"]], [ref] * len(qs), tags, extra)
+    return {"ref": ref}
+
+
+def expr2(org: Path, of, oft) -> dict:
+    d, qs, tags = _simples(org, "expr2", "expr2-sheet.json", "expr2-sheet.png")
+    dx, dy = _desloc_identico(of[oft["idle"][0] + 6], qs[tags["rindo"][1]])
+    ref = (REF_OFICIAL[0] + dx, REF_OFICIAL[1] + dy)
+    extra = {"origem": "expr2/expr2-sheet.{png,json}",
+             "repousos": {"idle7": "cada tag entra no lugar do idle 7 e devolve ao idle 7 "
+                                   "(o último quadro é o idle 6)"},
+             "sha256": {n: _sha(org / "expr2" / n) for n in ("expr2-sheet.json", "expr2-sheet.png")}}
+    _gravar("expr2", qs, [q["ms"] for q in d["quadros"]], [ref] * len(qs), tags, extra)
+    return {"ref": ref}
+
+
+def terreno(org: Path, of, oft) -> dict:
+    d, qs, tags = _simples(org, "terreno", "terreno-sheet.json", "terreno-sheet.png")
+    vir7 = of[oft["idle-virada"][0] + 7]
+    ref_par = _ref_pela_cabeca(qs[tags["parapeito-chegar"][0]], vir7, REF_OFICIAL)
+    ref_pet = _ref_pela_cabeca(qs[tags["petala"][0]], vir7, REF_OFICIAL)
+    refs = []
+    for q in d["quadros"]:
+        refs.append(ref_pet if q["tag"] == "petala" else ref_par)
+    cen = d["cenario"]
+    pasta = DESTINO / "terreno"
+    pasta.mkdir(parents=True, exist_ok=True)
+    par = {}
+    for nome, c in cen.items():
+        shutil.copyfile(org / "terreno" / c["arquivo"], pasta / c["arquivo"])
+        par[nome] = {"arquivo": c["arquivo"], "canto_rel_ref": [c["x"] - ref_par[0], c["y"] - ref_par[1]],
+                     "atras_dela": c["atras_dela"]}
+    extra = {"origem": "terreno/terreno-sheet.{png,json}", "loops": ["parapeito"],
+             "repousos": {"chegando": "1º de parapeito-chegar = último de parapeito-sair "
+                                      "(sem par na folha oficial)",
+                          "parapeito": "1º de parapeito (o loop)",
+                          "petala": "1º e último de petala (sem par na folha oficial)"},
+             "parapeito": par,
+             "sha256": {n: _sha(org / "terreno" / n) for n in ("terreno-sheet.json", "terreno-sheet.png")}}
+    _gravar("terreno", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
+    return {"ref_parapeito": ref_par, "ref_petala": ref_pet}
+
+
+def comer(org: Path, of, oft, fog: dict) -> dict:
+    d, qs, tags = _simples(org, "comer", "comer-sheet.json", "comer-sheet.png")
+    vir7 = of[oft["idle-virada"][0] + 7]
+    ref_oni = _ref_pela_cabeca(qs[tags["comer-onigiri"][0]], vir7, REF_OFICIAL)
+    fd = json.loads((DESTINO / "fogueira" / "fogueira-sheet.json").read_text(encoding="utf-8"))
+    fim = _rgba(DESTINO / "fogueira" / "fogueira-sheet.png")
+    sentada = next(t for t in fd["meta"]["frameTags"] if t["name"] == "sentada")
+    fr = fd["frames"][sentada["from"]]["frame"]
+    q_sent = fim[fr["y"]:fr["y"] + fr["h"], fr["x"]:fr["x"] + fr["w"]]
+    ref_cha = _ref_pela_cabeca(qs[tags["tomar-cha"][0]], q_sent, tuple(fog["ref"]))
+    refs = [ref_cha if q["tag"] in ("tomar-cha", "cha-segurar") else ref_oni for q in d["quadros"]]
+    extra = {"origem": "comer/comer-sheet.{png,json}", "loops": ["comer-mastigar", "cha-segurar"],
+             "repousos": {"onigiri": "1º e último de comer-onigiri (em pé, 3/4; sem par na folha oficial)",
+                          "cha": "1º de tomar-cha e cha-segurar (sentada; sem par na folha oficial)"},
+             "sha256": {n: _sha(org / "comer" / n) for n in ("comer-sheet.json", "comer-sheet.png")}}
+    _gravar("comer", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
+    return {"ref_onigiri": ref_oni, "ref_cha": ref_cha}
+
+
+def gato(org: Path) -> dict:
+    d = json.loads((org / "gato" / "gato.json").read_text(encoding="utf-8"))
+    im = _rgba(org / "gato" / d["imagem"])
+    qs = [im[q["y"]:q["y"] + q["h"], q["x"]:q["x"] + q["w"]].copy() for q in d["quadros"]]
+    tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
+    refs = [tuple(q["apoio"]) for q in d["quadros"]]
+    extra = {"origem": "gato/gato-sheet.png + gato.json (a gata Ayanami)", "repousos": d["repousos"],
+             "nota": "o andar (gato-andar*) ainda vai ser refeito: o HUD não usa",
+             "sha256": {n: _sha(org / "gato" / n) for n in ("gato.json", d["imagem"])}}
+    _gravar("gato", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
+    return {"ref": refs[0]}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--origem", type=Path, default=ORIGEM)
+    a = ap.parse_args()
+    of, oft = _oficial()
+    out = {"fogueira": fogueira(a.origem, of, oft)}
+    out["costas2"] = costas2(a.origem, of, oft)
+    out["expr2"] = expr2(a.origem, of, oft)
+    out["terreno"] = terreno(a.origem, of, oft)
+    out["comer"] = comer(a.origem, of, oft, out["fogueira"])
+    out["gato"] = gato(a.origem)
+    for k, v in out.items():
+        print(f"{k:9s} {v}")
+
+
+if __name__ == "__main__":
+    main()
