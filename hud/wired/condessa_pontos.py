@@ -31,8 +31,11 @@ Elementos (``palco.Elemento``), criados pelo ator (``CondessaAtor.elementos()``)
   tampo atrás dela ("frente") e o friso, o fuste e o plinto na frente dela ("cima");
 - ``Gata`` (camada "frente", ou "cima" se estiver num piso mais baixo que o dela): a Ayanami, com o
   player próprio (``sprites.Player``) e um cérebro simples (sentada; às vezes deita, enrola e dorme, mais
-  à noite). Ela não anda (o andar dela vai ser refeito): quando a Condessa fica muito tempo longe, ela
-  levanta, espreguiça e some num dissolve; reaparece (dissolve) no lugar dela perto da Condessa e senta.
+  à noite). No mesmo andar ela não anda: quando a Condessa fica muito tempo longe, ela levanta,
+  espreguiça e some num dissolve; reaparece (dissolve) no lugar dela perto da Condessa e senta. Com a borda
+  ``"esquerda"`` (o santuário, D9, C5), quando a Condessa troca de andar a gata **não** usa a escada:
+  levanta, anda (``gato-andar``) até a borda esquerda e some atrás dos painéis; depois entra andando pela
+  borda esquerda do outro andar (o andar espelhado) até o lugar dela e senta.
 """
 
 from __future__ import annotations
@@ -49,8 +52,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 
 from . import geometria as _geo
 from . import palco
-from .folhas import VAZIO, Montador, Quadros, com_dur, ponte
-from .geometria import Frente, Geometria
+from .folhas import VAZIO, Montador, Quadros, com_dur, espelhar, ponte
+from .geometria import Borda, Frente, Geometria
 from .sprites import Folha, Player, Regra
 
 log = logging.getLogger(__name__)
@@ -76,6 +79,8 @@ GATA_PONTOS: dict[str, tuple[float, str]] = dict(GEO.gata_pontos)
 GATA_LONGE = 220.0  # base 1920: mais longe que isso da Condessa, a gata "não está perto"
 GATA_LONGE_S = 45.0  # a Condessa parada longe dela esse tempo: a gata sai e reaparece perto
 GATA_SURGE_S = 6.0  # a Condessa parada no ponto novo esse tempo: a gata aparece
+GATA_TROCA_S = 3.0  # (borda "esquerda") a Condessa parada no outro andar esse tempo: a gata sai pela borda
+GATA_VEL = 45.0  # base 1920 por segundo andando (o ciclo ``gato-andar``: 4 quadros de 160 ms)
 FOGO_PASSOS = 4
 FOGO_PASSO_S = 0.4
 
@@ -481,6 +486,12 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None) -> tuple[Folha,
     # sair: a pata da frente volta (dissolve curto entre as duas poses em pé), espreguiça e some
     m.add_tag("gato:sair", ponte(em_pe_l, esp[0], 2, 80) + esp + ponte(esp[-1], VAZIO, FOGO_PASSOS - 1, 120))
     m.add_tag("gato:entrar", ponte(VAZIO, em_pe, FOGO_PASSOS - 1, 120))
+    # (C5) andar até a borda esquerda e entrar por ela: a folha anda para a esquerda; à direita, o espelho
+    andar, comecar, parar = T("gato-andar"), T("gato-andar-comecar"), T("gato-andar-parar")
+    m.add_tag("gato:andar", andar)
+    m.add_tag("gato:andar-d", [espelhar(q) for q in andar])
+    m.add_tag("gato:partir", ponte(em_pe_l, comecar[0], 2, 80) + comecar)
+    m.add_tag("gato:chegar-d", [espelhar(q) for q in parar] + ponte(espelhar(parar[-1]), em_pe, 2, 80))
     regras = {
         "gato:sentar": Regra(de={"gato:em-pe": "gato:sentado"}, quadro_entrada=0, quadro_saida=0),
         "gato:levantar": Regra(de={"gato:sentado": "gato:em-pe-l"}, quadro_entrada=0, quadro_saida=0),
@@ -490,8 +501,11 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None) -> tuple[Folha,
         "gato:acordar": Regra(de={"gato:dormindo": "gato:deitado"}, quadro_entrada=0, quadro_saida=0),
         "gato:sair": Regra(de={"gato:em-pe-l": "gato:fora"}, quadro_entrada=0, quadro_saida=0),
         "gato:entrar": Regra(de={"gato:fora": "gato:em-pe"}, quadro_entrada=0, quadro_saida=0),
+        "gato:partir": Regra(de={"gato:em-pe-l": "gato:andar"}, quadro_entrada=0, quadro_saida=0),
+        "gato:chegar-d": Regra(de={"gato:andar-d": "gato:em-pe"}, quadro_entrada=0, quadro_saida=0),
     }
-    loops = {"gato:sentado", "gato:deitado", "gato:dormindo", "gato:em-pe", "gato:em-pe-l", "gato:fora"}
+    loops = {"gato:sentado", "gato:deitado", "gato:dormindo", "gato:em-pe", "gato:em-pe-l", "gato:fora",
+             "gato:andar", "gato:andar-d"}
     # a desconfiança do Pikachu (folha ao lado da dele, fora do repositório): sentada → arrepia/chia → senta
     extra = GATO_EXTRA_JSON if extra_json is None else extra_json
     if extra.exists():
@@ -519,6 +533,12 @@ class Gata:
         self.player = Player(self.folha, regras=regras, loop_inicial="gato:sentado")
         self.player.iniciar(0.0)
         self.x, self.piso = geo.gata_pontos[geo.casa]
+        #: por onde ela sai e entra (palco antigo: o dissolve; santuário: a borda esquerda, C5)
+        self.borda = geo.bordas.get("gata", Borda("dissolve"))
+        self._alvo_x: float | None = None  # andando até aqui (no piso em que está)
+        self._pela_borda = False  # levantando para sair pela borda (troca de andar)
+        self._fora_pela_borda = False  # saiu pela borda: volta entrando por ela
+        self._t_mono: float | None = None
         self._iniciado = False
         self._prox = 0.0  # próxima decisão do cérebro
         self._longe_desde: float | None = None
@@ -559,9 +579,35 @@ class Gata:
         self._prox = max(self._prox, ms / 1000.0 + 20)
         return True
 
+    @property
+    def _esquerda(self) -> bool:
+        return self.borda.tipo == "esquerda" and self.borda.x is not None
+
+    @property
+    def andando(self) -> bool:
+        return self._alvo_x is not None
+
+    def _mover(self, mono: float, dt: float) -> None:
+        """Anda até ``_alvo_x``: na borda some (atrás dos painéis); no lugar dela para e fica em pé."""
+        p = self.player
+        if self._alvo_x is None or p.ocupado():
+            return
+        passo, alvo = GATA_VEL * dt, self._alvo_x
+        if abs(alvo - self.x) > passo:
+            self.x += passo if alvo > self.x else -passo
+            return
+        self.x, self._alvo_x = alvo, None
+        ms = mono * 1000.0
+        if p.loop_final == "gato:andar-d":  # entrou: para, fica em pé (e o cérebro senta)
+            p.tocar("gato:chegar-d", ms, loop=False, destino="gato:em-pe")
+            self._prox = mono
+        else:  # na borda: atrás dos painéis
+            p.tocar("gato:fora", ms, loop=True)
+            self._fora_pela_borda = True
+
     def _cerebro(self, mono: float) -> None:
         p = self.player
-        if p.ocupado():
+        if p.ocupado() or self._alvo_x is not None:
             return
         x_dela, piso_dela = self.ator.posicao
         lugar = self.ator.lugar
@@ -572,11 +618,32 @@ class Gata:
             self._ponto_dela, self._ponto_desde = chave, mono
         parada_ha = mono - self._ponto_desde if lugar is not None else 0.0
         gp = self.geo.gata_pontos
-        if estado == "gato:fora":  # a borda dela é o dissolve: some e reaparece no lugar
+        ms = mono * 1000.0
+        if estado == "gato:fora":  # some e reaparece no lugar (dissolve), ou entra pela borda esquerda
             if lugar in gp and parada_ha >= GATA_SURGE_S:
-                self.x, self.piso = gp[lugar]
+                alvo = gp[lugar]
+                if self._esquerda and (self._fora_pela_borda or alvo[1] != self.piso):
+                    self.x, self.piso, self._alvo_x = self.borda.x, alvo[1], alvo[0]
+                    self._fora_pela_borda = False
+                    p.tocar("gato:andar-d", ms, loop=True)
+                    return
+                self.x, self.piso = alvo
                 self._ir("gato:sentado")  # entrar → em pé → sentar
                 self._prox = mono + self.rng.uniform(30, 90)
+            return
+        if self._pela_borda:  # (borda "esquerda") de pé: começa a andar até a borda
+            if estado == "gato:em-pe-l":
+                self._pela_borda = False
+                self._alvo_x = self.borda.x
+                p.tocar("gato:partir", ms, loop=False, destino="gato:andar")
+            else:
+                self._ir("gato:em-pe-l")
+            return
+        if (self._esquerda and lugar in gp and gp[lugar][1] != self.piso and piso_dela != self.piso
+                and parada_ha >= GATA_TROCA_S):
+            # ela trocou de andar (pela escada): a gata sai pela esquerda e entra pela esquerda do outro
+            self._pela_borda, self._longe_desde = True, None
+            self._ir("gato:em-pe-l")  # (acorda, ergue,) levanta
             return
         longe = piso_dela != self.piso or abs(x_dela - self.x) > GATA_LONGE
         if longe and lugar is not None and lugar in gp and gp[lugar] != (self.x, self.piso):
@@ -619,11 +686,14 @@ class Gata:
     def tick(self, mono: float, sky) -> tuple[bool, float]:
         ms = mono * 1000.0
         self._t_ms = ms
+        dt = 0.0 if self._t_mono is None else max(0.0, min(0.5, mono - self._t_mono))
+        self._t_mono = mono
         if not self._iniciado:
             self._iniciado = True
             self.player.iniciar(ms)
             self._prox = mono + self.rng.uniform(30, 90)
         self._cerebro(mono)
+        self._mover(mono, dt)
         self.player.avancar(ms)
         s, o = self.ator.escala_atual
         r = rect_base(self.disp(s, o), s, o)
@@ -632,7 +702,10 @@ class Gata:
         self._visto = visto
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
         self._rect_antes = r
-        return mudou, min(self.player.proximo_ms() / 1000.0, mono + 1.0)
+        prazo = min(self.player.proximo_ms() / 1000.0, mono + 1.0)
+        if self._alvo_x is not None:
+            prazo = min(prazo, mono + 1 / 30)  # andando: ~30 quadros por segundo de posição
+        return mudou, prazo
 
     def rects(self) -> list[QRectF]:
         if self._rects:

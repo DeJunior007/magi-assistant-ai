@@ -78,6 +78,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QImage, QPainter
 
@@ -85,7 +86,7 @@ from . import condessa_pontos as pontos
 from . import palco
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
-from .geometria import Geometria, TrocaBastidor, TrocaEscada
+from .geometria import Geometria, TrocaBastidor, TrocaEscada, balao_rect
 from .sprites import LOOPS, REGRAS, Folha, Player, Regra, equivalencias
 
 log = logging.getLogger(__name__)
@@ -115,6 +116,27 @@ PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terr
 #: ficam de fora do sorteio até haver quadros de ponte desenhados; ``MAGI_CONDESSA_PONTES=1`` liga
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
+
+
+#: (C5, I5) a cabeça dela: a faixa de cima da silhueta do quadro, com esta fração da altura do idle
+CABECA_FRACAO = 0.24
+
+
+def _faixa_de_cima(img: QImage, banda: int) -> tuple[int, int, int, int] | None:
+    """(x0, y0, x1, y1) dos pixels opacos nas ``banda`` linhas a partir do topo opaco do quadro (a cabeça)."""
+    a = img.convertToFormat(QImage.Format.Format_ARGB32)
+    w, h = a.width(), a.height()
+    if w == 0 or h == 0:
+        return None
+    arr = np.frombuffer(a.constBits(), np.uint8, a.sizeInBytes()).reshape(h, a.bytesPerLine())
+    opaco = arr[:, :w * 4].reshape(h, w, 4)[..., 3] > 0
+    linhas = np.flatnonzero(opaco.any(axis=1))
+    if not len(linhas):
+        return None
+    y0 = int(linhas[0])
+    y1 = min(h, y0 + banda)
+    cols = np.flatnonzero(opaco[y0:y1].any(axis=0))
+    return int(cols[0]), y0, int(cols[-1]) + 1, y1
 
 
 def _ancora(img: QImage) -> tuple[float, int, int, int]:
@@ -437,6 +459,10 @@ class CondessaAtor:
         self._rects: list[QRectF] = []
         self.pinturas = 0
         self._elementos: list | None = None
+        #: (I5) tamanho do balão de fala (base 1920; a tela pode trocar) e o último lugar dele fora da escada
+        self.balao_tam = (palco.BALAO.width(), palco.BALAO.height())
+        self._balao_fixo: tuple[float, float, float, float] | None = None
+        self._faixas: dict[int, tuple[int, int, int, int] | None] = {}
 
     # ---------------------------------------------------------------- o que existe
 
@@ -861,6 +887,42 @@ class CondessaAtor:
         pt = self._escada_ponto(s, origem) if self._escada is not None else None
         px, py = pt or pontos.disp(self._x, self.geo.pisos[self._piso], s, origem)
         return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
+
+    def cabeca_rect(self) -> tuple[float, float, float, float] | None:
+        """A cabeça dela no quadro atual (x, y, w, h na base 1920, na escala da última pintura): a faixa de
+        cima da silhueta (``CABECA_FRACAO`` da altura do idle). ``None`` num quadro vazio."""
+        s, o = self._escala, self._origem
+        i = self.player.indice
+        if i not in self._faixas:
+            banda = max(1, round(self._altura * CABECA_FRACAO))
+            self._faixas[i] = _faixa_de_cima(self.quadros.imagem(i), banda)
+        f = self._faixas[i]
+        if f is None:
+            return None
+        q = self.folha.quadros[i]
+        d = self.rect_dispositivo(s, o)
+        kx, ky = d.width() / max(1, q.w), d.height() / max(1, q.h)
+        r = QRect(d.x() + round(f[0] * kx), d.y() + round(f[1] * ky), round((f[2] - f[0]) * kx),
+                  round((f[3] - f[1]) * ky))
+        b = pontos.rect_base(r, s, o)
+        return b.x(), b.y(), b.width(), b.height()
+
+    @property
+    def balao_rect(self) -> tuple[float, float, float, float]:
+        """Onde o balão de fala fica (x, y, w, h na base 1920; a tela desenha). No palco antigo (sem
+        ``geo.balao``), o fixo ``palco.BALAO``. No santuário (I5), acima da cabeça dela, preso à área livre
+        (``geometria.balao_rect``); na escada, no último lugar fixo de antes do lance."""
+        g = self.geo
+        if g.balao is None:
+            b = palco.BALAO
+            return b.x(), b.y(), b.width(), b.height()
+        if self._escada is None or self._balao_fixo is None:
+            c = self.cabeca_rect()
+            if c is None:
+                r = self._rect_base()
+                c = (r.x(), r.y(), r.width(), 0.0)
+            self._balao_fixo = balao_rect(c, self.balao_tam, g.balao, g.balao_folga)
+        return self._balao_fixo
 
     def imagem_atual(self) -> QImage:
         return self.quadros.imagem(self.player.indice)

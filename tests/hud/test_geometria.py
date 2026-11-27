@@ -226,7 +226,9 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
     assert set(SANT.gata_pontos) == set(SANT.pontos) == set(SANT.pikachu_pontos)
     for pet in ("gata", "pikachu"):
         b = SANT.bordas[pet]
-        assert b.tipo == "esquerda" and b.x == sp.base(sp.BORDA_ESQ) and set(b.pisos) == {"baixo", "cima"}
+        # (C5) os pets andam até um pouco além de onde o corpo começa a sumir: o sprite inteiro some
+        assert b.tipo == "esquerda" and b.x == sp.base(geo_mod.BORDA_PETS_X) < sp.base(sp.BORDA_ESQ)
+        assert set(b.pisos) == {"baixo", "cima"}
     assert SANT.itens == {} and SANT.grade.cel == pytest.approx(4.0)
     assert SANT.arte.arte_base(2560, 1440) == (1920.0, 1080.0)
     fr = SANT.frentes["cima"]

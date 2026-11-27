@@ -22,6 +22,14 @@ Grava, em 2560×1440 (o monitor DP-1):
   do lance que o apoio cai no degrau ``j`` (±1 px) e não escorrega entre quadros do mesmo degrau, que ela
   termina no ponto e no piso certos e que nenhum quadro dá pulo maior que ``PULO_MAX`` px.
 
+- ``--pets`` (C5; PASTA padrão ``scratch/santuario-c5/``): ``gata_troca.png`` (ela vai de casa à
+  varanda; a gata sai andando pela esquerda e entra pela esquerda do andar de cima),
+  ``pikachu_{baixo,cima}.png`` (o Pikachu entra pela esquerda embaixo, ou aparece em cima e desce pela
+  esquerda; com a folha real se ela estiver no PC, senão uma falsa: a prévia fica só em ``scratch/``) e
+  ``balao.png`` (o retângulo do balão, em rosa, e o da cabeça, em verde, em casa, no terminal, na varanda
+  e no parapeito). Confere que os pets somem inteiros atrás dos painéis na borda (nenhum pixel deles muda
+  a tela ali).
+
 E confere (sai com 1 se algo falha): o pé do quadro dela no piso (``ref`` do quadro × k no y do piso);
 o retângulo dela e o da gata dentro do quarto (x entre ``BORDA_ESQ`` e a parede da direita); e, no andar
 de cima, que a frente pintada pelo ator e pela gata dá o mesmo que colar ``frente-cima.png`` inteira por
@@ -32,6 +40,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -40,7 +49,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "hud"))
 
 from PySide6.QtCore import QRect, QSize, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter  # noqa: E402
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen  # noqa: E402
 
 TAM = QSize(2560, 1440)
 SAIDA = RAIZ / "scratch" / "santuario-c2"
@@ -70,6 +79,7 @@ class Cena:
         self.ator = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=self.geo)
         self.elementos = self.ator.elementos()
         self.gata = next((e for e in self.elementos if isinstance(e, cp.Gata)), None)
+        self.pk = next((e for e in self.elementos if type(e).__name__ == "Pikachu"), None)
         self.frente_extra = False  # True: cola a frente inteira por cima de tudo (a referência)
 
     def por(self, ponto: str, tag: str = "idle", ms: float = 0.0, gata: str = "gato:sentado") -> None:
@@ -93,10 +103,11 @@ class Cena:
         p = QPainter(img)
         p.scale(s, s)
         santuario.paint_fundo(p, s)
-        for e in [self.gata] if self.gata is not None and self.gata.camada == "frente" else []:
+        pets = [e for e in (self.gata, self.pk) if e is not None]
+        for e in [e for e in pets if e.camada == "frente"]:
             e.paint(p, 0.0, None)
         self.ator.paint(p, 0.0)
-        for e in [self.gata] if self.gata is not None and self.gata.camada == "cima" else []:
+        for e in [e for e in pets if e.camada == "cima"]:
             e.paint(p, 0.0, None)
         if self.frente_extra:
             self._frente_inteira(p, s)
@@ -318,8 +329,158 @@ def main_escada(out: Path) -> int:
     return 1 if erros else 0
 
 
+SAIDA_PETS = RAIZ / "scratch" / "santuario-c5"
+#: o pedaço da tela (px QHD) das prévias dos pets: da coluna de painéis até a escada, os dois andares
+RECORTE_PETS = QRect(600, 300, 1450, 760)
+
+
+def _folha_falsa(pasta: Path) -> Path:
+    """Uma folha de Pikachu falsa (retângulos amarelos), com as tags da real: a arte real é de terceiros."""
+    import json
+
+    import numpy as np
+    from PIL import Image
+
+    tags_n = {"pk-em-pe": 1, "pk-sentado": 1, "pk-deitado": 1, "pk-dormindo": 2, "pk-andar": 4, "pk-pulo": 4,
+              "pk-faisca": 3}
+    frames, tags, i, W, H = [], [], 0, 40, 44
+    for nome, n in tags_n.items():
+        tags.append({"name": nome, "from": i, "to": i + n - 1})
+        for _ in range(n):
+            frames.append({"frame": {"x": i * W, "y": 0, "w": W, "h": H}, "duration": 120, "ref": [20, H]})
+            i += 1
+    a = np.zeros((H, i * W, 4), np.uint8)
+    for k in range(i):
+        a[8:H, k * W + 6:k * W + 34] = (250, 210, 40, 255)
+        a[8:14, k * W + 6:k * W + 12] = (30, 20, 20, 255)  # a "orelha" do lado da frente (esquerda)
+    pasta.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(a).save(pasta / "pk-falso.png")
+    j = pasta / "pk-falso.json"
+    j.write_text(json.dumps({"frames": frames, "meta": {"image": "pk-falso.png", "frameTags": tags}}))
+    return j
+
+
+def _tira_pets(c: Cena, quadros: list[QImage], rotulo: str, erros: list[str], sem: QImage) -> None:
+    """Guarda o recorte dos pets e confere que, na borda (escondidos), eles não mudam a tela."""
+    img = c.pintar()
+    quadros.append(img.copy(RECORTE_PETS).scaled(RECORTE_PETS.width() // 2, RECORTE_PETS.height() // 2,
+                                                  Qt.AspectRatioMode.IgnoreAspectRatio,
+                                                  Qt.TransformationMode.SmoothTransformation))
+    borda = c.geo.bordas["gata"].x
+    s = c.tam.width() / 1920
+    for nome, e in (("gata", c.gata), ("pikachu", c.pk)):
+        if e is None or abs(e.x - borda) > 0.5 or (nome == "pikachu" and not e.visivel):
+            continue
+        r = e.disp(s, (0.0, 0.0)).intersected(QRect(0, 0, c.tam.width(), c.tam.height()))
+        if img.copy(r) != sem.copy(r):
+            erros.append(f"{rotulo}: {nome} na borda aparece (x {r.x()}..{r.right()})")
+
+
+def main_pets(out: Path) -> int:
+    from wired import pikachu
+    from wired.emulador import Emulacao
+
+    erros: list[str] = []
+    s = TAM.width() / 1920
+
+    def cena(ponto: str) -> Cena:
+        c = Cena()
+        c.por(ponto)
+        c.ator._escala, c.ator._origem = s, (0.0, 0.0)
+        return c
+
+    def fundo(c: Cena) -> QImage:  # a tela sem os pets (a referência da borda)
+        g, pk = c.gata, c.pk
+        c.gata = c.pk = None
+        img = c.pintar()
+        c.gata, c.pk = g, pk
+        return img
+
+    # a gata: ela vai de casa à varanda (colocada direto: a escada é a C4); a gata sai e entra pela esquerda
+    c = cena("casa")
+    g = c.gata
+    quadros: list[QImage] = []
+    t, prox, tags = 0.0, 0.0, []
+    for t_i in range(100):
+        g.tick(t_i * 0.05, None)
+    c.por("varanda")
+    c.gata = g
+    g.x, g.piso = c.geo.gata_pontos["casa"]
+    g.player.tocar("gato:sentado", 0.0, loop=True)
+    t = 5.0
+    while t < 120 and not (g.piso == "cima" and g.estado == "gato:sentado" and not g.player.ocupado()):
+        g.tick(t, None)
+        if not tags or tags[-1] != g.player.tag:
+            tags.append(g.player.tag)
+        if t >= prox and g.player.tag != "gato:sentado":
+            _tira_pets(c, quadros, f"gata t={t:.1f}", erros, fundo(c))
+            prox = t + 1.2
+        t += 0.05
+    _tira_pets(c, quadros, "gata fim", erros, fundo(c))
+    grade(quadros, 4).save(str(out / "gata_troca.png"))
+    print("gata:", " → ".join(tags))
+    if (g.x, g.piso) != c.geo.gata_pontos["varanda"]:
+        erros.append(f"gata: terminou em {(g.x, g.piso)}")
+
+    # o Pikachu: a folha real só se estiver no PC (a prévia fica em scratch/); senão uma falsa
+    json_pk = pikachu.PIKACHU_JSON if pikachu.PIKACHU_JSON.exists() else _folha_falsa(out / "pk-falso")
+    print("pikachu:", "folha real (fora do repo)" if json_pk == pikachu.PIKACHU_JSON else "folha falsa")
+
+    class Rng(random.Random):
+        def __init__(self, v: float) -> None:
+            super().__init__(5)
+            self.v = v
+
+        def random(self) -> float:
+            return self.v
+
+    for nome, v in (("baixo", 0.1), ("cima", 0.9)):
+        c = cena("casa")
+        c.pk = pikachu.Pikachu(c.ator, c.gata, json_path=json_pk, rng=Rng(v), geo=c.geo)
+        c.ator.emulacao = Emulacao("ryujinx", True)
+        quadros, t, prox = [], 0.0, 0.0
+        while t < 60:
+            c.pk.tick(t, None)
+            if t >= prox and c.pk.visivel:
+                _tira_pets(c, quadros, f"pikachu {nome} t={t:.1f}", erros, fundo(c))
+                prox = t + (1.0 if c.pk.andando else 3.0)
+            if t > 5 and not c.pk.andando and (c.pk.x, c.pk.piso) == c.geo.pikachu_pontos["casa"]:
+                break
+            t += 0.05
+        _tira_pets(c, quadros, f"pikachu {nome} fim", erros, fundo(c))
+        grade(quadros, 4).save(str(out / f"pikachu_{nome}.png"))
+        if (c.pk.x, c.pk.piso) != c.geo.pikachu_pontos["casa"]:
+            erros.append(f"pikachu {nome}: terminou em {(c.pk.x, c.pk.piso)}")
+
+    # o balão: rosa = balão, verde = cabeça
+    imgs = []
+    for ponto in ("casa", "terminal", "varanda", "parapeito"):
+        c = cena(ponto)
+        img = c.pintar()
+        b, cab = c.ator.balao_rect, c.ator.cabeca_rect()
+        p = QPainter(img)
+        p.scale(s, s)
+        for r, cor in ((b, "#ff5fd2"), (cab, "#5fff7a")):
+            p.setPen(QPen(QColor(cor), 4 / s))
+            p.drawRect(*[round(v) for v in r])
+        p.end()
+        imgs.append(img.scaled(1280, 720, Qt.AspectRatioMode.IgnoreAspectRatio,
+                               Qt.TransformationMode.SmoothTransformation))
+        print(f"balão {ponto}: {tuple(round(v) for v in b)} (cabeça {tuple(round(v) for v in cab)})")
+    grade(imgs, 2).save(str(out / "balao.png"))
+    print("prévias em", out)
+    for e in erros:
+        print("ERRO:", e)
+    return 1 if erros else 0
+
+
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--pets" in sys.argv:
+        out = Path(args[0]) if args else SAIDA_PETS
+        out.mkdir(parents=True, exist_ok=True)
+        _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+        return main_pets(out)
     if "--escada" in sys.argv:
         out = Path(args[0]) if args else SAIDA_ESCADA
         out.mkdir(parents=True, exist_ok=True)

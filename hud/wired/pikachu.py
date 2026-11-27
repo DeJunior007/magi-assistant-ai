@@ -15,6 +15,12 @@ Comportamento (um ``palco.Elemento``, como a gata):
   dos cards como ela);
 - **ir embora**: o emulador fechou: ele levanta e volta andando para trás do card do rádio.
 
+No santuário (borda ``"esquerda"``, D9, C5) ele entra pela esquerda do andar de baixo ou aparece no andar de
+cima vindo da esquerda (sorteio, ``PIKACHU_MESMO_ANDAR``): no andar dela, anda até o lugar dele; no outro,
+espia (anda um pouco, pula) e depois vai até ela como num seguir. Para trocar de andar ele nunca usa a
+escada: sai pela esquerda e entra pela esquerda do outro andar (``Geometria.rota_pet``). Vai embora pela
+esquerda. Atrás do guarda-corpo de cima ele recebe a frente, como a gata.
+
 Coordenadas na base 1920 (as mesmas de ``condessa_pontos``); as poses olham para a esquerda e o andar
 para a direita é o espelho.
 """
@@ -44,6 +50,9 @@ PIKACHU_JSON = PIKACHU_DIR / "pikachu-sheet.json"
 PIKACHU_PONTOS: dict[str, tuple[float, str]] = dict(cp.GEO.pikachu_pontos)
 VEL = 80.0  # base 1920 por segundo andando
 SEGUE_S = 4.0  # ela parada no ponto novo esse tempo: ele vai atrás
+#: (borda "esquerda") chance de entrar no andar em que ela está; senão, no outro (e vai até ela pela borda)
+PIKACHU_MESMO_ANDAR = 0.7
+ESPIA = 110.0  # (borda "esquerda", no outro andar) quanto ele anda para dentro do limite antes de ir até ela
 POSES = ("em-pe", "sentado", "deitado", "dormindo")
 PONTE_PASSOS, PONTE_MS = 2, 90
 
@@ -79,8 +88,8 @@ class Pikachu:
         self.geo = geo
         #: por onde ele entra e sai (no palco antigo: andando de trás do card do rádio)
         self.borda = geo.bordas["pikachu"]
-        if self.borda.tipo != "bastidor":
-            raise ValueError(f"pikachu: borda {self.borda.tipo!r} (só 'bastidor' por enquanto: C5)")
+        if self.borda.tipo not in ("bastidor", "esquerda") or self.borda.x is None:
+            raise ValueError(f"pikachu: borda {self.borda.tipo!r} (só 'bastidor' ou 'esquerda')")
         self.gata = gata
         self.rng = rng or random.Random()
         self.folha = _folha(json_path)
@@ -141,7 +150,17 @@ class Pikachu:
             self.eventos.append("faisca")
 
     def _rota_ate(self, alvo: tuple[float, str]) -> list[tuple[float, str]]:
-        return self.geo.rota(self.piso, alvo)
+        return self.geo.rota_pet("pikachu", self.piso, alvo)
+
+    def _entrada(self, alvo: tuple[float, str]) -> tuple[str, list[tuple[float, str]]]:
+        """(piso por onde ele entra, rota a partir da borda). Bastidor: no piso do lugar dele. Esquerda:
+        sorteio entre o andar dela e os outros da borda; no outro andar ele espia antes de ir até ela."""
+        b = self.borda
+        outros = [p for p in b.pisos if p != alvo[1]]
+        if b.tipo != "esquerda" or not outros or self.rng.random() < PIKACHU_MESMO_ANDAR:
+            return alvo[1], [alvo]
+        piso = outros[0] if len(outros) == 1 else self.rng.choice(outros)
+        return piso, [(self.geo.limites[piso][0] + ESPIA, piso)]
 
     def _andar(self, rota: list[tuple[float, str]], ms: float) -> None:
         self._rota = list(rota)
@@ -167,7 +186,9 @@ class Pikachu:
             self.eventos.append("saiu")
             return
         self._para("em-pe", ms)
-        if not self._chegou_cb:
+        if not self._chegou_cb and self.piso != self.ator.posicao[1]:  # espiando no outro andar: só o pulo
+            self.player.tocar("pk:pulo", ms, loop=False, destino="pk:em-pe")
+        elif not self._chegou_cb:
             self._chegou_cb = True
             self.player.tocar("pk:pulo", ms, loop=False, destino="pk:em-pe")
             self.eventos.append("chegou")
@@ -201,12 +222,12 @@ class Pikachu:
         ativo = self._ativo()
         if not self.visivel:
             if ativo:
-                alvo = self._alvo()
+                piso, rota = self._entrada(self._alvo())
                 self.visivel, self._saindo, self._chegou_cb = True, False, False
-                self.x, self.piso = self.borda.x, alvo[1]
+                self.x, self.piso = self.borda.x, piso
                 self.pose = "andar"
                 self.player.tocar("pk:andar", ms, loop=True)
-                self._andar([alvo], ms)
+                self._andar(rota, ms)
             return
         if not ativo and not self._saindo:
             self._saindo = True
@@ -291,7 +312,14 @@ class Pikachu:
         if not self.visivel:
             return
         s, o = cp._sem_transformar(p)
-        cp._desenhar(p, self.quadros.imagem(self.player.indice), self.disp(s, o))
+        dst = self.disp(s, o)
+        cp._desenhar(p, self.quadros.imagem(self.player.indice), dst)
+        # no santuário, o guarda-corpo de cima (como a gata); atrás dela no mesmo piso, o pedaço dela fica
+        if self.piso in self.geo.frentes:
+            _, piso_dela = self.ator.posicao
+            menos = (self.ator.rect_dispositivo(s, o) if piso_dela == self.piso and self.camada == "frente"
+                     else None)
+            cp.pintar_frente(p, self.geo, self.piso, dst, s, o, menos)
         p.restore()
 
 

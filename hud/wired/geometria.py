@@ -91,7 +91,8 @@ class Borda:
       até ``x`` no piso em que está (o Pikachu: o card do rádio);
     - ``"dissolve"``: some e reaparece no próprio lugar (a gata);
     - ``"esquerda"``: sai andando até ``x`` (atrás dos painéis da esquerda) e entra andando de lá, num dos
-      ``pisos`` (o santuário, D9; o comportamento é a C5).
+      ``pisos`` (o santuário, D9, C5): para trocar de andar o pet nunca usa a escada, sai por aqui e entra
+      por aqui no outro andar (``Geometria.rota_pet``).
 
     ``pisos``: os pisos em que a borda vale (vazio = qualquer um)."""
 
@@ -131,7 +132,10 @@ class Geometria:
     - ``bordas``: pet → ``Borda``;
     - ``itens``: item do cenário → ponto em que ele fica preso (a fogueira, o pilar do parapeito);
     - ``arte``/``grade``: conversão arte ↔ base e a grade dos itens;
-    - ``frentes``: piso → ``Frente`` pintada por cima de quem está nele (vazio = nada na frente)."""
+    - ``frentes``: piso → ``Frente`` pintada por cima de quem está nele (vazio = nada na frente);
+    - ``balao``: a área livre (x, y, w, h, base 1920) onde o balão de fala acompanha a cabeça dela, com
+      ``balao_folga`` entre a cabeça e o balão (``balao_rect``, I5); ``None`` = o balão fixo do palco antigo
+      (``palco.BALAO``)."""
 
     pisos: Mapping[str, float]
     limites: Mapping[str, tuple[float, float]]
@@ -147,6 +151,8 @@ class Geometria:
     grade: Grade
     nome: str = field(default="", compare=False)
     frentes: Mapping[str, Frente] = field(default_factory=dict)
+    balao: tuple[float, float, float, float] | None = None
+    balao_folga: float = 0.0
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",
@@ -183,6 +189,16 @@ class Geometria:
         if de[1] != piso_de or para[1] != piso:
             raise ValueError(f"escada não liga {piso_de!r} a {piso!r}")
         return [de, para, alvo]
+
+    def rota_pet(self, pet: str, piso_de: str, alvo: Ponto) -> list[Ponto]:
+        """Como ``rota``, para um pet: com a borda ``"esquerda"`` ele nunca usa a escada (D9): sai andando até
+        a borda no piso em que está, passa (atrás dos painéis, sem aparecer) para a borda do outro piso e
+        entra andando até ``alvo``. Nas outras bordas, a rota dela (no palco antigo, pelo bastidor)."""
+        b = self.bordas.get(pet)
+        x, piso = alvo
+        if b is None or b.tipo != "esquerda" or piso == piso_de or b.x is None:
+            return self.rota(piso_de, alvo)
+        return [(b.x, piso_de), (b.x, piso), alvo]
 
     def validar(self) -> list[str]:
         """Problemas da geometria (vazia = ok): pisos, limites e pontos que não batem."""
@@ -285,7 +301,7 @@ def _santuario() -> Geometria:
     (xb, pb), gb = BRASEIRO_SANTUARIO
     pontos["braseiro"], gata["braseiro"], pk["braseiro"] = ponto((xb, pb)), ponto(gb), ponto((xb + 130, pb))
     fx, fy = sp.FRENTE_CIMA_XY
-    esq = b(sp.BORDA_ESQ)
+    esq = b(BORDA_PETS_X)
     return Geometria(
         nome="santuario",
         pisos={n: b(y) for n, y in sp.PISOS.items()},
@@ -307,6 +323,8 @@ def _santuario() -> Geometria:
         arte=Conversao(0.0, 0.0, sp.BASE_K),
         grade=Grade(0.0, 0.0, sp.QHD[0] / 480 * sp.BASE_K),
         frentes={"cima": Frente("santuario/frente-cima.png", b(fx), b(fy), sp.BASE_K)},
+        balao=(b(sp.BALAO_AREA[0]), b(sp.BALAO_AREA[1]), b(sp.BALAO_AREA[2]), b(sp.BALAO_AREA[3])),
+        balao_folga=b(sp.BALAO_FOLGA),
     )
 
 
@@ -334,12 +352,40 @@ AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"par
 BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["braseiro"],
                                                                    sp.GATA_PONTOS["braseiro"])
 
-#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata (provisório: a C5
-#: decide; enquanto a borda dele for "esquerda", ``pikachu.criar`` o desliga no santuário). No braseiro:
-#: 130 px à direita dele, no mesmo piso
+#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata. No braseiro: 130 px à
+#: direita dele, no mesmo piso. (C5) no pé e no topo da escada (ela em 1942/1890, a gata em 1780/1760), à
+#: esquerda da gata
 PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
     "casa": (1180, "baixo"), "terminal": (1480, "baixo"), "parapeito": (1260, "baixo"),
-    "escada-pe": (1700, "baixo"), "escada-topo": (1660, "cima"), "varanda": (1380, "cima")})
+    "escada-pe": (1650, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima")})
+
+#: (C5) o x (px QHD) da borda esquerda dos pets: ``BORDA_ESQ`` é onde o **corpo** começa a sumir atrás dos
+#: painéis; o pet anda até aqui, com o sprite inteiro já atrás deles (conferido nas prévias da C5)
+BORDA_PETS_X = sp.BORDA_ESQ - 70
+
+
+def balao_rect(cabeca: tuple[float, float, float, float], tam: tuple[float, float],
+               area: tuple[float, float, float, float], folga: float) -> tuple[float, float, float, float]:
+    """O retângulo do balão de fala (x, y, w, h, base 1920) a partir do retângulo da cabeça dela (I5).
+
+    Centrado na cabeça, com a base ``folga`` acima do topo dela, preso a ``area`` na horizontal. Se não cabe
+    acima (o andar de cima: a cabeça fica perto do teto), vai para o lado, na altura da cabeça: à direita
+    se cabe, senão à esquerda; preso à área."""
+    cx, cy, cw, ch = cabeca
+    w, h = tam
+    ax, ay, aw, ah = area
+
+    def preso(v: float, lo: float, hi: float) -> float:
+        return max(lo, min(v, hi))
+
+    y = cy - folga - h
+    if y >= ay:
+        return preso(cx + cw / 2 - w / 2, ax, ax + aw - w), y, w, h
+    y = preso(cy + ch / 2 - h / 2, ay, ay + ah - h)
+    x = cx + cw + folga
+    if x + w > ax + aw:
+        x = max(ax, cx - folga - w)
+    return x, y, w, h
 
 
 def __getattr__(nome: str):
@@ -352,6 +398,7 @@ def __getattr__(nome: str):
 SANTUARIO: Geometria = _santuario()
 
 # PALCO_PIXEL: via __getattr__ (preguiçosa, importa palco)
-__all__ = ["BRASEIRO_SANTUARIO", "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
+__all__ = ["BORDA_PETS_X", "BRASEIRO_SANTUARIO",
+           "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
            "SANTUARIO", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto", "TrocaBastidor",
-           "TrocaEscada"]
+           "TrocaEscada", "balao_rect"]
