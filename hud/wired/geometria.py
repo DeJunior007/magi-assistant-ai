@@ -2,8 +2,8 @@
 
 Sem Qt (só números). Quem anda e desenha no palco (``condessa_ator``, os elementos de ``condessa_pontos``,
 o ``pikachu`` e as rotinas do ``diretor``) recebe uma ``Geometria`` na criação (o padrão é
-``PALCO_PIXEL``, o palco antigo), em vez de ler constantes globais. O santuário (``santuario_pontos``)
-vai dar outra instância (C2); a escada (``TrocaEscada``) é a C4.
+``PALCO_PIXEL``, o palco antigo), em vez de ler constantes globais. O santuário é ``SANTUARIO`` (C2, a
+partir das medidas da M1 em ``santuario_pontos``); a escada (``TrocaEscada``) é a C4.
 
 Coordenadas na **base 1920** do HUD (x dos pés, y do piso). ``Conversao`` leva um pixel da arte guardada
 (u, v) à base e volta. ``Grade`` é a célula da arte onde os itens do cenário (fogueira, pilar) são colados.
@@ -18,6 +18,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
 from types import MappingProxyType
+
+from . import santuario_pontos as sp
 
 Ponto = tuple[float, str]  # (x dos pés na base 1920, piso)
 
@@ -77,11 +79,29 @@ class Borda:
 
     - ``"bastidor"``: entra andando de ``x`` (escondido atrás de um card, no piso do alvo) e sai andando
       até ``x`` no piso em que está (o Pikachu: o card do rádio);
-    - ``"dissolve"``: some e reaparece no próprio lugar (a gata)."""
+    - ``"dissolve"``: some e reaparece no próprio lugar (a gata);
+    - ``"esquerda"``: sai andando até ``x`` (atrás dos painéis da esquerda) e entra andando de lá, num dos
+      ``pisos`` (o santuário, D9; o comportamento é a C5).
+
+    ``pisos``: os pisos em que a borda vale (vazio = qualquer um)."""
 
     tipo: str
     x: float | None = None
     nome: str = ""
+    pisos: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Frente:
+    """O que fica **na frente** de quem está num piso (no santuário, o guarda-corpo e a viga de cima): a
+    imagem ``imagem`` (relativa a ``hud/images``), com o canto em ``(x, y)`` na base 1920 e ``k`` = base
+    1920 por pixel dela (a escala das camadas). Quem está no piso pinta, depois de si, o pedaço dela que
+    cai sobre o próprio retângulo (``condessa_pontos.pintar_frente``)."""
+
+    imagem: str
+    x: float
+    y: float
+    k: float
 
 
 def _congelar(d: Mapping) -> Mapping:
@@ -100,7 +120,8 @@ class Geometria:
     - ``troca``: como mudar de piso (``TrocaBastidor`` ou ``TrocaEscada``);
     - ``bordas``: pet → ``Borda``;
     - ``itens``: item do cenário → ponto em que ele fica preso (a fogueira, o pilar do parapeito);
-    - ``arte``/``grade``: conversão arte ↔ base e a grade dos itens."""
+    - ``arte``/``grade``: conversão arte ↔ base e a grade dos itens;
+    - ``frentes``: piso → ``Frente`` pintada por cima de quem está nele (vazio = nada na frente)."""
 
     pisos: Mapping[str, float]
     limites: Mapping[str, tuple[float, float]]
@@ -115,10 +136,11 @@ class Geometria:
     arte: Conversao
     grade: Grade
     nome: str = field(default="", compare=False)
+    frentes: Mapping[str, Frente] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",
-                      "itens"):
+                      "itens", "frentes"):
             object.__setattr__(self, campo, _congelar(getattr(self, campo)))
 
     # -- leituras
@@ -166,6 +188,22 @@ class Geometria:
         for it, p in self.itens.items():
             if p not in self.pontos:
                 erros.append(f"item {it}: ponto {p!r}")
+        if set(self.limites) != set(self.pisos):
+            erros.append(f"limites {sorted(self.limites)} ≠ pisos {sorted(self.pisos)}")
+        t = self.troca
+        if isinstance(t, TrocaEscada):
+            pe, topo = self.pontos.get(t.pe), self.pontos.get(t.topo)
+            if pe is None or topo is None:
+                erros.append(f"escada: pontos {t.pe!r}/{t.topo!r}")
+            elif pe[1] == topo[1]:
+                erros.append(f"escada: pé e topo no mesmo piso {pe[1]!r}")
+        for pet, b in self.bordas.items():
+            for piso in b.pisos:
+                if piso not in self.pisos:
+                    erros.append(f"borda {pet}: piso {piso!r}")
+        for piso in self.frentes:
+            if piso not in self.pisos:
+                erros.append(f"frente: piso {piso!r}")
         return erros
 
 
@@ -215,12 +253,79 @@ def _palco_pixel() -> Geometria:
     )
 
 
+# ---------------------------------------------------------------- o santuário (C2)
+
+def _santuario() -> Geometria:
+    """O santuário (SDD ``specs/santuario``): as medidas da M1 (``santuario_pontos``, px QHD) na base 1920."""
+    b = sp.base
+
+    def ponto(xp: tuple[float, str]) -> Ponto:
+        return b(xp[0]), xp[1]
+
+    pontos = {n: ponto(v) for n, v in {**sp.PONTOS, **AJUSTES_SANTUARIO}.items()}
+    gata = {n: ponto(v) for n, v in {**sp.GATA_PONTOS, **AJUSTES_GATA_SANTUARIO}.items()}
+    pk = {n: ponto(v) for n, v in PIKACHU_SANTUARIO.items()}
+    (xb, pb), gb = BRASEIRO_SANTUARIO
+    pontos["braseiro"], gata["braseiro"], pk["braseiro"] = ponto((xb, pb)), ponto(gb), ponto((xb + 130, pb))
+    fx, fy = sp.FRENTE_CIMA_XY
+    esq = b(sp.BORDA_ESQ)
+    return Geometria(
+        nome="santuario",
+        pisos={n: b(y) for n, y in sp.PISOS.items()},
+        # a escada fica à direita do limite de andar: os pontos dela (pé e topo) entram no limite
+        limites={n: (b(lo), b(max(hi, sp.ESCADA_X))) for n, (lo, hi) in sp.LIMITES.items()},
+        pontos=pontos,
+        casa="casa",
+        rotinas=ROTINAS_SANTUARIO,
+        gata_pontos=gata,
+        pikachu_pontos=pk,
+        troca=TrocaEscada("escada-pe", "escada-topo"),
+        # os pets saem pela esquerda (atrás dos painéis) nos dois andares e entram por lá (D9; o uso é a C5)
+        bordas={"pikachu": Borda("esquerda", esq, "painéis", ("baixo", "cima")),
+                "gata": Borda("esquerda", esq, "painéis", ("baixo", "cima"))},
+        itens={},  # o braseiro (A3) entra na C3
+        # as camadas do santuário estão em px QHD; a célula da arte é ~5,33 px QHD = 4 na base
+        arte=Conversao(0.0, 0.0, sp.BASE_K),
+        grade=Grade(0.0, 0.0, sp.QHD[0] / 480 * sp.BASE_K),
+        frentes={"cima": Frente("santuario/frente-cima.png", b(fx), b(fy), sp.BASE_K)},
+    )
+
+
+#: rotina do diretor → ponto, no santuário (D4, D5). ``onigiri`` em casa; ``petala`` na varanda de cima
+ROTINAS_SANTUARIO: Mapping[str, str] = MappingProxyType(
+    {"pc": "terminal", "parapeito": "parapeito", "petala": "varanda", "onigiri": "casa",
+     "cha": "braseiro", "noite": "braseiro"})
+
+#: ajustes da C2 às medidas da M1 (px QHD), vistos nas prévias (``hud/tools/santuario_condessa_check.py``):
+#: no parapeito em x 930 os braços dela caíam no vaso do poste; em 1010 caem no corrimão de madeira (D5)
+AJUSTES_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"parapeito": (1010, "baixo")})
+AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"parapeito": (1150, "baixo")})
+
+#: o braseiro: (ponto dela, ponto da gata ao lado), x em px QHD e piso.
+#: PENDENTE (Pedro, 2026-11-27): o braseiro fica no andar de baixo ou no de cima? Por enquanto vale o da
+#: M1 (andar de cima). Para trocar, só aqui (ex.: ``((1550, "baixo"), (1420, "baixo"))``); a rotina da noite
+#: e o chá vão aonde ele estiver.
+BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["braseiro"],
+                                                                   sp.GATA_PONTOS["braseiro"])
+
+#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata (provisório: a C5
+#: decide; enquanto a borda dele for "esquerda", ``pikachu.criar`` o desliga no santuário). No braseiro:
+#: 130 px à direita dele, no mesmo piso
+PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
+    "casa": (1180, "baixo"), "terminal": (1480, "baixo"), "parapeito": (1260, "baixo"),
+    "escada-pe": (1700, "baixo"), "escada-topo": (1660, "cima"), "varanda": (1380, "cima")})
+
+
 def __getattr__(nome: str):
     if nome == "PALCO_PIXEL":
         return _palco_pixel()
     raise AttributeError(nome)
 
 
+#: o santuário (só números: sem Qt)
+SANTUARIO: Geometria = _santuario()
+
 # PALCO_PIXEL: via __getattr__ (preguiçosa, importa palco)
-__all__ = ["CASA_PIXEL", "ROTINAS_PIXEL", "Borda", "Conversao", "Geometria", "Grade", "Ponto",
-           "TrocaBastidor", "TrocaEscada"]
+__all__ = ["BRASEIRO_SANTUARIO", "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
+           "SANTUARIO", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto", "TrocaBastidor",
+           "TrocaEscada"]

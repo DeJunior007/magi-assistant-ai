@@ -747,6 +747,8 @@ class CondessaAtor:
         if b is not None:  # a boca da fala por cima, na mesma escala inteira
             bi, bx, by = b
             p.drawImage(QRect(dst.x() + bx * k, dst.y() + by * k, bi.width() * k, bi.height() * k), bi)
+        # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela
+        pontos.pintar_frente(p, self.geo, self._piso, dst, s, self._origem)
         p.restore()
         self.pinturas += 1
 

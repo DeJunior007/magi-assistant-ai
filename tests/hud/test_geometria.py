@@ -201,3 +201,133 @@ def test_pikachu_entra_pela_borda_e_segue_na_geometria_injetada(folha):
     ator.emulacao = None
     _rodar_pk(pk, t, t + 60.0)
     assert not pk.visivel and pk.x == pytest.approx(1550.0) and pk.piso == "cima"
+
+
+# ------------------------------------------------------------------ o santuário (C2)
+
+SANT = geo_mod.SANTUARIO
+
+
+def test_santuario_valida_e_tem_os_pontos_da_m1():
+    from wired import santuario_pontos as sp
+
+    assert SANT.validar() == []
+    assert set(SANT.pisos) == {"baixo", "cima"} and SANT.pisos["baixo"] == sp.base(sp.PISO_BAIXO)
+    assert set(SANT.pontos) == {"casa", "terminal", "parapeito", "varanda", "braseiro", "escada-pe",
+                                "escada-topo"}
+    assert SANT.casa == "casa" and SANT.piso_casa == "baixo"
+    assert SANT.pontos["casa"] == (sp.base(1300), "baixo") and SANT.pontos["varanda"][1] == "cima"
+    assert SANT.troca == TrocaEscada("escada-pe", "escada-topo")
+    assert SANT.pontos["escada-pe"][1] == "baixo" and SANT.pontos["escada-topo"][1] == "cima"
+    assert set(SANT.gata_pontos) == set(SANT.pontos) == set(SANT.pikachu_pontos)
+    for pet in ("gata", "pikachu"):
+        b = SANT.bordas[pet]
+        assert b.tipo == "esquerda" and b.x == sp.base(sp.BORDA_ESQ) and set(b.pisos) == {"baixo", "cima"}
+    assert SANT.itens == {} and SANT.grade.cel == pytest.approx(4.0)
+    assert SANT.arte.arte_base(2560, 1440) == (1920.0, 1080.0)
+    fr = SANT.frentes["cima"]
+    assert set(SANT.frentes) == {"cima"} and fr.imagem == "santuario/frente-cima.png"
+    assert (fr.x, fr.y) == (sp.base(sp.FRENTE_CIMA_XY[0]), sp.base(sp.FRENTE_CIMA_XY[1]))
+
+
+def test_santuario_rotinas_vao_aos_pontos():
+    assert dict(SANT.rotinas) == {"pc": "terminal", "parapeito": "parapeito", "petala": "varanda",
+                                  "onigiri": "casa", "cha": "braseiro", "noite": "braseiro"}
+    d = Diretor(rng=random.Random(1), geo=SANT)
+    assert d._rotina_pc()[0] == ("ir", "terminal") and d._rotina_parapeito()[0] == ("ir", "parapeito")
+    assert d._rotina_noite()[0] == ("ir", "braseiro") and d._rotina_cha()[0] == ("ir", "braseiro")
+    assert d._rotina_petala()[0] == ("ir", "varanda") and d._rotina_petala()[-1] == ("ir", "casa")
+    assert d._rotina_onigiri()[0] == ("ir", "casa")
+    # no palco antigo, pétala e onigiri continuam onde ela está
+    padrao = Diretor(rng=random.Random(1))
+    assert all(p[0] != "ir" for p in padrao._rotina_petala() + padrao._rotina_onigiri())
+
+
+def test_santuario_braseiro_troca_num_lugar_so(monkeypatch):
+    monkeypatch.setattr(geo_mod, "BRASEIRO_SANTUARIO", ((1500, "baixo"), (1400, "baixo")))
+    g = geo_mod._santuario()
+    assert g.pontos["braseiro"] == (1125.0, "baixo") and g.gata_pontos["braseiro"] == (1050.0, "baixo")
+    assert g.pikachu_pontos["braseiro"][1] == "baixo" and g.validar() == []
+
+
+def test_santuario_sem_escada_o_andar_de_cima_fica_fora_de_alcance():
+    a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)
+    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "parapeito", "escada-pe"}
+    assert not a.ir("varanda")
+    assert all(not isinstance(e, (cp.Fogueira, cp.Peca)) for e in a.elementos())
+
+
+def test_palco_pixel_sem_frente():
+    assert PIXEL.frentes == {}
+    assert dataclasses.replace(PIXEL, frentes={}) == PIXEL
+
+
+def _pintar_ator(a, s=4 / 3):
+    from PySide6.QtGui import QImage, QPainter
+
+    img = QImage(2560, 1440, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(0)
+    p = QPainter(img)
+    p.scale(s, s)
+    a.paint(p, 0.0)
+    p.end()
+    return img
+
+
+def test_frente_desenhada_so_no_piso_dela_e_so_sobre_ela():
+    sem = dataclasses.replace(SANT, frentes={})
+    a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)
+    b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=sem)
+    # no andar de baixo (sem frente): igual a sem frente nenhuma
+    assert _pintar_ator(a) == _pintar_ator(b)
+    for x in (a, b):
+        x._x, x._piso = SANT.pontos["varanda"]
+    com, ref = _pintar_ator(a), _pintar_ator(b)
+    assert com != ref
+    r = a.rect_dispositivo(4 / 3)
+    fora = com.copy()
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPainter
+
+    q = QPainter(fora)
+    q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+    q.fillRect(r, Qt.GlobalColor.transparent)
+    q.end()
+    vazio = ref.copy()
+    vazio.fill(0)
+    assert fora == vazio  # nada pintado fora do retângulo dela
+
+
+def test_frente_no_dispositivo_casa_com_a_camada():
+    from PySide6.QtCore import QRect
+    from wired import santuario_pontos as sp
+
+    fr = SANT.frentes["cima"]
+    img, r = cp.frente_no_dispositivo(fr, 4 / 3)  # QHD: 1:1
+    assert r == QRect(*sp.FRENTE_CIMA_XY, *sp.FRENTE_CIMA_TAM) and img.size().toTuple() == sp.FRENTE_CIMA_TAM
+    img2, r2 = cp.frente_no_dispositivo(fr, 1.0)  # 1920: reamostrada na tela inteira, só o pedaço dela
+    assert r2.contains(QRect(593, 323, 910, 115)) and r2.width() <= 913
+
+
+def test_gata_pinta_a_frente_do_piso_dela():
+    from PySide6.QtGui import QImage, QPainter
+
+    if not cp.GATO_JSON.exists():
+        pytest.skip("sem a folha da gata")
+    a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)
+    g = cp.Gata(a, geo=SANT)
+    g2 = cp.Gata(a, geo=dataclasses.replace(SANT, frentes={}))
+
+    def pintar(gata):
+        img = QImage(2560, 1440, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(0)
+        p = QPainter(img)
+        p.scale(4 / 3, 4 / 3)
+        gata.paint(p, 0.0, None)
+        p.end()
+        return img
+
+    assert pintar(g) == pintar(g2)  # no andar de baixo
+    for x in (g, g2):
+        x.x, x.piso = SANT.gata_pontos["varanda"]
+    assert pintar(g) != pintar(g2)

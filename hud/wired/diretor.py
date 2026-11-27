@@ -578,14 +578,22 @@ class Diretor:
                 ("t", "terreno:sair", "idle-virada"), ("ficar", (1.0, 3.0), []),
                 ("t", "desvirar", "idle"), ("ir", self.casa)]
 
+    def _com_ida(self, nome: str, passos: list) -> list:
+        """Se a geometria manda a rotina ``nome`` a um ponto (no santuário, a pétala na varanda e o onigiri
+        em casa): ir lá, ``passos`` e voltar para casa. Senão (o palco antigo), ``passos`` onde ela está."""
+        ponto = self.pontos_rotina.get(nome)
+        return passos if ponto is None else [("ir", ponto), *passos, ("ir", self.casa)]
+
     def _rotina_petala(self) -> list:
-        return [("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
-                ("t", "terreno:pegar-petala", "idle-virada"), ("ficar", (1.0, 3.0), []),
-                ("t", "desvirar", "idle")]
+        return self._com_ida("petala", [
+            ("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
+            ("t", "terreno:pegar-petala", "idle-virada"), ("ficar", (1.0, 3.0), []),
+            ("t", "desvirar", "idle")])
 
     def _rotina_onigiri(self) -> list:
-        return [("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
-                ("t", "comer:onigiri", "idle-virada"), ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle")]
+        return self._com_ida("onigiri", [
+            ("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
+            ("t", "comer:onigiri", "idle-virada"), ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle")])
 
     def _rotina_cha(self) -> list:
         S = "fogueira:sentada"

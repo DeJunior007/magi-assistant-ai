@@ -39,17 +39,18 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import random
 from pathlib import Path
 
 from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 
 from . import geometria as _geo
 from . import palco
 from .folhas import VAZIO, Montador, Quadros, com_dur, ponte
-from .geometria import Geometria
+from .geometria import Frente, Geometria
 from .sprites import Folha, Player, Regra
 
 log = logging.getLogger(__name__)
@@ -111,6 +112,71 @@ def _sem_transformar(p: QPainter):
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
     return s, (t.dx(), t.dy())
+
+
+# ---------------------------------------------------------------- a frente do piso (santuário)
+
+_FRENTES: dict[tuple, tuple[QImage, QRect] | None] = {}
+
+
+def frente_no_dispositivo(fr: Frente, s: float) -> tuple[QImage, QRect] | None:
+    """A ``Frente`` reamostrada para a escala ``s`` como as camadas do santuário
+    (``santuario.no_dispositivo``: a tela de referência inteira para o tamanho do dispositivo, vizinho mais
+    próximo se a escala é inteira, suave se não é), para casar pixel a pixel com o ambiente. Devolve
+    (imagem, retângulo no dispositivo sem a origem) só do pedaço dela; ``None`` sem a imagem. Memorizada
+    por imagem e tamanho."""
+    tw, th = round(palco.BASE_W * s), round(palco.BASE_H * s)
+    chave = (fr, tw, th)
+    if chave in _FRENTES:
+        return _FRENTES[chave]
+    img = QImage(str(palco.IMAGES / fr.imagem))
+    out = None
+    if not img.isNull():
+        img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        rw, rh = round(palco.BASE_W / fr.k), round(palco.BASE_H / fr.k)  # a tela de referência das camadas
+        rx, ry = round(fr.x / fr.k), round(fr.y / fr.k)
+        if (tw, th) == (rw, rh):
+            out = img, QRect(rx, ry, img.width(), img.height())
+        else:
+            tela = QImage(rw, rh, QImage.Format.Format_ARGB32_Premultiplied)
+            tela.fill(Qt.GlobalColor.transparent)
+            q = QPainter(tela)
+            q.drawImage(rx, ry, img)
+            q.end()
+            f = tw / rw
+            tm = Qt.TransformationMode
+            inteiro = f >= 1 and f.is_integer() and th == rh * f
+            modo = tm.FastTransformation if inteiro else tm.SmoothTransformation
+            tela = tela.scaled(tw, th, Qt.AspectRatioMode.IgnoreAspectRatio, modo)
+            x0, y0 = math.floor(rx * f), math.floor(ry * f)
+            x1, y1 = math.ceil((rx + img.width()) * f), math.ceil((ry + img.height()) * f)
+            r = QRect(x0, y0, x1 - x0, y1 - y0).intersected(tela.rect())
+            out = tela.copy(r), r
+    for k in [k for k in _FRENTES if k[0] == fr]:  # uma por frente: só o tamanho atual
+        del _FRENTES[k]
+    _FRENTES[chave] = out
+    return out
+
+
+def pintar_frente(p: QPainter, geo: Geometria, piso: str, dst: QRect, s: float,
+                  origem: tuple[float, float], menos: QRect | None = None) -> None:
+    """Pinta, por cima do que já está em ``dst`` (dispositivo; painter sem transformação), só o pedaço da
+    frente do ``piso`` (``geo.frentes``) que cai sobre ``dst``, fora de ``menos`` (o retângulo de quem vai
+    pintar a mesma frente depois: a borda semitransparente dela não pode ser pintada duas vezes). Sem frente
+    no piso, nada."""
+    fr = geo.frentes.get(piso)
+    if fr is None:
+        return
+    fd = frente_no_dispositivo(fr, s)
+    if fd is None:
+        return
+    img, r = fd
+    r = r.translated(round(origem[0]), round(origem[1]))
+    area = QRegion(r.intersected(dst))
+    if menos is not None:
+        area -= QRegion(menos)
+    for q in area:
+        p.drawImage(q.topLeft(), img, q.translated(-r.topLeft()))
 
 
 # ---------------------------------------------------------------- fogueira
@@ -576,7 +642,14 @@ class Gata:
 
     def paint(self, p: QPainter, mono: float, sky) -> None:
         s, o = _sem_transformar(p)
-        _desenhar(p, self.quadros.imagem(self.player.indice), self.disp(s, o))
+        dst = self.disp(s, o)
+        _desenhar(p, self.quadros.imagem(self.player.indice), dst)
+        # no santuário, o guarda-corpo de cima; atrás dela no mesmo piso, o pedaço sob ela fica para ela
+        if self.piso in self.geo.frentes:
+            _, piso_dela = self.ator.posicao
+            menos = (self.ator.rect_dispositivo(s, o) if piso_dela == self.piso and self.camada == "frente"
+                     else None)
+            pintar_frente(p, self.geo, self.piso, dst, s, o, menos)
         p.restore()
 
 
@@ -595,12 +668,13 @@ def criar(ator, geo: Geometria | None = None) -> list:
         except (OSError, KeyError, ValueError) as e:
             log.warning("itens do cenário da Condessa desligados: %s", e)
     fogueira = None
-    if itens is not None and "fogueira:sentar" in getattr(ator, "folha", None).tags:
+    tags = getattr(ator, "folha", None).tags
+    if itens is not None and "fogueira" in geo.itens and "fogueira:sentar" in tags:
         fogueira = Fogueira(ator, itens)
         out.append(fogueira)
     if itens is not None and "terreno:chegar" in ator.folha.tags:
         for nome in ("parapeito_tampo", "parapeito_pilar"):
-            if nome in itens.meta:
+            if nome in itens.meta and nome in geo.itens:
                 out.append(Peca(ator, itens, nome, geo.itens[nome]))
     gata = None
     if GATO_JSON.exists():
@@ -621,4 +695,4 @@ def criar(ator, geo: Geometria | None = None) -> list:
 
 __all__ = ["ARTE_K", "BASTIDOR", "B_PES", "CEL", "Fogueira", "GATA_PONTOS", "GEO", "Gata", "Itens", "LuzNela",
            "PISOS", "PONTOS", "Peca", "arte_base", "base_arte", "cel_x", "cel_y", "celula_do_ponto", "criar",
-           "disp", "rect_base"]
+           "disp", "frente_no_dispositivo", "pintar_frente", "rect_base"]

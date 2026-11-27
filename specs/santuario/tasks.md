@@ -73,11 +73,12 @@ A3 braseiro ─────────────────┼────�
 - [x] **C1 — Geometria injetável.** O ator, os pontos, a gata e o Pikachu passam a ler pisos, pontos, limites e bordas de um módulo passado na criação (hoje `condessa_pontos`). O palco antigo não muda.
   - **Pronto:** os testes `tests/hud/test_condessa_*`, os do Pikachu e os da gata estão verdes, sem diferença de pixel no palco antigo.
   - **Feito (2026-11-27):** `hud/wired/geometria.py` (`Geometria` congelada, sem Qt: `pisos`, `limites`, `pontos`, `casa`, `rotinas`, `gata_pontos`, `pikachu_pontos`, `troca` = `TrocaBastidor` | `TrocaEscada` (só a declaração: C4), `bordas`, `itens`, `arte`, `grade`; `rota()`, `celula_do_ponto()`, `validar()`) e `PALCO_PIXEL`. Ator, `Itens`/`Fogueira`/`Peca`/`Gata`, `Diretor` e `Pikachu` recebem `geo=`; `PONTOS`, `PISOS`, `BASTIDOR`… ficam como apelidos. Render determinístico antes/depois (13 quadros + 6465 repinturas das rotinas, com a troca pelo bastidor) idêntico no numpy; `tests/hud/test_geometria.py`.
-- **C2 — Pontos do santuário.**
+- [x] **C2 — Pontos do santuário.**
   - **Pisos:** `baixo` e `cima`.
   - **Pontos:** `casa`, `terminal` (de costas, `costas2`), `parapeito` (guarda-corpo de madeira, sem o pilar, D5), `varanda`, `escada-pe` e `escada-topo`.
   - Também a tabela de rotinas → pontos e as prévias de cada rotina.
   - **Depende de:** C1, M1.
+  - **Feito (2026-11-27):** `geometria.SANTUARIO` (números da M1 na base 1920; `TrocaEscada("escada-pe", "escada-topo")`, só os dados; bordas `"esquerda"` dos pets nos dois pisos, `Borda.pisos` novo; grade de 4 px na base = 5,33 QHD; `itens={}`). Ajustes vistos nas prévias, em `AJUSTES_SANTUARIO`: parapeito de x 930 → 1010 QHD (em 930 os braços caíam no vaso do poste), gata 1150; o limite x de cada piso vai até a escada. Rotinas: `pc`→terminal, `parapeito`, `petala`→varanda, `onigiri`→casa, `cha`/`noite`→braseiro (o diretor agora leva pétala e onigiri ao ponto, se a geometria tiver um; o palco antigo não muda). **Pendente com o Pedro:** braseiro em baixo ou em cima: só `geometria.BRASEIRO_SANTUARIO`. `Geometria.frentes` (piso → `Frente`): o ator e a gata pintam, depois de si, só o pedaço de `frente-cima.png` sobre o retângulo deles (reamostrado como as camadas; atrás dela no mesmo piso, a gata deixa o pedaço sob ela para ela, sem pintar a borda semitransparente duas vezes). Prévias e conferência: `hud/tools/santuario_condessa_check.py` → `scratch/santuario-c2/`.
 - **C4 — Escada (D9).** Importar a folha `escada` (`hud/tools/condessa_temas.py`) e calibrar `ref`/`apoio` contra o idle 7. No diretor, o passo "trocar de andar": ir ao pé → `subir-escada` → ciclo → `chegar-topo`, e o inverso. Uma interrupção espera o lance terminar.
   - **Depende de:** C2.
   - **Pronto:** prévia subindo e descendo sem o pé escorregar e teste do diretor.
@@ -98,4 +99,6 @@ A3 braseiro ─────────────────┼────�
 
 ## Sobras
 
-(vazio)
+- **C2 → C5:** `pikachu.Pikachu` só aceita borda `"bastidor"`: no santuário (`"esquerda"`) ele fica desligado até a C5; os `pikachu_pontos` do santuário são provisórios. A gata ainda some e volta pelo dissolve.
+- **C2 → T3/santuário-vivo:** o ator, a gata e a frente de cima ainda não somam `santuario.deslocamento()` (é 0 por enquanto).
+- **C2 → Pedro:** em 1920×1080 ela fica com k = 1 (4/3 maior em relação ao quarto que no QHD) e, na varanda, a cabeça passa por trás da placa de madeira; no braseiro de cima, sentada/deitada, ela quase some atrás do guarda-corpo (pesa para o braseiro em baixo).
