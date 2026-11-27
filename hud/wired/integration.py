@@ -19,7 +19,7 @@ from collections import deque
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QPainter
 
-from . import condessa_ator, condessa_estado, geometria, kit
+from . import condessa_ator, condessa_estado, geometria, kit, tela_santuario
 from . import data as _data
 from .data import (
     ClaudeStats,
@@ -220,14 +220,18 @@ class WiredUI:
                  events: EventLog | None = None, mascot: Mascot | None = None,
                  claude: ClaudeStats | None = None, self_usage: SelfUsage | None = None,
                  sys_extra=None, git=None, project_cwd: str | None = None, volume=None,
-                 notif=None, ventoinha=None, reinicio=None, capturas=None, condessa=None):
+                 notif=None, ventoinha=None, reinicio=None, capturas=None, condessa=None,
+                 tela: str | None = None):
         self.mascot = mascot or make_mascot("sleeping")  # retrato da Condessa, se houver a arte
-        self.main = MainScreen(self.mascot)
+        # tela principal: o santuário (padrão, D1) ou a "pixel" antiga; ``[hud] tela`` no config.toml
+        self.tela = tela or tela_santuario.escolher_tela()
+        santo = self.tela == "santuario"
+        self.main = tela_santuario.TelaSantuario(self.mascot) if santo else MainScreen(self.mascot)
         # a Condessa em pixel art no palco (condessa_ator; o diretor dela, ``diretor.py``, recebe os
         # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga. A
         # geometria (pisos, pontos, troca de piso, bordas dos pets) é a do palco desta tela: o antigo
         if condessa is None and os.environ.get("MAGI_NO_CONDESSA") != "1":
-            condessa = condessa_ator.criar(geo=geometria.PALCO_PIXEL)
+            condessa = condessa_ator.criar(geo=geometria.SANTUARIO if santo else geometria.PALCO_PIXEL)
         self.condessa = condessa
         self.main.palco.ator = condessa
         self.standby = StandbyScreen(self.mascot)
@@ -249,6 +253,8 @@ class WiredUI:
             self.discreta.cena.fonte_estado = lambda: self.estado_condessa
         if self.condessa_diretor is not None:
             self.condessa_diretor.atividade = lambda: self.estado_condessa.atividade
+        if santo:  # a placa de madeira mostra o momento dela (I6), dormindo/cochilando inclusive
+            self.main._condessa_estado = lambda: self.estado_condessa.atividade
         self.now_playing = now_playing if now_playing is not None else NowPlaying()
         self.net = net or NetRate()
         self.history = history or LoadHistory()

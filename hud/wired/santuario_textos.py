@@ -97,6 +97,8 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
     if nome == "live":
         return f"◆ LIVE {agora:%H:%M}", None
     if nome == "momento":
+        if "placa" in dados:  # a tela passa o texto da placa (``placa_momento.dados_placa``, I6)
+            return (f"· {dados['placa']}" if dados["placa"] else ""), None
         m = ms.momento_nome(snap.momento)
         return (f"· {m}" if m else ""), None
     if nome == "chip":

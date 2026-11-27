@@ -249,3 +249,11 @@ proton_avisa_abaixo = "gold"
 # (serviço "magi", nome "ayanami_pc") ou em ayanami.token ao lado deste arquivo (0600), nunca aqui.
 # [ayanami]
 # url = "https://ayanami.<tailnet>.ts.net"
+
+[hud]
+# Tela principal do HUD (lida ao abrir o HUD; reabra para trocar):
+#   "santuario" (padrão): o quarto de dois andares, com a Condessa, a gata e o Pikachu;
+#   "pixel": a tela antiga (palco da ponte), de reserva.
+# Se as camadas do santuário (hud/images/santuario/) faltarem, o HUD abre na "pixel" e avisa no log.
+# A variável MAGI_HUD_TELA sobrepõe esta chave.
+tela = "santuario"

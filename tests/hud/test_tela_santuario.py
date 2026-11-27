@@ -1,0 +1,183 @@
+"""T3 do santuário: a tela principal nova (``tela_santuario``), a chave ``[hud] tela`` e os cliques."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+from PySide6.QtCore import QPoint, QRect, QSize
+from PySide6.QtGui import QGuiApplication, QImage, QPainter
+from wired import condessa_ator as ca
+from wired import geometria, santuario
+from wired import santuario_textos as st
+from wired import tela_santuario as ts
+from wired.integration import WiredUI
+from wired.main_screen import MainScreen
+
+QHD = QSize(2560, 1440)
+pytestmark = pytest.mark.skipif(not santuario.camadas_ok(), reason="sem as camadas do santuário")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _app():
+    return QGuiApplication.instance() or QGuiApplication([])
+
+
+def _tela():
+    t = ts.TelaSantuario()
+    a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=geometria.SANTUARIO)
+    t.palco.ator = a
+    return t, a
+
+
+def _snap(**kw):
+    d = st.dados_exemplo()
+    agora = d.pop("agora")
+    s = st.snapshot(d)
+    for k, v in kw.items():
+        setattr(s, k, v)
+    return s, agora
+
+
+def _pintar(t, snap, agora, tam=QHD, region=None, img=None):
+    img = img or QImage(tam, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    t.paint(p, tam, snap, agora, mono=0.0, region=region)
+    p.end()
+    return img
+
+
+def _centro(r, s):
+    return QPoint(round(r.center().x() * s), round(r.center().y() * s))
+
+
+# ---------------------------------------------------------------- monta e pinta
+
+
+def test_monta_com_a_geometria_do_santuario_e_pinta():
+    t, a = _tela()
+    assert isinstance(t, MainScreen) and t.palco.ator is a and a.geo is geometria.SANTUARIO
+    assert t.palco.elementos  # a gata (e o que mais o ator traz), sem o cenário antigo
+    assert not any(type(e).__module__.startswith("wired.cenario_") for e in t.palco.elementos)
+    snap, agora = _snap()
+    img = _pintar(t, snap, agora)
+    assert len({img.pixel(x, y) for x in range(0, 2560, 160) for y in range(0, 1440, 160)}) > 20
+    # ela aparece no quarto: o retângulo dela difere da tela sem ela
+    t2 = ts.TelaSantuario()
+    sem = _pintar(t2, snap, agora)
+    r = a.rect_dispositivo(QHD.width() / 1920)
+    assert any(img.pixel(x, y) != sem.pixel(x, y) for x in range(r.left(), r.right(), 3)
+               for y in range(r.top(), r.bottom(), 3))
+
+
+def test_parada_so_o_relogio_suja():
+    t, _ = _tela()
+    snap, agora = _snap()
+    _pintar(t, snap, agora)
+    assert t.dirty_regions(snap, agora, QHD) == []
+    sujos = t.dirty_regions(snap, agora + timedelta(seconds=1), QHD)
+    rel = ts.dev_rect(ts.CAIXAS_RECT["relogio"], QHD.width() / 1920)
+    assert sujos and all(rel.contains(r) for r in sujos)
+
+
+def test_balao_so_com_fala_e_segue_ela():
+    t, a = _tela()
+    snap, agora = _snap()
+    assert not t.balao_visivel(snap)
+    falando, _ = _snap(caption="Oi, Pedro!", chip="speaking", magui_state="speaking")
+    assert t.balao_visivel(falando)
+    _pintar(t, falando, agora)
+    b = t.balao_rect()
+    cab = a.cabeca_rect()
+    assert b.bottom() <= cab[1]  # em casa, acima da cabeça
+    assert t.caption_hit(_centro(b, QHD.width() / 1920), QHD)
+    # sem a fala, o lugar do balão volta a ser repintado
+    sujos = t.dirty_regions(snap, agora, QHD)
+    area = ts.dev_rect(t.balao_area(), QHD.width() / 1920)
+    assert any(r.intersects(area) for r in sujos)
+
+
+# ---------------------------------------------------------------- cliques
+
+
+def test_hit_test_player_led_learning_unidades():
+    t, _ = _tela()
+    snap, agora = _snap()
+    _pintar(t, snap, agora)
+    s = QHD.width() / 1920
+    for nome, r in ts.BTNS.items():
+        assert t.hit_test(_centro(r, s), QHD) == nome
+    assert t.hit_test(_centro(ts.LED_BTN, s), QHD) == "led"
+    assert t.hit_test(_centro(ts.LEARN_BTN, s), QHD) == "learning"
+    assert t.hit_test(_centro(ts.CAIXAS_RECT["balthasar"], s), QHD) == "card:gpu"
+    assert t.hit_test(QPoint(1300, 1100), QHD) is None  # o meio do LOAD HISTORY não é clicável
+
+
+def test_face_na_silhueta_dela_onde_ela_estiver():
+    ui = WiredUI(tela="santuario", condessa=ca.CondessaAtor(relogio=lambda: 0.0, diretor=False,
+                                                              geo=geometria.SANTUARIO))
+    t = ui.main
+    snap, agora = _snap()
+    _pintar(t, snap, agora)
+    s = QHD.width() / 1920
+    r = t.MASCOT_RECT
+    assert ui.hit(_centro(r, s), QHD, "full") == "face"
+    a = ui.condessa
+    a._x, a._piso = geometria.SANTUARIO.pontos["terminal"]
+    _pintar(t, snap, agora)
+    r2 = t.MASCOT_RECT
+    assert r2.center().x() > r.center().x() + 100
+    assert ui.hit(_centro(r2, s), QHD, "full") == "face"
+    assert ui.hit(_centro(r, s), QHD, "full") != "face"
+
+
+# ---------------------------------------------------------------- a chave [hud] tela
+
+
+def test_chave_tela(tmp_path, monkeypatch):
+    monkeypatch.delenv(ts.ENV_TELA, raising=False)
+    cfg = tmp_path / "config.toml"
+    assert ts.tela_config(cfg) == "santuario"  # sem arquivo: o padrão (D1)
+    cfg.write_text('[hud]\ntela = "pixel"\n', encoding="utf-8")
+    assert ts.tela_config(cfg) == "pixel"
+    cfg.write_text('[hud]\ntela = "outra"\n', encoding="utf-8")
+    assert ts.tela_config(cfg) == "santuario"
+    cfg.write_text("[hud\n", encoding="utf-8")
+    assert ts.tela_config(cfg) == "santuario"
+    monkeypatch.setenv("MAGI_CONFIG", str(cfg))
+    cfg.write_text('[hud]\ntela = "pixel"\n', encoding="utf-8")
+    assert ts.escolher_tela() == "pixel"
+    monkeypatch.setenv(ts.ENV_TELA, "santuario")
+    assert ts.escolher_tela() == "santuario"
+
+
+def test_sem_camadas_cai_na_pixel(monkeypatch, caplog):
+    monkeypatch.setenv(ts.ENV_TELA, "santuario")
+    monkeypatch.setattr(santuario, "camadas_ok", lambda: False)
+    assert ts.escolher_tela() == "pixel"
+    assert "pixel" in caplog.text
+    ui = WiredUI(condessa=False)
+    assert type(ui.main) is MainScreen and ui.tela == "pixel"
+
+
+def test_wired_ui_escolhe_a_tela(monkeypatch):
+    monkeypatch.setenv("MAGI_NO_CONDESSA", "1")
+    assert type(WiredUI().main) is MainScreen  # os testes antigos rodam na "pixel" (conftest)
+    ui = WiredUI(tela="santuario")
+    assert isinstance(ui.main, ts.TelaSantuario)
+    monkeypatch.delenv("MAGI_NO_CONDESSA")
+    ui = WiredUI(tela="santuario")
+    assert ui.condessa is not None and ui.condessa.geo is geometria.SANTUARIO
+    assert ui.main.palco.ator is ui.condessa
+
+
+def test_regiao_pinta_igual_a_tela_inteira():
+    t, _ = _tela()
+    snap, agora = _snap()
+    inteira = _pintar(t, snap, agora)
+    t2, _ = _tela()
+    img = QImage(QHD, QImage.Format.Format_RGB32)
+    for y in range(0, 1440, 480):
+        for x in range(0, 2560, 640):
+            _pintar(t2, snap, agora, region=QRect(x, y, 640, 480), img=img)
+    assert img == inteira
