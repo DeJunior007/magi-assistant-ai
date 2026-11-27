@@ -16,7 +16,7 @@ def img(w=400, h=200):
 
 def test_fonts_load():
     ok = fonts.load()
-    assert ok == {"mincho": True, "cond": True, "mono": True, "jp": True}
+    assert ok == {"mincho": True, "cond": True, "mono": True, "jp": True, "pixel": True}
     assert fonts.load() == ok  # idempotente
     for key, fam in fonts.FAMILIES.items():
         assert QFontInfo(fonts.font(key, 20)).family() == fam
