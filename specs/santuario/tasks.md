@@ -55,7 +55,7 @@ A3 braseiro ─────────────────┼────�
 
 ## Medidas e arte (eu)
 
-- **M1 — Medidas.** Medir por script na arte:
+- **M1 — Medidas.** ✔ feito em 2026-11-27. Achado: no andar de cima o chão não aparece; ela fica **atrás** do guarda-corpo, e `frente-cima.png` vai por cima dela. Medir por script na arte:
   - pisos e limites de cada piso;
   - escada (degraus, trilhos, pé, topo);
   - quiosque, guarda-corpos e corrimão de baixo (altura do braço);
