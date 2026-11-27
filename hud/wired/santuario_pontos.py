@@ -63,7 +63,7 @@ PONTOS = {
     "escada-pe": (ESCADA_X, "baixo"),
     "escada-topo": (ESCADA_X, "cima"),
     "varanda": (1250, "cima"),  # olhar a lua, chá, pétala
-    "braseiro": (1550, "cima"),  # noite (D4); a arte do braseiro é a A3
+    "braseiro": (1240, "baixo"),  # noite (D4: andar de baixo); arte na A3, ajuste na C3
 }
 #: onde a gata fica quando a Condessa está em cada ponto (x, piso): ao lado, sem encostar no corpo
 GATA_PONTOS = {
@@ -73,7 +73,7 @@ GATA_PONTOS = {
     "escada-pe": (1780, "baixo"),
     "escada-topo": (1760, "cima"),
     "varanda": (1120, "cima"),
-    "braseiro": (1420, "cima"),
+    "braseiro": (1400, "baixo"),
 }
 
 # ---------------------------------------------------------------- recortes e caixas (x, y, w, h)

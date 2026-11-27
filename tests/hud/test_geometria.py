@@ -258,7 +258,7 @@ def test_santuario_braseiro_troca_num_lugar_so(monkeypatch):
 
 def test_santuario_sem_a_folha_da_escada_o_andar_de_cima_fica_fora_de_alcance():
     a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT, temas=("costas2",))
-    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "parapeito", "escada-pe"}
+    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "parapeito", "braseiro", "escada-pe"}
     assert not a.ir("varanda")
     b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)  # com a escada (C4): tudo
     assert b.alcanca() == set(SANT.pontos) and b.ir("varanda")

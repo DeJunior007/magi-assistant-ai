@@ -346,9 +346,8 @@ ESCADA_SAIDA_X = 1720
 AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"parapeito": (1150, "baixo")})
 
 #: o braseiro: (ponto dela, ponto da gata ao lado), x em px QHD e piso.
-#: PENDENTE (Pedro, 2026-11-27): o braseiro fica no andar de baixo ou no de cima? Por enquanto vale o da
-#: M1 (andar de cima). Para trocar, só aqui (ex.: ``((1550, "baixo"), (1420, "baixo"))``); a rotina da noite
-#: e o chá vão aonde ele estiver.
+#: Decidido (Pedro, 2026-11-27): andar de baixo, perto da casa (lá em cima ela sumia atrás do guarda-corpo).
+#: O x exato e o fogo ficam com a C3; a rotina da noite e o chá vão aonde ele estiver.
 BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["braseiro"],
                                                                    sp.GATA_PONTOS["braseiro"])
 
