@@ -90,8 +90,11 @@ def test_outra_geometria_valida_e_rota_pelo_bastidor():
     assert OUTRA.rota("baixo", (700.0, "baixo")) == [(700.0, "baixo")]
     assert OUTRA.rota("baixo", (1100.0, "cima")) == [(1500.0, "baixo"), (1500.0, "cima"), (1100.0, "cima")]
     escada = dataclasses.replace(OUTRA, troca=TrocaEscada("casa", "mesa"))
-    with pytest.raises(NotImplementedError):
-        escada.rota("baixo", (1100.0, "cima"))
+    # pela escada (C4): o pé e o topo são pontos, com x diferentes; descendo, o inverso
+    assert escada.rota("baixo", (1200.0, "cima")) == [(900.0, "baixo"), (1100.0, "cima"), (1200.0, "cima")]
+    assert escada.rota("cima", (700.0, "baixo")) == [(1100.0, "cima"), (900.0, "baixo"), (700.0, "baixo")]
+    with pytest.raises(ValueError):
+        dataclasses.replace(OUTRA, troca=TrocaEscada("casa", "janela")).rota("baixo", (1100.0, "cima"))
 
 
 def _rodar_ator(a, t, ate):
@@ -121,8 +124,8 @@ def test_ator_anda_na_geometria_injetada_sem_tocar_nas_globais():
     r = a.rect_dispositivo(1.0)
     assert r.bottom() < 700 + 50 and r.top() > 700 - 400
     assert (dict(cp.PONTOS), dict(cp.PISOS), cp.BASTIDOR) == antes
-    # sem troca possível (escada: C4), o outro piso fica fora de alcance
-    b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False,
+    # sem troca possível (a escada sem a folha dela), o outro piso fica fora de alcance
+    b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, temas=("costas2",),
                         geo=dataclasses.replace(OUTRA, troca=TrocaEscada("casa", "mesa")))
     assert b.alcanca() == {"casa", "janela"} and not b.ir("mesa")
 
@@ -217,7 +220,8 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
                                 "escada-topo"}
     assert SANT.casa == "casa" and SANT.piso_casa == "baixo"
     assert SANT.pontos["casa"] == (sp.base(1300), "baixo") and SANT.pontos["varanda"][1] == "cima"
-    assert SANT.troca == TrocaEscada("escada-pe", "escada-topo")
+    assert SANT.troca == TrocaEscada("escada-pe", "escada-topo", frente="cima", degrau=sp.base(50),
+                                     saida_x=sp.base(geo_mod.ESCADA_SAIDA_X))
     assert SANT.pontos["escada-pe"][1] == "baixo" and SANT.pontos["escada-topo"][1] == "cima"
     assert set(SANT.gata_pontos) == set(SANT.pontos) == set(SANT.pikachu_pontos)
     for pet in ("gata", "pikachu"):
@@ -250,10 +254,12 @@ def test_santuario_braseiro_troca_num_lugar_so(monkeypatch):
     assert g.pikachu_pontos["braseiro"][1] == "baixo" and g.validar() == []
 
 
-def test_santuario_sem_escada_o_andar_de_cima_fica_fora_de_alcance():
-    a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)
+def test_santuario_sem_a_folha_da_escada_o_andar_de_cima_fica_fora_de_alcance():
+    a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT, temas=("costas2",))
     assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "parapeito", "escada-pe"}
     assert not a.ir("varanda")
+    b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)  # com a escada (C4): tudo
+    assert b.alcanca() == set(SANT.pontos) and b.ir("varanda")
     assert all(not isinstance(e, (cp.Fogueira, cp.Peca)) for e in a.elementos())
 
 

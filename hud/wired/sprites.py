@@ -99,12 +99,14 @@ class Regra:
     """Transição: ``de`` = {loop de origem: loop de destino}; quadros relativos ao início da tag.
 
     ``segura``: a tag não toca, fica parada no quadro ``pos_inicial[origem]`` (e no que ``pose``
-    mandar) até ``soltar``."""
+    mandar) até ``soltar``. ``manual``: só sai quando pedida pelo nome (``Player.pedir``); ``caminho``
+    e ``ir_para`` não passam por ela (a escada: costas → idle-virada não é um atalho do desvirar)."""
     de: dict[str, str]
     quadro_entrada: int = 7
     quadro_saida: int = 7
     segura: bool = False
     pos_inicial: dict[str, int] = field(default_factory=dict)
+    manual: bool = False
 
 
 #: Loops conhecidos (tocam sem fim). Tag que não está aqui e é tocada com ``tocar(..., loop=True)``
@@ -284,7 +286,8 @@ class Player:
         if origem == loop:
             return True
         for nome, regra in self.regras.items():
-            if regra.de.get(origem) == loop and nome in self.folha.tags and not regra.segura:
+            if (regra.de.get(origem) == loop and nome in self.folha.tags and not regra.segura
+                    and not regra.manual):
                 return self.pedir(nome, pressa)
         return False
 
@@ -328,7 +331,8 @@ class Player:
             loop, rota = fila.pop(0)
             for nome, regra in self.regras.items():
                 dest = regra.de.get(loop)
-                if dest is None or regra.segura or nome not in self.folha.tags or dest in vistos:
+                if (dest is None or regra.segura or regra.manual or nome not in self.folha.tags
+                        or dest in vistos):
                     continue
                 if dest == alvo:
                     return rota + [nome]

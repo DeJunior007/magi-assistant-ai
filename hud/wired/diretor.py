@@ -82,6 +82,10 @@ de ``hora()`` (minutos desde a meia-noite, hora local; ``fogo_aceso``/``noite``/
 - **interrupção**: estado fora da parada, fala, expressão ou gesto pedido cancelam a rotina; fora do
   idle ela volta à frente primeiro (``("loop", "idle")``: o ator encadeia as transições, com pressa) e
   só então a boca/expressão sai. Depois da conversa ela volta para casa (ou para a fogueira, de noite).
+  Com a escada (``geo.troca`` = ``TrocaEscada``, o santuário, D9), uma interrupção no meio de uma ida sai
+  com ``("interromper",)``: o ator termina o lance em curso (a escada inteira; subindo, até sair de trás
+  do vaso) e para no piso em que chegou; a fala espera o ``ocupado`` (no máximo o fim do lance) e a
+  rotina de volta para casa passa pela escada de novo, se precisar.
 
 Pedidos novos: ``("ir", ponto)`` e ``("tocar", tag, False)`` (sem pressa: passo de rotina).
 """
@@ -90,7 +94,7 @@ from __future__ import annotations
 
 import random
 
-from .geometria import CASA_PIXEL, ROTINAS_PIXEL
+from .geometria import CASA_PIXEL, ROTINAS_PIXEL, TrocaEscada
 
 Pedido = tuple  # ("tocar", tag) | ("loop", tag) | ("boca", nivel) | ("boca_fim",)
 
@@ -169,6 +173,8 @@ class Diretor:
         #: antigo, ``geometria.ROTINAS_PIXEL``; sem importar o palco, que é Qt)
         self.pontos_rotina = dict(ROTINAS_PIXEL if geo is None else geo.rotinas)
         self.casa = CASA_PIXEL if geo is None else geo.casa
+        #: troca de piso pela escada (santuário, D9): a interrupção pede ao ator que pare no fim do lance
+        self.escada = geo is not None and isinstance(geo.troca, TrocaEscada)
         #: o estado comum da Condessa (``condessa_estado``: "acordada" | "cochilando" | "dormindo"), o
         #: mesmo do Modo Discreto e do overlay; quem cria liga (o ``WiredUI``). Ligado, ele manda:
         #: dormindo → a rotina da fogueira (sem fogueira: o loop ``dormindo``), cochilando → o cochilo
@@ -323,17 +329,22 @@ class Diretor:
         quer_frente = (self._falando or self.estado_atual != PARADA or self._reacao is not None
                        or self._comando is not None)
         if quer_frente:
+            pre: list[Pedido] = []
             if self._rotina is not None:
+                if self.escada and ocupado:
+                    # no meio de uma ida: o ator termina o lance (a escada não para no meio) e para no
+                    # piso em que chegou; a fala e a expressão esperam o ``ocupado`` (D9)
+                    pre.append(("interromper",))
                 self._cancelar_rotina(agora)
             if self.loop not in LOOPS_FRENTE and self.loop != "dormindo":
                 if oc:
                     if self._falando:
                         self._adiar_gesto(agora)
-                    return []
+                    return pre
                 self._guarda_ate = agora + self.guarda
                 self.loop = "idle"
-                return [("loop", "idle")]  # o ator encadeia as transições até a frente
-            return self._tick(agora, ocupado, cabeca)
+                return pre + [("loop", "idle")]  # o ator encadeia as transições até a frente
+            return pre + self._tick(agora, ocupado, cabeca)
         out = self._passo_rotina(agora, oc, lugar, alcanca or frozenset())
         if out is not None:
             return out

@@ -46,8 +46,8 @@ Aseprite (o mesmo da folha oficial), com:
 - `meta.magi`: posição do fogo e da luz da fogueira e do pilar do parapeito relativas ao ref, repousos,
   origem e SHA-256 dos arquivos de origem.
 
-Não entram: o andar da gata e o `andar2` (vão ser refeitos), `ayanami/` (carinho/colo, reprovado) e
-`escada/` (depois). Quem usa: `hud/wired/condessa_ator.py` (folha montada: `hud/wired/folhas.py`),
+Não entram: o andar da gata e o `andar2` (vão ser refeitos) e `ayanami/` (carinho/colo, reprovado). A
+`escada/` entrou na C4 do santuário (abaixo). Quem usa: `hud/wired/condessa_ator.py` (folha montada: `hud/wired/folhas.py`),
 `hud/wired/condessa_pontos.py` (pontos, fogueira, parapeito, gata) e as rotinas de `hud/wired/diretor.py`.
 Conferência: `tests/hud/test_condessa_pontos.py` e `hud/tools/condessa_pontos_check.py` (prévias e custo).
 
@@ -56,3 +56,30 @@ do parapeito **no padrão do palco**: 1 px = 1 célula da arte (480 na largura),
 cenário (pedras da torre, madeira da cerca, vidro da lanterna, contorno escuro), pé de sombra de 1 célula.
 Feitos por `.venv/bin/python hud/tools/condessa_cenario_estilo.py` (rode depois do `condessa_temas.py`);
 o HUD cola cada célula nas bordas da grade do fundo e gradua pela hora como a camada da frente.
+
+## Escada (santuário C4, 2026-11-27)
+
+`escada/escada-sheet.{png,json}`: a folha `~/Documentos/condessa-pet/pixel-art/aseprite/escada/`
+(`escada-sheet.png` + `escada.json`, roteiro em `clipes/escada.py` de lá), importada pelo mesmo
+`hud/tools/condessa_temas.py` (re-copiável). Tags: `subir-escada`, `subir-escada-ciclo`, `chegar-topo`,
+`descer-escada`, `descer-escada-ciclo`, `sair-escada`. O `ref` de origem é um ponto do **mundo** (o pé da
+escada, o degrau do começo da volta, o topo da beirada); aqui ele vira o ponto de encaixe do HUD:
+
+- `subir-escada[0]` e o último do `sair-escada` são quadros do loop `costas` do costas2 (calibrado contra a
+  `piscada` oficial = idle 7 em pé no chão): `dc` = (+30, 0), ela fica 30 px à direita do centro da escada;
+- o último do `chegar-topo` (em pé lá em cima, virada) casa a cabeça e o chão com o idle-virada 7 (não há
+  quadro idêntico; o ator passa por um dissolve curto): `dt` = (−22, 0). O `descer-escada` começa nele;
+- nos ciclos (e no quadro de escalar do começo do `chegar-topo`/fim do `descer-escada`) o ref fica na linha
+  do **apoio** e `meta.magi.quadros[i]` = [grupo, degrau, apoio x, apoio y]: o ator cola o apoio no degrau
+  j da escada do quarto (o pé não escorrega) e acerta o passo para o apoio do escalar cair 203 px
+  (`beirada_px`) abaixo do piso de cima (~52 px QHD por degrau, 2 voltas no QHD).
+
+Quem usa: `condessa_ator` (`escada:subir<n>`/`escada:descer<n>`, regras `manual`), `geometria.TrocaEscada`.
+Conferência: `tests/hud/test_santuario_escada.py` e `hud/tools/santuario_condessa_check.py --escada`.
+
+SHA-256 (origem → cópia):
+
+    f1000f4272dcfbcd276d1ab5955d418643fe81d70c3350886d62b053527124d9  origem escada.json
+    4e429260e451dc46dd211458d80da8a77b410c8acc2da16410084a5dabffb07a  origem escada-sheet.png
+    d32c4e2750de492ac858a49b9df32ec859f7e4600cb4b2fe01e3511cf516ebef  escada/escada-sheet.json
+    6ba896da3eb2d58b8660fb8988748465db559ed4523ded5683566b1a2a6fc8e3  escada/escada-sheet.png

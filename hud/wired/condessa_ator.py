@@ -85,7 +85,7 @@ from . import condessa_pontos as pontos
 from . import palco
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
-from .geometria import Geometria, TrocaBastidor
+from .geometria import Geometria, TrocaBastidor, TrocaEscada
 from .sprites import LOOPS, REGRAS, Folha, Player, Regra, equivalencias
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ FOLHA_DIR = palco.IMAGES / "condessa"
 FOLHA_JSON = FOLHA_DIR / "condessa-sheet.json"
 BOCAS_JSON = FOLHA_DIR / "condessa-bocas.json"
 CABECA_JSON = FOLHA_DIR / "condessa-cabeca.json"
-TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2")
+TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada")
 
 # coordenadas do mockup 1672×941 (docs/design/nova-ui/PIXEL.md): centro dos pés e linha do piso
 # (o pé do espaço dela, ``palco.B_ATOR``) e a altura dela no mockup (cabeça 363 → pés 553)
@@ -255,6 +255,69 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
     return regras, loops, pesos
 
 
+#: a escada: quantas voltas do ciclo as tags montadas cobrem (o ator escolhe pela escala)
+ESCADA_VOLTAS = (1, 2, 3, 4)
+
+
+def _escada_tags(m: Montador, regras: dict[str, Regra]) -> dict[str, list[tuple[str, int, int]]]:
+    """Tags da escada montadas (``escada:subir<n>``/``escada:descer<n>``, n voltas do ciclo) e, para cada
+    posição delas, (grupo, degrau j a partir do chão, y do apoio no canvas): o ator cola o quadro pelo grupo
+    (``chao`` no pé, ``topo`` lá em cima, ``degrau`` com o apoio no degrau j). Vazio sem a folha, o costas2
+    ou o idle-virada.
+
+    Subir: (idle → virar-costas →) costas → ``subir-escada`` → n × ciclo → ``chegar-topo`` → dissolve até o
+    idle-virada 7. Descer: idle-virada 7 → dissolve → ``descer-escada`` → n × ciclo → ``sair-escada`` →
+    costas. As regras são ``manual`` (o ``caminho`` entre os loops não passa pela escada)."""
+    tem = m.tags.__contains__
+    info = m.extras.get("escada", {}).get("quadros")
+    nomes = ("subir-escada", "subir-escada-ciclo", "chegar-topo", "descer-escada", "descer-escada-ciclo",
+             "sair-escada")
+    if not info or not all(tem(f"escada:{n}") for n in nomes) or not tem("costas2:costas") \
+            or not tem("idle-virada"):
+        return {}
+    T = m.tag
+    vir7 = T("idle-virada")[7]
+    # índice de origem de cada quadro das tags da escada (na ordem da folha: as tags são contíguas)
+    base, orig = 0, {}
+    for n in nomes:
+        orig[n] = list(range(base, base + len(T(f"escada:{n}"))))
+        base += len(orig[n])
+
+    def lista(n: str, j0: int = 0) -> tuple[list[QuadroM], list[tuple[str, int, int]]]:
+        qs, inf = T(f"escada:{n}"), []
+        for i in orig[n]:
+            g, sobe, _ax, ay = info[i]
+            inf.append((g, j0 + sobe if g == "degrau" else 0, ay))
+        return qs, inf
+
+    out: dict[str, list[tuple[str, int, int]]] = {}
+    for n in ESCADA_VOLTAS:
+        topo_j = 2 * n
+        qs, inf = lista("subir-escada")
+        for v in range(n):
+            a, b = lista("subir-escada-ciclo", 2 * v)
+            qs, inf = qs + a, inf + b
+        a, b = lista("chegar-topo", topo_j)
+        pt = ponte(a[-1], vir7, PONTE_PASSOS, PONTE_MS)
+        qs, inf = qs + a + pt, inf + b + [("topo", 0, 0)] * len(pt)
+        m.add_tag(f"escada:subir{n}", qs)
+        regras[f"escada:subir{n}"] = Regra(de={"costas2:costas": "idle-virada"}, quadro_entrada=1,
+                                           quadro_saida=7, manual=True)
+        out[f"escada:subir{n}"] = inf
+        a, b = lista("descer-escada", topo_j)
+        pt = ponte(vir7, a[0], PONTE_PASSOS, PONTE_MS)
+        qs, inf = pt + a, [("topo", 0, 0)] * len(pt) + b
+        for v in range(n):
+            a, b = lista("descer-escada-ciclo", topo_j - 2 * v)
+            qs, inf = qs + a, inf + b
+        a, b = lista("sair-escada")
+        m.add_tag(f"escada:descer{n}", qs + a)
+        regras[f"escada:descer{n}"] = Regra(de={"idle-virada": "costas2:costas"}, quadro_entrada=7,
+                                            quadro_saida=5, manual=True)
+        out[f"escada:descer{n}"] = inf + b
+    return out
+
+
 def _ajustar_saidas(folha: Folha, chaves: list[bytes], regras: dict[str, Regra]) -> dict[str, Regra]:
     """Transição que já termina no quadro de saída do loop (repouso repetido): sai no seguinte."""
     out = {}
@@ -269,7 +332,7 @@ def _ajustar_saidas(folha: Folha, chaves: list[bytes], regras: dict[str, Regra])
         s = r.quadro_saida
         if dseq and len(dseq) > 1 and chaves[seq[-1]] == chaves[dseq[s % len(dseq)]]:
             s = (s + 1) % len(dseq)
-        out[nome] = Regra(de=dict(r.de), quadro_entrada=r.quadro_entrada, quadro_saida=s)
+        out[nome] = Regra(de=dict(r.de), quadro_entrada=r.quadro_entrada, quadro_saida=s, manual=r.manual)
     return out
 
 
@@ -299,6 +362,11 @@ class Montagem:
                 except (OSError, ValueError, KeyError) as e:
                     log.warning("tema %s ilegível (%s): fica de fora", tema, e)
         regras, loops, self.pesos = _regras_temas(m)
+        self.escada = _escada_tags(m, regras)
+        esc = self.escada and m.extras["escada"]
+        self.escada_dc = tuple(esc["dc"]) if esc else (0, 0)
+        self.escada_dt = tuple(esc["dt"]) if esc else (0, 0)
+        self.escada_beirada = int(esc["beirada_px"]) if esc else 0
         self.folha = m.folha()
         self.quadros = Quadros(self.folha, cache=CACHE_QUADROS)
         self.regras = {**REGRAS, **_ajustar_saidas(self.folha, self.quadros.chaves, regras)}
@@ -355,6 +423,7 @@ class CondessaAtor:
         self._x, self._piso = self.geo.pontos[self.geo.casa]
         self._plano: list | None = None  # pernas da caminhada em curso
         self._passo: dict | None = None  # a perna em curso
+        self._escada: dict | None = None  # o lance de escada em curso (``_iniciar_escada``)
         self.cobertura = None  # QPainterPath do palco sem os cards (o palco passa na pintura)
         self._escondido: tuple = (None, False)
         self.player.iniciar(relogio() * 1000.0)
@@ -437,6 +506,15 @@ class CondessaAtor:
         return None
 
     @property
+    def piso_frente(self) -> str:
+        """O piso cuja frente vai por cima dela: na escada, a da troca (a viga de cima)."""
+        t = self.geo.troca
+        if self._escada is not None and self._escada_ponto(self._escala, self._origem) is not None \
+                and isinstance(t, TrocaEscada) and t.frente:
+            return t.frente
+        return self._piso
+
+    @property
     def andando(self) -> bool:
         return self._plano is not None
 
@@ -453,7 +531,7 @@ class CondessaAtor:
         t = self.geo.troca
         if isinstance(t, TrocaBastidor):
             return self._bastidor_escondido() if t.coberta else True
-        return False  # a escada é a C4
+        return bool(self.montagem.escada)
 
     def aplicar(self, pedidos) -> None:
         """Executa os pedidos do diretor (ver o docstring do módulo); pedido inválido é ignorado."""
@@ -471,6 +549,8 @@ class CondessaAtor:
                     self._boca_fim(agora)
                 elif tipo == "ir":
                     self.ir(str(ped[1]))
+                elif tipo == "interromper":
+                    self.interromper()
                 else:
                     log.debug("pedido desconhecido: %r", ped)
             except (IndexError, TypeError, ValueError):
@@ -579,6 +659,8 @@ class CondessaAtor:
             d = self._disp_x(alvo) - self._disp_x(self._x)
             if d == 0:
                 self._fim_perna()
+                if self._escada is not None:
+                    return True  # chegou ao pé/topo: o lance segue (``_escada_aviso``)
                 continue
             esq = d < 0
             comecar, andar, parar = ("comecar", "andar", "parar") if esq else ("comecar~", "andar~", "parar~")
@@ -599,12 +681,114 @@ class CondessaAtor:
     def _fim_perna(self) -> None:
         alvo, troca = self._plano.pop(0)
         self._x = alvo
-        if troca is not None:
-            self._x, self._piso = troca
         self._passo = None
+        if troca is not None:
+            if isinstance(self.geo.troca, TrocaEscada):
+                self._iniciar_escada(troca[1])
+                return
+            self._x, self._piso = troca
+
+    # ---------------------------------------------------------------- escada (santuário, D9)
+
+    @property
+    def na_escada(self) -> bool:
+        """Num lance de escada (do virar no pé/topo até voltar ao idle do outro piso)."""
+        return self._escada is not None
+
+    def interromper(self) -> None:
+        """A conversa chegou no meio de uma ida (D9): termina o lance em curso e para. Andando até a escada,
+        para no pé/topo sem subir/descer; na escada, termina o lance (subindo, ainda sai de trás do vaso, até
+        ``saida_x``); andando no piso, termina a perna. Com a troca pelo bastidor (palco antigo), nada
+        muda."""
+        t = self.geo.troca
+        if not isinstance(t, TrocaEscada) or self._plano is None:
+            return
+        e = self._escada
+        if e is not None:
+            resto = self._plano[:1]
+            if e["sobe"] and resto and t.saida_x is not None:
+                resto = [(max(resto[0][0], min(t.saida_x, e["x0"])), None)]
+            self._plano = resto if e["sobe"] else []
+        elif self._plano:
+            self._plano = [(self._plano[0][0], None)]
+
+    def _voltas(self, sobe: bool) -> int:
+        """Quantas voltas do ciclo cabem entre o pé e o topo na escala atual (o passo fica perto de
+        ``TrocaEscada.degrau``)."""
+        s = self._escala
+        k = self.escala_inteira(s)
+        g, mt, t = self.geo, self.montagem, self.geo.troca
+        alto = (g.pisos[g.pontos[t.pe][1]] - g.pisos[g.pontos[t.topo][1]]) * s
+        resto = alto - (mt.escada_beirada - mt.escada_dt[1] + mt.escada_dc[1]) * k
+        n = round(resto / (2 * t.degrau * s))
+        return min(max(n, ESCADA_VOLTAS[0]), ESCADA_VOLTAS[-1])
+
+    def _iniciar_escada(self, piso_destino: str) -> None:
+        """Chegou ao pé (ou ao topo): vira de costas (ou de lado), sobe (desce) e volta ao idle."""
+        sobe = piso_destino == self.geo.pontos[self.geo.troca.topo][1]
+        n = self._voltas(sobe)
+        tag = f"escada:{'subir' if sobe else 'descer'}{n}"
+        passos = (("costas2:virar-costas", tag, "desvirar") if sobe
+                  else ("virar", tag, "costas2:desvirar-costas"))
+        p = self.player
+        if not all(p.pedir(t) for t in passos):
+            p.limpar_fila()  # sem a escada: fica onde está
+            self._plano = []
+            return
+        self._escada = {"tag": tag, "n": n, "sobe": sobe, "x0": self._x, "piso0": self._piso,
+                        "piso1": piso_destino, "tocou": False, "fim": False}
+
+    def _escada_ancoras(self, s: float, origem: tuple[float, float]) -> tuple[tuple, tuple, float, int]:
+        """(pé, topo, passo, k) em pixels do dispositivo: onde ela fica em pé embaixo e em cima e o passo de
+        um degrau. O centro da escada vem de onde ela começou (``dc``/``dt`` da folha), então não há pulo
+        em nenhuma escala; no QHD ele cai no ``ESCADA_X`` do quarto."""
+        e, mt, g = self._escada, self.montagem, self.geo
+        k = self.escala_inteira(s)
+        (dcx, dcy), (dtx, dty) = mt.escada_dc, mt.escada_dt
+        ax, ay = pontos.disp(e["x0"], g.pisos[e["piso0"]], s, origem)
+        by = pontos.disp(0, g.pisos[e["piso1"]], s, origem)[1]
+        if e["sobe"]:
+            pe, topo = (ax, ay), (ax + (dtx - dcx) * k, by)
+        else:
+            pe, topo = (ax + (dcx - dtx) * k, by), (ax, ay)
+        passo = (pe[1] - dcy * k - topo[1] - (mt.escada_beirada - dty) * k) / (2 * e["n"])
+        return pe, topo, passo, k
+
+    def _escada_ponto(self, s: float, origem: tuple[float, float]) -> tuple[int, int] | None:
+        """Onde o ``ref`` do quadro atual da escada cai (dispositivo); ``None`` fora da tag da escada."""
+        e, c = self._escada, self.player._clipe
+        if e is None or c is None or c.tag != e["tag"]:
+            return None
+        grupo, j, _ay = self.montagem.escada[e["tag"]][c.pos]
+        pe, topo, passo, _k = self._escada_ancoras(s, origem)
+        if grupo == "topo":
+            return topo
+        if grupo == "chao":
+            return pe
+        return pe[0], pe[1] - round(j * passo)
+
+    def _escada_aviso(self, tag: str) -> bool:
+        """Quadro novo durante o lance: ``True`` se o lance cuidou dele."""
+        e = self._escada
+        if e is None:
+            return False
+        if tag == e["tag"]:
+            e["tocou"] = True
+            return True
+        if e["tocou"] and not e["fim"]:  # saiu da escada: ela fica em pé no outro piso
+            e["fim"] = True
+            pe, topo, _p, _k = self._escada_ancoras(self._escala, self._origem)
+            x = (topo if e["sobe"] else pe)[0]
+            self._x, self._piso = (x - self._origem[0]) / self._escala, e["piso1"]
+        if e["fim"] and tag == "idle" and not self.player.fila:
+            self._escada = None
+            self._nova_perna()
+        return True
 
     def _aviso(self, tag: str, pos: int) -> None:
         """Quadro novo do player: anda a posição no ritmo do andar e encerra a perna no fim do parar."""
+        if self._escada_aviso(tag):
+            return
         ps = self._passo
         if ps is None:
             return
@@ -626,7 +810,8 @@ class CondessaAtor:
                     ps["parar_pedido"] = self.player.pedir(parar)
         elif ps["saiu"] and tag == "idle":
             self._fim_perna()
-            self._nova_perna()
+            if self._escada is None:
+                self._nova_perna()
 
     def _bastidor_escondido(self) -> bool:
         """Os dois pontos do bastidor ficam inteiros fora do palco visível (atrás dos cards)?"""
@@ -673,7 +858,8 @@ class CondessaAtor:
         k = self.escala_inteira(s)
         q = self.folha.quadros[self.player.indice]
         ref = q.ref if isinstance(q, QuadroM) else (round(self._ancora_x), self._pe_y)
-        px, py = pontos.disp(self._x, self.geo.pisos[self._piso], s, origem)
+        pt = self._escada_ponto(s, origem) if self._escada is not None else None
+        px, py = pt or pontos.disp(self._x, self.geo.pisos[self._piso], s, origem)
         return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
 
     def imagem_atual(self) -> QImage:
@@ -719,7 +905,7 @@ class CondessaAtor:
         """O que está na tela: o quadro, a boca por cima e o lugar (o ``tick`` compara para repintar)."""
         b = self.boca_visivel()
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
-                round(self._x * self._escala), self._piso)
+                round(self._x * self._escala), self._piso, self._escada is not None)
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -748,7 +934,7 @@ class CondessaAtor:
             bi, bx, by = b
             p.drawImage(QRect(dst.x() + bx * k, dst.y() + by * k, bi.width() * k, bi.height() * k), bi)
         # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela
-        pontos.pintar_frente(p, self.geo, self._piso, dst, s, self._origem)
+        pontos.pintar_frente(p, self.geo, self.piso_frente, dst, s, self._origem)
         p.restore()
         self.pinturas += 1
 

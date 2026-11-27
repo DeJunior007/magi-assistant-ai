@@ -1,4 +1,5 @@
-"""Copia as folhas novas da Condessa (onda 2) e da gata Ayanami para ``hud/images/condessa/<tema>/``.
+"""Copia as folhas novas da Condessa (onda 2, a escada do santuário) e da gata Ayanami para
+``hud/images/condessa/<tema>/``.
 
 Uso::
 
@@ -285,6 +286,90 @@ def gato(org: Path) -> dict:
     return {"ref": refs[0]}
 
 
+def escada(org: Path, of, oft, cos: dict) -> dict:
+    """A escada (D9, santuário C4). A origem traz, por quadro, o ``ref`` do **mundo** (o pé da escada no
+    chão, o degrau do começo da volta nos ciclos ou o topo da beirada no ``chegar-topo``/``descer-escada``:
+    o canto do quadro = ponto do mundo − ref) e o ``apoio`` (y da superfície que segura o peso). Aqui:
+
+    - grupo ``chao`` (``subir-escada``, ``sair-escada``): ref = ref de origem + ``dc``, com ``dc`` tirado
+      do ``subir-escada[0]``, que é um quadro do loop ``costas`` do costas2 (já calibrado contra a ``piscada``
+      oficial): em pé, de costas, no chão, igual ao idle 7 (x do corpo, linha abaixo das botas). O último do
+      ``sair-escada`` é outro quadro do mesmo loop;
+    - grupo ``topo`` (``chegar-topo``, ``descer-escada``): ref = ref de origem + ``dt``, com ``dt`` tirado do
+      último do ``chegar-topo`` (em pé na beirada, virada para a esquerda) alinhando a cabeça e o chão com o
+      idle-virada 7 (não há quadro idêntico: o ator passa por um dissolve curto);
+    - grupo ``degrau`` (os ciclos e o quadro de escalar no começo do ``chegar-topo``/fim do
+      ``descer-escada``):
+      ref = (x de origem + ``dc``x, **linha do apoio** + ``dc``y) e ``degrau`` = quantos degraus da origem o
+      apoio está acima do começo da volta (0, 1, 2; negativo descendo). O ator cola cada quadro com o apoio
+      no degrau ``j`` da escada do quarto: o pé não escorrega, e o passo segue os degraus do quarto.
+
+    ``meta.magi.quadros``: [grupo, degrau, apoio x, apoio y] por quadro (apoio no canvas)."""
+    src = org / "escada"
+    d = json.loads((src / "escada.json").read_text(encoding="utf-8"))
+    w, _h = d["quadro"]
+    qs = _tira(src / "escada-sheet.png", w, len(d["quadros"]))
+    tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
+    mundo = d["mundo"]
+    r = int(mundo["degrau_px"])
+    beirada = int(mundo["beirada_acima_do_pe_de_baixo_do_escalar1_no_chegar_topo"])
+    qd = d["quadros"]
+    # dc: o 1º quadro do subir-escada é um quadro do loop costas (costas2), deslocado
+    cf, cref = cos["quadros"], cos["ref"]
+    a0 = tags["subir-escada"][0]
+    dxy = None
+    for q in cf:
+        try:
+            dxy = _desloc_identico(q, qs[a0])
+            break
+        except ValueError:
+            continue
+    if dxy is None:
+        raise ValueError("escada: o 1º do subir-escada não é um quadro do costas2")
+    ref0 = (cref[0] + dxy[0], cref[1] + dxy[1])
+    dc = (ref0[0] - qd[a0]["ref"][0], ref0[1] - qd[a0]["ref"][1])
+    # dt: o fim do chegar-topo (em pé lá em cima) pela cabeça e pelo chão do idle-virada 7
+    t7 = tags["chegar-topo"][1]
+    vir7 = of[oft["idle-virada"][0] + 7]
+    ref_t7 = _ref_pela_cabeca(qs[t7], vir7, REF_OFICIAL)
+    dt = (ref_t7[0] - qd[t7]["ref"][0], ref_t7[1] - qd[t7]["ref"][1])
+    refs, info = [], []
+    for i, q in enumerate(qd):
+        (rx, ry), (ax, ay), tag = q["ref"], q["apoio"], q["tag"]
+        if tag.endswith("-ciclo") or (tag in ("chegar-topo", "descer-escada") and ay - ry == beirada):
+            sobe = 0 if not tag.endswith("-ciclo") else ry - ay
+            if sobe % r:
+                raise ValueError(f"escada {i}: ref − apoio = {sobe}, não é múltiplo do degrau {r}")
+            refs.append((rx + dc[0], ay + dc[1]))
+            info.append(["degrau", sobe // r, ax, ay])
+        elif tag in ("chegar-topo", "descer-escada"):
+            refs.append((rx + dt[0], ry + dt[1]))
+            info.append(["topo", 0, ax, ay])
+        else:
+            refs.append((rx + dc[0], ry + dc[1]))
+            info.append(["chao", 0, ax, ay])
+    extra = {"origem": "escada/escada-sheet.png + escada.json",
+             "dc": list(dc), "dt": list(dt), "degrau_px": r, "beirada_px": beirada, "quadros": info,
+             "repousos": {"costas": "1º do subir-escada e último do sair-escada = quadros do loop costas "
+                                    "(costas2)",
+                          "topo": "último do chegar-topo = em pé na beirada, virada (sem par na oficial: "
+                                  "dissolve até o idle-virada 7)"},
+             "sha256": {n: _sha(src / n) for n in ("escada.json", "escada-sheet.png")}}
+    _gravar("escada", qs, [q["ms"] for q in qd], refs, tags, extra)
+    return {"dc": dc, "dt": dt}
+
+
+def _costas2_gravado() -> dict:
+    """Os quadros e o ref do costas2 já gravado aqui (a escada se calibra por ele)."""
+    d = json.loads((DESTINO / "costas2" / "costas2-sheet.json").read_text(encoding="utf-8"))
+    im = _rgba(DESTINO / "costas2" / "costas2-sheet.png")
+    qs = []
+    for f in d["frames"]:
+        r = f["frame"]
+        qs.append(im[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]])
+    return {"quadros": qs, "ref": tuple(d["frames"][0]["ref"])}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--origem", type=Path, default=ORIGEM)
@@ -296,6 +381,7 @@ def main() -> None:
     out["terreno"] = terreno(a.origem, of, oft)
     out["comer"] = comer(a.origem, of, oft, out["fogueira"])
     out["gato"] = gato(a.origem)
+    out["escada"] = escada(a.origem, of, oft, _costas2_gravado())
     for k, v in out.items():
         print(f"{k:9s} {v}")
 

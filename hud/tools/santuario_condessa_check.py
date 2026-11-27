@@ -14,7 +14,13 @@ Grava, em 2560×1440 (o monitor DP-1):
 - ``rotina_<nome>.png``: o recorte de cada rotina, ampliado 2×, em três quadros do laço dela (pc no
   terminal, de costas digitando; parapeito; pétala na varanda de cima, atrás do guarda-corpo; noite e chá
   no braseiro);
-- ``tela_varanda_1920.png``: a varanda em 1920×1080 (a frente de cima reamostrada como as camadas).
+- ``tela_varanda_1920.png``: a varanda em 1920×1080 (a frente de cima reamostrada como as camadas);
+- ``--escada`` (C4; PASTA padrão ``scratch/santuario-c4/``): ``escada_{subindo,descendo}[_1920].png``, a ida
+  de casa à varanda e a volta, andando de verdade (``ator.ir``), em quadros a cada ~200 ms em volta da
+  escada, com a linha do apoio (o pé/mão que segura o peso) em vermelho nos quadros de degrau; e
+  ``escada_fim_*.png``, a tela inteira onde ela para em cima e embaixo. Confere em **todos** os quadros
+  do lance que o apoio cai no degrau ``j`` (±1 px) e não escorrega entre quadros do mesmo degrau, que ela
+  termina no ponto e no piso certos e que nenhum quadro dá pulo maior que ``PULO_MAX`` px.
 
 E confere (sai com 1 se algo falha): o pé do quadro dela no piso (``ref`` do quadro × k no y do piso);
 o retângulo dela e o da gata dentro do quarto (x entre ``BORDA_ESQ`` e a parede da direita); e, no andar
@@ -199,8 +205,127 @@ def _bbox_alfa(img: QImage) -> tuple[int, int, int, int] | None:
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
+SAIDA_ESCADA = RAIZ / "scratch" / "santuario-c4"
+PULO_MAX = 40  # px do dispositivo entre dois quadros seguidos (o ciclo sobe ~26 por quadro no QHD)
+TIRA_MS = 200
+
+
+def apoios_escada(a) -> tuple[str, int, int, int] | None:
+    """(grupo, degrau, y do apoio no dispositivo, y esperado) do quadro atual da escada, ou ``None``."""
+    e, cl = a._escada, a.player._clipe
+    if e is None or cl is None or cl.tag != e["tag"]:
+        return None
+    grupo, j, ay = a.montagem.escada[e["tag"]][cl.pos]
+    s, o = a._escala, a._origem
+    r = a.rect_dispositivo(s, o)
+    pe, _topo, passo, k = a._escada_ancoras(s, o)
+    esperado = pe[1] - a.montagem.escada_dc[1] * k - round(j * passo)
+    return grupo, j, r.y() + ay * k, esperado
+
+
+def percorrer(c: Cena, de: str, ate: str, rotulo: str, tira_ms: int = TIRA_MS):
+    """Ela parada em ``de`` (idle) anda até ``ate`` com ``ator.ir``; devolve (quadros da tira, erros, tags
+    tocadas). A tira: o recorte em volta da escada a cada ``tira_ms`` enquanto ela está no lance."""
+    from PySide6.QtGui import QPen
+
+    a = c.ator
+    c.por(de)
+    c.pintar()  # a escala e a origem vêm da pintura
+    s = c.tam.width() / 1920
+    erros: list[str] = []
+    if not a.ir(ate):
+        return [], [f"{rotulo}: ir({ate}) recusou"], []
+    g = c.geo
+    xe = round(g.pontos[g.troca.pe][0] * s)
+    q = c.tam.width() / 2560  # as medidas da caixa em px QHD
+    caixa = QRect(xe - round(330 * q), round(250 * q), round(420 * q), round(780 * q))
+    tiras, tags, ant, prox, mono = [], [], None, 0.0, 0.0
+    apoio_ant = None
+    while (a.andando or a.player.fila or a.ocupado) and mono < 60.0:
+        mono += 0.01
+        a.tick(mono)
+        cl = a.player._clipe
+        if not tags or tags[-1] != cl.tag:
+            tags.append(cl.tag)
+        r = a.rect_dispositivo(s)
+        ap = apoios_escada(a)
+        if ap is not None:
+            grupo, j, y, esp = ap
+            if grupo == "degrau":
+                if abs(y - esp) > 1:
+                    erros.append(f"{rotulo} {cl.tag}[{cl.pos}]: apoio em y {y}, degrau {j} em {esp}")
+                if apoio_ant is not None and apoio_ant[0] == j and abs(apoio_ant[1] - y) > 1:
+                    erros.append(f"{rotulo} {cl.tag}[{cl.pos}]: o apoio escorregou {apoio_ant[1]} → {y}")
+                apoio_ant = (j, y)
+        if ant is not None and ant[0] != a.player.indice:
+            dx, dy = r.x() - ant[1].x(), r.y() - ant[1].y()
+            # o canvas muda de lugar entre quadros: compara o canto do corpo (caixa opaca)
+            b0 = a.quadros.caixa_opaca(ant[0])
+            b1 = a.quadros.caixa_opaca(a.player.indice)
+            k = r.width() // max(1, a.folha.quadros[a.player.indice].w)
+            pulo = max(abs(dx + (b1[0] - b0[0]) * k), abs(dy + (b1[3] - b0[3]) * k))
+            # só onde o ator decide o lugar (degraus e as emendas com eles); o resto é a folha como veio
+            if pulo > PULO_MAX and "degrau" in (ant[2], ap and ap[0]):
+                erros.append(f"{rotulo} {cl.tag}[{cl.pos}]: pulo de {pulo} px")
+        ant = (a.player.indice, r, ap and ap[0])
+        if a.na_escada and mono * 1000 >= prox:
+            prox = mono * 1000 + tira_ms
+            img = c.pintar()
+            if ap is not None and ap[0] == "degrau":
+                p = QPainter(img)
+                p.setPen(QPen(QColor("#ff2030"), 1))
+                q = a.folha.quadros[a.player.indice]
+                kk = r.width() // max(1, q.w)
+                cx = r.x() + q.ref[0] * kk
+                p.drawLine(cx - 40, ap[2], cx + 40, ap[2])
+                p.end()
+            tiras.append(img.copy(caixa))
+    a.tick(mono + 0.01)
+    x, piso = g.pontos[ate]
+    if a.posicao[1] != piso or abs(a.posicao[0] - x) > 0.5 or a.lugar != ate:
+        erros.append(f"{rotulo}: terminou em {a.posicao}, não em {ate} {x, piso}")
+    return tiras, erros, tags
+
+
+def grade(imgs: list[QImage], por_linha: int = 8) -> QImage:
+    linhas = [lado(imgs[i:i + por_linha]) for i in range(0, len(imgs), por_linha)]
+    w = max(i.width() for i in linhas)
+    out = QImage(w, sum(i.height() for i in linhas) + 6 * (len(linhas) - 1), QImage.Format.Format_RGB32)
+    out.fill(QColor("#000000"))
+    p = QPainter(out)
+    y = 0
+    for i in linhas:
+        p.drawImage(0, y, i)
+        y += i.height() + 6
+    p.end()
+    return out
+
+
+def main_escada(out: Path) -> int:
+    erros: list[str] = []
+    for tam, suf in ((TAM, ""), (QSize(1920, 1080), "_1920")):
+        c = Cena(tam)
+        for de, ate, nome in (("casa", "varanda", "subindo"), ("varanda", "casa", "descendo")):
+            tiras, er, tags = percorrer(c, de, ate, f"{nome}{suf}")
+            erros += er
+            print(f"{nome}{suf}: {len(tiras)} quadros; tags: {' → '.join(tags)}")
+            if tiras:
+                grade(tiras).save(str(out / f"escada_{nome}{suf}.png"))
+            c.pintar().save(str(out / f"escada_fim_{ate}{suf}.png"))
+    print("prévias em", out)
+    for e in erros:
+        print("ERRO:", e)
+    return 1 if erros else 0
+
+
 def main() -> int:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else SAIDA
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--escada" in sys.argv:
+        out = Path(args[0]) if args else SAIDA_ESCADA
+        out.mkdir(parents=True, exist_ok=True)
+        _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+        return main_escada(out)
+    out = Path(args[0]) if args else SAIDA
     out.mkdir(parents=True, exist_ok=True)
     _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
     c = Cena()
