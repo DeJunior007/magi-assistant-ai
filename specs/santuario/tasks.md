@@ -43,11 +43,12 @@ A3 braseiro ─────────────────┼────�
   - **Escreve:** `hud/tools/santuario_camadas.py`, `hud/images/santuario/{ceu,ambiente,molduras}.webp`, `hud/wired/santuario.py`.
   - **O que faz:** as molduras vão com o papel da rádio **em branco**. O papel com a personagem é exportado para `~/.local/share/magi/santuario/papel.png` (`MAGI_SANTUARIO_DIR`) e colado por cima se existir. `santuario.py` carrega e cacheia as camadas por tamanho e tem o deslocamento do plano do ambiente `(dx, dy)` (0 por enquanto).
   - **Pronto:** a composição bate com `previa.png`, e o papel aparece só com o arquivo de fora.
-- **T2 — Textos (D7, D8).**
+- [x] **T2 — Textos (D7, D8).** *(feito em 2026-11-27)*
   - **Lê:** `layout.js` do artefato (copiado para `specs/santuario/layout.js` por mim), `main_screen.py` (de onde vêm os dados).
   - **Escreve:** `hud/wired/santuario_layout.py`, `hud/tools/santuario_check.py`.
   - **O que faz:** monta a tabela de textos, barras e gráficos com as caixas internas medidas. As cores vêm da paleta da arte (amostradas nas molduras) e as posições ficam na grade da arte.
   - **Pronto:** `santuario_check.py` não acha texto fora da caixa em 1920×1080, 2560×1440 e 3840×2160, com os valores mais longos possíveis.
+  - **Feito:** `santuario_layout.py` (sem Qt: `CAIXAS`, `TEXTOS`, `BARRAS`, `GRAFICOS`, `RADIO_*`, `PALETA` amostrada nas molduras com a origem de cada cor; tamanhos em pontos: 1 = rótulos e valores, 2 = títulos/nomes, 3 = 汎用監視システム, FPS e segundos, 6 = hora), `santuario_textos.py` (`desenhar(p, s, dados, caixas=None)` em px de tela, corte "…", troca de caractere sem glifo, `dados_exemplo()`/`dados_extremos()`), `hud/tools/santuario_check.py` (→ `scratch/santuario-t2/`; mede a tinta pintada) e `tests/hud/test_santuario_textos.py`. Fora do layout.js: o "● システム監視中" saiu (caía na pedra, fora da placa) e a segunda manchete da rádio desceu para baixo da ponta do papel.
 - **T3 — Tela.**
   - **Escreve:** `hud/wired/tela_santuario.py` e o gancho no `gamerhud`/`WiredUI` pela chave `[hud] tela` (padrão `"santuario"`, D1).
   - **O que faz:** desenha as camadas, os textos, os gráficos e os botões (LED, LEARNING, player) e faz o hit_test. O palco recebe o ator e os elementos, como o `MainScreen`.
@@ -99,6 +100,9 @@ A3 braseiro ─────────────────┼────�
 - **D1 — Docs:** `docs/design/santuario/README.md` (como o `PIXEL.md`), mais o README das imagens e da fonte.
 
 ## Sobras
+
+- **T2 → T3:** em 1080p o ponto vira `floor(pontos × 0,75)`: títulos de 2 pontos saem em 13 px, iguais aos rótulos (some a hierarquia; o japonês ao lado do SYSTEM ACTIVITY corta). Saída possível: itens que "seguem" o anterior (x depois do fim do título) e 26 px nos títulos. Em 4K, 1 ponto vira 26 px e 3 viram 65.
+- **T2 → data.py:** MAC e PING da caixa NETWORK (`net_mac`, `net_ping`) e a série de upload da sparkline (`net_series_up`) não vêm do `data.py`: saem "– –" / só a linha do download. O UNIT SPEC mostra 5 linhas (o `main_screen` mostra até 6). O chip (ACTIVE/SPEAKING…) é só texto, sem o selo do mockup.
 
 - **C2 → C5:** `pikachu.Pikachu` só aceita borda `"bastidor"`: no santuário (`"esquerda"`) ele fica desligado até a C5; os `pikachu_pontos` do santuário são provisórios. A gata ainda some e volta pelo dissolve.
 - **C2 → T3/santuário-vivo:** o ator, a gata e a frente de cima ainda não somam `santuario.deslocamento()` (é 0 por enquanto).
