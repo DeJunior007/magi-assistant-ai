@@ -55,7 +55,8 @@ repousos em comum com a oficial foram calibrados pixel a pixel). As regras de en
 em comum com a oficial (terreno, comer) e no andar espelhado (a folha oficial só anda para a
 esquerda), a tag sintética passa por um **dissolve pontilhado** curto (``folhas.ponte``).
 
-**Andar** (``("ir", ponto)``, pontos em ``condessa_pontos.PONTOS``): ela usa o ``comecar``/``andar``/
+**Andar** (``("ir", ponto)``, pontos em ``geo.pontos``, a ``geometria`` injetada): ela usa o
+``comecar``/``andar``/
 ``parar`` da folha oficial (para a direita, o espelho dele) e a posição anda um pouco a cada quadro
 (``PESOS``; ~``PASSO_ANDAR`` px do sprite por quadro do andar), distribuída para cair exatamente no
 ponto ao fim do ``parar``. Enquanto anda, ``ocupado`` e os pedidos de loop/tocar esperam (a caminhada
@@ -84,6 +85,7 @@ from . import condessa_pontos as pontos
 from . import palco
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
+from .geometria import Geometria, TrocaBastidor
 from .sprites import LOOPS, REGRAS, Folha, Player, Regra, equivalencias
 
 log = logging.getLogger(__name__)
@@ -327,11 +329,14 @@ class CondessaAtor:
 
     ``diretor``: quem dá os pedidos a cada ``tick`` (``None`` = um ``diretor.Diretor`` novo, com as
     rotinas dos temas presentes; ``False`` = sem diretor, só ``aplicar`` de fora). ``temas``: quais
-    folhas novas carregar (``()`` = só a oficial, como antes)."""
+    folhas novas carregar (``()`` = só a oficial, como antes). ``geo``: a geometria do quarto (pisos,
+    pontos, troca de piso; ``None`` = o palco antigo, ``geometria.PALCO_PIXEL``); o diretor novo e os
+    elementos recebem a mesma."""
 
     def __init__(self, json_path: str | Path = FOLHA_JSON, *, diretor=None, relogio=time.monotonic,
                  bocas_json: str | Path | None = BOCAS_JSON, cabeca_json: str | Path = CABECA_JSON,
-                 temas: tuple[str, ...] = TEMAS) -> None:
+                 temas: tuple[str, ...] = TEMAS, geo: Geometria | None = None) -> None:
+        self.geo: Geometria = geo or pontos.GEO
         mt = _carregar(str(json_path), tuple(temas))
         self.montagem = mt
         self.folha, self.quadros = mt.folha, mt.quadros
@@ -346,15 +351,15 @@ class CondessaAtor:
                              aviso=self._aviso)
         self._agora_ms: float | None = None  # instante do tick em curso (``aplicar`` usa)
         self._boca: int | None = None  # abertura pedida durante a fala
-        # posição: x dos pés na base 1920 e o piso (``condessa_pontos.PISOS``)
-        self._x, self._piso = pontos.PONTOS["casa"]
+        # posição: x dos pés na base 1920 e o piso (``geo.pisos``)
+        self._x, self._piso = self.geo.pontos[self.geo.casa]
         self._plano: list | None = None  # pernas da caminhada em curso
         self._passo: dict | None = None  # a perna em curso
         self.cobertura = None  # QPainterPath do palco sem os cards (o palco passa na pintura)
         self._escondido: tuple = (None, False)
         self.player.iniciar(relogio() * 1000.0)
         if diretor is None:
-            diretor = Diretor(rng=random.Random(), rotinas=self.rotinas_disponiveis())
+            diretor = Diretor(rng=random.Random(), rotinas=self.rotinas_disponiveis(), geo=self.geo)
         self.diretor = None if diretor is False else diretor
         self._visto: tuple | None = None  # desenho devolvido no último ``tick``
         self._escala = 2560 / palco.BASE_W  # base → dispositivo (o monitor 2, até a 1ª pintura)
@@ -392,7 +397,7 @@ class CondessaAtor:
         """Elementos do palco ligados a ela (fogueira, parapeito, gata), criados uma vez."""
         if self._elementos is None:
             try:
-                self._elementos = pontos.criar(self)
+                self._elementos = pontos.criar(self, self.geo)
             except Exception:  # noqa: BLE001 - um ponto quebrado não derruba a Condessa
                 log.exception("pontos da Condessa: criar falhou")
                 self._elementos = []
@@ -426,7 +431,7 @@ class CondessaAtor:
         """O ponto em que ela está parada (``None`` andando ou entre pontos)."""
         if self._plano is not None:
             return None
-        for nome, (x, piso) in pontos.PONTOS.items():
+        for nome, (x, piso) in self.geo.pontos.items():
             if piso == self._piso and abs(x - self._x) < 0.5:
                 return nome
         return None
@@ -436,11 +441,19 @@ class CondessaAtor:
         return self._plano is not None
 
     def alcanca(self) -> frozenset[str]:
-        """Pontos aonde ela consegue ir agora (o ``pc`` só se o bastidor estiver escondido pelos cards)."""
-        out = {n for n, (_, piso) in pontos.PONTOS.items() if piso == "ponte"}
-        if "comecar~" in self.folha.tags and self._bastidor_escondido():
-            out.add("pc")
+        """Pontos aonde ela consegue ir agora: os do piso da casa sempre; os dos outros pisos só se a
+        troca de piso der (no palco antigo, o ``pc``: o bastidor escondido pelos cards)."""
+        g = self.geo
+        out = {n for n, (_, piso) in g.pontos.items() if piso == g.piso_casa}
+        if "comecar~" in self.folha.tags and self._troca_disponivel():
+            out |= {n for n, (_, piso) in g.pontos.items() if piso != g.piso_casa}
         return frozenset(out)
+
+    def _troca_disponivel(self) -> bool:
+        t = self.geo.troca
+        if isinstance(t, TrocaBastidor):
+            return self._bastidor_escondido() if t.coberta else True
+        return False  # a escada é a C4
 
     def aplicar(self, pedidos) -> None:
         """Executa os pedidos do diretor (ver o docstring do módulo); pedido inválido é ignorado."""
@@ -534,18 +547,23 @@ class CondessaAtor:
     # ---------------------------------------------------------------- andar
 
     def ir(self, ponto: str) -> bool:
-        """Anda até ``ponto`` (``condessa_pontos.PONTOS``). Só parte do idle de frente, sem nada na fila;
+        """Anda até ``ponto`` (``geo.pontos``). Só parte do idle de frente, sem nada na fila;
         ``False`` se não dá (ponto desconhecido ou fora de alcance, ou ela não está livre)."""
-        if ponto not in pontos.PONTOS or self._plano is not None:
+        if ponto not in self.geo.pontos or self._plano is not None:
             return False
         p = self.player
         if p.loop_final != "idle" or p.fila or ponto not in self.alcanca() and ponto != self.lugar:
             return False
-        x, piso = pontos.PONTOS[ponto]
-        if piso == self._piso:
-            pernas = [(x, None)]
-        else:  # troca de piso pelo bastidor (atrás dos cards)
-            pernas = [(pontos.BASTIDOR, (pontos.BASTIDOR, piso)), (x, None)]
+        # pernas (x alvo, troca de piso no fim dela ou None): a rota da geometria, em que a troca de piso
+        # é um ponto seguido de outro com o mesmo x noutro piso (no palco antigo, o bastidor)
+        pernas: list = []
+        piso_ant = self._piso
+        for xi, pi in self.geo.rota(self._piso, self.geo.pontos[ponto]):
+            if pi != piso_ant and pernas:
+                pernas[-1] = (pernas[-1][0], (xi, pi))
+            else:
+                pernas.append((xi, None))
+            piso_ant = pi
         self._plano = pernas
         if not self._nova_perna():
             self._plano = None
@@ -625,8 +643,9 @@ class CondessaAtor:
 
     def _calc_escondido(self, clip, s, o) -> bool:
         k = self.escala_inteira(s)
-        for piso in ("ponte", "deck"):
-            px, py = pontos.disp(pontos.BASTIDOR, pontos.PISOS[piso], s, o)
+        g = self.geo
+        for piso in g.pisos:
+            px, py = pontos.disp(g.troca.x, g.pisos[piso], s, o)
             for tag in ("comecar", "andar", "parar", "idle", "comecar~", "andar~", "parar~"):
                 for i in self.folha.tags[tag].sequencia():
                     q = self.folha.quadros[i]
@@ -654,7 +673,7 @@ class CondessaAtor:
         k = self.escala_inteira(s)
         q = self.folha.quadros[self.player.indice]
         ref = q.ref if isinstance(q, QuadroM) else (round(self._ancora_x), self._pe_y)
-        px, py = pontos.disp(self._x, pontos.PISOS[self._piso], s, origem)
+        px, py = pontos.disp(self._x, self.geo.pisos[self._piso], s, origem)
         return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
 
     def imagem_atual(self) -> QImage:

@@ -90,6 +90,8 @@ from __future__ import annotations
 
 import random
 
+from .geometria import CASA_PIXEL, ROTINAS_PIXEL
+
 Pedido = tuple  # ("tocar", tag) | ("loop", tag) | ("boca", nivel) | ("boca_fim",)
 
 ESTADOS = frozenset({"sleeping", "listening", "thinking", "speaking", "happy", "confused", "alert"})
@@ -161,8 +163,12 @@ class Diretor:
                  dormir_apos: float | None = DORMIR_APOS_S, guarda: float = GUARDA_S,
                  validade_gesto: float = VALIDADE_GESTO_S, humor_contido: int = HUMOR_CONTIDO,
                  rotinas=None, hora=None, rotina_s: tuple[float, float] = ROTINA_S,
-                 noite_espera: tuple[float, float] = NOITE_ESPERA_S, ficar_k: float = 1.0) -> None:
+                 noite_espera: tuple[float, float] = NOITE_ESPERA_S, ficar_k: float = 1.0, geo=None) -> None:
         self.rng = rng or random.Random()
+        #: aonde cada rotina vai (rotina → ponto) e a casa: da ``geometria`` do quarto (``None`` = o palco
+        #: antigo, ``geometria.ROTINAS_PIXEL``; sem importar o palco, que é Qt)
+        self.pontos_rotina = dict(ROTINAS_PIXEL if geo is None else geo.rotinas)
+        self.casa = CASA_PIXEL if geo is None else geo.casa
         #: o estado comum da Condessa (``condessa_estado``: "acordada" | "cochilando" | "dormindo"), o
         #: mesmo do Modo Discreto e do overlay; quem cria liga (o ``WiredUI``). Ligado, ele manda:
         #: dormindo → a rotina da fogueira (sem fogueira: o loop ``dormindo``), cochilando → o cochilo
@@ -476,7 +482,7 @@ class Diretor:
         """Começa a rotina ``nome`` já (prévias, testes): ``noite``, ``pc``, ``parapeito``, ``petala``,
         ``onigiri``, ``cha`` ou ``voltar``. Ela sai no próximo tick livre, parada no idle."""
         if nome == "voltar":
-            passos = [("ir", "casa")]
+            passos = [("ir", self.casa)]
         else:
             fn = getattr(self, f"_rotina_{nome}", None)
             if fn is None:
@@ -501,15 +507,15 @@ class Diretor:
         r, rng = self.rotinas, self.rng
         anda = "andar" in r
         if ("fogueira" in r and self.noite_dormir and agora >= self._prox_noite
-                and (anda or lugar == "fogueira")):
+                and (anda or lugar == self.pontos_rotina["noite"])):
             return "noite", self._rotina_noite()
         if agora < self._prox_rotina:
             return None
         self._prox_rotina = agora + rng.uniform(*self.rotina_s)
-        if self._voltar and lugar != "casa":
+        if self._voltar and lugar != self.casa:
             self._voltar = False
-            if anda and "casa" in alcanca:
-                return "voltar", [("ir", "casa")]
+            if anda and self.casa in alcanca:
+                return "voltar", [("ir", self.casa)]
         self._voltar = False
         if self.noite_dormir and "fogueira" in r:
             return None  # de noite, só a fogueira
@@ -517,8 +523,8 @@ class Diretor:
         for nome, peso in ROTINAS_DIA.items():
             if nome not in r:
                 continue
-            ponto = "fogueira" if nome == "cha" else nome
-            if nome in ("pc", "parapeito", "cha") and not (anda and ponto in alcanca):
+            ponto = self.pontos_rotina.get(nome)  # as que vão a algum lugar precisam alcançá-lo
+            if ponto is not None and not (anda and ponto in alcanca):
                 continue
             if nome == "petala" and not self.dia or nome == "cha" and not self.tarde:
                 continue
@@ -538,7 +544,8 @@ class Diretor:
     def _rotina_noite(self) -> list:
         rng = self.rng
         S = "fogueira:sentada"
-        passos = [("ir", "fogueira"), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S),
+        passos = [("ir", self.pontos_rotina["noite"]), ("t", "virar", "idle-virada"),
+                  ("t", "fogueira:sentar", S),
                   ("ficar", (40.0, 120.0), [("fogueira:cochilar", (20.0, 45.0))])]
         if "cha" in self.rotinas and rng.random() < 0.35:
             passos += [("t", "comer:cha", S), ("ficar", (10.0, 30.0), [])]
@@ -553,22 +560,23 @@ class Diretor:
             passos += [("t", "fogueira:adormecer-sentada", DS), ("ficar", None, [], "dia"),
                        ("t", "fogueira:acordar", S)]
         passos += [("ficar", (4.0, 10.0), []), ("t", "fogueira:levantar", "idle-virada"),
-                   ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle"), ("ir", "casa")]
+                   ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle"), ("ir", self.casa)]
         return passos
 
     def _rotina_pc(self) -> list:
         C, D = "costas2:costas", "costas2:digitando"
-        passos = [("ir", "pc"), ("t", "costas2:virar-costas", C), ("ficar", (2.0, 5.0), [])]
+        passos = [("ir", self.pontos_rotina["pc"]), ("t", "costas2:virar-costas", C),
+                  ("ficar", (2.0, 5.0), [])]
         for _ in range(self.rng.randint(1, 3)):
             passos += [("t", "costas2:comecar-digitar", D), ("ficar", (20.0, 60.0), []),
                        ("t", "costas2:parar-digitar", C), ("ficar", (3.0, 8.0), [])]
-        return passos + [("t", "costas2:desvirar-costas", "idle"), ("ir", "casa")]
+        return passos + [("t", "costas2:desvirar-costas", "idle"), ("ir", self.casa)]
 
     def _rotina_parapeito(self) -> list:
-        return [("ir", "parapeito"), ("t", "virar", "idle-virada"),
+        return [("ir", self.pontos_rotina["parapeito"]), ("t", "virar", "idle-virada"),
                 ("t", "terreno:chegar", "terreno:parapeito"), ("ficar", (30.0, 90.0), []),
                 ("t", "terreno:sair", "idle-virada"), ("ficar", (1.0, 3.0), []),
-                ("t", "desvirar", "idle"), ("ir", "casa")]
+                ("t", "desvirar", "idle"), ("ir", self.casa)]
 
     def _rotina_petala(self) -> list:
         return [("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
@@ -581,10 +589,10 @@ class Diretor:
 
     def _rotina_cha(self) -> list:
         S = "fogueira:sentada"
-        return [("ir", "fogueira"), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S),
+        return [("ir", self.pontos_rotina["cha"]), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S),
                 ("ficar", (5.0, 15.0), []), ("t", "comer:cha", S), ("ficar", (10.0, 30.0), []),
                 ("t", "fogueira:levantar", "idle-virada"), ("ficar", (1.0, 3.0), []),
-                ("t", "desvirar", "idle"), ("ir", "casa")]
+                ("t", "desvirar", "idle"), ("ir", self.casa)]
 
     def _passo_rotina(self, agora: float, oc: bool, lugar: str | None, alcanca) -> list[Pedido] | None:
         """Anda a rotina; ``None`` = sem rotina (o diretor de sempre segue: piscada, gestos)."""

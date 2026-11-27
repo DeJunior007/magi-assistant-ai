@@ -31,6 +31,7 @@ from PySide6.QtGui import QPainter
 
 from . import condessa_pontos as cp
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
+from .geometria import Geometria
 from .sprites import Folha, Player
 
 log = logging.getLogger(__name__)
@@ -39,12 +40,8 @@ PIKACHU_DIR = Path(os.environ.get("MAGI_PIKACHU_DIR", Path.home() / ".local/shar
 PIKACHU_JSON = PIKACHU_DIR / "pikachu-sheet.json"
 
 #: onde ele fica (x na base 1920, piso) quando a Condessa está em cada ponto: do outro lado da gata
-PIKACHU_PONTOS: dict[str, tuple[float, str]] = {
-    "casa": (945.0, "ponte"),
-    "fogueira": (1490.0, "ponte"),
-    "parapeito": (1065.0, "ponte"),
-    "pc": (1480.0, "deck"),
-}
+#: (apelido de compatibilidade: a tabela vem da geometria, ``geo.pikachu_pontos``)
+PIKACHU_PONTOS: dict[str, tuple[float, str]] = dict(cp.GEO.pikachu_pontos)
 VEL = 80.0  # base 1920 por segundo andando
 SEGUE_S = 4.0  # ela parada no ponto novo esse tempo: ele vai atrás
 POSES = ("em-pe", "sentado", "deitado", "dormindo")
@@ -77,8 +74,13 @@ class Pikachu:
     """O Pikachu: terceiro ator do palco (um ``palco.Elemento``). Ver o docstring do módulo."""
 
     def __init__(self, ator, gata=None, json_path: Path = PIKACHU_JSON,
-                 rng: random.Random | None = None) -> None:
+                 rng: random.Random | None = None, geo: Geometria = cp.GEO) -> None:
         self.ator = ator
+        self.geo = geo
+        #: por onde ele entra e sai (no palco antigo: andando de trás do card do rádio)
+        self.borda = geo.bordas["pikachu"]
+        if self.borda.tipo != "bastidor":
+            raise ValueError(f"pikachu: borda {self.borda.tipo!r} (só 'bastidor' por enquanto: C5)")
         self.gata = gata
         self.rng = rng or random.Random()
         self.folha = _folha(json_path)
@@ -86,7 +88,7 @@ class Pikachu:
         self.player = Player(self.folha, regras={}, loop_inicial="pk:em-pe")
         self.player.iniciar(0.0)
         self.visivel = False
-        self.x, self.piso = cp.BASTIDOR, "ponte"
+        self.x, self.piso = self.borda.x, geo.piso_casa
         self.pose = "em-pe"  # pose parada atual (ou "andar"/"andar-d")
         self._rota: list[tuple[float, str]] = []  # pontos (x, piso) a percorrer; troca de piso no bastidor
         self._saindo = False
@@ -113,7 +115,8 @@ class Pikachu:
     @property
     def camada(self) -> str:
         _, piso_dela = self.ator.posicao
-        return "cima" if cp.PISOS[self.piso] > cp.PISOS[piso_dela] + 0.5 else "frente"
+        pisos = self.geo.pisos
+        return "cima" if pisos[self.piso] > pisos[piso_dela] + 0.5 else "frente"
 
     @property
     def andando(self) -> bool:
@@ -138,10 +141,7 @@ class Pikachu:
             self.eventos.append("faisca")
 
     def _rota_ate(self, alvo: tuple[float, str]) -> list[tuple[float, str]]:
-        x, piso = alvo
-        if piso == self.piso:
-            return [alvo]
-        return [(cp.BASTIDOR, self.piso), (cp.BASTIDOR, piso), alvo]
+        return self.geo.rota(self.piso, alvo)
 
     def _andar(self, rota: list[tuple[float, str]], ms: float) -> None:
         self._rota = list(rota)
@@ -193,24 +193,24 @@ class Pikachu:
 
     # -- cérebro
     def _alvo(self) -> tuple[float, str]:
-        lugar = self.ator.lugar
-        return PIKACHU_PONTOS.get(lugar or "casa", PIKACHU_PONTOS["casa"])
+        pp, casa = self.geo.pikachu_pontos, self.geo.casa
+        return pp.get(self.ator.lugar or casa, pp[casa])
 
     def _cerebro(self, mono: float) -> None:
         ms = mono * 1000.0
         ativo = self._ativo()
         if not self.visivel:
             if ativo:
-                alvo = PIKACHU_PONTOS.get(self.ator.lugar or "casa", PIKACHU_PONTOS["casa"])
+                alvo = self._alvo()
                 self.visivel, self._saindo, self._chegou_cb = True, False, False
-                self.x, self.piso = cp.BASTIDOR, alvo[1]
+                self.x, self.piso = self.borda.x, alvo[1]
                 self.pose = "andar"
                 self.player.tocar("pk:andar", ms, loop=True)
                 self._andar([alvo], ms)
             return
         if not ativo and not self._saindo:
             self._saindo = True
-            self._andar([(cp.BASTIDOR, self.piso)], ms)
+            self._andar([(self.borda.x, self.piso)], ms)
             return
         if self._saindo or self._rota or self.player.ocupado():
             return
@@ -259,7 +259,7 @@ class Pikachu:
     def disp(self, s, o) -> QRect:
         k = self.ator.escala_inteira(s)
         q = self.folha.quadros[self.player.indice]
-        px, py = cp.disp(self.x, cp.PISOS[self.piso], s, o)
+        px, py = cp.disp(self.x, self.geo.pisos[self.piso], s, o)
         ref = q.ref if isinstance(q, QuadroM) else (0, 0)
         return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
 
@@ -295,12 +295,12 @@ class Pikachu:
         p.restore()
 
 
-def criar(ator, gata=None) -> Pikachu | None:
+def criar(ator, gata=None, geo: Geometria | None = None) -> Pikachu | None:
     """O Pikachu, se a folha dele estiver no PC (fora do repositório)."""
     if not PIKACHU_JSON.exists():
         return None
     try:
-        return Pikachu(ator, gata)
+        return Pikachu(ator, gata, geo=geo or cp.GEO)
     except (OSError, KeyError, ValueError) as e:
         log.warning("pikachu desligado: %s", e)
         return None

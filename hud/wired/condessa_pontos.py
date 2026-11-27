@@ -46,53 +46,32 @@ from pathlib import Path
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
+from . import geometria as _geo
 from . import palco
 from .folhas import VAZIO, Montador, Quadros, com_dur, ponte
+from .geometria import Geometria
 from .sprites import Folha, Player, Regra
 
 log = logging.getLogger(__name__)
 
-ARTE_K = palco.LAYER_K / palco.STORE_SCALE  # base 1920 por pixel das camadas guardadas (0,75)
-
-
-def arte_base(u: float, v: float) -> tuple[float, float]:
-    """Pixel (u, v) das camadas guardadas → base 1920."""
-    r = palco.camada_rect()
-    return r.x() + u * ARTE_K, r.y() + v * ARTE_K
-
-
-def base_arte(x: float, y: float) -> tuple[float, float]:
-    r = palco.camada_rect()
-    return (x - r.x()) / ARTE_K, (y - r.y()) / ARTE_K
-
+#: a geometria do palco antigo (``geometria.PALCO_PIXEL``); os elementos recebem a sua na criação. Os nomes
+#: abaixo são apelidos de compatibilidade (ferramentas e testes) derivados dela.
+GEO: Geometria = _geo.PALCO_PIXEL
+ARTE_K = GEO.arte.k  # base 1920 por pixel das camadas guardadas (0,75)
+arte_base = GEO.arte.arte_base  # pixel (u, v) das camadas guardadas → base 1920
+base_arte = GEO.arte.base_arte
 
 # pés dela no palco (o pé do antigo espaço do retrato, mockup 1672×941) na base 1920
 B_PES = (palco.B_ATOR[0] + palco.B_ATOR[2] / 2, palco.B_ATOR[1] + palco.B_ATOR[3])
-X_CASA, PISO_PONTE = B_PES[0] * palco.F, B_PES[1] * palco.F
-PISO_DECK = arte_base(0, 382)[1]
-PISOS = {"ponte": PISO_PONTE, "deck": PISO_DECK}
-
-
-def _ux(u: float) -> float:
-    return arte_base(u, 0)[0]
-
-
+X_CASA, PISO_PONTE = GEO.pontos["casa"][0], GEO.pisos["ponte"]
+PISO_DECK = GEO.pisos["deck"]
+PISOS = dict(GEO.pisos)
 #: ponto → (x na base 1920, piso)
-PONTOS: dict[str, tuple[float, str]] = {
-    "casa": (X_CASA, "ponte"),
-    "fogueira": (_ux(1010), "ponte"),
-    "parapeito": (_ux(447), "ponte"),
-    "pc": (_ux(1140), "deck"),
-}
+PONTOS: dict[str, tuple[float, str]] = dict(GEO.pontos)
 #: atrás dos cards da direita (RÁDIO na ponte, NOW PLAYING no deck): onde ela troca de piso sem aparecer
-BASTIDOR = _ux(1520)
+BASTIDOR = GEO.troca.x
 #: onde a gata fica (x, piso) quando a Condessa está em cada ponto: ao lado dela, fora do corpo dela
-GATA_PONTOS: dict[str, tuple[float, str]] = {
-    "casa": (_ux(792), "ponte"),
-    "fogueira": (_ux(1150), "ponte"),
-    "parapeito": (_ux(600), "ponte"),
-    "pc": (_ux(1000), "deck"),
-}
+GATA_PONTOS: dict[str, tuple[float, str]] = dict(GEO.gata_pontos)
 GATA_LONGE = 220.0  # base 1920: mais longe que isso da Condessa, a gata "não está perto"
 GATA_LONGE_S = 45.0  # a Condessa parada longe dela esse tempo: a gata sai e reaparece perto
 GATA_SURGE_S = 6.0  # a Condessa parada no ponto novo esse tempo: a gata aparece
@@ -141,23 +120,22 @@ def _sem_transformar(p: QPainter):
 
 
 #: célula da arte na base 1920 (480 na largura: a mesma de ``cenario_ceu``: 4 px em 1920, 5,33 em 2560)
-CEL = palco.SRC_SIZE[0] / 480 * palco.LAYER_K
+CEL = GEO.grade.cel
 ITENS_JSON = CONDESSA_DIR / "cenario" / "itens.json"
 
 
-def cel_x(i: int) -> float:
-    return i * CEL
+def cel_x(i: int, geo: Geometria = GEO) -> float:
+    return geo.grade.x(i)
 
 
-def cel_y(j: int) -> float:
-    return palco.LAYER_TOP + j * CEL
+def cel_y(j: int, geo: Geometria = GEO) -> float:
+    return geo.grade.y(j)
 
 
-def celula_do_ponto(ponto: str) -> tuple[int, int]:
+def celula_do_ponto(ponto: str, geo: Geometria = GEO) -> tuple[int, int]:
     """(coluna, linha) da célula da arte onde fica o ponto: a coluna mais perto do x dele e a linha que
     contém o chão (a linha 0 dos itens: o pé de sombra fica nela)."""
-    x, piso = PONTOS[ponto]
-    return round(x / CEL), int((PISOS[piso] - palco.LAYER_TOP) // CEL)
+    return geo.celula_do_ponto(ponto)
 
 
 class Itens:
@@ -166,7 +144,7 @@ class Itens:
     bordas arredondadas ao pixel, as mesmas do fundo), com o véu da frente e a graduação da hora da
     camada da frente (``cenario_ceu.graduar``), memorizado."""
 
-    def __init__(self, json_path: Path = ITENS_JSON) -> None:
+    def __init__(self, json_path: Path = ITENS_JSON, geo: Geometria = GEO) -> None:
         import numpy as np
 
         from .folhas import _qimage_np
@@ -182,6 +160,7 @@ class Itens:
             self.quadros[nome] = [np.ascontiguousarray(a[y:y + h, q * w:(q + 1) * w])
                                   for q in range(it["quadros"])]
             it["ciclo"] = sum(it["ms"])
+        self.geo = geo
         self._cache: dict[tuple, QImage] = {}
 
     def indice(self, nome: str, ms: float) -> int:
@@ -205,13 +184,14 @@ class Itens:
     def celulas(self, nome: str, ponto: str) -> tuple[int, int, int, int]:
         """(i0, j0, w, h): as células do item no palco."""
         it = self.meta[nome]
-        ip, jp = celula_do_ponto(ponto)
+        ip, jp = self.geo.celula_do_ponto(ponto)
         return ip + it["canto_cel"][0], jp + it["canto_cel"][1], it["w"], it["h"]
 
     def rect(self, nome: str, ponto: str, s: float, o: tuple[float, float]) -> QRect:
         i0, j0, w, h = self.celulas(nome, ponto)
-        x0, y0 = round(cel_x(i0) * s + o[0]), round(cel_y(j0) * s + o[1])
-        return QRect(x0, y0, round(cel_x(i0 + w) * s + o[0]) - x0, round(cel_y(j0 + h) * s + o[1]) - y0)
+        g = self.geo.grade
+        x0, y0 = round(g.x(i0) * s + o[0]), round(g.y(j0) * s + o[1])
+        return QRect(x0, y0, round(g.x(i0 + w) * s + o[0]) - x0, round(g.y(j0 + h) * s + o[1]) - y0)
 
     def dispositivo(self, nome: str, q: int, ponto: str, s: float, o: tuple[float, float], sky,
                     nivel: int = FOGO_PASSOS, graduar: bool = True) -> QImage:
@@ -233,8 +213,9 @@ class Itens:
         if graduar:
             cel = self._graduar(cel, sky)
         i0, j0, w, h = self.celulas(nome, ponto)
-        xs = [round(cel_x(i0 + i) * s + o[0]) for i in range(w + 1)]
-        ys = [round(cel_y(j0 + j) * s + o[1]) for j in range(h + 1)]
+        g = self.geo.grade
+        xs = [round(g.x(i0 + i) * s + o[0]) for i in range(w + 1)]
+        ys = [round(g.y(j0 + j) * s + o[1]) for j in range(h + 1)]
         larg, alt = np.diff(xs), np.diff(ys)
         dev = np.repeat(np.repeat(cel, alt, axis=0), larg, axis=1)
         im = _np_qimage(dev)
@@ -263,13 +244,15 @@ class Itens:
 
 
 class Fogueira:
-    """A fogueira no ponto ``fogueira``: luz (screen, na grade) + base + chama (na grade, graduadas).
-    Liga/desliga por ``ator.fogo_aceso``, em ``FOGO_PASSOS`` degraus pontilhados por célula."""
+    """A fogueira no ponto dela (``geo.itens["fogueira"]``): luz (screen, na grade) + base + chama (na
+    grade, graduadas). Liga/desliga por ``ator.fogo_aceso``, em ``FOGO_PASSOS`` degraus pontilhados por
+    célula."""
 
     camada = "frente"
 
-    def __init__(self, ator, itens: Itens) -> None:
+    def __init__(self, ator, itens: Itens, ponto: str | None = None) -> None:
         self.ator, self.itens = ator, itens
+        self.ponto = ponto or itens.geo.itens["fogueira"]
         self.nivel = 0  # 0 = apagada .. FOGO_PASSOS = acesa
         self._prox_nivel = 0.0
         self._visto: tuple | None = None
@@ -277,11 +260,11 @@ class Fogueira:
         self.sky = None
 
     def luz_disp(self, s, origem) -> QRect:
-        return self.itens.rect("fogueira_luz", "fogueira", s, origem)
+        return self.itens.rect("fogueira_luz", self.ponto, s, origem)
 
     def luz_imagem(self, s, origem) -> QImage:
         q = self.itens.indice("fogueira_luz", self._ms)
-        return self.itens.dispositivo("fogueira_luz", q, "fogueira", s, origem, None, graduar=False)
+        return self.itens.dispositivo("fogueira_luz", q, self.ponto, s, origem, None, graduar=False)
 
     @property
     def visivel(self) -> bool:
@@ -314,7 +297,7 @@ class Fogueira:
         s, o = self.ator.escala_atual
         r = self.luz_disp(s, o)
         for nome in ("fogueira_base", "fogueira_chama", "fogueira_frente"):
-            r = r.united(self.itens.rect(nome, "fogueira", s, o))
+            r = r.united(self.itens.rect(nome, self.ponto, s, o))
         return [rect_base(r, s, o)]
 
     def paint(self, p: QPainter, mono: float, sky) -> None:
@@ -333,8 +316,8 @@ class Fogueira:
                 p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
                 continue
             q = it.indice(nome, self._ms) if it.meta[nome]["quadros"] > 1 else 0
-            img = it.dispositivo(nome, q, "fogueira", s, o, sky, n, graduar=not it.meta[nome].get("emissivo"))
-            p.drawImage(it.rect(nome, "fogueira", s, o).topLeft(), img)
+            img = it.dispositivo(nome, q, self.ponto, s, o, sky, n, graduar=not it.meta[nome].get("emissivo"))
+            p.drawImage(it.rect(nome, self.ponto, s, o).topLeft(), img)
         p.restore()
 
 
@@ -460,14 +443,16 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None) -> tuple[Folha,
 class Gata:
     """A gata Ayanami: segundo ator do palco (um ``palco.Elemento``). Ver o docstring do módulo."""
 
-    def __init__(self, ator, json_path: Path = GATO_JSON, rng: random.Random | None = None) -> None:
+    def __init__(self, ator, json_path: Path = GATO_JSON, rng: random.Random | None = None,
+                 geo: Geometria = GEO) -> None:
         self.ator = ator
+        self.geo = geo
         self.rng = rng or random.Random()
         self.folha, regras, self.loops = _folha_gato(json_path)
         self.quadros = Quadros(self.folha, cache=24)
         self.player = Player(self.folha, regras=regras, loop_inicial="gato:sentado")
         self.player.iniciar(0.0)
-        self.x, self.piso = GATA_PONTOS["casa"]
+        self.x, self.piso = geo.gata_pontos[geo.casa]
         self._iniciado = False
         self._prox = 0.0  # próxima decisão do cérebro
         self._longe_desde: float | None = None
@@ -482,7 +467,8 @@ class Gata:
     @property
     def camada(self) -> str:
         _, piso_dela = self.ator.posicao
-        return "cima" if PISOS[self.piso] > PISOS[piso_dela] + 0.5 else "frente"
+        pisos = self.geo.pisos
+        return "cima" if pisos[self.piso] > pisos[piso_dela] + 0.5 else "frente"
 
     @property
     def estado(self) -> str:
@@ -519,14 +505,15 @@ class Gata:
         if chave != self._ponto_dela:
             self._ponto_dela, self._ponto_desde = chave, mono
         parada_ha = mono - self._ponto_desde if lugar is not None else 0.0
-        if estado == "gato:fora":
-            if lugar in GATA_PONTOS and parada_ha >= GATA_SURGE_S:
-                self.x, self.piso = GATA_PONTOS[lugar]
+        gp = self.geo.gata_pontos
+        if estado == "gato:fora":  # a borda dela é o dissolve: some e reaparece no lugar
+            if lugar in gp and parada_ha >= GATA_SURGE_S:
+                self.x, self.piso = gp[lugar]
                 self._ir("gato:sentado")  # entrar → em pé → sentar
                 self._prox = mono + self.rng.uniform(30, 90)
             return
         longe = piso_dela != self.piso or abs(x_dela - self.x) > GATA_LONGE
-        if longe and lugar is not None and lugar in GATA_PONTOS and GATA_PONTOS[lugar] != (self.x, self.piso):
+        if longe and lugar is not None and lugar in gp and gp[lugar] != (self.x, self.piso):
             if self._longe_desde is None:
                 self._longe_desde = mono
             if mono - self._longe_desde >= GATA_LONGE_S:
@@ -560,7 +547,7 @@ class Gata:
     def disp(self, s, o) -> QRect:
         k = self.ator.escala_inteira(s)
         q = self.folha.quadros[self.player.indice]
-        px, py = disp(self.x, PISOS[self.piso], s, o)
+        px, py = disp(self.x, self.geo.pisos[self.piso], s, o)
         return QRect(px - q.ref[0] * k, py - q.ref[1] * k, q.w * k, q.h * k)
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
@@ -596,13 +583,15 @@ class Gata:
 # ---------------------------------------------------------------- criação
 
 
-def criar(ator) -> list:
-    """Os elementos dos pontos novos (cada um só se a arte dele estiver lá)."""
+def criar(ator, geo: Geometria | None = None) -> list:
+    """Os elementos dos pontos novos (cada um só se a arte dele estiver lá), na geometria ``geo`` (``None``
+    = a do ator, ou o palco antigo)."""
+    geo = geo or getattr(ator, "geo", None) or GEO
     out: list = []
     itens = None
     if ITENS_JSON.exists():
         try:
-            itens = Itens()
+            itens = Itens(geo=geo)
         except (OSError, KeyError, ValueError) as e:
             log.warning("itens do cenário da Condessa desligados: %s", e)
     fogueira = None
@@ -612,17 +601,17 @@ def criar(ator) -> list:
     if itens is not None and "terreno:chegar" in ator.folha.tags:
         for nome in ("parapeito_tampo", "parapeito_pilar"):
             if nome in itens.meta:
-                out.append(Peca(ator, itens, nome, "parapeito"))
+                out.append(Peca(ator, itens, nome, geo.itens[nome]))
     gata = None
     if GATO_JSON.exists():
         try:
-            gata = Gata(ator)
+            gata = Gata(ator, geo=geo)
             out.insert(0, gata)
         except (OSError, KeyError, ValueError) as e:
             log.warning("gata desligada: %s", e)
     from . import pikachu  # com emulador Nintendo aberto (a folha fica fora do repositório)
 
-    pk = pikachu.criar(ator, gata)
+    pk = pikachu.criar(ator, gata, geo=geo)
     if pk is not None:
         out.insert(1 if gata is not None else 0, pk)
     if fogueira is not None:
@@ -630,6 +619,6 @@ def criar(ator) -> list:
     return out
 
 
-__all__ = ["ARTE_K", "BASTIDOR", "B_PES", "CEL", "Fogueira", "GATA_PONTOS", "Gata", "Itens", "LuzNela",
+__all__ = ["ARTE_K", "BASTIDOR", "B_PES", "CEL", "Fogueira", "GATA_PONTOS", "GEO", "Gata", "Itens", "LuzNela",
            "PISOS", "PONTOS", "Peca", "arte_base", "base_arte", "cel_x", "cel_y", "celula_do_ponto", "criar",
            "disp", "rect_base"]

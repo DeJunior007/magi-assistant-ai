@@ -70,8 +70,9 @@ A3 braseiro ─────────────────┼────�
 
 ## A Condessa e os pets
 
-- **C1 — Geometria injetável.** O ator, os pontos, a gata e o Pikachu passam a ler pisos, pontos, limites e bordas de um módulo passado na criação (hoje `condessa_pontos`). O palco antigo não muda.
+- [x] **C1 — Geometria injetável.** O ator, os pontos, a gata e o Pikachu passam a ler pisos, pontos, limites e bordas de um módulo passado na criação (hoje `condessa_pontos`). O palco antigo não muda.
   - **Pronto:** os testes `tests/hud/test_condessa_*`, os do Pikachu e os da gata estão verdes, sem diferença de pixel no palco antigo.
+  - **Feito (2026-11-27):** `hud/wired/geometria.py` (`Geometria` congelada, sem Qt: `pisos`, `limites`, `pontos`, `casa`, `rotinas`, `gata_pontos`, `pikachu_pontos`, `troca` = `TrocaBastidor` | `TrocaEscada` (só a declaração: C4), `bordas`, `itens`, `arte`, `grade`; `rota()`, `celula_do_ponto()`, `validar()`) e `PALCO_PIXEL`. Ator, `Itens`/`Fogueira`/`Peca`/`Gata`, `Diretor` e `Pikachu` recebem `geo=`; `PONTOS`, `PISOS`, `BASTIDOR`… ficam como apelidos. Render determinístico antes/depois (13 quadros + 6465 repinturas das rotinas, com a troca pelo bastidor) idêntico no numpy; `tests/hud/test_geometria.py`.
 - **C2 — Pontos do santuário.**
   - **Pisos:** `baixo` e `cima`.
   - **Pontos:** `casa`, `terminal` (de costas, `costas2`), `parapeito` (guarda-corpo de madeira, sem o pilar, D5), `varanda`, `escada-pe` e `escada-topo`.

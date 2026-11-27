@@ -19,7 +19,7 @@ from collections import deque
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QPainter
 
-from . import condessa_ator, condessa_estado, kit
+from . import condessa_ator, condessa_estado, geometria, kit
 from . import data as _data
 from .data import (
     ClaudeStats,
@@ -224,9 +224,10 @@ class WiredUI:
         self.mascot = mascot or make_mascot("sleeping")  # retrato da Condessa, se houver a arte
         self.main = MainScreen(self.mascot)
         # a Condessa em pixel art no palco (condessa_ator; o diretor dela, ``diretor.py``, recebe os
-        # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga
+        # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga. A
+        # geometria (pisos, pontos, troca de piso, bordas dos pets) é a do palco desta tela: o antigo
         if condessa is None and os.environ.get("MAGI_NO_CONDESSA") != "1":
-            condessa = condessa_ator.criar()
+            condessa = condessa_ator.criar(geo=geometria.PALCO_PIXEL)
         self.condessa = condessa
         self.main.palco.ator = condessa
         self.standby = StandbyScreen(self.mascot)
