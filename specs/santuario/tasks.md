@@ -38,7 +38,7 @@ A3 braseiro ─────────────────┼────�
   - **Escreve:** `hud/tools/fonte_magi_pixel.py`, `hud/fonts/MAGIPixel.ttf`, `hud/tools/glifos_hud.py`, teste de cobertura.
   - **O que faz:** traz o gerador para o repo. `glifos_hud.py` lista todo caractere que a tela principal pode mostrar (código + dados: dias da semana, estados, rótulos). A fonte ganha os ~100 glifos japoneses dessa lista, numa grade maior desenhada para casar com a altura das maiúsculas. A base pode ser o bitmap da DotGothic16 (OFL), redesenhado na nossa grade. Os dígitos do relógio usam a própria fonte.
   - **Pronto:** o teste de cobertura passa (nenhum caractere da lista sem glifo) e há uma prévia dos glifos em 13/26/39 px.
-- **T1 — Camadas no repo (D6, S2).**
+- [x] **T1 — Camadas no repo (D6, S2).** *(feito em 2026-11-27)*
   - **Lê:** `~/Documentos/condessa-pet/pixel-art/santuario_camadas.py`, `hud/wired/palco.py` (como cacheia).
   - **Escreve:** `hud/tools/santuario_camadas.py`, `hud/images/santuario/{ceu,ambiente,molduras}.webp`, `hud/wired/santuario.py`.
   - **O que faz:** as molduras vão com o papel da rádio **em branco**. O papel com a personagem é exportado para `~/.local/share/magi/santuario/papel.png` (`MAGI_SANTUARIO_DIR`) e colado por cima se existir. `santuario.py` carrega e cacheia as camadas por tamanho e tem o deslocamento do plano do ambiente `(dx, dy)` (0 por enquanto).
