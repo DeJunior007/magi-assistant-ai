@@ -33,7 +33,7 @@ A3 braseiro ─────────────────┼────�
 
 ## Fonte e camadas
 
-- **F0 — MAGI Pixel no repo (D7).**
+- [x] **F0 — MAGI Pixel no repo (D7).** *(feito em 2026-11-27)*
   - **Lê:** `~/Documentos/condessa-pet/pixel-art/fonte_magi_pixel.py`, `hud/wired/fonts.py`.
   - **Escreve:** `hud/tools/fonte_magi_pixel.py`, `hud/fonts/MAGIPixel.ttf`, `hud/tools/glifos_hud.py`, teste de cobertura.
   - **O que faz:** traz o gerador para o repo. `glifos_hud.py` lista todo caractere que a tela principal pode mostrar (código + dados: dias da semana, estados, rótulos). A fonte ganha os ~100 glifos japoneses dessa lista, numa grade maior desenhada para casar com a altura das maiúsculas. A base pode ser o bitmap da DotGothic16 (OFL), redesenhado na nossa grade. Os dígitos do relógio usam a própria fonte.
