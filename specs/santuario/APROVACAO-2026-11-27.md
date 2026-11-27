@@ -27,3 +27,8 @@ na varanda de cima (1250, 545), com a gata sentada ao lado. Resultado:
 
 Ponto de atenção (não é proporção): o pixel do sprite (1 px) é mais fino que a célula da arte (5,33 px).
 Isso já acontecia no palco antigo e foi aceito.
+
+## Depois (2026-11-27)
+
+- O Pedro autorizou baixar o `fonttools` (num venv fora do repo, `~/Documentos/condessa-pet/pixel-art/venv-fonte`) e a DotGothic16 (OFL, sem nome reservado, em `~/Documentos/condessa-pet/pixel-art/fonte/dotgothic16/`), que serve de base para os glifos japoneses da MAGI Pixel.
+- **Braseiro no andar de baixo.** O Pedro disse "veja o que fica melhor". No andar de cima, sentada ou deitada, ela some atrás do guarda-corpo (prévia `rotina_noite` da C2). O braseiro fica no piso de baixo, perto da casa (x ≈ 1180 QHD; o lugar exato é calibrado na C3). O andar de cima fica com as rotinas em pé.
