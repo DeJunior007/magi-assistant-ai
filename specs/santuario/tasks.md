@@ -1,0 +1,100 @@
+# Tarefas — Santuário
+
+Implementa [requirements.md](requirements.md), [design.md](design.md) e a
+[aprovação de 2026-11-27](APROVACAO-2026-11-27.md). Cada tarefa é feita por **um agente** (≤ 60k
+planejado, teto 128k), salvo:
+- as **F**, que são do Pedro;
+- as **A** e a **M1** (arte no AI Studio, sempre com recorte do quarto, R-ARTE, e medidas na arte), que eu faço.
+
+Regras de rodada: `.git/regras-rodada.txt`:
+- commit com `-- <caminhos>`;
+- nada de `uv sync`;
+- não reiniciar o HUD nem o núcleo;
+- arte de terceiros fora do repo.
+
+A animação do cenário (parallax, céu dia/noite, sol/lua, nuvens, lampiões, vagalumes, sakura, plantas)
+**não entra aqui**: vai para o SDD `specs/santuario-vivo/`, escrito depois deste.
+
+Formato: **Lê** · **Escreve** · **Depende de** · **Pronto**.
+
+## Ondas
+
+**0** F0, T1, C1 (agentes) · M1, A3 (eu) · **1** T2, C2 · **2** T3, C4, C5 · **3** C3 · **4** I1 ·
+**5** F1 *Pedro* → D1 docs
+
+```
+F0 MAGI Pixel + japonês ── T2 textos ──┐
+T1 camadas no repo ────────────────────┼── T3 tela ─────────────────────────┐
+M1 medidas ──┬─────────────────────────┘                                    │
+C1 geometria ┴── C2 pontos ──┬── C4 escada ── C3 braseiro + noite ──────────┼── I1 ligar (padrão) ── F1 ── D1
+A3 braseiro ─────────────────┼───────────────────┘                          │
+                             └── C5 pets nas bordas, balão, placa ──────────┘
+```
+
+## Fonte e camadas
+
+- **F0 — MAGI Pixel no repo (D7).**
+  - **Lê:** `~/Documentos/condessa-pet/pixel-art/fonte_magi_pixel.py`, `hud/wired/fonts.py`.
+  - **Escreve:** `hud/tools/fonte_magi_pixel.py`, `hud/fonts/MAGIPixel.ttf`, `hud/tools/glifos_hud.py`, teste de cobertura.
+  - **O que faz:** traz o gerador para o repo. `glifos_hud.py` lista todo caractere que a tela principal pode mostrar (código + dados: dias da semana, estados, rótulos). A fonte ganha os ~100 glifos japoneses dessa lista, numa grade maior desenhada para casar com a altura das maiúsculas. A base pode ser o bitmap da DotGothic16 (OFL), redesenhado na nossa grade. Os dígitos do relógio usam a própria fonte.
+  - **Pronto:** o teste de cobertura passa (nenhum caractere da lista sem glifo) e há uma prévia dos glifos em 13/26/39 px.
+- **T1 — Camadas no repo (D6, S2).**
+  - **Lê:** `~/Documentos/condessa-pet/pixel-art/santuario_camadas.py`, `hud/wired/palco.py` (como cacheia).
+  - **Escreve:** `hud/tools/santuario_camadas.py`, `hud/images/santuario/{ceu,ambiente,molduras}.webp`, `hud/wired/santuario.py`.
+  - **O que faz:** as molduras vão com o papel da rádio **em branco**. O papel com a personagem é exportado para `~/.local/share/magi/santuario/papel.png` (`MAGI_SANTUARIO_DIR`) e colado por cima se existir. `santuario.py` carrega e cacheia as camadas por tamanho e tem o deslocamento do plano do ambiente `(dx, dy)` (0 por enquanto).
+  - **Pronto:** a composição bate com `previa.png`, e o papel aparece só com o arquivo de fora.
+- **T2 — Textos (D7, D8).**
+  - **Lê:** `layout.js` do artefato (copiado para `specs/santuario/layout.js` por mim), `main_screen.py` (de onde vêm os dados).
+  - **Escreve:** `hud/wired/santuario_layout.py`, `hud/tools/santuario_check.py`.
+  - **O que faz:** monta a tabela de textos, barras e gráficos com as caixas internas medidas. As cores vêm da paleta da arte (amostradas nas molduras) e as posições ficam na grade da arte.
+  - **Pronto:** `santuario_check.py` não acha texto fora da caixa em 1920×1080, 2560×1440 e 3840×2160, com os valores mais longos possíveis.
+- **T3 — Tela.**
+  - **Escreve:** `hud/wired/tela_santuario.py` e o gancho no `gamerhud`/`WiredUI` pela chave `[hud] tela` (padrão `"santuario"`, D1).
+  - **O que faz:** desenha as camadas, os textos, os gráficos e os botões (LED, LEARNING, player) e faz o hit_test. O palco recebe o ator e os elementos, como o `MainScreen`.
+  - **Depende de:** T1, T2.
+
+## Medidas e arte (eu)
+
+- **M1 — Medidas.** Medir por script na arte:
+  - pisos e limites de cada piso;
+  - escada (degraus, trilhos, pé, topo);
+  - quiosque, guarda-corpos e corrimão de baixo (altura do braço);
+  - placa de madeira;
+  - bordas por onde os pets saem e entram (esquerda nos dois andares, chegada pelo andar de cima).
+
+  Também confiro onde o "chão" do andar de cima fica visível.
+  - **Escreve:** `hud/wired/santuario_pontos.py` (só números + docstring), `hud/tools/santuario_medir.py`.
+  - **Pronto:** prévia com tudo marcado e a Condessa colada em cada ponto.
+- **A3 — Braseiro (D4, R-ARTE).** Recorte do andar de cima com o lugar do braseiro → AI Studio → redução à grade e à paleta. A chama usa os 8 quadros e a luz da fogueira atual.
+  - **Escreve:** `hud/images/santuario/itens.{png,json}`.
+
+## A Condessa e os pets
+
+- **C1 — Geometria injetável.** O ator, os pontos, a gata e o Pikachu passam a ler pisos, pontos, limites e bordas de um módulo passado na criação (hoje `condessa_pontos`). O palco antigo não muda.
+  - **Pronto:** os testes `tests/hud/test_condessa_*`, os do Pikachu e os da gata estão verdes, sem diferença de pixel no palco antigo.
+- **C2 — Pontos do santuário.**
+  - **Pisos:** `baixo` e `cima`.
+  - **Pontos:** `casa`, `terminal` (de costas, `costas2`), `parapeito` (guarda-corpo de madeira, sem o pilar, D5), `varanda`, `escada-pe` e `escada-topo`.
+  - Também a tabela de rotinas → pontos e as prévias de cada rotina.
+  - **Depende de:** C1, M1.
+- **C4 — Escada (D9).** Importar a folha `escada` (`hud/tools/condessa_temas.py`) e calibrar `ref`/`apoio` contra o idle 7. No diretor, o passo "trocar de andar": ir ao pé → `subir-escada` → ciclo → `chegar-topo`, e o inverso. Uma interrupção espera o lance terminar.
+  - **Depende de:** C2.
+  - **Pronto:** prévia subindo e descendo sem o pé escorregar e teste do diretor.
+- **C5 — Pets, balão e placa.**
+  - Gata e Pikachu nos dois andares. Eles saem pela esquerda e entram pela esquerda ou pelo andar de cima (D9, S3). Substitui o dissolve da gata e a entrada do Pikachu pelo rádio.
+  - O balão acompanha a cabeça dela, preso à área livre (I5).
+  - A placa de madeira mostra o momento (I6, em MAGI Pixel).
+  - **Depende de:** C2.
+- **C3 — Braseiro e a noite.** À noite a rotina vai ao `braseiro` no andar de cima (D4), passando pela escada, com o elemento do braseiro e a luz nela. De manhã ela desce.
+  - **Depende de:** A3, C4.
+
+## Fechamento
+
+- **I1 — Ligar como padrão (D1).** O HUD sobe no santuário com a Condessa, os pets e o braseiro. Medir o custo com o `condessa_check.py` adaptado.
+  - **Depende de:** T3, C3, C4, C5.
+- **F1 (Pedro):** ver no monitor e apontar o que ajustar nos pontos.
+- **D1 — Docs:** `docs/design/santuario/README.md` (como o `PIXEL.md`), mais o README das imagens e da fonte.
+
+## Sobras
+
+(vazio)
