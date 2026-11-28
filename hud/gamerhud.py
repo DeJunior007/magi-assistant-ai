@@ -12,6 +12,7 @@ normalmente por cima dele. Duplo clique fecha.
 `gamerhud.py --restore` só restaura o wallpaper (mesmo sem wallpaper_state.json); `--install-icons` gera os ícones.
 """
 import datetime
+import gc
 import glob
 import json
 import math
@@ -2697,6 +2698,33 @@ class HUD(QWidget):
                           self.f("title", 28), bcol)
 
 
+#: coleta de ciclos só na thread da interface (ver ``coleta_na_thread_da_interface``)
+COLETA_MS = 1000
+COLETA_CHEIA_A_CADA = 30  # a cada tantas coletas da geração 0, uma completa
+
+
+def coleta_na_thread_da_interface() -> QTimer:
+    """Desliga a coleta automática de ciclos do Python e a faz num QTimer, na thread da interface.
+
+    A coleta automática roda na thread que estiver alocando na hora (aqui, as threads de dados:
+    ``claude-stats``, ``magi-notif``…). Se ela pega um ciclo com um objeto do Qt (QPixmap, QImage,
+    QPainterPath…), o objeto é destruído fora da thread da interface, às vezes no meio de um
+    ``paintEvent``, e o HUD cai com falha de segmentação (2026-11-28, ao abrir a tela do santuário).
+    Coletando só aqui, nenhum objeto do Qt é destruído em outra thread. A contagem de referências
+    continua normal: isto só muda quem limpa os ciclos.
+    """
+    gc.disable()
+    n = [0]
+
+    def coletar() -> None:
+        n[0] += 1
+        gc.collect(2 if n[0] % COLETA_CHEIA_A_CADA == 0 else 0)
+
+    t = QTimer(timeout=coletar)
+    t.start(COLETA_MS)
+    return t
+
+
 def main():
     if "--restore" in sys.argv:
         app = QCoreApplication(sys.argv)
@@ -2730,6 +2758,7 @@ def main():
     guard.install()
     wake = QTimer(timeout=lambda: None)
     wake.start(250)   # deixa o Python processar sinais durante o loop do Qt
+    _coletor = coleta_na_thread_da_interface()   # guarda o QTimer vivo até o fim do app
 
     screens = app.screens()
     screen = next((sc for sc in screens if sc.name() == TARGET_SCREEN), None)
