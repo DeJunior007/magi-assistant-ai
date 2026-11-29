@@ -52,11 +52,16 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
     `Peca`/`Ancora` com tolerância, `GRUPOS`, `PILHA_PARADA`, `NA_FRENTE_CIMA`; `carregar_tema`,
     `cadeia_temas`, `cadeia_peca`, `escolher`, `montar` (conferência: resultado ok/aviso, caixa e sha256);
     `ler_config`. Testes em `tests/hud/test_santuario_pecas.py`.
-- [ ] **X1 — Conferência (`santuario_pecas_check.py`).** Implementa as medidas do design §4 e grava o
+- [x] **X1 — Conferência (`santuario_pecas_check.py`).** Implementa as medidas do design §4 e grava o
   `conferencia.json` e as prévias com a Condessa nos pontos, nos quadros da subida e com as vagas.
   - **Teste:** peças adulteradas a partir da base (um degrau 5 px abaixo, a tela 4 px à direita, um furo
     na viga, um guarda-corpo vazado) falham na âncora certa.
   - **Depende de:** E0, E1. Fecha com a base passando 100% (depois da R1).
+  - **Feito (2026-11-29):** silhueta (travada = alfa igual; livre/mista = IoU ≥ 0,85 e bbox da base + 4),
+    âncoras medidas na base e na candidata pelo mesmo método (bordas por perfil, alinhamento das caixas nas
+    travadas/mistas, chama, gancho), cobertura por blocos do guarda-corpo de cima, luz como aviso;
+    `conferencia.json` com sha256 e caixa. Testado com recortes do `ambiente.webp` (a base real é a R1).
+    A prévia é só base × tema com as âncoras: a Condessa nos pontos/subida/vagas fica para a T1.
 
 ## Fase 1 — artes da base (A*, com o Pedro no Chrome)
 
