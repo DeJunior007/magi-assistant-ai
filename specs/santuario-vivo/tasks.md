@@ -1,0 +1,158 @@
+# Tarefas — Santuário vivo
+
+> **Status (2026-11-29): aprovado (D1, D2, D8 pelo Pedro; o resto pela recomendação). Ver [APROVACAO-2026-11-29.md](APROVACAO-2026-11-29.md).** ([requirements.md](requirements.md),
+> [design.md](design.md)). As tarefas abaixo assumem as recomendações das D*; uma D trocada muda as tarefas
+> marcadas com ela.
+
+Cada tarefa:
+
+- grava as prévias dela em `scratch/santuario-vivo/<tarefa>/` (pelo `hud/tools/santuario_vivo_check.py`,
+  com hora e relógio injetados);
+- tem testes em `tests/hud/test_santuario_vivo_*.py`;
+- deixa a tela `"pixel"` com os testes de hoje verdes;
+- termina num commit `git commit -m … -- <caminhos>`, sem `uv sync` e sem reiniciar o `magi-core`;
+- reinicia só o HUD.
+
+As tarefas **A*** são artes do AI Studio (R-ARTE, D4): eu rodo no Chrome do Pedro, com ele ligado,
+mandando o recorte do quarto e guardando recorte, prompt e saída em
+`~/Documentos/condessa-pet/pixel-art/fonte/santuario/` (prompts a partir do 58).
+
+## Fase 0 — medidas e contrato
+
+- [ ] **M0 — Medir o que se mexe.** Usar o `hud/tools/santuario_medir.py`, ampliado:
+  - medir em px QHD as caixas das 6 lanternas (vidro, chama, halo), da tela do quiosque, do estandarte,
+    dos 5 vasos, da copa da sakura, das flores e do musgo das molduras e da lua (centro, raio);
+  - medir a folga do parallax: até quantos px o ambiente anda sem mostrar a borda sob as molduras;
+  - medir o custo de uma repintura da tela inteira em QHD;
+  - gravar em `santuario_pontos.py` (seção "vivo"), sem Qt.
+  - **Prévia:** `m0/caixas.png`, com todas as caixas desenhadas sobre o quarto.
+- [ ] **V0 — Planos e translação (sobra T3).** Fazer o contrato do §4 do design, sem câmera:
+  - os elementos declaram o plano;
+  - a `TelaSantuario` translada o painter da cena e os retângulos sujos;
+  - o hit-test e o balão somam o deslocamento;
+  - `FRACAO_CEU = 3.6` (D1), com a folga do céu feita pelo `santuario_camadas.py`.
+  - **Teste:** com `definir_deslocamento(3, 0)`, a cena com ela, os pets e o braseiro é pixel a pixel a
+    de `(0, 0)` transladada; as molduras são iguais; o clique na silhueta acerta.
+  - **Depende de:** M0.
+- [ ] **V1 — Câmera (D2, D3).** O `santuario_camera`: o alvo pela Condessa, o mouse sobre o HUD tomando o
+  lugar dela, a mola com passo inteiro e histerese, e o prazo do próximo passo.
+  - **Teste:** parada, nenhum passo; numa travessia dela pelo andar, ≤ 7 passos de 1 px; com o mouse, a
+    câmera segue e volta 2 s depois que ele sai.
+  - **Prévia:** `v1/travessia.gif`.
+  - **Depende de:** V0.
+
+## Fase 1 — técnica comum
+
+- [ ] **K1 — `vivo_tecnica.py` (D5).** Tirar dos `cenario_*`, sem mudar o comportamento:
+  - `pesos(sky)`;
+  - `Vento`/`Rajada` e os níveis com histerese;
+  - o passo fixo das partículas;
+  - mais o que é novo: `fase_lua(data)` e `arco(t, ini, fim)`.
+  - Os `cenario_*` passam a importar daqui.
+  - **Teste:** os testes de hoje do palco antigo, verdes; a fase da lua contra 6 datas de referência
+    (± 1 dia), com as luas cheias e novas de 2026 e 2027.
+  - Pode correr junto com a M0.
+
+## Fase 2 — artes (R-ARTE, com o Pedro no Chrome)
+
+- [ ] **A1 — Céu sem a lua.** O recorte da abertura de cima vai ao AI Studio, com o pedido de "o mesmo céu
+  sem a lua". O céu volta, e a lua, pela máscara verde, vira `astros/lua.png`. O céu limpo é usado só num
+  raio em volta do disco.
+  - **Prévia:** `a1/ceu_limpo.png`, lado a lado com o original.
+- [ ] **A2 — Sol.** O mesmo recorte, com o pedido de "um sol baixo no lugar da lua, no mesmo estilo".
+  Depois, a máscara verde e `astros/sol.png`, 1:1 em QHD.
+- [ ] **A3 — Nuvens.** O recorte da abertura de cima com "2–3 nuvens finas atravessando". A máscara verde
+  separa as nuvens, que viram `nuvens/nuvem-1..3.png`.
+- [ ] **A4 — Clean plates do vento.** Para o estandarte e cada vaso: o recorte com "o mesmo lugar sem o
+  estandarte/planta". O realinhamento é por blocos (como o `santuario_camadas.py`), e as peças são
+  rotuladas.
+- [ ] **A5 (opcional, se o Pedro quiser) — Chama nova do braseiro.** O recorte do braseiro aceso, 1:1 em
+  QHD, no lugar da chama da fogueira antiga (sobra C3).
+
+As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma tarefa abaixo.
+
+## Fase 3 — céu, sol e lua
+
+- [ ] **C1 — Céu e ambiente por hora (I1, I12, D8).** O `santuario_ceu.graduar` do céu e do ambiente,
+  com o véu da madrugada embutido no ambiente e o cache por `sky.key`; regraduado numa thread fora da
+  interface. Os recortes (`frente-cima`, `braseiro`) passam pelo mesmo graduador. Ela e os pets ganham o
+  véu (cache por quadro).
+  - **Prévias:** `c1/horas.png`, com 0h, 5h30, 7h, 13h, 18h30, 19h30 e 23h lado a lado.
+  - **Teste:** à noite (sem véu), o graduado é igual à camada; o véu não toca o céu nem as molduras.
+  - **Depende de:** K1.
+- [ ] **C2 — Janelas da cidade (I1).** A máscara medida no céu, as variantes acesa e apagada da própria
+  arte e a troca de uma janela por vez em 2 degraus.
+  - **Teste:** a fração acesa segue `sky.lights`; só repinta o bloco da janela.
+  - **Depende de:** C1.
+- [ ] **C3 — Sol e lua (I2, I3, D6, D7).** As peças `Astro` no arco da abertura de cima, a fase real com o
+  terminador em 8 degraus e o halo da lua.
+  - **Prévias:** `c3/arco_sol.png` e `c3/arco_lua.png` (de hora em hora); `c3/fases.png` com as 8 fases.
+  - **Teste:** fora da abertura não pinta; ao meio-dia o sol está no alto; à meia-noite com lua cheia, a
+    lua está inteira; com lua nova, só o contorno.
+  - **Depende de:** A1, A2, K1.
+- [ ] **C4 — Estrelas e cadente (I4).** A máscara das estrelas e o pisca em degraus; a cadente rara, com
+  `rng` injetável.
+  - **Teste:** de dia nada repinta.
+  - **Depende de:** A1.
+- [ ] **C5 — Nuvens (I5).** Atravessam devagar, entram e saem em degraus de opacidade e passam por cima
+  dos astros.
+  - **Depende de:** A3, C1.
+
+## Fase 4 — luzes
+
+- [ ] **L1 — Lanternas (I6).** Seis lanternas: chama em degraus, vidro aceso ou apagado, halo somado depois
+  do véu, e o acender escalonado ao anoitecer.
+  - **Prévias:** `l1/noite.png` e `l1/dia.png`; `l1/chama_quadros.png`.
+  - **Teste:** de dia, sem repintura; à noite, cada lanterna repinta só a caixa dela; o halo cai depois do
+    véu.
+  - **Depende de:** M0, C1.
+- [ ] **L2 — Tela do quiosque (I7).** Gato piscando, scanline, o "digitando" na rotina `pc`, brilho por
+  hora.
+  - **Depende de:** M0.
+- [ ] **L3 — Braseiro vivo (I11).** Fagulhas e fumaça no `Braseiro` da C3; a luz dele lida depois do véu.
+  - **Prévia:** `l3/noite.png`, lado a lado com a de hoje (`scratch/santuario-c3/noite_1.png`).
+  - **Depende de:** C1 (e A5, se houver).
+
+## Fase 5 — vento e partículas
+
+- [ ] **W1 — Estandarte e vasos (I8).** `santuario_vento` com as peças da A4, no plano do ambiente.
+  - **Prévia:** `w1/rajada.gif`.
+  - **Teste:** parado entre níveis, não repinta; as peças nunca se separam mais de 1 nível.
+  - **Depende de:** A4, K1.
+- [ ] **W2 — Flores e musgo (I13).** O mesmo vento, no plano das molduras (fora do parallax).
+  - **Depende de:** W1.
+- [ ] **P1 — Pétalas (I9).** Nascem na copa da sakura, pousam fora das vagas ocupadas (VAGAS.md) e somem
+  atrás dos painéis e do balão.
+  - **Teste:** nenhuma célula sobre as molduras.
+  - **Depende de:** M0, K1.
+- [ ] **P2 — Vagalumes (I10).** As 4 zonas e o limiar por `sky.lights`.
+  - **Depende de:** P1.
+
+## Fechamento
+
+- [ ] **F0 — Custo.** Usar o `santuario_tela_check.py` com tudo ligado:
+  - medir repinturas por segundo e ms por pintura à noite, de dia e com a câmera andando;
+  - medir a CPU do HUD parado por 5 min;
+  - meta: ≤ 2% parado (design §9). Se passar, cortar conforme o §9.
+  - **Depende de:** tudo acima.
+- [ ] **F1 (Pedro) — Monitor.** Olhar o HUD numa noite e num dia: o véu (D8), a câmera (D2), a amplitude
+  do parallax e as lanternas.
+- [ ] **D1 — Docs.** Uma seção "vivo" no `docs/design/santuario/README.md` (feito pela D1 do SDD
+  santuário), mais o README das imagens novas, com a origem R-ARTE de cada uma.
+
+## Ordem sugerida e paralelismo
+
+```
+M0 ─┬─ V0 ── V1
+    ├─ L1, L2, P1 ── P2
+K1 ─┼─ C1 ─┬─ C2
+    │      ├─ L3
+    │      └─ C5 (A3)
+    ├─ C3 (A1, A2), C4 (A1)
+    └─ W1 (A4) ── W2
+A1–A5: uma sessão de Chrome com o Pedro, assim que as D* forem aprovadas
+F0 → F1 → D1
+```
+
+M0 e K1 correm em paralelo. Depois delas, V*, L*, P* e C1 podem ir para agentes diferentes, porque mexem
+em módulos diferentes. A `tela_santuario.py` é tocada só pela V0 e pela C1, em sequência.
