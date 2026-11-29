@@ -67,7 +67,7 @@ A3 braseiro ─────────────────┼────�
   Também confiro onde o "chão" do andar de cima fica visível.
   - **Escreve:** `hud/wired/santuario_pontos.py` (só números + docstring), `hud/tools/santuario_medir.py`.
   - **Pronto:** prévia com tudo marcado e a Condessa colada em cada ponto.
-- **A3 — Braseiro (D4, R-ARTE).** Recorte do andar de cima com o lugar do braseiro → AI Studio → redução à grade e à paleta. A chama usa os 8 quadros e a luz da fogueira atual.
+- [x] **A3 — Braseiro (D4, R-ARTE).** Recorte do andar de cima com o lugar do braseiro → AI Studio → redução à grade e à paleta. A chama usa os 8 quadros e a luz da fogueira atual.
   - **Escreve:** `hud/images/santuario/itens.{png,json}`.
   - **Feito (2026-11-29), com mudança:**
     - O braseiro foi para o andar de baixo (aprovação, "Depois").
@@ -98,8 +98,19 @@ A3 braseiro ─────────────────┼────�
   - A placa de madeira mostra o momento (I6, em MAGI Pixel).
   - **Depende de:** C2.
   - **Feito (2026-11-27):** `Geometria.rota_pet` (borda `"esquerda"`: sai até a borda, troca de piso escondido lá, entra; nunca a escada) e `geometria.BORDA_PETS_X` = `BORDA_ESQ` − 70 QHD (na `BORDA_ESQ` o sprite ainda aparecia). Gata: no mesmo andar segue o dissolve; quando ela troca de andar (parada lá `GATA_TROCA_S`), levanta, anda (`gato-andar`, que serviu) até a borda, some e entra andando (o espelho) pela borda do outro andar até o lugar dela. Pikachu: aceita `"esquerda"`; entra no andar dela (70%) ou aparece em cima/embaixo no outro, espia (`ESPIA`), pula e vai até ela pela borda (o "chegou"/a gata desconfiar só no andar dela); segue e sai pela esquerda; recebe a frente de cima; `pikachu_pontos` da escada à esquerda da gata. Balão (I5): `geometria.balao_rect` (sem Qt) e `Geometria.balao`/`balao_folga`; o ator expõe `cabeca_rect()` (faixa de cima da silhueta, `CABECA_FRACAO`) e `balao_rect` (`palco.BALAO` no palco antigo; na escada, o último fixo; `balao_tam` a tela pode trocar). Placa (I6): `hud/wired/placa_momento.py` (`momento_placa(estado, momento)`, `dados_placa(snap, condessa=)` → `{"momento": …}`). Prévias: `santuario_condessa_check.py --pets` → `scratch/santuario-c5/`; testes em `tests/hud/test_santuario_pets.py` (Pikachu com folha sintética).
-- **C3 — Braseiro e a noite.** À noite a rotina vai ao `braseiro` no andar de cima (D4), passando pela escada, com o elemento do braseiro e a luz nela. De manhã ela desce.
+- [x] **C3 — Braseiro e a noite.** À noite a rotina vai ao `braseiro` no andar de cima (D4), passando pela escada, com o elemento do braseiro e a luz nela. De manhã ela desce.
   - **Depende de:** A3, C4.
+  - **Feito (2026-11-29), com mudança:**
+    - O braseiro fica embaixo, então a noite não passa pela escada.
+    - O ponto `braseiro` foi para x 1308 QHD. Ela senta à direita do fogo, a ~147 px dele, onde a folha `fogueira` põe o fogo. A gata fica em 1440 e o Pikachu em 1000, do outro lado do fogo.
+    - O elemento `condessa_pontos.Braseiro` (camada "cima") é pintado **depois dela**. Os pés dele (y ≈ 986) ficam mais perto de nós que os dela (975): passando, ela vai por trás da bacia. Antes, com a bacia colada no ambiente, ela parecia estar de pé dentro do braseiro.
+    - Ordem do desenho:
+      - a luz da fogueira (*screen*), que cai nela e nos pets e por isso dispensa a `LuzNela`;
+      - a bacia (`braseiro.png`, sempre);
+      - a chama (os 8 quadros da fogueira na grade, centrada no carvão, `BRASEIRO_CHAMA`);
+      - a faixa da frente da bacia (`braseiro-frente.png`, de `BRASEIRO_BORDA_Y`), por cima da base da chama.
+    - O `Itens` ganhou `cantos` (a chama e a luz em outro lugar; `braseiro_cantos`).
+    - Prévias: `santuario_condessa_check.py --braseiro` → `scratch/santuario-c3/`. Testes: `tests/hud/test_santuario_braseiro.py`. O custo parado não mudou (11,2 repinturas/s).
 
 ## Fechamento
 
@@ -122,4 +133,7 @@ A3 braseiro ─────────────────┼────�
 - **C2 → Pedro:** em 1920×1080 ela fica com k = 1 (4/3 maior em relação ao quarto que no QHD) e, na varanda, a cabeça passa por trás da placa de madeira; no braseiro de cima, sentada/deitada, ela quase some atrás do guarda-corpo (pesa para o braseiro em baixo).
 - **T3 → santuário-vivo:** a cena ainda não soma `santuario.deslocamento()` (ela, os pets e os retângulos sujos); com deslocamento ≠ 0 é preciso transladar a cena e os retângulos juntos.
 - **T3 → Pedro/I1:** sem o medidor de humor (régua e hover das causas) no santuário: não há lugar nas molduras; o botão play/pause é o pintado (não troca para pausa tocando) e a capa entra por cima do disco pintado. Em 1080p a fala sai em 13 px (os 2 pontos viram 1); na varanda (e em 1080p) o balão vai para o lado e cobre a ponta da placa. O papel da rádio aparece nas prévias porque o tool lê o `MAGI_SANTUARIO_DIR` real (só em `scratch/`).
+- **C3 → santuário-vivo / Pedro:**
+  - A luz do braseiro quase não aparece: o céu do santuário ainda não escurece à noite, e a luz da fogueira foi feita para o palco antigo, mais escuro.
+  - A chama usa a célula de 5,33 px da fogueira e fica mais grossa que o quarto, como os sprites dela. Se o Pedro quiser, uma chama nova sai do AI Studio (R-ARTE).
 - **T3 → testes:** `test_state_chip::test_gamerhud_chip_segue_a_fase` falha com um jogo aberto no PC (o chip fica "Active": o `gamerhud` lê o Steam real), fora da T3.

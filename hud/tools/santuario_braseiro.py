@@ -19,6 +19,8 @@ traços têm 2–3 px. Por isso o braseiro fica na resolução das camadas (QHD,
 borrão: somem a borda, o carvão e as cintas.
 
 Grava o recorte justo (sombra incluída) e imprime o canto, que vai em ``santuario_pontos.BRASEIRO_XY``.
+Grava também ``braseiro-frente.png`` (C3): a faixa da bacia logo abaixo da borda da frente
+(``BRASEIRO_BORDA_Y``), que o fogo pinta de novo por cima da base da chama.
 """
 
 from __future__ import annotations
@@ -39,6 +41,8 @@ from wired import santuario_pontos as sp  # noqa: E402
 FONTE = Path.home() / "Documentos/condessa-pet/pixel-art/fonte/santuario"
 CAMADAS = RAIZ / "hud/images/santuario"
 SAIDA = CAMADAS / "braseiro.png"
+SAIDA_FRENTE = CAMADAS / "braseiro-frente.png"
+FRENTE_ALTURA = 14  # px QHD da faixa da frente: cobre a base da chama (C3)
 RECORTE = (900, 620, 800, 450)  # x, y, w, h do ``ref-braseiro.png`` no QHD
 CONTORNO = np.array((23, 13, 42), np.float32)  # o contorno escuro do cenário
 VERDE_DY = -1  # o ``10`` sai 1 px abaixo do ``09`` (medido: menor diferença dentro da máscara)
@@ -107,6 +111,8 @@ def main() -> None:
     args = ap.parse_args()
     img, xy, alfa = recortar(args.fonte)
     img.save(SAIDA, optimize=True)
+    y0 = sp.BRASEIRO_BORDA_Y - xy[1]
+    img.crop((0, y0, img.width, y0 + FRENTE_ALTURA)).save(SAIDA_FRENTE, optimize=True)
     print(f"{SAIDA.relative_to(RAIZ)}: {img.width}×{img.height}, canto QHD {xy}, alfa da sombra {alfa:.2f}")
     if args.previa:
         previa(img, xy, args.previa)

@@ -80,6 +80,8 @@ class Cena:
         self.elementos = self.ator.elementos()
         self.gata = next((e for e in self.elementos if isinstance(e, cp.Gata)), None)
         self.pk = next((e for e in self.elementos if type(e).__name__ == "Pikachu"), None)
+        self.fogo = next((e for e in self.elementos if isinstance(e, cp.Braseiro)), None)
+        self.aceso = False  # True: o fogo do braseiro aceso (``--braseiro``)
         self.frente_extra = False  # True: cola a frente inteira por cima de tudo (a referência)
 
     def por(self, ponto: str, tag: str = "idle", ms: float = 0.0, gata: str = "gato:sentado") -> None:
@@ -95,6 +97,7 @@ class Cena:
             self.gata.player.avancar(0.0)
 
     def pintar(self) -> QImage:
+        from wired import condessa_pontos as cp
         from wired import santuario
 
         img = QImage(self.tam, QImage.Format.Format_RGB32)
@@ -109,6 +112,9 @@ class Cena:
         self.ator.paint(p, 0.0)
         for e in [e for e in pets if e.camada == "cima"]:
             e.paint(p, 0.0, None)
+        if self.fogo is not None:  # a bacia sempre; a luz e a chama com ``aceso``
+            self.fogo.nivel = cp.FOGO_PASSOS if self.aceso else 0
+            self.fogo.paint(p, 0.0, None)
         if self.frente_extra:
             self._frente_inteira(p, s)
         santuario.paint_molduras(p, s)
@@ -474,8 +480,67 @@ def main_pets(out: Path) -> int:
     return 1 if erros else 0
 
 
+def main_braseiro(out: Path) -> int:
+    """C3: o braseiro com o fogo aceso (8 quadros da chama) e ela sentada, cochilando, deitada e tomando
+    chá; o braseiro de dia (apagado); e ela passando por ele (por trás: a bacia por cima dela). Confere
+    que a chama fica sobre o carvão (o centro dela no x do carvão, a base escondida atrás da borda da
+    frente) e que ela não cobre a bacia sentada."""
+    from wired import santuario_pontos as sp
+
+    c = Cena()
+    erros: list[str] = []
+    if c.fogo is None:
+        print("sem o fogo do braseiro (itens ou folha da fogueira ausentes)", file=sys.stderr)
+        return 1
+    s = TAM.width() / 1920
+    corte = QRect(900, 640, 700, 380)
+    c.aceso = True
+    chama = c.fogo.itens.rect("fogueira_chama", c.fogo.ponto, s, (0.0, 0.0))
+    cx, cy = sp.BRASEIRO_CHAMA
+    if abs(chama.center().x() - cx) > 4:
+        erros.append(f"chama fora do carvão: centro x {chama.center().x()} (carvão {cx})")
+    if not sp.BRASEIRO_BORDA_Y < chama.bottom() + 1 <= sp.BRASEIRO_BORDA_Y + 8:
+        erros.append(f"base da chama em y {chama.bottom() + 1} (borda da bacia em {sp.BRASEIRO_BORDA_Y})")
+    imgs = []
+    for q in range(8):
+        c.fogo._ms = sum(c.fogo.itens.meta["fogueira_chama"]["ms"][:q]) + 1
+        c.por("braseiro", "fogueira:sentada", 0, "gato:dormindo")
+        imgs.append(zoom(c.pintar().copy(QRect(1080, 820, 200, 120)), 3))
+    grade(imgs, 4).save(str(out / "chama_quadros.png"))
+    poses = []
+    for tag, ms in (("fogueira:sentada", 0), ("fogueira:cochilar", 600), ("fogueira:dormindo-sentada", 0),
+                    ("fogueira:dormindo-deitada", 0), ("comer:cha", 1200)):
+        c.por("braseiro", tag, ms, "gato:dormindo")
+        bacia_x1 = sp.BRASEIRO_XY[0] + sp.BRASEIRO_TAM[0]
+        r = c.rect_ator()
+        if tag != "fogueira:dormindo-deitada" and r.left() < bacia_x1 - 30:
+            erros.append(f"{tag}: o retângulo dela começa em x {r.left()}, em cima da bacia (até {bacia_x1})")
+        img = c.pintar()
+        if tag == "fogueira:sentada":
+            img.save(str(out / "tela_noite.png"))
+        poses.append(zoom(img.copy(corte), 2))
+    lado(poses[:3]).save(str(out / "noite_1.png"))
+    lado(poses[3:]).save(str(out / "noite_2.png"))
+    c.aceso = False
+    c.por("braseiro", "fogueira:sentada", 0, "gato:sentado")
+    dia = zoom(c.pintar().copy(corte), 2)
+    c.por("casa", "andar", 300)
+    c.ator._x = sp.base(1160)
+    passa = zoom(c.pintar().copy(corte), 2)
+    lado([dia, passa]).save(str(out / "dia_e_passando.png"))
+    print("prévias em", out)
+    for e in erros:
+        print("ERRO:", e)
+    return 1 if erros else 0
+
+
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--braseiro" in sys.argv:
+        out = Path(args[0]) if args else SAIDA.parent / "santuario-c3"
+        out.mkdir(parents=True, exist_ok=True)
+        _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+        return main_braseiro(out)
     if "--pets" in sys.argv:
         out = Path(args[0]) if args else SAIDA_PETS
         out.mkdir(parents=True, exist_ok=True)

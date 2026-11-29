@@ -63,7 +63,7 @@ PONTOS = {
     "escada-pe": (ESCADA_X, "baixo"),
     "escada-topo": (ESCADA_X, "cima"),
     "varanda": (1250, "cima"),  # olhar a lua, chá, pétala
-    "braseiro": (1240, "baixo"),  # noite (D4: andar de baixo); arte na A3, ajuste na C3
+    "braseiro": (1308, "baixo"),  # noite e chá (D4: embaixo); à direita do fogo, olhando para ele (C3)
 }
 #: onde a gata fica quando a Condessa está em cada ponto (x, piso): ao lado, sem encostar no corpo
 GATA_PONTOS = {
@@ -73,7 +73,7 @@ GATA_PONTOS = {
     "escada-pe": (1780, "baixo"),
     "escada-topo": (1760, "cima"),
     "varanda": (1120, "cima"),
-    "braseiro": (1400, "baixo"),
+    "braseiro": (1440, "baixo"),
 }
 
 # ---------------------------------------------------------------- recortes e caixas (x, y, w, h)
@@ -85,6 +85,10 @@ QUIOSQUE = (1630, 800, 115, 184)  # o terminal com o gato (tela no alto)
 #: o braseiro (A3, ``images/santuario/braseiro.png``, sombra incluída): canto e tamanho; pés em ~986
 BRASEIRO_XY = (1096, 893)
 BRASEIRO_TAM = (126, 96)
+#: (C3) a chama: centro x do carvão e a base dela (escondida 4 px atrás da borda da frente da bacia)
+BRASEIRO_CHAMA = (1161, 921)
+#: (C3) a borda da frente da bacia: daqui para baixo o braseiro é pintado de novo por cima da chama
+BRASEIRO_BORDA_Y = 917
 PLACA = (1022, 255, 475, 85)  # placa de madeira pendurada (camada das molduras): o momento dela (I6)
 LANTERNAS_CIMA = ((995, 300), (1545, 300))  # centros (para o SDD de animação)
 ESTANDARTE = (1600, 200, 100, 155)

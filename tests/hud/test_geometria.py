@@ -229,7 +229,7 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
         # (C5) os pets andam até um pouco além de onde o corpo começa a sumir: o sprite inteiro some
         assert b.tipo == "esquerda" and b.x == sp.base(geo_mod.BORDA_PETS_X) < sp.base(sp.BORDA_ESQ)
         assert set(b.pisos) == {"baixo", "cima"}
-    assert SANT.itens == {} and SANT.grade.cel == pytest.approx(4.0)
+    assert SANT.itens == {"braseiro": "braseiro"} and SANT.grade.cel == pytest.approx(4.0)  # C3
     assert SANT.arte.arte_base(2560, 1440) == (1920.0, 1080.0)
     fr = SANT.frentes["cima"]
     assert set(SANT.frentes) == {"cima"} and fr.imagem == "santuario/frente-cima.png"

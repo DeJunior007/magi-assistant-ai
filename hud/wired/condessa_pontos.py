@@ -215,7 +215,10 @@ class Itens:
     bordas arredondadas ao pixel, as mesmas do fundo), com o véu da frente e a graduação da hora da
     camada da frente (``cenario_ceu.graduar``), memorizado."""
 
-    def __init__(self, json_path: Path = ITENS_JSON, geo: Geometria = GEO) -> None:
+    def __init__(self, json_path: Path = ITENS_JSON, geo: Geometria = GEO,
+                 cantos: dict[str, tuple[int, int]] | None = None) -> None:
+        """``cantos``: item → canto em células relativo ao ponto, no lugar do ``canto_cel`` do json (o
+        braseiro do santuário usa a chama e a luz da fogueira em outro lugar)."""
         import numpy as np
 
         from .folhas import _qimage_np
@@ -231,6 +234,8 @@ class Itens:
             self.quadros[nome] = [np.ascontiguousarray(a[y:y + h, q * w:(q + 1) * w])
                                   for q in range(it["quadros"])]
             it["ciclo"] = sum(it["ms"])
+            if cantos and nome in cantos:
+                it["canto_cel"] = list(cantos[nome])
         self.geo = geo
         self._cache: dict[tuple, QImage] = {}
 
@@ -390,6 +395,83 @@ class Fogueira:
             img = it.dispositivo(nome, q, self.ponto, s, o, sky, n, graduar=not it.meta[nome].get("emissivo"))
             p.drawImage(it.rect(nome, self.ponto, s, o).topLeft(), img)
         p.restore()
+
+
+class Braseiro(Fogueira):
+    """O braseiro do santuário (C3), pintado **depois dela**: os pés dele (y ≈ 986 QHD) ficam mais perto de
+    nós que os dela (975), então quando ela passa por ele, passa atrás. Nesta ordem:
+
+    - à noite, a luz do fogo (*screen*, a da fogueira), que também cai nela e nos pets já pintados (faz o
+      papel da ``LuzNela``);
+    - a bacia (``braseiro.png``, sempre; reamostrada como as camadas);
+    - à noite, a chama (os 8 quadros da fogueira, na grade, sobre o carvão) e, por cima da base dela, a
+      faixa da frente da bacia (``braseiro-frente.png``).
+
+    Liga e desliga como a fogueira (``ator.fogo_aceso``)."""
+
+    camada = "cima"
+
+    def __init__(self, ator, itens: Itens, ponto: str, bacia: Frente, frente: Frente | None) -> None:
+        super().__init__(ator, itens, ponto)
+        self.bacia, self.frente = bacia, frente
+
+    @staticmethod
+    def _disp(fr: Frente | None, s, o) -> tuple[QImage, QRect] | None:
+        fd = None if fr is None else frente_no_dispositivo(fr, s)
+        if fd is None:
+            return None
+        return fd[0], fd[1].translated(round(o[0]), round(o[1]))
+
+    def rects(self) -> list[QRectF]:
+        s, o = self.ator.escala_atual
+        bd = self._disp(self.bacia, s, o)
+        r = bd[1] if bd is not None else QRect()
+        if self.nivel > 0 or self._visto not in (None, (0,)):
+            r = r.united(self.luz_disp(s, o)).united(self.itens.rect("fogueira_chama", self.ponto, s, o))
+        return [] if r.isEmpty() else [rect_base(r, s, o)]
+
+    def paint(self, p: QPainter, mono: float, sky) -> None:
+        s, o = _sem_transformar(p)
+        try:
+            it, n = self.itens, self.nivel
+            if n > 0:
+                p.setOpacity(n / FOGO_PASSOS)
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
+                p.drawImage(self.luz_disp(s, o).topLeft(), self.luz_imagem(s, o))
+                p.setOpacity(1.0)
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+            bd = self._disp(self.bacia, s, o)
+            if bd is not None:
+                p.drawImage(bd[1].topLeft(), bd[0])
+            if n <= 0:
+                return
+            q = it.indice("fogueira_chama", self._ms)
+            chama = it.rect("fogueira_chama", self.ponto, s, o)
+            p.drawImage(chama.topLeft(), it.dispositivo("fogueira_chama", q, self.ponto, s, o, sky, n,
+                                                        graduar=False))
+            fd = self._disp(self.frente, s, o)
+            if fd is not None:
+                img, r = fd
+                area = r.intersected(chama)
+                if not area.isEmpty():
+                    p.drawImage(area.topLeft(), img, area.translated(-r.topLeft()))
+        finally:
+            p.restore()
+
+
+def braseiro_cantos(geo: Geometria, ponto: str, chama: tuple[float, float],
+                    meta: dict) -> dict[str, tuple[int, int]]:
+    """Os cantos (em células, relativos ao ``ponto``) da chama e da luz da fogueira no braseiro: a chama
+    centrada em ``chama`` (x do centro, y da base; base 1920) e a luz na mesma relação com a chama que na
+    fogueira do palco (``meta``: os itens do ``itens.json``)."""
+    g = geo.grade
+    ch, luz = meta["fogueira_chama"], meta["fogueira_luz"]
+    i0 = round((chama[0] - g.x0) / g.cel - ch["w"] / 2)
+    j0 = round((chama[1] - g.y0) / g.cel) - ch["h"]
+    di = luz["canto_cel"][0] - ch["canto_cel"][0]
+    dj = luz["canto_cel"][1] - ch["canto_cel"][1]
+    ip, jp = geo.celula_do_ponto(ponto)
+    return {"fogueira_chama": (i0 - ip, j0 - jp), "fogueira_luz": (i0 + di - ip, j0 + dj - jp)}
 
 
 class LuzNela:
@@ -729,22 +811,49 @@ class Gata:
 # ---------------------------------------------------------------- criação
 
 
+def _imagens_braseiro() -> tuple[Frente, Frente | None] | None:
+    """A bacia (``images/santuario/braseiro.png``) e a faixa da frente dela (``braseiro-frente.png``) como
+    ``Frente``, cada uma no lugar dela (``santuario_pontos.BRASEIRO_XY`` / ``BRASEIRO_BORDA_Y``, px QHD).
+    ``None`` sem a bacia."""
+    from . import santuario_pontos as sp
+    pasta = palco.IMAGES / "santuario"
+    if not (pasta / "braseiro.png").exists():
+        return None
+    x, y = sp.base(sp.BRASEIRO_XY[0]), sp.base(sp.BRASEIRO_XY[1])
+    bacia = Frente("santuario/braseiro.png", x, y, sp.BASE_K)
+    frente = (Frente("santuario/braseiro-frente.png", x, sp.base(sp.BRASEIRO_BORDA_Y), sp.BASE_K)
+              if (pasta / "braseiro-frente.png").exists() else None)
+    return bacia, frente
+
+
 def criar(ator, geo: Geometria | None = None) -> list:
     """Os elementos dos pontos novos (cada um só se a arte dele estiver lá), na geometria ``geo`` (``None``
     = a do ator, ou o palco antigo)."""
     geo = geo or getattr(ator, "geo", None) or GEO
     out: list = []
     itens = None
+    cantos = None
     if ITENS_JSON.exists():
         try:
-            itens = Itens(geo=geo)
+            if "braseiro" in geo.itens:
+                from . import santuario_pontos as sp
+                meta = json.loads(ITENS_JSON.read_text(encoding="utf-8"))["itens"]
+                cx, cy = sp.BRASEIRO_CHAMA
+                cantos = braseiro_cantos(geo, geo.itens["braseiro"], (sp.base(cx), sp.base(cy)), meta)
+            itens = Itens(geo=geo, cantos=cantos)
         except (OSError, KeyError, ValueError) as e:
             log.warning("itens do cenário da Condessa desligados: %s", e)
     fogueira = None
     tags = getattr(ator, "folha", None).tags
-    if itens is not None and "fogueira" in geo.itens and "fogueira:sentar" in tags:
-        fogueira = Fogueira(ator, itens)
-        out.append(fogueira)
+    if itens is not None and "fogueira:sentar" in tags:
+        if "braseiro" in geo.itens:
+            imgs = _imagens_braseiro()
+            if imgs is not None:
+                fogueira = Braseiro(ator, itens, geo.itens["braseiro"], *imgs)
+        elif "fogueira" in geo.itens:
+            fogueira = Fogueira(ator, itens)
+        if fogueira is not None:
+            out.append(fogueira)
     if itens is not None and "terreno:chegar" in ator.folha.tags:
         for nome in ("parapeito_tampo", "parapeito_pilar"):
             if nome in itens.meta and nome in geo.itens:
@@ -761,11 +870,11 @@ def criar(ator, geo: Geometria | None = None) -> list:
     pk = pikachu.criar(ator, gata, geo=geo)
     if pk is not None:
         out.insert(1 if gata is not None else 0, pk)
-    if fogueira is not None:
+    if fogueira is not None and not isinstance(fogueira, Braseiro):  # o braseiro já pinta a luz depois dela
         out.append(LuzNela(ator, fogueira))
     return out
 
 
-__all__ = ["ARTE_K", "BASTIDOR", "B_PES", "CEL", "Fogueira", "GATA_PONTOS", "GEO", "Gata", "Itens", "LuzNela",
-           "PISOS", "PONTOS", "Peca", "arte_base", "base_arte", "cel_x", "cel_y", "celula_do_ponto", "criar",
-           "disp", "frente_no_dispositivo", "pintar_frente", "rect_base"]
+__all__ = ["ARTE_K", "BASTIDOR", "B_PES", "Braseiro", "CEL", "Fogueira", "GATA_PONTOS", "GEO", "Gata",
+           "Itens", "LuzNela", "PISOS", "PONTOS", "Peca", "arte_base", "base_arte", "cel_x", "cel_y",
+           "celula_do_ponto", "criar", "disp", "frente_no_dispositivo", "pintar_frente", "rect_base"]

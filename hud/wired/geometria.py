@@ -299,7 +299,7 @@ def _santuario() -> Geometria:
     gata = {n: ponto(v) for n, v in {**sp.GATA_PONTOS, **AJUSTES_GATA_SANTUARIO}.items()}
     pk = {n: ponto(v) for n, v in PIKACHU_SANTUARIO.items()}
     (xb, pb), gb = BRASEIRO_SANTUARIO
-    pontos["braseiro"], gata["braseiro"], pk["braseiro"] = ponto((xb, pb)), ponto(gb), ponto((xb + 130, pb))
+    pontos["braseiro"], gata["braseiro"] = ponto((xb, pb)), ponto(gb)
     fx, fy = sp.FRENTE_CIMA_XY
     esq = b(BORDA_PETS_X)
     return Geometria(
@@ -318,7 +318,7 @@ def _santuario() -> Geometria:
         # os pets saem pela esquerda (atrás dos painéis) nos dois andares e entram por lá (D9; o uso é a C5)
         bordas={"pikachu": Borda("esquerda", esq, "painéis", ("baixo", "cima")),
                 "gata": Borda("esquerda", esq, "painéis", ("baixo", "cima"))},
-        itens={},  # o braseiro (A3) entra na C3
+        itens={"braseiro": "braseiro"},  # o fogo do braseiro (C3), preso ao ponto dela
         # as camadas do santuário estão em px QHD; a célula da arte é ~5,33 px QHD = 4 na base
         arte=Conversao(0.0, 0.0, sp.BASE_K),
         grade=Grade(0.0, 0.0, sp.QHD[0] / 480 * sp.BASE_K),
@@ -347,16 +347,16 @@ AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"par
 
 #: o braseiro: (ponto dela, ponto da gata ao lado), x em px QHD e piso.
 #: Decidido (Pedro, 2026-11-27): andar de baixo, perto da casa (lá em cima ela sumia atrás do guarda-corpo).
-#: O x exato e o fogo ficam com a C3; a rotina da noite e o chá vão aonde ele estiver.
+#: (C3) ela senta à direita do fogo, olhando para ele, onde a folha ``fogueira`` põe o fogo; a gata depois.
 BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["braseiro"],
                                                                    sp.GATA_PONTOS["braseiro"])
 
-#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata. No braseiro: 130 px à
-#: direita dele, no mesmo piso. (C5) no pé e no topo da escada (ela em 1942/1890, a gata em 1780/1760), à
-#: esquerda da gata
+#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata. (C5) no pé e no topo
+#: da escada (ela em 1942/1890, a gata em 1780/1760), à esquerda da gata
 PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
     "casa": (1180, "baixo"), "terminal": (1480, "baixo"), "parapeito": (1260, "baixo"),
-    "escada-pe": (1650, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima")})
+    "escada-pe": (1650, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
+    "braseiro": (1000, "baixo")})  # (C3) do outro lado do fogo: à direita ficam ela e a gata
 
 #: (C5) o x (px QHD) da borda esquerda dos pets: ``BORDA_ESQ`` é onde o **corpo** começa a sumir atrás dos
 #: painéis; o pet anda até aqui, com o sprite inteiro já atrás deles (conferido nas prévias da C5)
