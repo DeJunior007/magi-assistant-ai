@@ -1,0 +1,169 @@
+# Tarefas — Acessórios da Condessa
+
+> **Status (2026-11-29): ideias aprovadas pelo Pedro em 2026-11-29; protótipos no AI Studio aguardando
+> aprovação.** ([requirements.md](requirements.md), [design.md](design.md)). As tarefas assumem as
+> recomendações das D*; uma D trocada muda as tarefas marcadas com ela.
+
+Cada tarefa é feita por **um agente** (≤ 60k planejado, teto 128k), salvo:
+- as **F**, que são do Pedro;
+- a etapa de **arte** das A* e P* (AI Studio, sempre pela R-ARTE), que eu faço.
+
+**Portão:** nenhuma arte final (acessório ou pet) começa antes de o Pedro aprovar o protótipo dele na
+pasta de aprovação fora do repo (F0). O código que não depende de arte (J1, J2, K1, C1, M1) pode
+começar já, com desenhos sintéticos.
+
+Cada tarefa:
+- segue `.git/regras-rodada.txt` (commit com `-- <caminhos>`, nada de `uv sync`, não reiniciar o HUD
+  nem o núcleo);
+- nunca põe arte de jogo ou de marca no repo (vai para `$MAGI_ACESSORIOS_DIR`), nem SteamID, horas de
+  jogo ou dado da conta;
+- grava as prévias em `scratch/condessa-acessorios/<tarefa>/` (pelo `hud/tools/acessorios_check.py`);
+- tem testes em `tests/hud/test_acessorios_*.py`, com relógio, hora e rede injetados;
+- deixa a tela sem acessório idêntica à de hoje.
+
+Formato: **Lê** · **Escreve** · **Depende de** · **Pronto**.
+
+## Ondas
+
+**0** F0 *Pedro* · J1, J2, K1 · **1** K2, C1, M1, V1 · **2** A1–A7 (arte → código), P1–P3 ·
+**3** P4, A8 · **4** I1 · **5** F1 *Pedro* → D1 docs
+
+```
+F0 protótipos aprovados ──────────────┬── A1…A7 acessórios ──┬── A8 torre LEGO ─┐
+J1 regra + jogo ── J2 cache da loja ──┤                      │                  │
+K1 âncora da Condessa ── C1 camada ───┼── M1 magia ──────────┤                  ├── I1 ligar ── F1 ── D1
+K2 âncora da gata ────────────────────┘                      ├── P1 drone       │
+V1 vagas (lobo, torre, poleiros) ─────────────── P2 corvo, P3 coruja ── P4 lobo ┘
+```
+
+## Aprovação
+
+- [ ] **F0 — Protótipos (Pedro).** Ele marca, na pasta de aprovação fora do repo (01–28), o protótipo
+  aprovado de cada acessório e pet, e responde as D*. **Pronto:** cada A*/P* tem o número do protótipo
+  aprovado anotado no bloco dela; as D* respondidas viram `APROVACAO-<data>.md`.
+
+## Detecção
+
+- [ ] **J1 — Jogo e regra (sem Qt).**
+  - **Lê:** `hud/gamerhud.py` (`steam_game`, `steam_game_name`, ciclo do chip), `hud/wired/emulador.py`.
+  - **Escreve:** `hud/gamerhud.py` (`steam_app()`; `steam_game()` passa a usá-lo), `hud/wired/acessorio_regra.py`,
+    `tests/hud/test_acessorios_regra.py`.
+  - **O que faz:** `Jogo`, a tabela do design §3.2 (específicos por appid e nome, LEGO, gêneros na ordem,
+    fixos sem loja da D3), `escolher(jogo, generos, tem_arte)` com a descida da D12, `Debounce` (D10) e a
+    escolha entre dois jogos (D2).
+  - **Pronto:** testes com os 4 específicos, um "LEGO® Star Wars", Palworld → `sobrevivencia`, Stardew →
+    `fazenda`, emulador Pokémon → `jrpg`, sem arte → próximo nível, debounce de 5 s/15 s; o chip igual.
+- [ ] **J2 — Cache da loja.** *Depende de:* J1.
+  - **Escreve:** `hud/wired/acessorio_loja.py`, `tests/hud/test_acessorios_loja.py`.
+  - **O que faz:** design §3.3: cache em `~/.cache/magi/`, busca em thread (só appid; `appdetails` +
+    SteamSpy pela D1), validade 30 dias, falha com nova tentativa em 1 dia, correções em
+    `~/.config/magi/acessorios.toml`, `MAGI_NO_STEAM_LOJA=1`.
+  - **Pronto:** testes com um `urlopen` falso (nenhum teste usa rede): a URL só tem o appid; o cache não
+    guarda nome nem descrição; a thread da interface nunca bloqueia (fila).
+
+## Âncoras e camada
+
+- [ ] **K1 — Âncora da cabeça nas folhas da Condessa.**
+  - **Lê:** `~/Documentos/condessa-pet/pixel-art/` (`bocas_camada.py`, `*_montar.py`),
+    `hud/images/condessa/condessa-cabeca.json`, `hud/wired/condessa_ator.py` (`_faixa_de_cima`).
+  - **Escreve:** os scripts de composição (fora do repo) exportam `condessa-ancora.json`;
+    `hud/images/condessa/condessa-ancora.json`; `tests/hud/test_acessorios_ancora.py`.
+  - **O que faz:** design §4.1 para a folha principal e os temas: vista (frente, virada, costas, sentada,
+    deitada), `cabeca`, `pescoco`, `inclina`, `null` sem âncora; plano B "estimada" nos temas sem a peça da
+    cabeça separada.
+  - **Pronto:** todos os quadros dos loops (`idle`, `idle-virada`, `andar`, `dormindo`) e das rotinas têm
+    âncora ou `null` justificado; o ponto cai na faixa de cima da silhueta; prévia com uma cruz na âncora
+    em cada quadro (folha de contato).
+- [ ] **K2 — Âncora da cabeça da gata.** *Depende de:* K1 (formato).
+  - **Lê:** `~/Documentos/condessa-pet/pixel-art/gato_fonte.py`, `gato_rig.py`, `condessa_pontos._folha_gato`.
+  - **Escreve:** o export da âncora da gata (fora) e o json dela no repo; teste.
+  - **Pronto:** a bandana do RDR2 tem onde prender em todos os quadros da gata.
+- [ ] **C1 — Camada de acessório no ator.** *Depende de:* K1.
+  - **Escreve:** `hud/wired/acessorio_camada.py`, `hud/wired/condessa_ator.py` (passo antes e depois do
+    corpo), `hud/tools/acessorios_check.py`, `tests/hud/test_acessorios_camada.py`.
+  - **O que faz:** design §4.2–4.3: `Ancoras`, `Desenhos` (repo + `$MAGI_ACESSORIOS_DIR`), `z`, espelho,
+    variante `dormindo` (D5), vista `costas` (D4), caixa suja; `MAGI_NO_ACESSORIOS`, `MAGI_ACESSORIO`.
+  - **Pronto:** com um desenho sintético por vista, a peça fica na âncora (±1 px) em todos os quadros;
+    some nos `null`; sem acessório nada muda (teste de pixels contra a tela de hoje).
+- [ ] **M1 — Efeito de magia.** *Depende de:* C1.
+  - **Escreve:** `hud/wired/acessorio_magia.py`, `tests/hud/test_acessorios_magia.py`.
+  - **O que faz:** design §5: brilho, faíscas, pontilhado Bayer + alfa, fecho; o inverso para sair; cores
+    por acessório (D11); caixa suja só da magia; não toca na rotina.
+  - **Pronto:** tira de quadros (t = 0…1 s) na prévia para 3 paletas (Witcher, Cyberpunk, gênero);
+    custo ≤ 1,2 s de repintura limitada à caixa.
+- [ ] **V1 — Vagas novas.** *Depende de:* `VAGAS.md` aprovado (Q1).
+  - **Escreve:** `specs/santuario/VAGAS.md` (seção dos acessórios), `hud/wired/santuario_pontos.py`
+    (`POLEIROS`, vagas do lobo, torre LEGO como `ocupado`), testes de `validar()`.
+  - **O que faz:** reserva as vagas da D7 (lobo só embaixo) e da D8 (torre à direita da casa, gata à
+    esquerda dela enquanto a torre existe); mede os poleiros na arte.
+  - **Pronto:** `validar()` sem conflito com o lobo e a torre em cada ponto; prévia `--pets` com as faixas.
+
+## Acessórios (A*)
+
+Cada A* tem duas etapas:
+1. **Arte (eu):** a partir do protótipo aprovado em F0, folha 2×2 em 2K no Nano Banana sobre o recorte
+   dela (frente, virada, costas, sentada) + uma folha com `deitada`/`dormindo`; redução à grade e à
+   paleta dela, limpeza, recorte da peça, pivô medido. Gêneros vão para
+   `hud/images/condessa/acessorios/<id>/`; o resto para `$MAGI_ACESSORIOS_DIR/acessorios/<id>/`.
+2. **Código (agente):** o `acessorio.json`, o `vivo` (se houver), a prévia nas 5 vistas e um teste de
+   que o desenho cabe no `bbox` declarado.
+
+*Depende de:* F0, C1, M1 (todas).
+
+- [ ] **A1 — Gêneros parados.** Tiara com gema (`rpg`), óculos de aviador na testa (`aventura`), chapéu de
+  palha (`fazenda`), carta no cabelo (`cartas`), laço de fita (`jrpg`), faixa de suor (`esporte`), chapéu
+  cone (`party`). Chapéus com a variante `dormindo` (D5).
+- [ ] **A2 — Gêneros vivos.** Lanterna de cabeça (`sobrevivencia`: feixe e halo pelo peso da noite), LED na
+  têmpora (`narrativa`: `cor_humor`), headset com microfone (`fps`), hachimaki (`luta`: 3 níveis das pontas
+  pelo `Vento` do `vivo_tecnica`). **Pronto:** prévias de dia/noite, de cada humor e da rajada.
+- [ ] **A3 — Cyberpunk 2077.** Visor holográfico neon (`holo`: cintila) + linha de implante no rosto
+  (só `frente`/`virada`/`sentada`). Fora do repo.
+- [ ] **A4 — The Witcher 3.** Medalhão de lobo no pescoço (`vibra`: 0,6 s de tremor de 1 px + brilho fraco a
+  cada 40–120 s e quando o lobo entra). Fora do repo.
+- [ ] **A5 — Red Dead Redemption 2.** Chapéu de cowboy (com `dormindo`) + lenço no pescoço; a bandana da gata
+  (camada na âncora da K2). *Depende também de:* K2. Fora do repo.
+- [ ] **A6 — Hogwarts Legacy.** Cachecol da Sonserina, verde e prata, listrado, sem brasão (pescoço, com a
+  parte de trás em `z: atras`). Fora do repo.
+- [ ] **A7 — LEGO.** Presilha em forma de peça de montar. Fora do repo.
+- [ ] **A8 — Torre LEGO.** *Depende de:* A7, V1. Item de chão na vaga da D8: cresce uma peça a cada ~10 min
+  de jogo (máx. 8), cada peça cai e encaixa (3 quadros); some com a magia quando o jogo fecha. Fora do repo.
+
+## Pets (P*)
+
+Cada P* tem três etapas, nesta ordem:
+1. **Portão:** a aprovação do Pedro do protótipo do pet na pasta de aprovação fora do repo (F0).
+2. **Arte (eu), o fluxo da Condessa e da gata:** folhas 2×2 em 2K com as poses no Nano Banana a partir do
+   protótipo aprovado → redução à grade e à paleta → limpeza → peças rígidas → montagem da folha e do json,
+   como em `~/Documentos/condessa-pet/pixel-art/` (`gato_fonte.py`, `pikachu_fonte.py`). Tudo em
+   `$MAGI_ACESSORIOS_DIR/pets/<id>/`, fora do repo.
+3. **Código (agente):** a classe em `hud/wired/pets_jogo.py`, a entrada e a saída com a magia (paleta do
+   jogo), testes em `tests/hud/test_acessorios_pets.py` (rng e relógio fixos) e prévias.
+
+*Depende de:* F0, M1.
+
+- [ ] **P1 — Drone (Cyberpunk).** Flutuante. **Loops mínimos:** flutuar, LED, entrar, sair. Segue atrás do
+  ombro dela com atraso; não atravessa molduras.
+- [ ] **P2 — Corvo (Witcher).** Pousado. *Depende também de:* V1 (poleiros). **Loops mínimos:** pousado,
+  piscar, bater asas, voar (chegar e sair). Troca de poleiro de vez em quando.
+- [ ] **P3 — Coruja (Hogwarts Legacy).** Pousada no guarda-corpo de cima. *Depende também de:* V1, K1 (ombro).
+  **Loops mínimos:** pousado, piscar, bater asas, voar (chegar e sair). Às vezes voa ao ombro dela (parada,
+  `frente`/`virada`) e volta antes de ela andar.
+- [ ] **P4 — Lobo branco (Witcher).** Pet de chão. *Depende também de:* V1, P2. **Loops mínimos:** sentado,
+  deitado, dormindo, andar, uivar e entrar pela borda esquerda, com a **variante noturna dos olhos** (camada
+  de olhos de bruxo acesa pelo peso da noite). Visual a partir do medalhão da Escola do Lobo. Só no andar de
+  baixo (D7), chega 2–5 min depois do corvo (D9), convive com a gata pela D6. **Pronto:** `validar()` verde
+  com ele em todos os pontos; prévias dia/noite; a gata desconfia na chegada.
+
+## Ligar e fechar
+
+- [ ] **I1 — Ligar no HUD.** *Depende de:* J2, C1, M1 e pelo menos A1.
+  - **Escreve:** `hud/gamerhud.py` (passa o `Jogo` no ciclo do chip), `hud/wired/integration.py`
+    (`set_jogo`, ao lado de `set_emulacao`), `tests/hud/test_acessorios_integracao.py`.
+  - **O que faz:** jogo → `Debounce` → `escolher` → ator (acessório + magia) e pets; com o Pikachu do
+    emulador ao mesmo tempo, os dois convivem pela D2.
+  - **Pronto:** simulação com um `/proc` falso: abrir Cyberpunk → visor + drone em ≤ 10 s; fechar → somem
+    com a magia em ≤ 20 s; sem a pasta de fora → gênero; `MAGI_NO_ACESSORIOS=1` → nada.
+- [ ] **F1 — Pedro no monitor.** Joga um específico, um LEGO e um de gênero; aprova a magia, as vistas e os
+  pets.
+- [ ] **D1 — Docs.** `hud/images/condessa/README.md` (âncora, acessórios, `MAGI_ACESSORIOS_DIR`) e o status
+  deste SDD.
