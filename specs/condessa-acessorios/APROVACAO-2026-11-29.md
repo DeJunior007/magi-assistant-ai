@@ -27,3 +27,14 @@ Descartados (pasta `descartado/` da aprovação): 01 visor, 02b medalhão maior,
   bruxo (olhos de mutação) adaptados ao estilo dela.
 - Itens de franquia são **reconhecíveis** do universo, não genéricos. A arte de IP (Rebecca, Edwiges,
   itens dos jogos) continua fora do repo público (I9).
+
+## Decisões (2026-11-29, depois)
+
+- D1–D12 aprovadas **pela recomendação** ("o resto perfeito, aprovado"), inclusive a D1: gêneros finos
+  pela `appdetails` + **SteamSpy** (pública, só com o appid) + arquivo local de correções.
+- **Capri** (Cyberpunk: Edgerunners 2) entra como **pet** do Cyberpunk, junto do drone Bombus: pequena
+  como no anime, em pixel art, com o glitch dela (que também é a magia do Cyberpunk na Condessa). Fora do
+  repo (IP).
+- O Cyberpunk na Condessa é um **cosplay de cores da Rebecca** + o glitch da Capri (sem Rebecca chibi).
+- Protótipos v2 usam a **referência real** de cada personagem/item junto com a da Condessa e citam o nome
+  no prompt (Rebecca, Capri, Bombus, Edwiges, cachecol da Sonserina).

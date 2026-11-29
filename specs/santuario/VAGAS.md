@@ -123,3 +123,8 @@ As prévias estão em:
 - **Regra para o SDD `santuario-vivo`:** todo item novo que fica no chão vira uma entrada em
   `ocupados`, e o `validar()` pega o conflito antes da prévia. Exemplos: um vaso que balança, ou um
   lampião de chão.
+
+## Aprovação (2026-11-29)
+
+O Pedro aprovou V1–V4 pela recomendação ("o resto perfeito, aprovado"): casa em 1450, gata à esquerda
+no parapeito (890), Pikachu em 1560 no pé da escada, folga mínima de 8 px. Q1–Q4 liberadas.
