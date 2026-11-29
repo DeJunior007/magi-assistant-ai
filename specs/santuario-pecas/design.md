@@ -1,0 +1,284 @@
+# Design — Santuário em peças
+
+Implementa [requirements.md](requirements.md) (**aguardando aprovação do Pedro**; onde a aprovação
+divergir, vale ela). Coordenadas em **px QHD** (2560×1440, o DP-1). Números com ≈ são da prévia de
+2026-11-29 e são medidos na **E0**. O ambiente **não tem grade de célula**: os traços têm 2–3 px e as
+bordas só são coerentes em 1 px QHD, então tudo aqui é 1:1 em QHD, como o `frente-cima.png` e o braseiro.
+
+## 1. Hoje → depois
+
+| | hoje | depois |
+|---|---|---|
+| ambiente | `ambiente.webp`, uma camada | `pecas/<peça>.png` (base) + `rotulos.png`; o `ambiente.webp` fica como referência do teste e como fallback |
+| frente de cima | `frente-cima.png`, recorte fixo | o recorte `FRENTE_CIMA` da pilha montada do tema (o arquivo fica como referência) |
+| braseiro | `braseiro.png`, `braseiro-frente.png` | os mesmos, por tema (peça 27) |
+| molduras | `molduras.webp` | `molduras.webp` sem a placa e o musgo + `pecas/placa.png`, `pecas/musgo.png` |
+| céu | `ceu.webp` | igual (D5) |
+| medidas | `santuario_pontos.py` | + seção "peças": caixas, âncoras, modo, ordem |
+| troca | — | `temas/<tema>/` + `[hud] santuario_tema` + `[hud.santuario_pecas]` |
+
+O que **não** muda:
+
+- as folhas da Condessa e dos pets;
+- a `Geometria` (pisos, `TrocaEscada`, degrau), os `PONTOS` e o `VAGAS.md`;
+- os textos e o layout;
+- a tela `"pixel"`.
+
+## 2. Arquitetura
+
+```
+hud/wired/
+  santuario_pontos.py      (muda, E0) seção "peças": PECAS_ORDEM, caixas, âncoras, modo, ESCADA_DEGRAUS…
+  santuario_pecas.py       sem Qt (E1): a lista das peças (nome, ordem, plano, grupo, modo, vivo), os temas
+                           (procura, herança, fallback), a leitura da config, o conferencia.json
+  santuario.py             (muda, R3) paint_fundo usa a pilha do tema (cache por tema × tamanho); frente()
+                           devolve o recorte FRENTE_CIMA da pilha; fallback ambiente.webp
+hud/images/santuario/
+  rotulos.png              8 bits, um índice de peça por pixel QHD (a partição do ambiente)
+  pecas/<peça>.png         as peças base, RGBA, recortadas à bbox; pecas.json com o canto de cada uma
+  temas/<tema>/            tema.toml, <peça>.png com o mesmo nome, conferencia.json
+hud/tools/
+  santuario_pecas_preparar.py  máscaras verdes → rotulos.png → pecas/ (R1); fundos limpos → peças de trás (R2)
+  santuario_pecas_check.py     a conferência (X1) e as prévias em scratch/santuario-pecas/
+  santuario_pecas_tema.py      a saída do AI Studio → temas/<tema>/<peça>.png (T1)
+```
+
+- As fontes (os recortes mandados, as saídas do AI Studio, os prompts) ficam em
+  `~/Documentos/condessa-pet/pixel-art/fonte/santuario/pecas/`, fora do repo, como as das camadas. A
+  numeração dos prompts continua a partir do **70**; a faixa 58–69 fica para as A* do santuário-vivo.
+- As ferramentas usam numpy, PIL e scipy, rodam com `.venv/bin/python -I` e não usam Qt. O HUD só lê
+  PNG e monta a pilha com o `QPainter`.
+
+## 3. Ordem de pintura e planos
+
+```
+céu (ceu.webp, igual)                                                     plano céu
+── ambiente: a pilha do tema, montada uma vez (cache) ──────────────────  plano ambiente
+ 1 paredes · 2 madeira · 3 escada-lateral · 4 piso-baixo · 5 guarda-corpo-baixo · 6 escada
+ 7 viga-cima · 8 guarda-corpo-cima · 9 vasinhos · 10 correntes · 11 estandarte · 12–17 lanternas
+ 18–22 vasos · 23 quiosque · 24 sakura · 25 trepadeiras (D7) · 26 flores
+── os pets "frente" → a Condessa → os pets "cima" ──────────────────────  plano ambiente
+── frente: o recorte FRENTE_CIMA da mesma pilha (790–2005 × 430–585) ────  plano ambiente
+── braseiro + braseiro-frente (elemento C3, do tema) ────────────────────  plano ambiente
+── molduras (sem a placa e o musgo) · placa · musgo ─────────────────────  plano molduras (parado)
+── textos, balão ─────────────────────────────────────────────────────── parado
+```
+
+- **"Atrás" e "frente".** Na pilha, o que importa é a ordem (1–26). O que cobre a Condessa continua sendo
+  o retângulo `FRENTE_CIMA` recortado da pilha, como hoje. Com isso o comportamento lá em cima fica
+  idêntico: ela aparece entre as grades onde atrás é abertura, e o topo da escada a cobre quando ela entra
+  pelo alçapão. As peças 7–9 são as que o retângulo pega. Num tema, elas precisam cobrir a mesma faixa
+  (§4).
+- **As peças animadas** (lanternas, quiosque, estandarte, vasos, flores, sakura) saem da pilha parada
+  quando o santuário-vivo as anima. A pilha é montada sem elas (o fundo limpo aparece) e cada uma vira um
+  elemento no mesmo lugar da ordem: as lanternas, os vasos e a tela pintam antes da Condessa, como hoje.
+
+## 4. O contrato de troca ("mesma proporção")
+
+Cada peça tem, no `santuario_pontos.py` (só números):
+
+- `caixa`: o (x, y, w, h) da base. A peça do tema é gravada com essa caixa.
+- `ancoras`: os pontos, linhas e caixas funcionais (tabela abaixo).
+- `modo`: `travada` ou `livre` (D3).
+
+A conferência (`santuario_pecas_check.py`) lê o alfa e a luz da peça do tema e mede:
+
+| peça | âncora | como mede | tolerância |
+|---|---|---|---|
+| `escada` | trilhos x 1852–1867 / 1957–1975 | colunas com alfa ≥ 90% entre y 569–986 | ± 2 px |
+| | degraus `ESCADA_DEGRAUS` (o y de cada um, passo ≈ 50, do pé 986 ao topo 569) | picos do perfil de alfa por linha entre os trilhos | ± 2 px cada |
+| `piso-baixo` | linha dos pés 975; borda de trás 925; borda da frente 1005 | faixa y 930–1000 opaca em `LIMITES["baixo"]` (860–1840) | ≥ 99%; bordas ± 3 px |
+| `viga-cima` | faixa 545–585 | opaca em `LIMITES["cima"]` (860–1830) | 100% |
+| `guarda-corpo-cima` | topo 440, base 540 | cobertura do alfa por coluna, dentro da `FRENTE_CIMA` | topo ± 3 px; cobertura ± 5% da base |
+| `guarda-corpo-baixo` | topo 861, pé 925 | topo do alfa em x 860–1840 | ± 3 px |
+| `quiosque` | tela `QUIOSQUE_TELA` (1651, 769, 71, 53); pé y ≈ 984; ponto de digitar (`PONTOS["terminal"]`, x 1690; a altura na E0) | a tela opaca e o pé apoiado no piso | caixa da tela ± 2 px, ≥ 98% opaca; pé ± 2 px |
+| `lanterna-*` | gancho (E0); vidro `LANTERNAS[n]["vidro"]`; chama `LANTERNAS[n]["chama"]` | o topo do alfa; o centróide dos 10% mais claros | ± 2 px; chama dentro do vidro |
+| `vaso-*` | pé `VASOS[n]["pe"]`; folhas `VASOS[n]["folhas"]` | a boca do vaso; a bbox das folhas | pé ± 2 px; folhas dentro da caixa + 4 |
+| `estandarte` | barra de cima y ≈ 186; caixa `ESTANDARTE_CAIXA` | o topo do alfa | ± 2 px |
+| `correntes` | as pontas de baixo encostam na `placa` (y ≈ 255) | o alfa da última linha | ± 2 px, sobreposição ≥ 3 px (para o parallax) |
+| `sakura` | a copa `SAKURA_COPA` (as pétalas nascem nela) | a bbox do rosa | ± 4 px |
+| `braseiro` | `BRASEIRO_XY`, `BRASEIRO_TAM`, `BRASEIRO_BORDA_Y`, `BRASEIRO_CHAMA` | a bbox e a borda | ± 2 px |
+| `placa` | `PLACA` (o texto do momento cabe nela) | a bbox | ± 2 px |
+| todas | silhueta | `travada`: o alfa é o da base (igual); `livre`: cabe na caixa + 4 px e tem IoU ≥ 0,85 | — |
+| todas | luz (aviso, não falha) | a luminância média dentro de ± 30% da base, para a cena noturna continuar lendo | — |
+
+Além da tabela, a conferência:
+
+- grava a prévia `scratch/santuario-pecas/<tema>/`:
+  - a base e o tema lado a lado, com as âncoras desenhadas;
+  - a Condessa em cada `PONTO` e nos quadros da subida (`TrocaEscada`);
+  - a gata e o Pikachu nos pontos deles, e o mapa de vagas por cima;
+- grava `temas/<tema>/conferencia.json`, com o resultado e o hash de cada peça.
+
+O HUD (S5) só confere o hash e a caixa, que é barato. Uma peça sem conferência, ou com FALHA, cai na base.
+
+**Silhueta travada** (I5): a ferramenta do tema recorta a arte nova pelo alfa da base. Um pixel opaco na
+base que saiu transparente na arte nova recebe a cor do vizinho mais próximo da arte nova. Assim, nas
+peças de que ela depende, as âncoras batem por construção e a conferência só confirma.
+
+## 5. Temas e config
+
+```toml
+[hud]
+santuario_tema = "futurista"      # padrão "base"; MAGI_SANTUARIO_TEMA também vale
+
+[hud.santuario_pecas]             # opcional (D2): troca por peça ou grupo, por cima do tema
+lanternas = "futurista"           # grupo: as 6 lanternas
+escada = "base"
+```
+
+- **Grupos**:
+  - `estrutura` = paredes, madeira, escada-lateral;
+  - `pisos` = piso-baixo, viga-cima;
+  - `guarda-corpos` = os dois;
+  - `lanternas`, `vasos` (inclui os vasinhos), `decoracao` = correntes, estandarte, sakura, trepadeiras,
+    flores;
+  - `molduras` = placa, musgo.
+- **Procura de um tema**: primeiro `MAGI_SANTUARIO_DIR/temas/<tema>/` (padrão
+  `~/.local/share/magi/santuario/temas/`, fora do repo, para arte de terceiros, como o papel da rádio),
+  depois `hud/images/santuario/temas/<tema>/`.
+- **`tema.toml`**: `nome`, `herda` (padrão `"base"`; um tema pode herdar de outro), `descricao` e a origem
+  (os números dos prompts). A cadeia de uma peça é: a troca por peça → o tema → `herda` → … → `base`.
+- **A base é um tema como os outros**, só que mora em `pecas/`. Um tema não traz `rotulos.png`: a
+  partição é da base, e o tema só troca o conteúdo das peças.
+- **Arte do Pedro × de terceiros.** Um tema gerado no AI Studio a partir do quarto é derivado da arte do
+  Pedro e pode ir para o repo (como as camadas). Um tema com arte de outra pessoa (um pack comprado, um
+  personagem) fica só fora do repo.
+- **Trocar em tempo de execução**: por ora o tema troca ao reiniciar o HUD. Um item no menu da bandeja
+  fica para depois e não entra neste SDD.
+
+## 6. Como as peças base saem do ambiente (R1)
+
+1. **Máscaras (A1).** Para cada peça (ou grupo de peças vizinhas que não se tocam), o recorte do quarto
+   (caixa + 48 px, ampliado 2× sem suavizar) vai ao AI Studio numa conversa nova, com o pedido: "pinte de
+   #00FF00 puro tudo o que não for <a peça>". Como nas camadas:
+   - o verde serve **só de máscara**;
+   - o realinhamento é por blocos (`melhor_desvio` do `santuario_camadas.py`), porque o modelo desloca
+     alguns px por região;
+   - a volta ao QHD é ÷2.
+
+   As peças em frente às aberturas (lanternas de cima, estandarte, correntes, grades de cima) quase não
+   precisam disso: o alfa do ambiente já as separa, e a máscara só corta o que encosta na madeira.
+2. **Rótulos.** A ferramenta junta as máscaras num `rotulos.png`:
+   - onde duas máscaras disputam um pixel, ganha a peça da frente (a de maior ordem);
+   - o pixel sem máscara fica com `paredes` ou `madeira`, a que for maior entre as vizinhas;
+   - as máscaras valem só dentro da caixa da peça, dilatada 2 px;
+   - fora da zona visível (molduras com α ≥ 230), tudo fica com a estrutura.
+3. **Peças.** Cada peça é o `ambiente.webp` onde o rótulo é dela, recortada à bbox. O canto vai em
+   `pecas.json`.
+4. **Teste de equivalência** (`tests/hud/test_santuario_pecas_base.py`):
+   - a pilha montada em numpy é igual ao `ambiente.webp`, byte a byte (a partição garante isso, e o teste
+     prova);
+   - o recorte `FRENTE_CIMA` da pilha é igual ao `frente-cima.png`;
+   - molduras + placa + musgo dão o `molduras.webp`;
+   - no Qt, a `TelaSantuario` no tema base dá a mesma imagem de hoje (≤ 1 por canal).
+5. **Costura.** Uma máscara errada não aparece na base, porque a pilha é igual de qualquer jeito. Ela só
+   aparece num tema: sobra uma franja da base numa peça trocada. Por isso a prévia da R1 pinta cada peça
+   de uma cor chapada, e o Pedro olha os cortes antes da A3.
+
+## 7. Fundos limpos (R2)
+
+A peça de trás é guardada completa por baixo da da frente (I2). Só precisam de arte nova os pixels em que a
+peça da frente cobre algo sólido, na zona visível:
+
+| peça da frente | atrás dela | precisa de AI Studio? |
+|---|---|---|
+| lanternas de cima, estandarte, correntes, grades de cima, a parte das lanternas de poste em frente à cidade | abertura | não: alfa 0 |
+| lanterna `parede-dir`, as partes das lanternas de poste sobre a coluna | parede, madeira | sim |
+| vasos (5), vasinhos | guarda-corpo, parede, piso | sim |
+| quiosque | guarda-corpo-baixo, piso (e cidade: alfa 0) | sim |
+| sakura | parede, abertura | sim (só a parte visível) |
+| flores | paredes | sim |
+| trepadeiras (D7) | paredes, madeira | sim, a maior área (fase própria) |
+| escada, pisos, viga, paredes, madeira (travadas) | — | não: a silhueta não muda, nada aparece atrás |
+
+Como se faz:
+
+1. **A2.** O recorte do quarto (caixa + 48 px, 2×) vai ao AI Studio com: "remova <a peça> e repinte o que
+   está atrás dela (a mesma parede, o mesmo guarda-corpo, o mesmo chão continuando), no mesmo pixel art;
+   não mude mais nada". Numa segunda conversa, quando a peça encosta numa abertura: "pinte de #00FF00 o céu
+   e a cidade".
+2. **Realinhar.** A saída é realinhada por blocos contra o recorte original. Como fora da peça nada mudou,
+   o alinhamento é firme.
+3. **Remendo.** O remendo é a máscara da peça dilatada 2 px. As cores vêm da saída da A2. O pixel que caiu
+   no verde da abertura fica com alfa 0.
+4. **De quem é cada pixel do remendo.** Ele vai para a peça de trás certa por propagação do rótulo vizinho,
+   só entre as peças de ordem menor (a parede continua parede, o guarda-corpo continua guarda-corpo).
+   Quando a propagação errar, uma máscara verde da peça de trás corrige.
+5. **Teste.**
+   - A base continua igual (S1): o remendo fica todo debaixo de pixels opacos da peça da frente. Onde a
+     peça da frente é translúcida, o remendo é alfa 0 (S2).
+   - A prévia `sem-<peça>.png` monta a pilha sem a peça, e o teste confere que não ficou nenhum pixel
+     transparente fora das aberturas.
+
+## 8. Como um tema novo é gerado (A3, T1)
+
+1. **O pedido.** O recorte da peça no quarto (caixa + 48 px, 2×) vai ao AI Studio com: "retexture só
+   <a peça>: <material>. Mesma forma, mesmo contorno, mesmo tamanho e posição; o mesmo pixel art (traços de
+   2–3 px), a mesma luz noturna e a paleta roxa; não mude mais nada". Para o futurista, o material é
+   "metal escovado escuro, frisos de neon ciano e magenta, vidro fosco". O Pedro ajusta o texto na A3.
+2. **A máscara.** Numa conversa nova, a saída vai com "pinte de #00FF00 tudo o que não for <a peça>".
+3. **`santuario_pecas_tema.py`:**
+   - realinha por blocos contra o recorte base, usando a vizinhança que não mudou;
+   - aplica a máscara verde e pega as cores da saída do passo 1;
+   - volta ao QHD (÷2) e recorta à caixa;
+   - aplica o modo: na `travada`, recorta pelo alfa da base e fecha os buracos; na `livre`, mantém o alfa
+     da máscara;
+   - grava `temas/<tema>/<peça>.png` e o `tema.toml`, guarda os números dos prompts e roda a conferência.
+4. **Se falhar.** Se a peça falhar numa âncora livre, ou ela é refeita (um prompt mais firme: "keep the
+   rungs at exactly the same height") ou passa a ser travada. A ferramenta não estica nem desloca a arte
+   para "consertar" a âncora: isso esconderia uma forma errada.
+
+## 9. Custo
+
+- **Montagem.** A pilha é montada uma vez por `(tema, tamanho)`, ao abrir o HUD ou trocar de tema: 3
+  peças grandes + ~26 pequenas, com `drawImage` num QImage QHD. Estimo ≤ 100 ms, e a F0 mede. As peças
+  são liberadas depois, menos as animadas.
+- **Memória.** Fica igual: a pilha toma o lugar do `ambiente.webp` no cache, e o recorte da frente é o
+  mesmo de hoje.
+- **Parada**, a tela repinta o mesmo que hoje, porque a pilha é um pixmap só, como o ambiente. Com o
+  santuário-vivo, a regradução por hora (C1) passa a ser sobre a pilha (a chave do cache ganha o tema).
+  As peças vivas repintam só a caixa delas.
+- **Disco.**
+  - As peças base ocupam ≈ o `ambiente.webp` (são uma partição) mais os remendos (estimo +10%), e o
+    `ambiente.webp` fica como referência.
+  - Um tema parcial (a prova) ocupa ≈ 0,5 MB. Um tema completo, ≈ 4 MB.
+  - O repo é público, e o tamanho entra na D4: temas pesados podem morar fora.
+
+## 10. O que muda no santuário-vivo (D6)
+
+O vivo fica **em espera** pelo pedido do Pedro, e a parte dele que anima o ambiente passa a ser montada
+sobre as peças:
+
+| tarefa do vivo | o que muda |
+|---|---|
+| **A4** (clean plates do vento) | **sai**: vira a A2 + R2 daqui (os fundos limpos de todas as peças, não só as do vento) |
+| **W1/W2** (estandarte, vasos, flores) | usam as peças `estandarte`, `vaso-*` e `flores` e a pilha sem elas. Não precisam mais de `<objeto>_pecas.png` com fundo próprio, só da divisão interna "folhas × vaso" para o balanço. Esperam a R2. |
+| **L1** (lanternas) | a caixa, o gancho, o vidro e a chama vêm do contrato, e a lanterna pintada é a do tema. A versão apagada sai do próprio vidro (escurecido), em qualquer tema. Espera a R3. |
+| **L2** (tela do quiosque) | pinta em `QUIOSQUE_TELA`, que o contrato trava, e funciona em qualquer tema. Espera a R3. |
+| **C1** (céu e ambiente por hora) | o `graduar("ambiente")` recebe a pilha do tema em vez de ler o `ambiente.webp`, e a chave do cache ganha o tema. Os recortes (frente, braseiro) também. Espera a R3. |
+| **P1** (pétalas) | usa a âncora `SAKURA_COPA` (o mesmo número); não depende |
+| V0/V1, A1–A3, C2–C5, P2, L3 | não dependem; voltam quando o Pedro liberar |
+
+O arquivo parcial **`hud/wired/santuario_ceu.py`**, da C1 interrompida, fica **guardado como está, sem
+commit e sem uso** (nada o importa) até a C1 voltar. Quando voltar, a C1 troca só a entrada do ambiente.
+
+## 11. Riscos
+
+- **O modelo muda a forma.** O AI Studio estica e desloca alguns px. Por isso as peças funcionais são
+  travadas (D3), as outras passam na conferência e o realinhamento é por blocos, usando a vizinhança que
+  não mudou.
+- **Franjas nos cortes.** Uma máscara curta deixa uma borda da base numa peça trocada. A prévia em cores
+  chapadas (R1) e a dilatação de 2 px resolvem antes do primeiro tema.
+- **Luz que não casa.** Uma peça futurista "acesa" demais destoa da noite. O prompt pede a mesma luz e a
+  conferência avisa pela luminância. Quando o vivo voltar, a regradução e o véu passam por cima de tudo
+  igual.
+- **A placa nas molduras e as correntes no ambiente.** Com o parallax do vivo, as correntes andam e a
+  placa não. A conferência exige que as correntes entrem ≥ 3 px atrás da placa, para não abrir fresta.
+- **A frente de cima num tema.** Se um guarda-corpo livre for vazado demais, ela aparece mais lá em cima.
+  A cobertura fica em ± 5% da base, e a prévia com ela no `varanda` e no `escada-topo` mostra o resultado.
+- **Tamanho do repo.** Ver §9. Um tema completo vai ao repo só se o Pedro quiser.
+- **Mistura de temas por peça** (D2). Juntar a escada de metal com o piso de madeira pode ficar estranho. É
+  escolha do Pedro, e a conferência só avisa.
+- **Trabalho de AI Studio.** São umas 20 máscaras (A1) e uns 12 fundos (A2), e cada uma é uma conversa. Dá
+  para agrupar as peças vizinhas que não se tocam num recorte só, e as das aberturas quase não pedem nada.
