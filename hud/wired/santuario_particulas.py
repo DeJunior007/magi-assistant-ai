@@ -1,4 +1,13 @@
-"""Pétalas da sakura no santuário (P1 do SDD ``specs/santuario-vivo``: I9, design §7 e §8).
+"""Pétalas da sakura e vagalumes no santuário (P1 e P2 do SDD ``specs/santuario-vivo``: I9, I10, design §7
+e §8).
+
+Vagalumes (P2, I10): até 4, cada um na sua zona (``ZONAS_VAGALUME``: os vasos de baixo, o guarda-corpo de
+baixo sobre a cidade e a varanda de cima perto da sakura), o ``cenario_particulas.Vagalume`` do palco antigo
+em px QHD: núcleo de 1 "pixel" (``PX_VAGALUME`` = 3 px QHD) e halo em losango de 2 degraus somado à luz,
+flutuando devagar e acendendo e apagando em degraus. Só à noite e de madrugada (``noite(sky)`` pelo
+``sky.lights``, cada um com o seu limiar: ao amanhecer apagam um a um); no máximo 3 à vista juntos. Têm
+simulação própria (``Vagalumes``, com um ``rng`` tirado do das pétalas sem consumi-lo) e as mesmas máscaras;
+de dia não repintam e o prazo é ``ESPERA_DIA``.
 
 Nascem na copa rosa do canto de cima à esquerda (``santuario_pontos.SAKURA_COPA``, só onde a arte é rosa e
 não há moldura por cima) e caem com zigue-zague e giro, levadas para a direita pelo vento da tela
@@ -35,6 +44,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import cenario_particulas as _cp
 from . import santuario, vivo_tecnica
 from . import santuario_pontos as SP
 from .cenario_particulas import DEITADA, PETALA, PETALA_PEQ, tom
@@ -456,6 +466,197 @@ class Sistema:
         p.restore()
 
 
+# ---------------------------------------------------------------- vagalumes (P2, I10)
+
+#: as zonas (x, y, w, h, px QHD, plano do ambiente), na ordem em que acendem (``LIMIAR_NOITE``): o vaso de
+#: baixo à esquerda, o guarda-corpo de baixo (sobre a cidade), o vaso de baixo à direita e a varanda de cima
+#: entre a sakura e o vaso. Nenhuma toca as molduras (α ≥ 230) nem os halos das lanternas do poste.
+ZONAS_VAGALUME = (
+    (874, 712, 120, 128),
+    (1150, 752, 220, 100),
+    (1746, 758, 112, 104),
+    (806, 282, 140, 126),
+)
+LIMIAR_NOITE = _cp.LIMIAR_NOITE  # o vagalume i acende com ``noite(sky)`` acima disso
+MAX_ACESOS = _cp.MAX_ACESOS  # no máximo tantos à vista juntos (acesos ou ainda apagando)
+PX_VAGALUME = 3  # o "pixel" do vagalume em px QHD (núcleo de 1, halo em losango de 2 degraus)
+AQUECER_VAGALUME_S = 5.0
+ESPERA_DIA = 2.0  # s: de dia (e todos apagados) só olha o ``sky`` de novo daqui a isso
+_FORMA_VAGALUME = tuple((i - 2, j - 2, ch) for i, j, ch in _celulas(_cp.VAGALUME, False))
+
+
+def _rng_irmao(rng: random.Random) -> random.Random:
+    """Um ``Random`` tirado do estado de ``rng`` sem consumi-lo (as pétalas seguem iguais)."""
+    r = random.Random()
+    r.setstate(rng.getstate())
+    return random.Random(r.getrandbits(64) ^ 0x5A6A1E)
+
+
+class Vagalumes:
+    """A simulação dos vagalumes (``cenario_particulas.Vagalume`` em px QHD), ao lado da das pétalas: lê o
+    balão, o deslocamento e a escala de ``sis``."""
+
+    def __init__(self, sis: Sistema, rng: random.Random | None = None) -> None:
+        self.sis = sis
+        self.rng = r = rng or _rng_irmao(sis.rng)
+        self.vagalumes = [_cp.Vagalume(z, tuple(r.uniform(0, 6.283) for _ in range(4)),
+                                       (r.uniform(15.0, 21.0), r.uniform(8.0, 11.0), r.uniform(13.0, 19.0),
+                                        r.uniform(7.0, 10.0)))
+                          for z in ZONAS_VAGALUME]
+        for v in self.vagalumes:
+            v.troca = r.uniform(0.0, 3.0)
+        self.vistos = [Visto() for _ in ZONAS_VAGALUME]
+        self.passo: int | None = None
+        self.t = 0.0
+        self.noite = 0.0
+
+    def _passo_vagalume(self, i: int, v) -> None:
+        v.mover(self.t)
+        ligado = self.noite > LIMIAR_NOITE[i]
+        if self.t >= v.troca - 1e-9:
+            outros = sum(1 for o in self.vagalumes if o is not v and (o.aceso or o.nivel > 0))
+            v.aceso = (not v.aceso) and ligado and outros < MAX_ACESOS
+            v.troca = self.t + (self.rng.uniform(1.8, 4.5) if v.aceso else self.rng.uniform(1.0, 4.0))
+        if not ligado:
+            v.aceso = False
+        alvo = 3 if v.aceso else 0
+        v.sub += 1
+        # acende um degrau a cada 0,2 s e apaga um a cada 0,3 s
+        if v.nivel != alvo and v.sub >= (2 if alvo > v.nivel else 3):
+            v.sub = 0
+            v.nivel += 1 if alvo > v.nivel else -1
+
+    def celulas(self, v) -> list[tuple[int, int, int, str]]:
+        d = PX_VAGALUME
+        cx, cy = math.floor(v.x / d) * d, math.floor(v.y / d) * d
+        return [(cx + i * d, cy + j * d, d, ch) for i, j, ch in _FORMA_VAGALUME]
+
+    def visiveis(self, v, desl: tuple[int, int] = (0, 0),
+                 balao: tuple[float, float, float, float] | None = None) -> list[tuple[int, int, int, str]]:
+        """Os "pixels" do vagalume fora das molduras, do ``QUARTO``, do balão e dos painéis (como as pétalas,
+        mas escondido não morre: volta quando sai de trás)."""
+        m = mascara_molduras()
+        dx, dy = desl
+        out = []
+        for x, y, d, ch in self.celulas(v):
+            if x < SP.BORDA_ESQ:
+                continue
+            sx, sy = x + dx, y + dy
+            if sx < QUARTO[0] or sy < QUARTO[1] or sx + d > QUARTO[2] or sy + d > QUARTO[3]:
+                continue
+            if m is not None and m[sy:sy + d, sx:sx + d].any():
+                continue
+            b = balao
+            if b is not None and sx < b[2] and sx + d > b[0] and sy < b[3] and sy + d > b[1]:
+                continue
+            out.append((x, y, d, ch))
+        return out
+
+    def acesos(self) -> int:
+        return sum(1 for v in self.vagalumes if v.nivel > 0)
+
+    def avancar(self, mono: float, sky) -> bool:
+        faixa = vivo_tecnica.faixa_passos(self.passo, mono, FPS, AQUECER_VAGALUME_S, MAX_ATRASO)
+        if faixa is None:
+            return False
+        self.passo, alvo = faixa
+        self.noite = _cp.noite(sky)
+        while self.passo < alvo:
+            self.passo += 1
+            self.t = self.passo * PASSO
+            for i, v in enumerate(self.vagalumes):
+                self._passo_vagalume(i, v)
+        if all(v.nivel <= 0 for v in self.vagalumes) and all(vs.chave is None for vs in self.vistos):
+            for vs in self.vistos:
+                vs.mudou, vs.sujo = False, []
+            return True  # de dia: nem olha o balão e a máscara
+        desl, balao = self.sis._deslocamento(), self.sis._balao_qhd()
+        for v, vs in zip(self.vagalumes, self.vistos, strict=True):
+            cels = self.visiveis(v, desl, balao) if v.nivel > 0 else []
+            chave = (tuple(cels), v.nivel) if cels else None
+            nova = None
+            if cels:
+                x0 = min(c[0] for c in cels)
+                y0 = min(c[1] for c in cels)
+                x1 = max(c[0] + c[2] for c in cels)
+                y1 = max(c[1] + c[2] for c in cels)
+                nova = QRectF(x0 * K, y0 * K, (x1 - x0) * K, (y1 - y0) * K)
+            if chave != vs.chave:
+                u = _unir(vs.caixa, nova)
+                vs.mudou, vs.sujo = True, [] if u is None else [u]
+            else:
+                vs.mudou, vs.sujo = False, [] if nova is None else [nova]
+            vs.chave, vs.cels, vs.caixa = chave, cels, nova
+        return True
+
+    def prazo(self, mono: float) -> float:
+        """Próximo passo à noite ou com algum ainda aceso; de dia, olhar o ``sky`` daqui a ``ESPERA_DIA``."""
+        if self.passo is None:
+            return mono
+        prox = vivo_tecnica.prox_passo(self.passo, FPS)
+        if self.noite > LIMIAR_NOITE[0] or any(v.aceso or v.nivel > 0 for v in self.vagalumes):
+            return max(prox, mono + 0.001)
+        return max(prox, mono + ESPERA_DIA)
+
+    def consumir(self, i: int) -> bool:
+        vs = self.vistos[i]
+        m, vs.mudou = vs.mudou, False
+        if not m:
+            vs.sujo = [] if vs.caixa is None else [vs.caixa]
+        return m
+
+    def pintar(self, p: QPainter, i: int) -> None:
+        vs = self.vistos[i]
+        if not vs.cels:
+            return
+        t = p.worldTransform()
+        s, ox, oy = t.m11() or 1.0, t.dx(), t.dy()
+        self.sis.k_disp = 1.0 / (s * K)
+        nivel = vs.chave[1]
+        e = K * s
+        p.save()
+        p.resetTransform()  # o recorte da cena continua valendo
+        soma = []
+        for x, y, d, ch in vs.cels:
+            c = _cp.cor_vagalume(ch, nivel)
+            if c is None:
+                continue
+            x0, y0 = round(ox + x * e), round(oy + y * e)
+            r = QRect(x0, y0, round(ox + (x + d) * e) - x0, round(oy + (y + d) * e) - y0)
+            if ch == "N":
+                p.fillRect(r, c)
+            else:
+                soma.append((r, c))
+        if soma:  # o halo soma luz ao que está embaixo (sem cinza de alfa)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+            for r, c in soma:
+                p.fillRect(r, c)
+        p.restore()
+
+
+class VagaVagalume:
+    """Um vagalume (``palco.Elemento``, plano do ambiente): só ele repinta quando muda."""
+
+    camada = "cima"
+    plano = "ambiente"
+
+    def __init__(self, vg: Vagalumes, i: int) -> None:
+        self.vg, self.i = vg, i
+
+    def tick(self, mono: float, sky) -> tuple[bool, float]:
+        self.vg.avancar(mono, sky)
+        return self.vg.consumir(self.i), self.vg.prazo(mono)
+
+    def rects(self) -> list[QRectF]:
+        return list(self.vg.vistos[self.i].sujo)
+
+    def paint(self, p: QPainter, mono: float, sky) -> None:
+        self.vg.pintar(p, self.i)
+
+    def __repr__(self) -> str:
+        return f"Vagalume[{self.i}]"
+
+
 class Vaga:
     """Uma pétala possível (``palco.Elemento``, plano do ambiente): só ela repinta quando muda."""
 
@@ -480,14 +681,21 @@ class Vaga:
 
 
 def criar(ator, geo=None, rng: random.Random | None = None, vento: vivo_tecnica.Vento | None = None,
-          balao: Callable[[], QRectF | None] | None = None) -> list[Vaga]:
-    """As vagas das pétalas, todas na mesma simulação.
+          balao: Callable[[], QRectF | None] | None = None,
+          vagalumes: bool = True) -> list[Vaga | VagaVagalume]:
+    """As vagas das pétalas, todas na mesma simulação, e depois as dos vagalumes (P2; ``vagalumes=False``
+    só as pétalas).
 
     ``ator``: a Condessa (ou uma função que a devolve, quando ela chega depois); ``geo``: a geometria
     (padrão a do ator, senão ``geometria.SANTUARIO``); ``vento``: o da tela (V6); ``balao``: o retângulo do
     balão visível na base 1920 (ou ``None``); sem ele, ``ator.balao_rect``."""
     sis = Sistema(ator, geo, rng, vento, balao)
-    return [Vaga(sis, i) for i in range(MAX_PETALAS)]
+    els: list[Vaga | VagaVagalume] = [Vaga(sis, i) for i in range(MAX_PETALAS)]
+    if vagalumes:
+        vg = Vagalumes(sis)
+        els += [VagaVagalume(vg, i) for i in range(len(ZONAS_VAGALUME))]
+    return els
 
 
-__all__ = ["CORES", "MAX_PETALAS", "Petala", "Sistema", "Vaga", "criar", "mascara_molduras", "pontos_copa"]
+__all__ = ["CORES", "MAX_PETALAS", "Petala", "Sistema", "Vaga", "VagaVagalume", "Vagalumes", "ZONAS_VAGALUME",
+           "criar", "mascara_molduras", "pontos_copa"]

@@ -53,7 +53,7 @@ def _rodar(els, de: float, ate: float) -> tuple[int, int, list]:
 def test_nada_sobre_as_molduras():
     m = sp.mascara_molduras()
     assert m is not None and m.shape == (1440, 2560) and m[:, :700].mean() > 0.5
-    els = sp.criar(None, geometria.SANTUARIO, rng=random.Random(3))
+    els = sp.criar(None, geometria.SANTUARIO, rng=random.Random(3), vagalumes=False)
     sis = els[0].sis
     vistas = 0
     for k, desl in enumerate(((0, 0), (3, 2), (-1, -49), (1, 80))):
@@ -89,7 +89,7 @@ def test_nada_sobre_as_molduras():
 
 def test_some_atras_do_balao():
     balao = QRectF(sp.K * 700, sp.K * 170, sp.K * 1400, sp.K * 300)  # cobre a copa e o corrimão
-    els = sp.criar(None, geometria.SANTUARIO, rng=random.Random(4), balao=lambda: balao)
+    els = sp.criar(None, geometria.SANTUARIO, rng=random.Random(4), vagalumes=False, balao=lambda: balao)
     sis = els[0].sis
     mono = 30.0
     while mono < 90.0:
@@ -114,7 +114,7 @@ def test_deterministico_com_o_mesmo_rng():
 
 def test_sem_petala_viva_prazo_no_proximo_nascimento_e_nada_repinta():
     vento = vivo_tecnica.Vento(random.Random(0), primeira=(900.0, 900.0))  # sem rajada por perto
-    els = sp.criar(None, geometria.SANTUARIO, rng=random.Random(5), vento=vento)
+    els = sp.criar(None, geometria.SANTUARIO, rng=random.Random(5), vagalumes=False, vento=vento)
     sis = els[0].sis
     _rodar(els, 100.0, 101.0)
     sis.petalas = [None] * sp.MAX_PETALAS
@@ -167,7 +167,7 @@ def test_andam_com_o_ambiente():
 def test_pousos_fora_das_vagas_e_repinturas_por_segundo():
     geo = geometria.SANTUARIO
     itens = [(lo / sp.K, hi / sp.K) for _, lo, hi in geo.faixas_ocupadas("baixo")]
-    els = sp.criar(None, geo, rng=random.Random(8))
+    els = sp.criar(None, geo, rng=random.Random(8), vagalumes=False)
     sis = els[0].sis
     mono, pousos, corrimao = 20.0, 0, 0
     while mono < 620.0:
@@ -184,7 +184,7 @@ def test_pousos_fora_das_vagas_e_repinturas_por_segundo():
                     corrimao += 1
         mono += sp.PASSO
     assert pousos and corrimao
-    ticks, mud, sujos = _rodar(sp.criar(None, geo, rng=random.Random(9)), 100.0, 400.0)
+    ticks, mud, sujos = _rodar(sp.criar(None, geo, rng=random.Random(9), vagalumes=False), 100.0, 400.0)
     por_s = mud / 300.0
     area = sum(r.width() * r.height() for r in sujos) * S * S / max(mud, 1)
     print(f"pétalas: {por_s:.1f} repinturas/s, {area:.0f} px² do dispositivo por repintura")

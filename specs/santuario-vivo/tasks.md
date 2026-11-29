@@ -148,8 +148,13 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
     copa; pousam no corrimão de cima e no chão fora dos itens, dela e dos pets; somem nas molduras, α ≥ 230,
     e sob o balão), ligado na `TelaSantuario` com o vento da tela (`self.vento`). Custo: 10 repinturas/s
     com pétala viva (~400 px², ~0,8 ms cada); sem pétala, nada. Prévia `scratch/santuario-vivo/p1/`.
-- [ ] **P2 — Vagalumes (I10).** As 4 zonas e o limiar por `sky.lights`.
+- [x] **P2 — Vagalumes (I10).** As 4 zonas e o limiar por `sky.lights`.
   - **Depende de:** P1.
+  - *Feito (2026-11-29):* `santuario_particulas` (`Vagalumes`, `VagaVagalume`; o `criar` já os devolve depois
+    das pétalas, sem mexer na `TelaSantuario`): zonas vaso baixo-esq, guarda-corpo de baixo, vaso baixo-dir e
+    varanda de cima (sakura/vaso), "pixel" de 3 px QHD, limiares e degraus do palco antigo, ≤ 3 à vista,
+    escondidos nas molduras e sob o balão. Custo: à noite ~5 repinturas/s (~140 px² base 1920 cada); de dia
+    nada (prazo de 2 s). Prévia `scratch/santuario-vivo/p2/noite.png`.
 
 ## Fechamento
 
