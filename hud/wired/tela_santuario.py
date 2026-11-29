@@ -8,8 +8,8 @@ desenho do fundo, dos cards e do balão pelos do santuário.
 Ordem da pintura (de trás para a frente), sempre só na região pedida:
 
 1. o fundo (``santuario.paint_fundo``: céu + ambiente), em cache por tamanho (``static_pixmap``);
-2. os elementos do cenário (por ora nenhum: o céu, as luzes, o vento e as partículas do palco antigo não
-   servem na arte nova; o SDD ``santuario-vivo`` faz os novos) e os do ator (a gata, o Pikachu), a
+2. os elementos do cenário (os do SDD ``santuario-vivo``: por ora as pétalas, ``santuario_particulas``,
+   na camada "cima") e os do ator (a gata, o Pikachu), a
    Condessa no meio, tudo recortado a ``QUARTO``;
 3. as molduras (``santuario.paint_molduras``), recortadas à região (escondem quem passa atrás delas);
 4. os textos, barras e gráficos das caixas que tocam a região (``santuario_textos.desenhar``);
@@ -44,7 +44,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPixmap, QTransform
 
-from . import fonts, palco, placa_momento, santuario
+from . import fonts, palco, placa_momento, santuario, santuario_particulas, vivo_tecnica
 from . import santuario_camera as camera
 from . import main_screen as ms
 from . import santuario_layout as L
@@ -188,7 +188,10 @@ class TelaSantuario(MainScreen):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.palco = palco.Palco(elementos=[])  # o cenário novo é do SDD santuario-vivo
+        self.vento = vivo_tecnica.Vento()  # V6: um vento só por tela (as pétalas; depois o W1)
+        # o cenário novo (SDD santuario-vivo): as pétalas (P1); ela chega depois (``palco.ator``)
+        self.palco = palco.Palco(elementos=santuario_particulas.criar(
+            lambda: self.palco.ator, vento=self.vento, balao=self._balao_particulas))
         clip = QPainterPath()
         clip.addRect(QUARTO)
         self._clip_palco = clip
@@ -302,6 +305,10 @@ class TelaSantuario(MainScreen):
         bx = max(ax, min(bx + ox, ax + aw - bw)) if ox else bx
         by = max(ay, min(by + oy, ay + ah - bh)) if oy else by
         return QRectF(bx, by, bw, bh)
+
+    def _balao_particulas(self) -> QRectF | None:
+        """O balão visível (com a pontinha, base 1920) para as pétalas sumirem atrás dele; senão ``None``."""
+        return self.balao_area() if self.balao_visivel(self._snap) else None
 
     def balao_tam(self) -> tuple[float, float]:
         """(w, h) do balão na base 1920: a largura fixa e a altura do que cabe nele (cabeçalho + 2 linhas)

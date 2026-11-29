@@ -140,10 +140,14 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
   - **Depende de:** A4, K1.
 - [ ] **W2 — Flores e musgo (I13).** O mesmo vento, no plano das molduras (fora do parallax).
   - **Depende de:** W1.
-- [ ] **P1 — Pétalas (I9).** Nascem na copa da sakura, pousam fora das vagas ocupadas (VAGAS.md) e somem
+- [x] **P1 — Pétalas (I9).** Nascem na copa da sakura, pousam fora das vagas ocupadas (VAGAS.md) e somem
   atrás dos painéis e do balão.
   - **Teste:** nenhuma célula sobre as molduras.
   - **Depende de:** M0, K1.
+  - *Feito (2026-11-29):* `santuario_particulas` (até 6 vivas, 9 na rajada; "pixel" de 3/2 px QHD; cores da
+    copa; pousam no corrimão de cima e no chão fora dos itens, dela e dos pets; somem nas molduras, α ≥ 230,
+    e sob o balão), ligado na `TelaSantuario` com o vento da tela (`self.vento`). Custo: 10 repinturas/s
+    com pétala viva (~400 px², ~0,8 ms cada); sem pétala, nada. Prévia `scratch/santuario-vivo/p1/`.
 - [ ] **P2 — Vagalumes (I10).** As 4 zonas e o limiar por `sky.lights`.
   - **Depende de:** P1.
 
