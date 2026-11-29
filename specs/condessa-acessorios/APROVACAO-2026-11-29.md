@@ -51,3 +51,13 @@ Descartados (pasta `descartado/` da aprovação): 01 visor, 02b medalhão maior,
 - **Pokémon (novo específico, ~100 h no emulador):** hoje só tem o pet (Pikachu). Ganha acessório:
   o **Pochita vira uma Pokébola** (o pingente da corrente) "e algo mais" (proposta: boné de treinador).
   Com isso a D3 muda: emulador com Pokémon → específico `pokemon` (não mais JRPG).
+
+## v3 e escolhas (2026-11-29, noite)
+
+- **Visuais por recolor (57–67) aprovados: "perfeitos"** — Rebecca (pele azulada, cabelo menta, olhos
+  dela, casaco marinho com neon) e Witcher (marrom escuro, cabelo prata, olhos de bruxo, medalhão), e o
+  glitch. Script fora do repo: `condessa-pet/pixel-art/visual_recolor.py`.
+- **Presilha LEGO: azul** (48).
+- **Magia do RPG (49–52):** fica como está, **só referência**; as animações de magia são feitas por código.
+- **Pokémon:** o protótipo da Pokébola no lugar do Pochita + boné de treinador ainda vai ser gerado
+  (ele não viu o boné ainda).
