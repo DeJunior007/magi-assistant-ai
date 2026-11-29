@@ -65,7 +65,11 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
 
 ## Âncoras e camada
 
-- [ ] **K1 — Âncora da cabeça nas folhas da Condessa.**
+- [x] **K1 — Âncora da cabeça nas folhas da Condessa.** *Feito (2026-11-29):* `hud/tools/condessa_ancora.py`
+  (casamento por FFT de 8 moldes de cabeça; `roteiro` = molde + `dy` da `condessa-cabeca.json` nos 137
+  quadros frente/virada, onde a medida erra 0 px; escada de costas pela marca do cabelo do script) →
+  `condessa-ancora.json` (1092 quadros: 1030 com âncora, 62 `null` de transição); os scripts de fora
+  não foram mexidos. Prévia em `scratch/condessa-acessorios/k1/`.
   - **Lê:** `~/Documentos/condessa-pet/pixel-art/` (`bocas_camada.py`, `*_montar.py`),
     `hud/images/condessa/condessa-cabeca.json`, `hud/wired/condessa_ator.py` (`_faixa_de_cima`).
   - **Escreve:** os scripts de composição (fora do repo) exportam `condessa-ancora.json`;
