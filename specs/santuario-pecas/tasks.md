@@ -22,7 +22,7 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
 
 ## Fase 0 — contrato e medidas
 
-- [ ] **E0 — Medir as peças.** Ampliar o `hud/tools/santuario_vivo_medir.py` (ou criar o
+- [x] **E0 — Medir as peças.** Ampliar o `hud/tools/santuario_vivo_medir.py` (ou criar o
   `santuario_pecas_medir.py`):
   - a caixa de cada peça da tabela do requirements;
   - o y de cada degrau da escada (`ESCADA_DEGRAUS`) e o pé do quiosque;
@@ -33,7 +33,14 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
 
   Tudo vai para o `santuario_pontos.py`, seção "peças", só números.
   - **Prévia:** `e0/caixas.png`, com as caixas e as âncoras de todas as peças sobre o quarto.
-- [ ] **E1 — `santuario_pecas.py` (sem Qt).** O módulo tem:
+  - **Feito (2026-11-29):** `hud/tools/santuario_pecas_medir.py` (novo; o `santuario_vivo_medir.py` ficou
+    como está) → `hud/wired/santuario_pecas_medidas.py` (os números foram para um arquivo próprio para não
+    colidir com quem mexia em `PONTOS` no `santuario_pontos.py`, que só é lido). Degraus 617, 663, 694, 730,
+    755, 795, 843, 892, 944 (passo irregular); pé do quiosque 984; mãos no `pc` y ≈ 844; ganchos das 6
+    lanternas; guarda-corpo de cima 449–542, de baixo topo 862; borda da frente do piso 999; aberturas,
+    correntes, fundo dos vasos, vasinhos, sakura, zona visível. Madeira, escada lateral, ganchos de parede e
+    fundos dos vasos ≈ (prévia ×3; a R1 refina). Prévia em `scratch/santuario-pecas/e0/`.
+- [x] **E1 — `santuario_pecas.py` (sem Qt).** O módulo tem:
   - a lista das peças (nome, ordem, plano, grupo, modo, se é viva);
   - a procura dos temas (fora do repo, depois o repo), a herança e o fallback;
   - a leitura de `[hud] santuario_tema`, `[hud.santuario_pecas]` e `MAGI_SANTUARIO_TEMA`;
@@ -41,6 +48,10 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
   - **Teste:** as cadeias de fallback (peça → grupo → tema → herda → base); um nome desconhecido cai na
     base; um tema sem conferência não entra.
   - **Depende de:** E0 só para os números (a estrutura pode começar junto).
+  - **Feito (2026-11-29):** `hud/wired/santuario_pecas.py`: `PECAS` (27) + `PECAS_MOLDURAS` (placa, musgo),
+    `Peca`/`Ancora` com tolerância, `GRUPOS`, `PILHA_PARADA`, `NA_FRENTE_CIMA`; `carregar_tema`,
+    `cadeia_temas`, `cadeia_peca`, `escolher`, `montar` (conferência: resultado ok/aviso, caixa e sha256);
+    `ler_config`. Testes em `tests/hud/test_santuario_pecas.py`.
 - [ ] **X1 — Conferência (`santuario_pecas_check.py`).** Implementa as medidas do design §4 e grava o
   `conferencia.json` e as prévias com a Condessa nos pontos, nos quadros da subida e com as vagas.
   - **Teste:** peças adulteradas a partir da base (um degrau 5 px abaixo, a tela 4 px à direita, um furo
