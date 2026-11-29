@@ -53,7 +53,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
-from . import palco
+from . import palco, vivo_tecnica
 from . import sky as _sky
 
 DIR = palco.PALCO_DIR / "ceu"
@@ -114,37 +114,10 @@ LOOKS: dict[str, Look | None] = {
 NUVEM_NOITE = ((84, 72, 138), (196, 180, 240), 0.72)
 
 _CHAVES = {"noite": _sky.NIGHT, "amanhecer": _sky.DAWN, "dia": _sky.DAY, "entardecer": _sky.DUSK}
-_SEGMENTOS = (("noite", "amanhecer"), ("amanhecer", "dia"), ("dia", "entardecer"), ("entardecer", "noite"))
-
-
-def _vetor(s) -> np.ndarray:
-    def rgb(h: str) -> list[float]:
-        c = QColor(h)
-        return [c.redF(), c.greenF(), c.blueF()]
-    numeros = [s.buildings, s.lights, s.moon, s.sun, s.fog * 4]
-    return np.array(rgb(s.top) + rgb(s.horizon) + numeros, np.float64)
-
-
-def pesos(sky) -> dict[str, float]:
-    """Pesos dos looks para o ``sky`` (somam 1): o segmento de ``sky.KEYS`` mais perto e o ponto nele.
-    Nas passagens noite → amanhecer e pôr do sol → noite o meio é a hora azul (Bézier quadrática)."""
-    if sky is None or sky == _sky.NIGHT:
-        return {"noite": 1.0}
-    v = _vetor(sky)
-    melhor = None
-    for a, b in _SEGMENTOS:
-        va, vb = _vetor(_CHAVES[a]), _vetor(_CHAVES[b])
-        d = vb - va
-        t = float(np.clip(np.dot(v - va, d) / np.dot(d, d), 0.0, 1.0))
-        err = float(np.linalg.norm(v - (va + t * d)))
-        if melhor is None or err < melhor[0] - 1e-12:
-            melhor = (err, a, b, t)
-    _, a, b, t = melhor
-    if (a, b) in (("noite", "amanhecer"), ("entardecer", "noite")):
-        w = {a: (1 - t) ** 2, "azul": 2 * t * (1 - t), b: t * t}
-    else:
-        w = {a: 1 - t, b: t}
-    return {k: v for k, v in w.items() if v > 1e-9}
+# a técnica dos pesos mora no ``vivo_tecnica`` (D5); os nomes ficam aqui por compatibilidade
+_SEGMENTOS = vivo_tecnica._SEGMENTOS
+_vetor = vivo_tecnica._vetor
+pesos = vivo_tecnica.pesos
 
 
 def e_noite(sky) -> bool:

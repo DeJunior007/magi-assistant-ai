@@ -41,13 +41,15 @@ from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QPainter
 
 from . import palco as _palco
+from . import vivo_tecnica
 
-FPS = 10
-PASSO = 1.0 / FPS
+# o passo fixo mora no ``vivo_tecnica`` (D5); os nomes ficam aqui por compatibilidade
+FPS = vivo_tecnica.FPS
+PASSO = vivo_tecnica.PASSO
 CEL = 4.0  # célula da arte na base 1920 (grade alinhada a 0, 0)
 
 AQUECER_S = 18.0  # na 1ª vez simula esse tanto: o palco já começa com pétalas no ar
-MAX_ATRASO = 30  # passos: um salto maior (HUD parado) não é simulado passo a passo
+MAX_ATRASO = vivo_tecnica.MAX_ATRASO  # passos: um salto maior (HUD parado) não é simulado passo a passo
 JUNTAR_CEL2 = 4000  # vagas que mudam juntas viram 1 retângulo se isso acrescentar até tantas células²
 
 # ---------------------------------------------------------------- lugares (base 1920, medidos na arte)
@@ -542,13 +544,10 @@ class Sistema:
 
     def avancar(self, mono: float, sky) -> bool:
         """Simula até o passo de ``mono`` (uma vez por passo) e marca as vagas que mudaram."""
-        alvo = math.floor(mono * FPS + 1e-9)
-        if self.passo is not None and alvo <= self.passo:
+        faixa = vivo_tecnica.faixa_passos(self.passo, mono, FPS, AQUECER_S, MAX_ATRASO)
+        if faixa is None:
             return False
-        if self.passo is None:
-            self.passo = alvo - round(AQUECER_S * FPS)
-        elif alvo - self.passo > MAX_ATRASO:
-            self.passo = alvo - MAX_ATRASO
+        self.passo, alvo = faixa
         self.noite, self.tom = noite(sky), tom(sky)
         while self.passo < alvo:
             self.passo += 1
@@ -584,7 +583,7 @@ class Sistema:
 
     def prazo(self, mono: float) -> float:
         """Próximo passo se há algo vivo; senão o próximo nascimento (nada a repintar até lá)."""
-        prox = (self.passo + 1) / FPS
+        prox = vivo_tecnica.prox_passo(self.passo, FPS)
         if self.vivo:
             return max(prox, mono + 0.001)
         return max(prox, mono + max(0.0, self.prox_nascer - self.t))

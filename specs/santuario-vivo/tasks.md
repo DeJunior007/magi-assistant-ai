@@ -43,7 +43,7 @@ mandando o recorte do quarto e guardando recorte, prompt e saída em
 
 ## Fase 1 — técnica comum
 
-- [ ] **K1 — `vivo_tecnica.py` (D5).** Tirar dos `cenario_*`, sem mudar o comportamento:
+- [x] **K1 — `vivo_tecnica.py` (D5).** Tirar dos `cenario_*`, sem mudar o comportamento:
   - `pesos(sky)`;
   - `Vento`/`Rajada` e os níveis com histerese;
   - o passo fixo das partículas;
@@ -52,6 +52,9 @@ mandando o recorte do quarto e guardando recorte, prompt e saída em
   - **Teste:** os testes de hoje do palco antigo, verdes; a fase da lua contra 6 datas de referência
     (± 1 dia), com as luas cheias e novas de 2026 e 2027.
   - Pode correr junto com a M0.
+  - Feito (2026-11-29): `pesos`, `Vento`/`Rajada`/`_niveis_brutos`/`_cadeia`, `faixa_passos`/`simular`;
+    novos `fase_lua`, `degrau_fase`, `fracao_iluminada`, `arco`. Sem Qt ao importar; os `cenario_*`
+    reexportam os nomes. `tests/hud/test_santuario_vivo_tecnica.py` (lua com erro ≤ 0,9 dia).
 
 ## Fase 2 — artes (R-ARTE, com o Pedro no Chrome)
 

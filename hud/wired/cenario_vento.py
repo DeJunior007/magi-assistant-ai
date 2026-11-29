@@ -54,31 +54,24 @@ from PySide6.QtGui import QImage, QPainter, QPixmap, QTransform
 
 from . import palco
 
+# a técnica do vento mora no ``vivo_tecnica`` (D5); os nomes ficam aqui por compatibilidade
+from .vivo_tecnica import (  # noqa: F401
+    HISTERESE,
+    HORIZONTE,
+    Objeto,
+    Peca,
+    Rajada,
+    Vento,
+    _cadeia,
+    _niveis_brutos,
+    _suave,
+)
+
 log = logging.getLogger(__name__)
 
 VENTO_DIR = palco.PALCO_DIR / "vento"
-HISTERESE = 0.15  # o nível sobe só em L + 0,5 + h e desce só em L − 0,5 − h
 PASSO_PREVISAO = 0.04  # s: varredura do próximo passo (refinada por bissecção)
-HORIZONTE = 4.0  # s: até onde se procura o próximo passo
 CACHE_QUADROS = 24  # quadros guardados por objeto (por escala e hora)
-
-
-@dataclass(frozen=True)
-class Peca:
-    nome: str
-    ganho: float  # amplitude (em células) com vento de calma
-    lag: float  # s: atraso em relação ao começo do objeto (ação sobreposta)
-    maximo: int  # nível máximo (células)
-
-
-@dataclass(frozen=True)
-class Objeto:
-    nome: str
-    periodo: float  # s
-    fase: float  # rad
-    atraso: float  # s: quando a rajada chega aqui (o vento vem da esquerda)
-    pecas: tuple[Peca, ...]  # na ordem da cadeia: da que está presa para a ponta
-    inclinar: float = 0.4  # com rajada, o quanto a peça fica inclinada (não volta toda ao repouso)
 
 
 # Os nomes das peças são os de ``vento.json`` (rótulos de cima para baixo).
@@ -90,89 +83,6 @@ OBJETOS: tuple[Objeto, ...] = (
     Objeto("planta_varanda", periodo=5.3, fase=2.6, atraso=0.9, pecas=(
         Peca("folhas", 0.7, 0.0, 1), Peca("copa", 1.15, 0.35, 2))),
 )
-
-
-def _suave(x: float) -> float:
-    x = min(1.0, max(0.0, x))
-    return x * x * (3 - 2 * x)
-
-
-@dataclass
-class Rajada:
-    inicio: float
-    forca: float
-    sobe: float
-    segura: float
-    desce: float
-
-    def valor(self, t: float) -> float:
-        d = t - self.inicio
-        if d <= 0:
-            return 0.0
-        if d < self.sobe:
-            return self.forca * _suave(d / self.sobe)
-        d -= self.sobe
-        if d < self.segura:
-            return self.forca
-        d -= self.segura
-        return self.forca * (1 - _suave(d / self.desce)) if d < self.desce else 0.0
-
-    @property
-    def fim(self) -> float:
-        return self.inicio + self.sobe + self.segura + self.desce
-
-
-class Vento:
-    """O vento comum aos objetos: 1 em calma, + as rajadas (a cada 20–60 s)."""
-
-    INTERVALO = (20.0, 60.0)
-
-    def __init__(self, rng: random.Random | None = None, primeira: tuple[float, float] = (8.0, 30.0)):
-        self.rng = rng or random.Random()
-        self.rajadas: list[Rajada] = []
-        self._primeira = primeira
-
-    def _garantir(self, t: float) -> None:
-        if not self.rajadas:
-            self.rajadas.append(self._nova(t + self.rng.uniform(*self._primeira)))
-        while self.rajadas[-1].inicio < t + HORIZONTE + 5:
-            self.rajadas.append(self._nova(self.rajadas[-1].inicio + self.rng.uniform(*self.INTERVALO)))
-        while len(self.rajadas) > 2 and self.rajadas[0].fim < t - 30:
-            self.rajadas.pop(0)
-
-    def _nova(self, inicio: float) -> Rajada:
-        r = self.rng
-        return Rajada(inicio, forca=r.uniform(0.7, 1.0), sobe=r.uniform(1.0, 1.4), segura=r.uniform(1.5, 3.0),
-                      desce=r.uniform(1.8, 2.6))
-
-    def forca(self, t: float) -> float:
-        """W(t) ≥ 1 (só lê; as rajadas já têm de estar geradas até ``t``)."""
-        return 1.0 + sum(r.valor(t) for r in self.rajadas)
-
-
-def _niveis_brutos(obj: Objeto, vento: Vento, t: float, antes: list[int]) -> list[int]:
-    """Níveis com histerese a partir de ``antes`` (sem a restrição da cadeia)."""
-    out = []
-    for pc, n in zip(obj.pecas, antes, strict=True):
-        tt = t - pc.lag
-        w = vento.forca(tt - obj.atraso)
-        v = pc.ganho * (w * (1 - math.cos(2 * math.pi * tt / obj.periodo + obj.fase)) / 2
-                        + (w - 1) * obj.inclinar)
-        while n < pc.maximo and v > n + 0.5 + HISTERESE:
-            n += 1
-        while n > 0 and v < n - 0.5 - HISTERESE:
-            n -= 1
-        out.append(n)
-    return out
-
-
-def _cadeia(brutos: list[int]) -> tuple[int, ...]:
-    """Peças vizinhas a no máximo 1 célula (a primeira, presa ao que não mexe, a no máximo 1)."""
-    out, ant = [], 0
-    for n in brutos:
-        ant = max(ant - 1, min(ant + 1, n))
-        out.append(ant)
-    return tuple(out)
 
 
 # ---------------------------------------------------------------- dados preparados (px da arte)
