@@ -84,7 +84,12 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
   - **Lê:** `~/Documentos/condessa-pet/pixel-art/gato_fonte.py`, `gato_rig.py`, `condessa_pontos._folha_gato`.
   - **Escreve:** o export da âncora da gata (fora) e o json dela no repo; teste.
   - **Pronto:** a bandana do RDR2 tem onde prender em todos os quadros da gata.
-- [ ] **C1 — Camada de acessório no ator.** *Depende de:* K1.
+- [x] **C1 — Camada de acessório no ator.** *Depende de:* K1. *Feito (2026-11-29):* `acessorio_camada`
+  (`Ancoras` da `condessa-ancora.json` → quadros da montagem, espelho e dissolve; escala pela caixa do molde ÷
+  a da vista: onigiri ×1,2; `Desenhos` de `$MAGI_ACESSORIOS_DIR` + `hud/images/acessorios`; `dormindo`, 2ª peça
+  no pescoço). Ator: `definir_acessorio(id|None)`, `definir_visual(fn|None)` (recolor por quadro, cache),
+  `tem_arte(id)` para o `Seletor`; `z atras/frente`, peças no `_desenho` e no retângulo sujo. Prévia em
+  `scratch/condessa-acessorios/c1/` (`acessorios_check.py`, peça sintética).
   - **Escreve:** `hud/wired/acessorio_camada.py`, `hud/wired/condessa_ator.py` (passo antes e depois do
     corpo), `hud/tools/acessorios_check.py`, `tests/hud/test_acessorios_camada.py`.
   - **O que faz:** design §4.2–4.3: `Ancoras`, `Desenhos` (repo + `$MAGI_ACESSORIOS_DIR`), `z`, espelho,

@@ -46,6 +46,12 @@ tick (andando, trocando de folha), também o anterior; ``tick`` só diz "mudou" 
 (quadro, boca, posição), então parada (pose de 640 ms, boca fechada, dormindo entre respirações)
 nada é repintado.
 
+**Acessório do jogo** (C1, ``acessorio_camada``): ``definir_acessorio(id | None)`` pinta a peça da
+vista do quadro (``condessa-ancora.json``) presa à cabeça/pescoço, na mesma escala inteira, antes
+(``z: atras``) ou depois (``frente``) do corpo; quadro com âncora ``null`` fica sem; sem a arte
+(``$MAGI_ACESSORIOS_DIR``), nada. As peças entram no desenho comparado pelo ``tick`` e no retângulo
+sujo. ``definir_visual(fn | None)``: recolor do corpo por quadro (``fn(QImage) -> QImage``, cache).
+
 **Várias folhas** (2026-11-11): além da oficial, os temas de ``images/condessa/<tema>/`` (``TEMAS``:
 fogueira, costas2, terreno, comer, expr2; ``hud/tools/condessa_temas.py``) entram na mesma folha
 montada (``folhas.Montador``) com namespace ``tema:tag``; cada quadro tem canvas próprio e um **ponto
@@ -75,6 +81,7 @@ import logging
 import os
 import random
 import time
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 
@@ -84,6 +91,7 @@ from PySide6.QtGui import QImage, QPainter
 
 from . import condessa_pontos as pontos
 from . import palco
+from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
 from .geometria import Geometria, TrocaBastidor, TrocaEscada, balao_rect
@@ -95,6 +103,7 @@ FOLHA_DIR = palco.IMAGES / "condessa"
 FOLHA_JSON = FOLHA_DIR / "condessa-sheet.json"
 BOCAS_JSON = FOLHA_DIR / "condessa-bocas.json"
 CABECA_JSON = FOLHA_DIR / "condessa-cabeca.json"
+ANCORA_JSON = FOLHA_DIR / "condessa-ancora.json"  # (K1/C1) a âncora dos acessórios por quadro
 TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada")
 
 # coordenadas do mockup 1672×941 (docs/design/nova-ui/PIXEL.md): centro dos pés e linha do piso
@@ -203,6 +212,15 @@ def _camada_boca(bocas_json: str, cabeca_json: str, n_quadros: int) -> CamadaBoc
 
 
 # ---------------------------------------------------------------- montagem das folhas
+
+
+@lru_cache(maxsize=2)
+def _ancoras(ancora_json: str, json_path: str, temas: tuple[str, ...]) -> Ancoras | None:
+    try:
+        return Ancoras(Path(ancora_json), _carregar(json_path, temas).folha.quadros)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        log.warning("acessórios desligados: âncora %s ilegível (%s)", ancora_json, e)
+        return None
 
 
 def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, list[float]]]:
@@ -425,9 +443,11 @@ class CondessaAtor:
 
     def __init__(self, json_path: str | Path = FOLHA_JSON, *, diretor=None, relogio=time.monotonic,
                  bocas_json: str | Path | None = BOCAS_JSON, cabeca_json: str | Path = CABECA_JSON,
-                 temas: tuple[str, ...] = TEMAS, geo: Geometria | None = None) -> None:
+                 temas: tuple[str, ...] = TEMAS, geo: Geometria | None = None,
+                 ancora_json: str | Path | None = ANCORA_JSON, desenhos: Desenhos | None = None) -> None:
         self.geo: Geometria = geo or pontos.GEO
         mt = _carregar(str(json_path), tuple(temas))
+        self._json_temas = (str(json_path), tuple(temas))
         self.montagem = mt
         self.folha, self.quadros = mt.folha, mt.quadros
         self.extras = mt.extras
@@ -463,6 +483,15 @@ class CondessaAtor:
         self.balao_tam = (palco.BALAO.width(), palco.BALAO.height())
         self._balao_fixo: tuple[float, float, float, float] | None = None
         self._faixas: dict[int, tuple[int, int, int, int] | None] = {}
+        # (C1) o acessório do jogo (camada antes/depois do corpo) e o visual (recolor do corpo)
+        self._ancora_json = None if ancora_json is None or os.environ.get("MAGI_NO_ACESSORIOS") == "1" \
+            else str(ancora_json)
+        self._desenhos = desenhos
+        self._camada_acc: CamadaAcessorio | None | bool = False  # False = ainda não montada
+        self._acessorio_forcado = os.environ.get("MAGI_ACESSORIO") or None
+        self._acessorio: str | None = self._acessorio_forcado
+        self._visual = None  # fn(QImage) -> QImage
+        self._visual_cache: OrderedDict = OrderedDict()
 
     # ---------------------------------------------------------------- o que existe
 
@@ -925,7 +954,64 @@ class CondessaAtor:
         return self._balao_fixo
 
     def imagem_atual(self) -> QImage:
-        return self.quadros.imagem(self.player.indice)
+        return self._recolor(self.player.indice, self.quadros.imagem(self.player.indice))
+
+    # ---------------------------------------------------------------- acessório e visual (C1)
+
+    @property
+    def acessorio(self) -> str | None:
+        return self._acessorio
+
+    def definir_acessorio(self, id_: str | None) -> None:
+        """O acessório do jogo (``acessorio_regra.ACESSORIOS``) ou ``None``; sem arte, nada aparece (D12).
+        ``MAGI_ACESSORIO=<id>`` fixa um (prévias) e ignora isto; ``MAGI_NO_ACESSORIOS=1`` desliga tudo."""
+        if self._acessorio_forcado is None:
+            self._acessorio = id_ or None
+
+    def definir_visual(self, fn=None) -> None:
+        """Recolor do corpo (Rebecca, Witcher: ``visual_recolor``, fora do repo): ``fn(QImage) -> QImage``
+        por quadro (e na boca da fala), com cache; ``None`` volta às cores dela."""
+        if fn is not self._visual:
+            self._visual = fn
+            self._visual_cache.clear()
+
+    def _recolor(self, chave, img: QImage) -> QImage:
+        fn = self._visual
+        if fn is None:
+            return img
+        c = self._visual_cache
+        r = c.get(chave)
+        if r is None:
+            r = c[chave] = fn(img)
+            if len(c) > CACHE_QUADROS:
+                c.popitem(last=False)
+        else:
+            c.move_to_end(chave)
+        return r
+
+    @property
+    def camada_acessorio(self) -> CamadaAcessorio | None:
+        """A camada (montada na primeira vez que há acessório), ou ``None`` (sem âncora/desligada)."""
+        if self._camada_acc is False:
+            an = None if self._ancora_json is None else _ancoras(self._ancora_json, *self._json_temas)
+            self._camada_acc = None if an is None else CamadaAcessorio(an, self._desenhos or Desenhos())
+        return self._camada_acc
+
+    def tem_arte(self, id_: str) -> bool:
+        """Para o ``Seletor(tem_arte=...)`` da I1 (D12)."""
+        c = self.camada_acessorio
+        return c is not None and c.desenhos.tem_arte(id_)
+
+    def pecas_visiveis(self) -> list[tuple[QImage, int, int, str]]:
+        """As peças do acessório no quadro atual: (imagem, x, y no canvas do quadro, z)."""
+        if not self._acessorio or self._ancora_json is None:
+            return []
+        c = self.camada_acessorio
+        return [] if c is None else c.pecas(self.player.indice, self._acessorio)
+
+    def _pecas_dispositivo(self, dst: QRect, k: int) -> list[tuple[QImage, QRect, str]]:
+        return [(im, QRect(dst.x() + x * k, dst.y() + y * k, im.width() * k, im.height() * k), z)
+                for im, x, y, z in self.pecas_visiveis()]
 
     # ---------------------------------------------------------------- palco.Ator
 
@@ -945,7 +1031,7 @@ class CondessaAtor:
         visto = self._desenho()
         mudou = visto != self._visto
         self._visto = visto
-        r = self._rect_base()
+        r = self._rect_sujo()
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
         self._rect_antes = r
         return mudou, min(self.player.proximo_ms() / 1000.0, mono + TICK_MAX_S)
@@ -966,27 +1052,41 @@ class CondessaAtor:
     def _desenho(self) -> tuple:
         """O que está na tela: o quadro, a boca por cima e o lugar (o ``tick`` compara para repintar)."""
         b = self.boca_visivel()
+        acc = tuple((im.cacheKey(), x, y, z) for im, x, y, z in self.pecas_visiveis())
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
-                round(self._x * self._escala), self._piso, self._escada is not None)
+                round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual))
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
         return pontos.rect_base(self.rect_dispositivo(s, o), s, o)
 
+    def _rect_sujo(self) -> QRectF:
+        """O quadro e as peças do acessório (que podem passar da caixa do quadro), na base 1920."""
+        s, o = self._escala, self._origem
+        d = self.rect_dispositivo(s, o)
+        r = d
+        for _im, pr, _z in self._pecas_dispositivo(d, self.escala_inteira(s)):
+            r = r.united(pr)
+        return pontos.rect_base(r, s, o)
+
     def rects(self) -> list[QRectF]:
-        return list(self._rects) if self._rects else [self._rect_base()]
+        return list(self._rects) if self._rects else [self._rect_sujo()]
 
     def paint(self, p: QPainter, mono: float) -> None:
         t = p.worldTransform()
         s = t.m11() or 1.0
         self._escala, self._origem = s, (t.dx(), t.dy())
         dst = self.rect_dispositivo(s, self._origem)
-        img = self.quadros.imagem(self.player.indice)
+        img = self.imagem_atual()
         p.save()
         p.resetTransform()  # o recorte (palco menos os cards) continua valendo
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         k = dst.width() // max(1, img.width())
+        pecas = self._pecas_dispositivo(dst, k)
+        for im, r, z in pecas:  # (C1) o que fica atrás do corpo: a aba do chapéu de costas, o cachecol
+            if z == "atras":
+                p.drawImage(r, im)
         if k == 1:
             p.drawImage(dst.topLeft(), img)
         else:
@@ -994,7 +1094,11 @@ class CondessaAtor:
         b = self.boca_visivel()
         if b is not None:  # a boca da fala por cima, na mesma escala inteira
             bi, bx, by = b
+            bi = self._recolor(("boca", bi.cacheKey()), bi)
             p.drawImage(QRect(dst.x() + bx * k, dst.y() + by * k, bi.width() * k, bi.height() * k), bi)
+        for im, r, z in pecas:  # (C1) e o que fica na frente (o chapéu sobre o cabelo, o medalhão)
+            if z != "atras":
+                p.drawImage(r, im)
         # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela
         pontos.pintar_frente(p, self.geo, self.piso_frente, dst, s, self._origem)
         p.restore()
@@ -1010,5 +1114,6 @@ def criar(json_path: str | Path = FOLHA_JSON, **kw) -> CondessaAtor | None:
         return None
 
 
-__all__ = ["ALTURA_MOCK", "B_PES", "BOCAS_JSON", "CABECA_JSON", "CamadaBoca", "CondessaAtor", "FOLHA_JSON",
+__all__ = ["ALTURA_MOCK", "ANCORA_JSON", "B_PES", "BOCAS_JSON", "CABECA_JSON", "CamadaBoca", "CondessaAtor",
+           "FOLHA_JSON",
            "Pedido", "Quadros", "TEMAS", "criar"]
