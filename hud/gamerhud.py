@@ -659,6 +659,13 @@ def steam_game_name(appid):
 def steam_game():
     """Nome do jogo da Steam em execução (processo `reaper SteamLaunch AppId=N`) ou MINECRAFT
     (cliente `java … --gameDir … --assetsDir …`, fora da Steam), ou None."""
+    app = steam_app()
+    return app[1] if app else None
+
+
+def steam_app():
+    """`(appid, nome)` do jogo da Steam em execução, `(None, MINECRAFT)` para o Minecraft, ou None.
+    O appid alimenta os acessórios da Condessa (wired/acessorio_regra.py); o nome é o do chip."""
     minecraft = None
     for e in os.scandir("/proc"):
         if not e.name.isdigit():
@@ -677,8 +684,9 @@ def steam_game():
         for a in args:
             m = re.fullmatch(rb"AppId=(\d+)", a)
             if m and m.group(1) != b"228980":
-                return steam_game_name(m.group(1).decode())
-    return minecraft
+                appid = m.group(1).decode()
+                return appid, steam_game_name(appid)
+    return (None, minecraft) if minecraft else None
 
 
 class Sensors:

@@ -44,7 +44,8 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
 
 ## Detecção
 
-- [ ] **J1 — Jogo e regra (sem Qt).**
+- [x] **J1 — Jogo e regra (sem Qt).** *Feito (2026-11-29):* `steam_app()` no gamerhud; `acessorio_regra.Seletor`
+  (estado → `Escolha(acessorio, pets, cores)` com D2/D10); testes em `tests/hud/test_acessorios_jogo.py`.
   - **Lê:** `hud/gamerhud.py` (`steam_game`, `steam_game_name`, ciclo do chip), `hud/wired/emulador.py`.
   - **Escreve:** `hud/gamerhud.py` (`steam_app()`; `steam_game()` passa a usá-lo), `hud/wired/acessorio_regra.py`,
     `tests/hud/test_acessorios_regra.py`.
@@ -53,7 +54,8 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
     escolha entre dois jogos (D2).
   - **Pronto:** testes com os 4 específicos, um "LEGO® Star Wars", Palworld → `sobrevivencia`, Stardew →
     `fazenda`, emulador Pokémon → `jrpg`, sem arte → próximo nível, debounce de 5 s/15 s; o chip igual.
-- [ ] **J2 — Cache da loja.** *Depende de:* J1.
+- [x] **J2 — Cache da loja.** *Depende de:* J1. *Feito (2026-11-29):* `acessorio_loja.Loja` (não ligada no HUD
+  ainda; isso é a I1).
   - **Escreve:** `hud/wired/acessorio_loja.py`, `tests/hud/test_acessorios_loja.py`.
   - **O que faz:** design §3.3: cache em `~/.cache/magi/`, busca em thread (só appid; `appdetails` +
     SteamSpy pela D1), validade 30 dias, falha com nova tentativa em 1 dia, correções em
