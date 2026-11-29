@@ -19,13 +19,18 @@ mandando o recorte do quarto e guardando recorte, prompt e saída em
 
 ## Fase 0 — medidas e contrato
 
-- [ ] **M0 — Medir o que se mexe.** Usar o `hud/tools/santuario_medir.py`, ampliado:
+- [x] **M0 — Medir o que se mexe.** Usar o `hud/tools/santuario_medir.py`, ampliado:
   - medir em px QHD as caixas das 6 lanternas (vidro, chama, halo), da tela do quiosque, do estandarte,
     dos 5 vasos, da copa da sakura, das flores e do musgo das molduras e da lua (centro, raio);
   - medir a folga do parallax: até quantos px o ambiente anda sem mostrar a borda sob as molduras;
   - medir o custo de uma repintura da tela inteira em QHD;
   - gravar em `santuario_pontos.py` (seção "vivo"), sem Qt.
   - **Prévia:** `m0/caixas.png`, com todas as caixas desenhadas sobre o quarto.
+  - Feito (2026-11-29): `hud/tools/santuario_vivo_medir.py` → seção "vivo" do `santuario_pontos.py`. O
+    ambiente só anda ±1 px em x (duas janelas das molduras tocam a beira da tela; em y, +80/−49): para ±3
+    ele precisa de 2 px de borda estendida nas laterais (`FOLGA_AMBIENTE_BORDA`). O céu não precisa de
+    folga (aparece só em x 823–1910 × y 169–867). Tela inteira em QHD: ≈ 4,0 ms parada, ≈ 4,8 ms deslocada.
+    As flores do canto são do ambiente, não das molduras.
 - [ ] **V0 — Planos e translação (sobra T3).** Fazer o contrato do §4 do design, sem câmera:
   - os elementos declaram o plano;
   - a `TelaSantuario` translada o painter da cena e os retângulos sujos;

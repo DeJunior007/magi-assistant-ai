@@ -100,3 +100,69 @@ ABERTURA_BAIXO = (967, 654, 813, 207)  # cidade: 967–1780 × 654–861
 #: área livre onde o balão pode ficar (não cobre os painéis): x, y, w, h
 BALAO_AREA = (800, 180, 1380, 800)
 BALAO_FOLGA = 20  # px entre o topo da cabeça e a base do balão
+
+# ---- vivo (M0, santuario-vivo)
+# Medido por ``hud/tools/santuario_vivo_medir.py`` nos pixels das camadas (2026-11-29), px QHD. Caixas em
+# (x, y, w, h); pontos em (x, y). Tudo no plano do ambiente, menos a lua (plano do céu) e o MUSGO (molduras).
+
+#: lanternas acesas: ``vidro`` = caixa dos painéis quentes (sem os filetes do chapéu e da base), ``chama`` =
+#: centróide dos 10% mais claros, ``halo`` = vidro + 20 px de cada lado (proposta). Nenhuma fica sob as
+#: molduras; a ``poste-dir`` tem a metade direita escondida pelo trilho da escada (no próprio ambiente).
+LANTERNAS = {
+    "cima-esq": {"vidro": (971, 296, 42, 44), "chama": (992, 320), "halo": (951, 276, 82, 84)},
+    "cima-dir": {"vidro": (1530, 298, 32, 44), "chama": (1543, 321), "halo": (1510, 278, 72, 84)},
+    "poste-esq": {"vidro": (813, 691, 39, 59), "chama": (823, 712), "halo": (793, 671, 79, 99)},
+    "poste-meio": {"vidro": (1491, 696, 36, 33), "chama": (1508, 713), "halo": (1471, 676, 76, 73)},
+    "poste-dir": {"vidro": (1824, 708, 22, 28), "chama": (1832, 724), "halo": (1804, 688, 62, 68)},
+    "parede-dir": {"vidro": (2022, 696, 36, 41), "chama": (2037, 718), "halo": (2002, 676, 76, 81)},
+}
+#: o vidro roxo da tela do quiosque (o gato), sem a moldura do monitor; acima do ``QUIOSQUE`` (y 800)
+QUIOSQUE_TELA = (1651, 769, 71, 53)
+#: o pano magenta do estandarte do gato (o ``ESTANDARTE`` de cima é a caixa antiga, aproximada)
+ESTANDARTE_CAIXA = (1592, 186, 118, 185)
+#: vasos: ``folhas`` = o que balança (+3 px), ``pe`` = (x do meio, y da boca do vaso), o pivô. O
+#: ``cima-meio`` fica atrás do guarda-corpo de cima: o pé dele é o topo do guarda-corpo. Há mais dois
+#: vasinhos fora da lista (≈ 785–870 × 480–545 e ≈ 1855–1880 × 490–545), meio escondidos pela grade.
+VASOS = {
+    "cima-esq": {"folhas": (796, 335, 107, 88), "pe": (849, 427)},
+    "cima-meio": {"folhas": (1583, 406, 97, 78), "pe": (1631, 452)},
+    "cima-dir": {"folhas": (1847, 255, 137, 197), "pe": (1915, 408)},
+    "baixo-esq": {"folhas": (859, 758, 94, 95), "pe": (906, 864)},
+    "baixo-dir": {"folhas": (1757, 796, 97, 109), "pe": (1805, 908)},
+}
+#: a parte visível da copa rosa da sakura (fora das molduras; ela continua por baixo dos painéis)
+SAKURA_COPA = (782, 172, 208, 116)
+#: o canto de baixo à direita é do **ambiente** (a moldura é transparente ali): cachos rosa/roxos e a
+#: planta florida acima deles (folhas e botões)
+FLORES = ((2387, 1350, 58, 40), (2434, 1300, 32, 26), (2458, 1282, 102, 106), (2472, 1089, 88, 79))
+PLANTA_FLORIDA = (2466, 1000, 94, 108)
+#: tufos de musgo verde na camada das molduras (≥ 150 px, agrupados a 6 px)
+MUSGO = (
+    (0, 145, 189, 73),
+    (54, 988, 113, 13),
+    (278, 235, 118, 24),
+    (514, 757, 48, 43),
+    (637, 0, 219, 56),
+    (671, 1020, 48, 15),
+    (1355, 1318, 94, 10),
+    (1996, 1024, 93, 14),
+    (2015, 141, 45, 21),
+    (2031, 0, 124, 73),
+    (2218, 144, 78, 41),
+)
+#: a lua no céu: centro e raio do disco, e o raio até onde vai o brilho em volta
+LUA = {"centro": (1505, 223), "raio": 114, "brilho": 180}
+
+#: até quantos px o ambiente anda sem mostrar, fora das molduras (α < 230), pixel de fora da camada. O
+#: x é curto porque duas janelas das molduras tocam a beira da tela (esq. x 1, y 1276–1383; dir. x 2558,
+#: y 163–719); o +y é ≥ 80 (o teto da busca). Com ``FOLGA_AMBIENTE_BORDA`` px de borda estendida
+#: (replicando a beira, como o céu) nas laterais, ±3 cabe.
+FOLGA_PARALLAX = {"+x": 1, "-x": 1, "+y": 80, "-y": 49}
+FOLGA_AMBIENTE_BORDA = 2
+#: o céu só aparece em x 823–1910 × y 169–867 (com o ambiente em ±3): com FRACAO_CEU = 3.6 ele anda ±11 e
+#: não precisa de folga nenhuma nas bordas (margem de 169 px em cima, mais nos outros lados)
+FOLGA_CEU = {"esq": 0, "dir": 0, "topo": 0, "base": 0}
+CEU_MARGEM = {"esq": 823, "dir": 649, "topo": 169, "base": 572}
+#: repintura da tela inteira em QHD (céu + ambiente + molduras, 1:1, QImage ARGB32 offscreen, mediana de
+#: 60, 3 rodadas): parada / com deslocamento (≠ (0, 0): soma o preenchimento de reserva; 4,5–5,1)
+CUSTO_TELA_MS = {"parado": 4.0, "deslocado": 4.8}
