@@ -38,3 +38,16 @@ Descartados (pasta `descartado/` da aprovação): 01 visor, 02b medalhão maior,
 - O Cyberpunk na Condessa é um **cosplay de cores da Rebecca** + o glitch da Capri (sem Rebecca chibi).
 - Protótipos v2 usam a **referência real** de cada personagem/item junto com a da Condessa e citam o nome
   no prompt (Rebecca, Capri, Bombus, Edwiges, cachecol da Sonserina).
+
+## Protótipos v2 (29–56), retorno de 2026-11-29 à noite
+
+- **Aprovados:** o resto do v2. O **glitch da Capri** na Condessa (32) "ficou incrível".
+- **Rebecca:** faltaram a **pele** e os **olhos** dela; no 3/4 voltou rosa. Fica decidido que os visuais
+  de jogo que mudam cor (Rebecca, Witcher) são **recolor por material do sprite oficial** (`paleta.py`:
+  pele, cabelo, casaco…), aplicado a todas as folhas — não geração no AI Studio. Rebecca: pele
+  pálido-azulada, cabelo verde-menta, olhos dela, casaco azul-marinho com acabamento verde-neon.
+  Primeiro a frente certinha; ela vira a referência das outras vistas.
+- **Witcher:** o verde da roupa vira **marrom escuro** e o cabelo **branco/prata**, com os olhos de bruxo.
+- **Pokémon (novo específico, ~100 h no emulador):** hoje só tem o pet (Pikachu). Ganha acessório:
+  o **Pochita vira uma Pokébola** (o pingente da corrente) "e algo mais" (proposta: boné de treinador).
+  Com isso a D3 muda: emulador com Pokémon → específico `pokemon` (não mais JRPG).
