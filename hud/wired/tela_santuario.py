@@ -45,6 +45,7 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPixmap, QTransform
 
 from . import fonts, palco, placa_momento, santuario
+from . import santuario_camera as camera
 from . import main_screen as ms
 from . import santuario_layout as L
 from . import santuario_pontos as SP
@@ -196,6 +197,7 @@ class TelaSantuario(MainScreen):
         self._balao_pintado: QRectF | None = None
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
+        self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
 
     # ---------------------------------------------------------------- planos (parallax, V0)
 
@@ -339,9 +341,13 @@ class TelaSantuario(MainScreen):
     # ---------------------------------------------------------------- palco
 
     def scene_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[list[QRect], float]:
+        mono = time.monotonic() if mono is None else mono
         rects, nxt = super().scene_tick(mono, size)
         size = size or QSize(round(W), round(H))
         s = self.scale(size)
+        if self._camera_tick(mono, size):  # um passo da câmera: a tela inteira, uma vez
+            return [QRect(0, 0, size.width(), size.height())], min(nxt, self.camera.prazo(mono))
+        nxt = min(nxt, self.camera.prazo(mono))
         if rects and santuario.deslocamento() != (0, 0):
             # os sujos do palco estão no plano de quem os deu; sem saber de quem é cada um, vão nos
             # planos que existem (quase sempre só o do ambiente)
@@ -354,6 +360,37 @@ class TelaSantuario(MainScreen):
             if self._balao_pintado is not None and b != self._balao_pintado:
                 rects += [dev_rect(self._balao_pintado, s), dev_rect(b, s)]
         return rects, nxt
+
+    # ---------------------------------------------------------------- câmera (V1)
+
+    def _camera_tick(self, mono: float, size: QSize) -> bool:
+        """Dá à câmera onde ela está e avança; True quando o deslocamento mudou."""
+        cam = self.camera
+        w = size.width()
+        cam.ajustar(*camera.amplitude(w, santuario.borda_ambiente(w)), mono)
+        a = self.palco.ator
+        if a is not None and hasattr(a, "posicao"):
+            x, piso = a.posicao
+            lo, hi = a.geo.limites.get(piso, (x, x))
+            ys = a.geo.pisos.values()
+            y, y0, y1 = a.geo.pisos.get(piso, 0.0), min(ys), max(ys)
+            u = 2 * (x - lo) / (hi - lo) - 1 if hi > lo else 0.0
+            v = 2 * (y - y0) / (y1 - y0) - 1 if y1 > y0 else 0.0
+            cam.condessa(u, v, mono)
+        mudou = cam.tick(mono)
+        if cam.desl != santuario.deslocamento():
+            santuario.definir_deslocamento(*cam.desl)
+            return True
+        return mudou
+
+    def ponteiro(self, pos: QPoint | QPointF | None, size: QSize, mono: float) -> float:
+        """O mouse sobre o HUD (px do widget; ``None`` = saiu). Devolve o prazo do próximo passo."""
+        if pos is None:
+            self.camera.mouse(None, None, mono)
+        else:
+            w, h = max(1, size.width()), max(1, size.height())
+            self.camera.mouse(2 * pos.x() / w - 1, 2 * pos.y() / h - 1, mono)
+        return self.camera.prazo(mono)
 
     def scene_rects(self) -> list[QRectF]:
         """O que é vivo, onde cai na tela (cada um no seu plano): o grupo "scene"."""

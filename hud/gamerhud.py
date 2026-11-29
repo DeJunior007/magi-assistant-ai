@@ -1910,6 +1910,13 @@ class HUD(QWidget):
             pos = None
         inside = pos is not None and self.clickable(pos) == "face"
         scr = self.wired.screen(self.view)  # hover do medidor (causas, acordo §6)
+        if hasattr(scr, "ponteiro"):  # a câmera do santuário (V1): o mouse assume, devolve 2 s depois
+            now = time.monotonic()
+            prazo = scr.ponteiro(pos, self.size(), now)
+            if prazo != math.inf:
+                ms = max(1, math.ceil((prazo - now) * 1000))
+                if not self.face_timer.isActive() or self.face_timer.remainingTime() > ms:
+                    self.face_timer.start(ms)
         if hasattr(scr, "hover_test") and scr.set_hover(
                 None if pos is None else scr.hover_test(pos, self.size())):
             self.update()

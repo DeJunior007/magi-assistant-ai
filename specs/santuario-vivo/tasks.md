@@ -44,12 +44,18 @@ mandando o recorte do quarto e guardando recorte, prompt e saída em
     `scene_rects`/sujos, o `MASCOT_RECT` e o balão (preso à `BALAO_AREA`) somam o deslocamento; deslocamento
     novo refaz o fundo e repinta a tela inteira. Passo ≈ 20 ms × 12 ms parado (tela inteira QHD, com textos).
     `tests/hud/test_santuario_vivo_parallax.py`; prévia `scratch/santuario-vivo/v0/`.
-- [ ] **V1 — Câmera (D2, D3).** O `santuario_camera`: o alvo pela Condessa, o mouse sobre o HUD tomando o
+- [x] **V1 — Câmera (D2, D3).** O `santuario_camera`: o alvo pela Condessa, o mouse sobre o HUD tomando o
   lugar dela, a mola com passo inteiro e histerese, e o prazo do próximo passo.
   - **Teste:** parada, nenhum passo; numa travessia dela pelo andar, ≤ 7 passos de 1 px; com o mouse, a
     câmera segue e volta 2 s depois que ele sai.
   - **Prévia:** `v1/travessia.gif`.
   - **Depende de:** V0.
+  - Feito (2026-11-29): `santuario_camera.py` (sem Qt): mola criticamente amortecida (ω 2,5) em forma
+    fechada, inteiro com histerese 0,2, ≤ 10 passos/s, `prazo` = próximo passo previsto (`inf` parada).
+    Amplitude ±3 x / ±2 y em QHD na escala, dentro da folga (borda + `FOLGA_PARALLAX`). A `TelaSantuario`
+    chama no `scene_tick` (passo = tela inteira) e tem `ponteiro()`; o `gamerhud.face_move` repassa
+    hover/saída. Travessia: 6 passos; lógica ≈ 0,1 ms/quadro andando, 0,01 parada.
+    `tests/hud/test_santuario_vivo_camera.py`.
 
 ## Fase 1 — técnica comum
 
