@@ -1,7 +1,7 @@
 # Requisitos — Acessórios da Condessa pelo jogo rodando
 
-> **Status (2026-11-29): ideias aprovadas pelo Pedro em 2026-11-29; protótipos no AI Studio aguardando
-> aprovação.** As I* abaixo são o que foi combinado com ele; as D* ainda estão abertas (cada uma com a
+> **Status (2026-11-29): ideias aprovadas; protótipos 01–28 aprovados com refações (v2 em andamento) e a
+> regra de identidade visual — ver [APROVACAO-2026-11-29.md](APROVACAO-2026-11-29.md).** As I* abaixo são o que foi combinado com ele; as D* ainda estão abertas (cada uma com a
 > recomendação). Os protótipos (01–28) estão numa pasta de aprovação fora do repo; nenhuma arte final é
 > feita antes do "sim" dele lá.
 >

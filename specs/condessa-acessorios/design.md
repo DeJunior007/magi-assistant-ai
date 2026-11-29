@@ -213,6 +213,9 @@ protótipo aprovado → grade e paleta → limpeza → peças rígidas → folha
 
 ## 7. Arte
 
+- **Identidade visual:** paleta por universo, com liberdade de cor e a identidade dela preservada;
+  Cyberpunk (Rebecca/Edgerunners, glitch) e Witcher (olhos de bruxo no estilo dela) são exceções de
+  estilo. Itens de franquia reconhecíveis. Ver [APROVACAO-2026-11-29.md](APROVACAO-2026-11-29.md).
 - **R-ARTE:** cada acessório nasce no AI Studio sobre um recorte dela (do quarto), nas vistas do I6:
   uma folha 2×2 em 2K (frente, virada, costas, sentada) e uma segunda com `deitada` (e `dormindo`
   quando houver), editando a partir do protótipo aprovado. Depois: redução à grade e à paleta dela,
