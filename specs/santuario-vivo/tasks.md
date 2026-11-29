@@ -31,7 +31,7 @@ mandando o recorte do quarto e guardando recorte, prompt e saída em
     ele precisa de 2 px de borda estendida nas laterais (`FOLGA_AMBIENTE_BORDA`). O céu não precisa de
     folga (aparece só em x 823–1910 × y 169–867). Tela inteira em QHD: ≈ 4,0 ms parada, ≈ 4,8 ms deslocada.
     As flores do canto são do ambiente, não das molduras.
-- [ ] **V0 — Planos e translação (sobra T3).** Fazer o contrato do §4 do design, sem câmera:
+- [x] **V0 — Planos e translação (sobra T3).** Fazer o contrato do §4 do design, sem câmera:
   - os elementos declaram o plano;
   - a `TelaSantuario` translada o painter da cena e os retângulos sujos;
   - o hit-test e o balão somam o deslocamento;
@@ -39,6 +39,11 @@ mandando o recorte do quarto e guardando recorte, prompt e saída em
   - **Teste:** com `definir_deslocamento(3, 0)`, a cena com ela, os pets e o braseiro é pixel a pixel a
     de `(0, 0)` transladada; as molduras são iguais; o clique na silhueta acerta.
   - **Depende de:** M0.
+  - Feito (2026-11-29): `FRACAO_CEU = 3.6`; o ambiente com 2 px de borda estendida (`ambiente_estendido`,
+    `FOLGA_AMBIENTE_BORDA` na escala) cobre ±3. Elementos com `plano` (padrão "ambiente"); a cena, os
+    `scene_rects`/sujos, o `MASCOT_RECT` e o balão (preso à `BALAO_AREA`) somam o deslocamento; deslocamento
+    novo refaz o fundo e repinta a tela inteira. Passo ≈ 20 ms × 12 ms parado (tela inteira QHD, com textos).
+    `tests/hud/test_santuario_vivo_parallax.py`; prévia `scratch/santuario-vivo/v0/`.
 - [ ] **V1 — Câmera (D2, D3).** O `santuario_camera`: o alvo pela Condessa, o mouse sobre o HUD tomando o
   lugar dela, a mola com passo inteiro e histerese, e o prazo do próximo passo.
   - **Teste:** parada, nenhum passo; numa travessia dela pelo andar, ≤ 7 passos de 1 px; com o mouse, a

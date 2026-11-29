@@ -292,6 +292,9 @@ class Elemento(Protocol):
       do "fundo" e antes da Condessa. Quem mexe uma peça (balanço) repinta o que fica atrás dela;
     - ``"cima"``: na frente de tudo, inclusive da Condessa (pétalas, vagalumes).
 
+    ``plano`` (opcional, só no santuário; SDD ``santuario-vivo`` V0): ``"ambiente"`` (o padrão quando
+    falta: anda com o chão no parallax) ou ``"molduras"`` (parado). ``rects`` ficam sempre no plano dele.
+
     Tudo em coordenadas da base 1920; o painter já vem recortado ao palco menos os cards. O
     elemento desenha em escala inteira do pixel da arte (sem suavizar) e, para custar pouco, só
     pede repintura (``tick`` → ``mudou``) quando algo visível muda, com ``rects`` pequenos."""

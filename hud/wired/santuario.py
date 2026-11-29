@@ -13,10 +13,12 @@ tela (``paint_fundo`` → partes vivas → ``paint_molduras``).
 
 DESLOCAMENTO (gancho do parallax, SDD ``santuario-vivo``): ``deslocamento()`` é o deslocamento do
 plano do ambiente ``(dx, dy)`` em pixels do dispositivo, ``(0, 0)`` por padrão (``definir_deslocamento``
-muda). O ambiente é pintado com ele inteiro; o céu com a fração ``FRACAO_CEU`` dele (fica mais longe);
-as molduras (e os textos por cima delas) nunca. **Contrato:** a Condessa, os pets e as peças do plano
-do ambiente somam o mesmo ``(dx, dy)`` quando se pintam, para andarem junto com o chão. Sem folga
-nas bordas por enquanto: com deslocamento, a faixa descoberta fica na cor de reserva.
+muda). O ambiente é pintado com ele inteiro; o céu com ``FRACAO_CEU`` vezes ele (D1: o céu anda **mais**,
+como numa janela); as molduras (e os textos por cima delas) nunca. **Contrato (V0):** a Condessa, os pets
+e as peças do plano do ambiente somam o mesmo ``(dx, dy)`` quando se pintam (a ``TelaSantuario``
+translada o painter da cena), para andarem junto com o chão. Folga: o ambiente ganha, na carga, uma
+borda estendida de ``borda_ambiente`` px nas laterais (replica a beira, parede escura e lisa; a M0 mediu
+±1 px sem ela) e cobre ±3 px; o céu não precisa (só aparece no meio, com ≥ 169 px de margem).
 
 O papel preso no card da rádio é arte de terceiros e não está no repo: as molduras trazem o papel
 liso, e se existir ``papel.png`` + ``papel.json`` (``x, y, w, h`` em ``REF``) em ``MAGI_SANTUARIO_DIR``
@@ -31,11 +33,14 @@ escalado (como no ``palco``); ``s`` é a escala para o dispositivo.
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+
+from .santuario_pontos import FOLGA_AMBIENTE_BORDA
 
 IMAGES = Path(__file__).resolve().parent.parent / "images"
 SANTUARIO_DIR = IMAGES / "santuario"
@@ -45,7 +50,7 @@ MOLDURAS_PATH = SANTUARIO_DIR / "molduras.webp"
 
 BASE_W, BASE_H = 1920, 1080  # base lógica da tela (a do painter)
 REF = (2560, 1440)  # tamanho das camadas (e das coordenadas do papel.json)
-FRACAO_CEU = 0.5  # o céu anda esta fração do deslocamento do ambiente
+FRACAO_CEU = 3.6  # o céu anda isto vezes o deslocamento do ambiente (D1 do santuario-vivo)
 FALLBACK = "#140c29"  # reserva quando falta o céu (ou na faixa descoberta pelo deslocamento)
 
 _deslocamento: tuple[int, int] = (0, 0)
@@ -135,6 +140,27 @@ def tamanho_dispositivo(s: float) -> QSize:
     return QSize(round(BASE_W * s), round(BASE_H * s))
 
 
+def borda_ambiente(largura: int) -> int:
+    """A borda estendida do ambiente (px do dispositivo, de cada lado) para a tela de ``largura`` px:
+    ``FOLGA_AMBIENTE_BORDA`` px QHD na escala dela, no mínimo ``FOLGA_AMBIENTE_BORDA``."""
+    return max(FOLGA_AMBIENTE_BORDA, math.ceil(FOLGA_AMBIENTE_BORDA * largura / REF[0]))
+
+
+def _com_borda(img: QImage, b: int) -> QImage:
+    """``img`` com ``b`` colunas a mais de cada lado, cópias da primeira e da última coluna."""
+    w, h = img.width(), img.height()
+    out = QImage(w + 2 * b, h, img.format())
+    q = QPainter(out)
+    q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+    q.drawImage(b, 0, img)
+    esq, dir_ = img.copy(0, 0, 1, h), img.copy(w - 1, 0, 1, h)
+    for i in range(b):
+        q.drawImage(i, 0, esq)
+        q.drawImage(b + w + i, 0, dir_)
+    q.end()
+    return out
+
+
 def no_dispositivo(nome: str, tamanho: QSize) -> QPixmap | None:
     """A camada ``nome`` ("ceu", "ambiente", "molduras") reamostrada para ``tamanho`` (pixels do
     dispositivo). Memorizada por nome e tamanho (e, nas molduras, pelo papel de fora)."""
@@ -160,6 +186,23 @@ def no_dispositivo(nome: str, tamanho: QSize) -> QPixmap | None:
     return pm
 
 
+def ambiente_estendido(tamanho: QSize) -> tuple[QPixmap | None, int]:
+    """O ambiente no dispositivo com a borda estendida das laterais: (pixmap ``2·b`` px mais largo, ``b``).
+    Só ele fica em cache (o ambiente sem borda sai do cache depois de usado)."""
+    b = borda_ambiente(tamanho.width())
+    key = ("ambiente+borda", tamanho.width(), tamanho.height(), b)
+    pm = _NO_DISP.get(key)
+    if pm is None:
+        sem = no_dispositivo("ambiente", tamanho)
+        if sem is None:
+            return None, 0
+        pm = QPixmap.fromImage(_com_borda(sem.toImage(), b))
+        for k in [k for k in _NO_DISP if k[0] in ("ambiente", "ambiente+borda")]:
+            del _NO_DISP[k]
+        _NO_DISP[key] = pm
+    return pm, b
+
+
 # ------------------------------------------------------------------ pintura
 
 
@@ -182,9 +225,9 @@ def paint_fundo(p: QPainter, s: float, fracao_ceu: float = FRACAO_CEU, fallback:
         p.fillRect(QRectF(0, 0, BASE_W, BASE_H), QColor(fallback))
     if ceu is not None:
         _colar(p, ceu, round(dx * fracao_ceu), round(dy * fracao_ceu))
-    amb = no_dispositivo("ambiente", tam)
+    amb, b = ambiente_estendido(tam)
     if amb is not None:
-        _colar(p, amb, dx, dy)
+        _colar(p, amb, dx - b, dy)
 
 
 def paint_molduras(p: QPainter, s: float) -> None:

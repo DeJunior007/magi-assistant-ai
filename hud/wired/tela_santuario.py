@@ -16,6 +16,13 @@ Ordem da pintura (de trás para a frente), sempre só na região pedida:
 5. o balão de fala (acompanha a cabeça dela: ``ator.balao_rect``, I5), em MAGI Pixel e px de tela;
 6. os cartões LAST SESSION / pareamento (os do ``MainScreen``, por cima do UNIT SPEC).
 
+Parallax (SDD ``santuario-vivo``, V0): ``santuario.deslocamento()`` = ``(dx, dy)`` do plano do ambiente
+em px do dispositivo. Cada elemento do palco declara o plano (``plano``: ``"ambiente"``, o padrão, ou
+``"molduras"``); a Condessa é do ambiente. A cena do ambiente é pintada com o painter transladado por
+``(dx, dy)``; os ``rects()`` ficam no plano deles e a tela os translada (repintura, ``scene_rects``,
+``scene_tick``). O clique na silhueta (``MASCOT_RECT``) e o balão somam o deslocamento; molduras, textos e
+caixas não. Quando o deslocamento muda, o fundo em cache é refeito e a tela repinta inteira uma vez.
+
 Grupos de repintura: ``scene`` (o ator e os elementos), um por caixa do ``santuario_layout``
 (``cx:<nome>``, chave = os valores pintados nela), ``talk`` (o balão, no lugar de agora e no anterior),
 ``lm_summary`` e ``pairing``. Parada, só o relógio (1/s) e o quadro da Condessa repintam.
@@ -35,7 +42,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPixmap, QTransform
 
 from . import fonts, palco, placa_momento, santuario
 from . import main_screen as ms
@@ -166,6 +173,15 @@ def quebrar(txt: str, fm: QFontMetrics, larg: int) -> list[str]:
     return linhas
 
 
+PLANOS = ("ambiente", "molduras")
+
+
+def plano(e) -> str:
+    """O plano de um elemento do palco (``e.plano``): ``"ambiente"`` (padrão: anda com o chão) ou
+    ``"molduras"`` (parado)."""
+    return getattr(e, "plano", "ambiente")
+
+
 class TelaSantuario(MainScreen):
     """A tela principal no santuário (ver o topo do módulo)."""
 
@@ -179,6 +195,22 @@ class TelaSantuario(MainScreen):
         self._balao: tuple[float, float, float, float] | None = None  # lugar atual (com histerese)
         self._balao_pintado: QRectF | None = None
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
+        self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
+
+    # ---------------------------------------------------------------- planos (parallax, V0)
+
+    def desl_base(self, s: float | None = None) -> tuple[float, float]:
+        """O deslocamento do plano do ambiente na base 1920 (``s``: escala; padrão a da última pintura)."""
+        dx, dy = santuario.deslocamento()
+        s = s or self._larg / W
+        return dx / s, dy / s
+
+    def no_plano(self, r: QRectF, pl: str = "ambiente", s: float | None = None) -> QRectF:
+        """``r`` (base 1920, no plano ``pl``) onde ele cai na tela."""
+        if pl != "ambiente":
+            return QRectF(r)
+        ox, oy = self.desl_base(s)
+        return QRectF(r).translated(ox, oy)
 
     # ---------------------------------------------------------------- dados
 
@@ -210,6 +242,9 @@ class TelaSantuario(MainScreen):
     @property
     def MASCOT_RECT(self) -> QRectF:  # noqa: N802 - o mesmo nome do atributo do MainScreen
         """A silhueta dela no quadro atual (base 1920): o "face" (push-to-talk, hover, arrasto)."""
+        return self.no_plano(self._mascot_no_plano())
+
+    def _mascot_no_plano(self) -> QRectF:
         a = self.palco.ator
         if a is None:
             x, piso = SP.PONTOS["casa"]
@@ -237,7 +272,8 @@ class TelaSantuario(MainScreen):
         return snap.caption is not None or ms.main_chip(snap)[3]
 
     def balao_rect(self) -> QRectF:
-        """O balão (base 1920): acima da cabeça dela (``ator.balao_rect``) ou, sem ator, acima da casa."""
+        """O balão (base 1920): acima da cabeça dela (``ator.balao_rect``) ou, sem ator, acima da casa.
+        Anda com o plano do ambiente, mas fica dentro da área livre (``SP.BALAO_AREA``, parada)."""
         a = self.palco.ator
         novo = None
         tam = self.balao_tam()
@@ -258,7 +294,12 @@ class TelaSantuario(MainScreen):
         b = self._balao
         if b is None or abs(novo[0] - b[0]) > BALAO_HISTERESE or abs(novo[1] - b[1]) > BALAO_HISTERESE:
             self._balao = novo
-        return QRectF(*self._balao)
+        bx, by, bw, bh = self._balao
+        ox, oy = self.desl_base()
+        ax, ay, aw, ah = (SP.base(v) for v in SP.BALAO_AREA)
+        bx = max(ax, min(bx + ox, ax + aw - bw)) if ox else bx
+        by = max(ay, min(by + oy, ay + ah - bh)) if oy else by
+        return QRectF(bx, by, bw, bh)
 
     def balao_tam(self) -> tuple[float, float]:
         """(w, h) do balão na base 1920: a largura fixa e a altura do que cabe nele (cabeçalho + 2 linhas)
@@ -299,12 +340,29 @@ class TelaSantuario(MainScreen):
 
     def scene_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[list[QRect], float]:
         rects, nxt = super().scene_tick(mono, size)
+        size = size or QSize(round(W), round(H))
+        s = self.scale(size)
+        if rects and santuario.deslocamento() != (0, 0):
+            # os sujos do palco estão no plano de quem os deu; sem saber de quem é cada um, vão nos
+            # planos que existem (quase sempre só o do ambiente)
+            planos = {"ambiente"} | {plano(e) for e in self.palco.elementos}
+            full = QRect(0, 0, size.width(), size.height())
+            rects = [dev_rect(self.no_plano(r, pl, s), s).intersected(full)
+                     for r in self.palco.sujos() for pl in planos]
         if rects and self.balao_visivel(self._snap):
             b = self.balao_area()
             if self._balao_pintado is not None and b != self._balao_pintado:
-                s = self.scale(size or QSize(round(W), round(H)))
                 rects += [dev_rect(self._balao_pintado, s), dev_rect(b, s)]
         return rects, nxt
+
+    def scene_rects(self) -> list[QRectF]:
+        """O que é vivo, onde cai na tela (cada um no seu plano): o grupo "scene"."""
+        pc = self.palco
+        out = [self.no_plano(r) for r in pc.ator.rects()] if pc.ator is not None else []
+        for e in pc.elementos:
+            pl = plano(e)
+            out += [self.no_plano(r, pl) for r in e.rects()]
+        return out
 
     def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
         pc = self.palco
@@ -313,19 +371,30 @@ class TelaSantuario(MainScreen):
             a.cobertura = self._clip_palco
         janela = p.clipBoundingRect()
         p.save()
-        p.setClipPath(self._clip_palco, Qt.ClipOperation.IntersectClip)
+        p.setClipPath(self._clip_palco, Qt.ClipOperation.IntersectClip)  # o recorte fica parado
+        t0 = p.worldTransform()
+        dx, dy = santuario.deslocamento()
+        transf = {"ambiente": QTransform(t0.m11(), t0.m12(), t0.m21(), t0.m22(), t0.dx() + dx, t0.dy() + dy),
+                  "molduras": t0}
+
+        def no(pl: str) -> None:  # px inteiros do dispositivo: quem pinta lê a origem do painter
+            p.setWorldTransform(transf.get(pl, t0))
 
         def toca(e) -> bool:
-            return any(r.intersects(janela) for r in e.rects())
+            pl = plano(e)
+            return any(self.no_plano(r, pl, s).intersects(janela) for r in e.rects())
 
         for camada in ("fundo", "frente"):
             for e in pc.elementos:
                 if e.camada == camada and toca(e):
+                    no(plano(e))
                     e.paint(p, mono, pc.sky)
-        if a is not None and any(r.intersects(janela) for r in a.rects()):
+        if a is not None and any(self.no_plano(r, "ambiente", s).intersects(janela) for r in a.rects()):
+            no("ambiente")
             a.paint(p, mono)
         for e in pc.elementos:
             if e.camada == "cima" and toca(e):
+                no(plano(e))
                 e.paint(p, mono, pc.sky)
         p.restore()
 
@@ -333,6 +402,21 @@ class TelaSantuario(MainScreen):
 
     def draw_static(self, p: QPainter, s: float) -> None:
         santuario.paint_fundo(p, s)
+
+    def static_pixmap(self, size: QSize) -> QPixmap:
+        """O fundo em cache (céu + ambiente), refeito quando o deslocamento muda (só o atual fica)."""
+        d = santuario.deslocamento()
+        if self._static_desl != d:
+            self._static = None
+            self._static_desl = d
+        return super().static_pixmap(size)
+
+    def dirty_regions(self, snap: Snapshot, now: datetime | None = None,
+                      size: QSize | None = None) -> list[QRect]:
+        if self._static_desl is not None and self._static_desl != santuario.deslocamento():
+            size = size or QSize(round(W), round(H))
+            return [QRect(0, 0, size.width(), size.height())]  # mudou o deslocamento: a tela inteira
+        return super().dirty_regions(snap, now, size)
 
     def groups(self) -> dict[str, list[QRectF]]:
         g: dict[str, list[QRectF]] = {"scene": self.scene_rects()}
@@ -516,5 +600,5 @@ def cel_base() -> float:
     return W / L.GRADE_W
 
 
-__all__ = ["BALAO_TAM", "BTNS", "ENV_TELA", "LEARN_BTN", "LED_BTN", "PADRAO", "QUARTO", "TELAS",
-           "TelaSantuario", "config_path", "escolher_tela", "tela_config"]
+__all__ = ["BALAO_TAM", "BTNS", "ENV_TELA", "LEARN_BTN", "LED_BTN", "PADRAO", "PLANOS", "QUARTO", "TELAS",
+           "TelaSantuario", "config_path", "escolher_tela", "plano", "tela_config"]
