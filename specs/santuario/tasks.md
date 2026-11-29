@@ -69,6 +69,13 @@ A3 braseiro ─────────────────┼────�
   - **Pronto:** prévia com tudo marcado e a Condessa colada em cada ponto.
 - **A3 — Braseiro (D4, R-ARTE).** Recorte do andar de cima com o lugar do braseiro → AI Studio → redução à grade e à paleta. A chama usa os 8 quadros e a luz da fogueira atual.
   - **Escreve:** `hud/images/santuario/itens.{png,json}`.
+  - **Feito (2026-11-29), com mudança:**
+    - O braseiro foi para o andar de baixo (aprovação, "Depois").
+    - O recorte `ref-braseiro.png` foi ao AI Studio com o prompt 56, que gerou `09-braseiro.jpg`. Numa conversa nova, o prompt 57 gerou a máscara verde, `10-braseiro-verde.jpg`.
+    - `hud/tools/santuario_braseiro.py` grava `hud/images/santuario/braseiro.png`: 126×96 px QHD, com a sombra (alfa 0,60). O canto fica em `santuario_pontos.BRASEIRO_XY`.
+    - **Sem redução à grade.** O `ambiente.webp` não tem célula: as bordas só são coerentes em 1 px QHD e os traços têm 2–3 px. Na célula de 5,33 px o braseiro virava um borrão, então ele fica 1:1 com as camadas, como o `frente-cima.png`.
+    - Prévia em `scratch/santuario-a3/previa.png`. Com ela em x 1240 a capa cobre a borda direita da bacia: a C3 leva o ponto `braseiro` para uns 1270.
+    - A chama e a luz ficam para a C3.
 
 ## A Condessa e os pets
 

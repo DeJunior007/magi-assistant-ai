@@ -82,6 +82,9 @@ FRENTE_CIMA_XY = (790, 430)  # canto do recorte ``frente-cima.png`` (x 790–200
 FRENTE_CIMA_TAM = (1215, 155)
 GUARDA_CORPO_BAIXO = (790, 861, 1060, 64)  # atrás dela; topo em 861, pé em ~925
 QUIOSQUE = (1630, 800, 115, 184)  # o terminal com o gato (tela no alto)
+#: o braseiro (A3, ``images/santuario/braseiro.png``, sombra incluída): canto e tamanho; pés em ~986
+BRASEIRO_XY = (1096, 893)
+BRASEIRO_TAM = (126, 96)
 PLACA = (1022, 255, 475, 85)  # placa de madeira pendurada (camada das molduras): o momento dela (I6)
 LANTERNAS_CIMA = ((995, 300), (1545, 300))  # centros (para o SDD de animação)
 ESTANDARTE = (1600, 200, 100, 155)
