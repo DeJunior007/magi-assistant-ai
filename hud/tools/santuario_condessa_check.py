@@ -22,6 +22,11 @@ Grava, em 2560×1440 (o monitor DP-1):
   do lance que o apoio cai no degrau ``j`` (±1 px) e não escorrega entre quadros do mesmo degrau, que ela
   termina no ponto e no piso certos e que nenhum quadro dá pulo maior que ``PULO_MAX`` px.
 
+- ``--vagas`` (vagas, Q2; PASTA padrão ``scratch/santuario-vagas/``): ``vagas_<ponto>.png`` e ``vagas.png``,
+  ela, a gata e o Pikachu parados em cada ponto com as faixas deles (rosa, azul, amarelo) e as dos itens
+  (laranja); imprime as larguras medidas e acusa sobreposição ou vão menor que a folga (V4) fora das
+  exceções. O ``--pets`` e o ``--braseiro`` também gravam e conferem isso.
+
 - ``--pets`` (C5; PASTA padrão ``scratch/santuario-c5/``): ``gata_troca.png`` (ela vai de casa à
   varanda; a gata sai andando pela esquerda e entra pela esquerda do andar de cima),
   ``pikachu_{baixo,cima}.png`` (o Pikachu entra pela esquerda embaixo, ou aparece em cima e desce pela
@@ -474,6 +479,7 @@ def main_pets(out: Path) -> int:
                                Qt.TransformationMode.SmoothTransformation))
         print(f"balão {ponto}: {tuple(round(v) for v in b)} (cabeça {tuple(round(v) for v in cab)})")
     grade(imgs, 2).save(str(out / "balao.png"))
+    erros += vagas(out)  # (vagas, Q2) as faixas e as sobreposições
     print("prévias em", out)
     for e in erros:
         print("ERRO:", e)
@@ -528,10 +534,156 @@ def main_braseiro(out: Path) -> int:
     c.ator._x = sp.base(1160)
     passa = zoom(c.pintar().copy(corte), 2)
     lado([dia, passa]).save(str(out / "dia_e_passando.png"))
+    erros += vagas(out)  # (vagas, Q2) as faixas e as sobreposições
     print("prévias em", out)
     for e in erros:
         print("ERRO:", e)
     return 1 if erros else 0
+
+
+SAIDA_VAGAS = RAIZ / "scratch" / "santuario-vagas"
+#: (Q2, vagas) as poses dos pets medidas em cada ponto (o laço inteiro de cada uma)
+#: ela: a postura parada de cada ponto (os gestos de passagem, como a pétala e a xícara, ficam de fora: o
+#: braço passa por cima dos pets, que estão atrás dela no mesmo piso)
+POSES_ELA = {"*": ("idle",), "parapeito": ("terreno:parapeito",),
+             "terminal": ("costas2:digitando", "costas2:costas"),
+             "braseiro": ("fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada")}
+POSES_GATA = ("gato:sentado", "gato:deitado", "gato:dormindo")
+POSES_PK = ("pk:em-pe", "pk:sentado", "pk:deitado", "pk:dormindo")
+CORES_VAGAS = {"ela": "#ff5fd2", "gata": "#5fd0ff", "pikachu": "#ffe14d", "item": "#ff7a3d"}
+
+
+def _faixa_laco(player, img_de, rect_de, tag: str) -> tuple[int, int] | None:
+    """O x (px do dispositivo) mais à esquerda e mais à direita do sprite opaco no laço ``tag`` inteiro."""
+    lo = hi = None
+    player.tocar(tag, 0.0, loop=True)
+    ms = 0.0
+    for _ in range(40):
+        player.avancar(ms)
+        img, r = img_de(), rect_de()
+        b = _bbox_alfa(img)
+        if b is not None:
+            kk = r.width() // max(1, img.width())
+            x0, x1 = r.x() + b[0] * kk, r.x() + b[2] * kk
+            lo, hi = (x0, x1) if lo is None else (min(lo, x0), max(hi, x1))
+        ms += 100.0
+    return None if lo is None else (lo, hi)
+
+
+def medir_vagas(c: Cena, pk) -> dict[str, dict[str, tuple[int, int]]]:
+    """Ponto → ocupante → faixa (px QHD) do sprite opaco, na pose mais larga do ponto (``POSES_ELA``; as
+    poses paradas dos pets). Medido no piso de baixo (a frente de cima não entra no recorte)."""
+    s = c.tam.width() / 1920
+    a, g = c.ator, c.gata
+    out: dict[str, dict[str, tuple[int, int]]] = {}
+    for ponto in c.geo.pontos:
+        m: dict[str, tuple[int, int]] = {}
+        a._x, a._piso = c.geo.pontos[ponto][0], "baixo"
+        for t in POSES_ELA.get(ponto, POSES_ELA["*"]):
+            if not a.player.tem(t):
+                continue
+            f = _faixa_laco(a.player, a.imagem_atual, c.rect_ator, t)
+            if f is not None:
+                m["ela"] = f if "ela" not in m else (min(m["ela"][0], f[0]), max(m["ela"][1], f[1]))
+        if g is not None:
+            g.x, g.piso = c.geo.gata_pontos[ponto][0], "baixo"
+            for t in POSES_GATA:
+                f = _faixa_laco(g.player, lambda: g.quadros.imagem(g.player.indice), c.rect_gata, t)
+                if f is not None:
+                    m["gata"] = f if "gata" not in m else (min(m["gata"][0], f[0]), max(m["gata"][1], f[1]))
+        if pk is not None:
+            pk.x, pk.piso, pk.visivel = c.geo.pikachu_pontos[ponto][0], "baixo", True
+            for t in POSES_PK:
+                f = _faixa_laco(pk.player, lambda: pk.quadros.imagem(pk.player.indice),
+                                lambda: pk.disp(s, (0.0, 0.0)), t)
+                if f is not None:
+                    m["pikachu"] = f if "pikachu" not in m else (min(m["pikachu"][0], f[0]),
+                                                                 max(m["pikachu"][1], f[1]))
+        out[ponto] = m
+    return out
+
+
+def sobreposicoes(geo, ponto: str, faixas: dict[str, tuple[float, float]], s: float) -> list[str]:
+    """As sobreposições (e folgas menores que ``geo.folga``) das ``faixas`` medidas (px do dispositivo) entre
+    si e com os itens do piso, fora das exceções declaradas (``geo.sobreposicoes_ok``)."""
+    piso = geo.pontos[ponto][1]
+    pisos = {"ela": piso, "gata": geo.gata_pontos[ponto][1], "pikachu": geo.pikachu_pontos[ponto][1]}
+    todos = [(n, f[0] / s, f[1] / s, pisos[n]) for n, f in faixas.items()]
+    todos += [(n, lo, hi, p) for n, (lo, hi, ps) in geo.ocupados.items() for p in ps]
+    erros = []
+    for i, (n1, a0, a1, p1) in enumerate(todos):
+        for n2, b0, b1, p2 in todos[i + 1:]:
+            if p1 != p2 or (n1 in geo.ocupados and n2 in geo.ocupados):
+                continue
+            if (ponto, n1, n2) in geo.sobreposicoes_ok or (ponto, n2, n1) in geo.sobreposicoes_ok:
+                continue
+            vao = max(b0 - a1, a0 - b1)
+            if vao < geo.folga:
+                erros.append(f"{ponto}: {n1} × {n2} (vão {vao * s:.0f} px)")
+    return erros
+
+
+def main_vagas(out: Path) -> int:
+    erros = vagas(out)
+    print("prévias em", out)
+    for e in erros:
+        print("ERRO:", e)
+    return 1 if erros else 0
+
+
+def vagas(out: Path) -> list[str]:
+    """Q2 (vagas): ela, a gata e o Pikachu parados em cada ponto, com as faixas (o sprite opaco, na pose
+    mais larga do ponto) e as dos itens desenhadas (``vagas_<ponto>.png``, ``vagas.png``); devolve as
+    sobreposições. Imprime as larguras medidas (px QHD, a partir do centro) para conferir com
+    ``geometria.LARGURAS_SANTUARIO``. O ``--pets`` e o ``--braseiro`` também chamam."""
+    from wired import pikachu
+
+    s = TAM.width() / 1920
+    c = Cena()
+    c.ator._escala, c.ator._origem = s, (0.0, 0.0)
+    json_pk = pikachu.PIKACHU_JSON if pikachu.PIKACHU_JSON.exists() else _folha_falsa(out / "pk-falso")
+    print("pikachu:", "folha real (fora do repo)" if json_pk == pikachu.PIKACHU_JSON else "folha falsa")
+    pk = pikachu.Pikachu(c.ator, c.gata, json_path=json_pk, rng=random.Random(5), geo=c.geo)
+    medidas = medir_vagas(c, pk)
+    erros: list[str] = []
+    imgs = []
+    for ponto, m in medidas.items():
+        centros = {"ela": c.geo.pontos[ponto][0], "gata": c.geo.gata_pontos[ponto][0],
+                   "pikachu": c.geo.pikachu_pontos[ponto][0]}
+        rel = {n: (round(centros[n] * s - f[0]), round(f[1] - centros[n] * s)) for n, f in m.items()}
+        print(f"{ponto:12s}", "  ".join(f"{n} {f[0]}–{f[1]} (−{rel[n][0]}/+{rel[n][1]})" for n, f in m.items()))
+        e = sobreposicoes(c.geo, ponto, m, s)
+        for n, f in m.items():  # as faixas medidas cabem nas declaradas
+            lo, hi = c.geo.faixa(n, centros[n], ponto)
+            if f[0] < lo * s - 2 or f[1] > hi * s + 2:
+                e.append(f"{ponto}: {n} medida {f[0]}–{f[1]} fora da declarada {lo * s:.0f}–{hi * s:.0f}")
+        erros += e
+        c.por(ponto, gata="gato:dormindo" if ponto == "braseiro" else "gato:sentado")
+        c.ator.player.tocar(POSES_ELA.get(ponto, POSES_ELA["*"])[0], 0.0, loop=True)  # a postura do ponto
+        c.ator.player.avancar(0.0)
+        pk.x, pk.piso, pk.visivel = c.geo.pikachu_pontos[ponto] + (True,)
+        pk.player.tocar("pk:sentado", 0.0, loop=True)
+        pk.player.avancar(0.0)
+        c.pk = pk
+        img = c.pintar()
+        p = QPainter(img)
+        piso = c.geo.pontos[ponto][1]
+        y = round(c.geo.pisos[piso] * s) + 30
+        faixas = [(n, f[0], f[1]) for n, f in m.items()]
+        faixas += [("item", round(lo * s), round(hi * s)) for lo, hi, ps in c.geo.ocupados.values() if piso in ps]
+        for i, (n, x0, x1) in enumerate(faixas):
+            cor = QColor(CORES_VAGAS[n])
+            p.fillRect(QRect(x0, y + (i % 2) * 12, x1 - x0, 10), cor)
+        p.setPen(QPen(QColor("#ff3030" if e else "#5fff7a")))
+        f = p.font()
+        f.setPixelSize(36)
+        p.setFont(f)
+        p.drawText(RECORTE_PETS.x() + 20, RECORTE_PETS.y() + 50, f"{ponto}: " + ("; ".join(e) or "ok"))
+        p.end()
+        imgs.append(img.copy(RECORTE_PETS))
+        img.copy(RECORTE_PETS).save(str(out / f"vagas_{ponto}.png"))
+    grade(imgs, 2).save(str(out / "vagas.png"))
+    return erros
 
 
 def main() -> int:
@@ -541,6 +693,11 @@ def main() -> int:
         out.mkdir(parents=True, exist_ok=True)
         _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
         return main_braseiro(out)
+    if "--vagas" in sys.argv:
+        out = Path(args[0]) if args else SAIDA_VAGAS
+        out.mkdir(parents=True, exist_ok=True)
+        _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+        return main_vagas(out)
     if "--pets" in sys.argv:
         out = Path(args[0]) if args else SAIDA_PETS
         out.mkdir(parents=True, exist_ok=True)

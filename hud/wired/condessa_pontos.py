@@ -92,8 +92,9 @@ GATO_EXTRA_JSON = (Path(os.environ.get("MAGI_PIKACHU_DIR", Path.home() / ".local
 
 
 def disp(x: float, y: float, s: float, origem: tuple[float, float]) -> tuple[int, int]:
-    """Ponto da base 1920 → pixel inteiro do dispositivo."""
-    return round(x * s + origem[0]), round(y * s + origem[1])
+    """Ponto da base 1920 → pixel inteiro do dispositivo (meio para cima: o ``round`` do Python leva .5 ao
+    par e, com deslocamento ímpar do parallax, deixava o sprite 1 px fora)."""
+    return math.floor(x * s + origem[0] + 0.5), math.floor(y * s + origem[1] + 0.5)
 
 
 def rect_base(r: QRect, s: float, origem: tuple[float, float]) -> QRectF:
@@ -687,6 +688,14 @@ class Gata:
             p.tocar("gato:fora", ms, loop=True)
             self._fora_pela_borda = True
 
+    def _livre(self, alvo: tuple[float, str]) -> tuple[float, str]:
+        """(vagas, Q3) onde ela para: o ``alvo`` ou a borda livre mais perto, fora dos itens do piso e da
+        Condessa (se estiver no mesmo piso). Nos pontos da tabela (``Geometria.validar``) é o próprio alvo."""
+        x, piso = alvo
+        x_dela, piso_dela = self.ator.posicao
+        outros = (self.geo.faixa("ela", x_dela, self.ator.lugar),) if piso_dela == piso else ()
+        return self.geo.vaga_livre("gata", x, piso, outros), piso
+
     def _cerebro(self, mono: float) -> None:
         p = self.player
         if p.ocupado() or self._alvo_x is not None:
@@ -703,7 +712,7 @@ class Gata:
         ms = mono * 1000.0
         if estado == "gato:fora":  # some e reaparece no lugar (dissolve), ou entra pela borda esquerda
             if lugar in gp and parada_ha >= GATA_SURGE_S:
-                alvo = gp[lugar]
+                alvo = self._livre(gp[lugar])
                 if self._esquerda and (self._fora_pela_borda or alvo[1] != self.piso):
                     self.x, self.piso, self._alvo_x = self.borda.x, alvo[1], alvo[0]
                     self._fora_pela_borda = False
@@ -728,7 +737,7 @@ class Gata:
             self._ir("gato:em-pe-l")  # (acorda, ergue,) levanta
             return
         longe = piso_dela != self.piso or abs(x_dela - self.x) > GATA_LONGE
-        if longe and lugar is not None and lugar in gp and gp[lugar] != (self.x, self.piso):
+        if longe and lugar is not None and lugar in gp and self._livre(gp[lugar]) != (self.x, self.piso):
             if self._longe_desde is None:
                 self._longe_desde = mono
             if mono - self._longe_desde >= GATA_LONGE_S:

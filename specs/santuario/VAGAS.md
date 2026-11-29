@@ -95,7 +95,11 @@ As prévias estão em:
 
 ## Para não voltar a acontecer (tarefas, depois da aprovação)
 
-- [ ] **Q1 — Vagas na geometria (sem Qt).**
+- [x] **Q1 — Vagas na geometria (sem Qt).** *Feito (2026-11-29):* `larguras`, `ocupados` (braseiro,
+  quiosque, escada nos dois andares), `sobreposicoes_ok` (também ela × escada no pé e no topo) e `folga`;
+  `faixa()`/`vaga_livre()`. Ela: a postura parada do ponto (a pétala e a xícara ficam de fora: o braço passa
+  por cima dos pets, que estão atrás dela). Os pets: a pose parada mais larga (gata dormindo −38/+35,
+  Pikachu deitado −30/+57). O palco antigo segue sem larguras (o `validar()` dele não confere vagas).
   - `Geometria` ganha `larguras`: ocupante → (esquerda, direita) em base 1920, a partir do centro e da
     pose mais larga do ponto. Os valores saem das folhas por um tool e ficam como números, como os
     pontos.
@@ -105,16 +109,22 @@ As prévias estão em:
   - `validar()` passa a falhar quando, em algum ponto, ela, a gata, o Pikachu e os itens daquele piso
     se sobrepõem, ou ficam a menos de `folga` (V4), fora das exceções.
   - O palco antigo ganha as larguras dele: a fogueira e o pilar viram itens, para valer lá também.
-- [ ] **Q2 — A tabela nova.** `santuario_pontos.PONTOS`/`GATA_PONTOS` e `geometria.PIKACHU_SANTUARIO`
+- [x] **Q2 — A tabela nova.** *Feito (2026-11-29):* como aprovado, mais três acertos de poucos px para a
+  folga de 8 valer com os pets deitados: gata na casa 1562 e no pé da escada 1791, Pikachu na casa 1315; o
+  Pikachu do terminal em 1450 (o da tabela). `--vagas` (e no fim do `--pets` e do `--braseiro`) desenha as
+  faixas em `scratch/santuario-vagas/`. `santuario_pontos.PONTOS`/`GATA_PONTOS` e `geometria.PIKACHU_SANTUARIO`
   com os valores aprovados (V1–V3), mais as prévias `santuario_condessa_check.py`.
   - O `--pets` e o `--braseiro` passam a desenhar as faixas e acusar sobreposição, como o script desta
     proposta.
-- [ ] **Q3 — Pets param só em vaga livre.** No caminho, gata e Pikachu passam na frente ou atrás dos
+- [x] **Q3 — Pets param só em vaga livre.** *Feito (2026-11-29):* `Pikachu._livre` (o ponto dela, o
+  espiar e a entrada) e `Gata._livre` passam por `Geometria.vaga_livre` (itens do piso, ela, e a gata
+  parada para o Pikachu). No caminho, gata e Pikachu passam na frente ou atrás dos
   itens (como hoje). Quando a rota termina, ou quando o Pikachu espia ou pula fora do ponto dela:
   - se o x cair na faixa de um item ou em cima de outro ocupante, ele anda até a borda livre mais
     próxima da faixa;
   - mesma regra para os pontos de espiar (`ESPIA`) e de entrada pela borda.
-- [ ] **Q4 — Testes.** Em `tests/hud/test_santuario_vagas.py`:
+- [x] **Q4 — Testes.** *Feito (2026-11-29):* `tests/hud/test_santuario_vagas.py` (o Pikachu das folhas
+  medidas só pelo `--vagas`: a folha dele fica fora do repo). Em `tests/hud/test_santuario_vagas.py`:
   - `SANTUARIO.validar() == []`;
   - uma geometria com o Pikachu de propósito em cima do braseiro dá erro;
   - um Pikachu e uma gata simulados (rng fixo) nunca terminam parados dentro de uma faixa de item;

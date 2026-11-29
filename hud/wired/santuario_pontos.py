@@ -56,8 +56,9 @@ ESCADA_DEGRAU = 50  # passo vertical dos degraus (≈)
 
 # ---------------------------------------------------------------- pontos: nome → (x do corpo, piso)
 
+#: (vagas, V1, 2026-11-29) a casa sai do lado do braseiro: entre ele e o quiosque (ver ``specs/santuario/VAGAS.md``)
 PONTOS = {
-    "casa": (1300, "baixo"),
+    "casa": (1450, "baixo"),
     "terminal": (1690, "baixo"),  # quiosque x 1630–1745, base em ~984; ela digita de costas para nós
     "parapeito": (930, "baixo"),  # ponta esquerda do guarda-corpo de baixo (poste com vaso em ~870)
     "escada-pe": (ESCADA_X, "baixo"),
@@ -65,12 +66,14 @@ PONTOS = {
     "varanda": (1250, "cima"),  # olhar a lua, chá, pétala
     "braseiro": (1308, "baixo"),  # noite e chá (D4: embaixo); à direita do fogo, olhando para ele (C3)
 }
-#: onde a gata fica quando a Condessa está em cada ponto (x, piso): ao lado, sem encostar no corpo
+#: onde a gata fica quando a Condessa está em cada ponto (x, piso): ao lado, sem encostar no corpo nem nos
+#: itens (vagas, V1–V3): na casa à direita dela; no parapeito à esquerda, na frente do vaso do poste. Na casa
+#: 1562 e no pé da escada 1791 (2 e 6 px além da proposta): dormindo ela vai 38 px à esquerda (folga de 8)
 GATA_PONTOS = {
-    "casa": (1420, "baixo"),
+    "casa": (1562, "baixo"),
     "terminal": (1560, "baixo"),
-    "parapeito": (1060, "baixo"),
-    "escada-pe": (1780, "baixo"),
+    "parapeito": (890, "baixo"),
+    "escada-pe": (1791, "baixo"),
     "escada-topo": (1760, "cima"),
     "varanda": (1120, "cima"),
     "braseiro": (1440, "baixo"),

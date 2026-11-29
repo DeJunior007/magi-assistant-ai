@@ -160,7 +160,20 @@ class Pikachu:
         if b.tipo != "esquerda" or not outros or self.rng.random() < PIKACHU_MESMO_ANDAR:
             return alvo[1], [alvo]
         piso = outros[0] if len(outros) == 1 else self.rng.choice(outros)
-        return piso, [(self.geo.limites[piso][0] + ESPIA, piso)]
+        return piso, [self._livre(self.geo.limites[piso][0] + ESPIA, piso)]
+
+    def _livre(self, x: float, piso: str) -> tuple[float, str]:
+        """(vagas, Q3) onde ele para: ``x`` ou a borda livre mais perto, fora dos itens do piso e de quem já
+        está parado ali (ela; a gata, se estiver sentada no piso e à vista)."""
+        geo, outros = self.geo, []
+        x_dela, piso_dela = self.ator.posicao
+        if piso_dela == piso:
+            outros.append(geo.faixa("ela", x_dela, self.ator.lugar))
+        g = self.gata
+        if (g is not None and getattr(g, "piso", None) == piso and not getattr(g, "andando", False)
+                and getattr(g, "estado", "") != "gato:fora"):
+            outros.append(geo.faixa("gata", g.x))
+        return geo.vaga_livre("pikachu", x, piso, tuple(outros)), piso
 
     def _andar(self, rota: list[tuple[float, str]], ms: float) -> None:
         self._rota = list(rota)
@@ -215,7 +228,7 @@ class Pikachu:
     # -- cérebro
     def _alvo(self) -> tuple[float, str]:
         pp, casa = self.geo.pikachu_pontos, self.geo.casa
-        return pp.get(self.ator.lugar or casa, pp[casa])
+        return self._livre(*pp.get(self.ator.lugar or casa, pp[casa]))
 
     def _cerebro(self, mono: float) -> None:
         ms = mono * 1000.0

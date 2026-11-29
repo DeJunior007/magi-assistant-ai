@@ -135,7 +135,13 @@ class Geometria:
     - ``frentes``: piso → ``Frente`` pintada por cima de quem está nele (vazio = nada na frente);
     - ``balao``: a área livre (x, y, w, h, base 1920) onde o balão de fala acompanha a cabeça dela, com
       ``balao_folga`` entre a cabeça e o balão (``balao_rect``, I5); ``None`` = o balão fixo do palco antigo
-      (``palco.BALAO``)."""
+      (``palco.BALAO``);
+    - ``larguras`` (vagas, Q1): ocupante (``"ela"``, ``"gata"``, ``"pikachu"``) → {ponto: (esquerda, direita)},
+      quanto o sprite opaco vai para cada lado do x dele na pose mais larga do ponto; ``"*"`` vale para os
+      pontos sem entrada (e é a largura do pet parado fora dos pontos). Vazio = sem conferir vagas;
+    - ``ocupados``: item fixo no chão → (x esquerdo, x direito, pisos): a faixa dele, onde nenhum pet para;
+    - ``sobreposicoes_ok``: as exceções declaradas (ponto, ocupante, item), como ela digitando no quiosque;
+    - ``folga``: o vão mínimo entre dois ocupantes (e itens) no mesmo ponto (V4)."""
 
     pisos: Mapping[str, float]
     limites: Mapping[str, tuple[float, float]]
@@ -153,11 +159,18 @@ class Geometria:
     frentes: Mapping[str, Frente] = field(default_factory=dict)
     balao: tuple[float, float, float, float] | None = None
     balao_folga: float = 0.0
+    larguras: Mapping[str, Mapping[str, tuple[float, float]]] = field(default_factory=dict)
+    ocupados: Mapping[str, tuple[float, float, tuple[str, ...]]] = field(default_factory=dict)
+    sobreposicoes_ok: frozenset[tuple[str, str, str]] = frozenset()
+    folga: float = 0.0
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",
-                      "itens", "frentes"):
+                      "itens", "frentes", "ocupados"):
             object.__setattr__(self, campo, _congelar(getattr(self, campo)))
+        object.__setattr__(self, "larguras",
+                           _congelar({n: _congelar(v) for n, v in self.larguras.items()}))
+        object.__setattr__(self, "sobreposicoes_ok", frozenset(self.sobreposicoes_ok))
 
     # -- leituras
     @property
@@ -200,9 +213,73 @@ class Geometria:
             return self.rota(piso_de, alvo)
         return [(b.x, piso_de), (b.x, piso), alvo]
 
+    # -- vagas (Q1, Q3)
+    def faixa(self, ocupante: str, x: float, ponto: str | None = None) -> tuple[float, float]:
+        """A faixa x (base 1920) do sprite opaco de ``ocupante`` com o centro em ``x``: a largura do
+        ``ponto`` (ou a ``"*"``); sem largura declarada, a faixa é o próprio x."""
+        lg = self.larguras.get(ocupante, {})
+        esq, dir_ = lg.get(ponto or "*", lg.get("*", (0.0, 0.0)))
+        return x - esq, x + dir_
+
+    def faixas_ocupadas(self, piso: str) -> list[tuple[str, float, float]]:
+        """Os itens fixos do ``piso``: (nome, x esquerdo, x direito)."""
+        return [(n, lo, hi) for n, (lo, hi, ps) in self.ocupados.items() if piso in ps]
+
+    def vaga_livre(self, ocupante: str, x: float, piso: str,
+                   outros: tuple[tuple[float, float], ...] = ()) -> float:
+        """O x mais perto de ``x`` onde ``ocupante`` (um pet) para sem ficar em cima de um item do ``piso``
+        nem dos ``outros`` (faixas de quem já está parado ali), com ``folga``: se ``x`` cai numa faixa, a
+        borda livre mais próxima dela (dentro dos limites do piso). Sem larguras, ``x`` mesmo."""
+        if ocupante not in self.larguras:
+            return x
+        esq, dir_ = self.larguras[ocupante].get("*", (0.0, 0.0))
+        f = self.folga
+        proibido = sorted((lo - f - dir_, hi + f + esq)
+                          for lo, hi in [(lo, hi) for _, lo, hi in self.faixas_ocupadas(piso)] + list(outros))
+        juntos: list[list[float]] = []
+        for lo, hi in proibido:
+            if juntos and lo <= juntos[-1][1]:
+                juntos[-1][1] = max(juntos[-1][1], hi)
+            else:
+                juntos.append([lo, hi])
+        lim_lo, lim_hi = self.limites.get(piso, (float("-inf"), float("inf")))
+        for lo, hi in juntos:
+            if lo < x < hi:
+                bordas = [v for v in (lo, hi) if lim_lo <= v <= lim_hi]
+                return min(bordas, key=lambda v: abs(v - x)) if bordas else x
+        return x
+
+    def _erros_vagas(self) -> list[str]:
+        """Q1: em cada ponto, ela, a gata, o Pikachu e os itens do piso não se sobrepõem (nem ficam a menos
+        de ``folga``), fora das exceções declaradas."""
+        erros: list[str] = []
+        if not self.larguras:
+            return erros
+        for ponto, (x, piso) in self.pontos.items():
+            quem = [("ela", *self.faixa("ela", x, ponto), piso)]
+            for pet, tabela in (("gata", self.gata_pontos), ("pikachu", self.pikachu_pontos)):
+                if pet in self.larguras and ponto in tabela:
+                    px, pp = tabela[ponto]
+                    quem.append((pet, *self.faixa(pet, px, ponto), pp))
+            itens = [(n, lo, hi, p) for n, (lo, hi, ps) in self.ocupados.items() for p in ps]
+            for i, (n1, a0, a1, p1) in enumerate(quem):
+                for n2, b0, b1, p2 in quem[i + 1:] + itens:
+                    if p1 != p2 or (ponto, n1, n2) in self.sobreposicoes_ok:
+                        continue
+                    vao = max(b0 - a1, a0 - b1)
+                    if vao < self.folga - 1e-6:
+                        erros.append(f"vaga {ponto}: {n1} × {n2} (vão {vao:.1f} < folga {self.folga:.1f})")
+        for ok in self.sobreposicoes_ok:
+            if ok[0] not in self.pontos or ok[2] not in self.ocupados:
+                erros.append(f"sobreposição ok {ok}: ponto ou item")
+        for n, (lo, hi, ps) in self.ocupados.items():
+            if lo >= hi or any(p not in self.pisos for p in ps):
+                erros.append(f"ocupado {n}: faixa {lo:.1f}..{hi:.1f} ou pisos {ps}")
+        return erros
+
     def validar(self) -> list[str]:
-        """Problemas da geometria (vazia = ok): pisos, limites e pontos que não batem."""
-        erros = []
+        """Problemas da geometria (vazia = ok): pisos, limites e pontos que não batem, e as vagas (Q1)."""
+        erros = self._erros_vagas()
         if self.casa not in self.pontos:
             erros.append(f"casa {self.casa!r} não é ponto")
         for tabela in ("pontos", "gata_pontos", "pikachu_pontos"):
@@ -325,6 +402,10 @@ def _santuario() -> Geometria:
         frentes={"cima": Frente("santuario/frente-cima.png", b(fx), b(fy), sp.BASE_K)},
         balao=(b(sp.BALAO_AREA[0]), b(sp.BALAO_AREA[1]), b(sp.BALAO_AREA[2]), b(sp.BALAO_AREA[3])),
         balao_folga=b(sp.BALAO_FOLGA),
+        larguras={n: {p: (b(e), b(d)) for p, (e, d) in v.items()} for n, v in LARGURAS_SANTUARIO.items()},
+        ocupados={n: (b(lo), b(hi), ps) for n, (lo, hi, ps) in OCUPADOS_SANTUARIO.items()},
+        sobreposicoes_ok=SOBREPOSICOES_OK_SANTUARIO,
+        folga=b(FOLGA_VAGAS),
     )
 
 
@@ -334,16 +415,18 @@ ROTINAS_SANTUARIO: Mapping[str, str] = MappingProxyType(
      "cha": "braseiro", "noite": "braseiro"})
 
 #: ajustes da C2 às medidas da M1 (px QHD), vistos nas prévias (``hud/tools/santuario_condessa_check.py``):
-#: no parapeito em x 930 os braços dela caíam no vaso do poste; em 1010 caem no corrimão de madeira (D5)
+#: no parapeito em x 930 os braços dela caíam no vaso do poste; em 1010 caem no corrimão de madeira (D5);
+#: (vagas, 2026-11-29) em 1000, com as mãos ainda no corrimão e 8 px longe da bacia do braseiro
 #: (C4) o pé e o topo da escada: onde ela fica em pé antes/depois da escada, tirados da folha ``escada``
 #: (``meta.magi``: ``dc`` = +30, de costas 30 px à direita do centro da escada; ``dt`` = −22, em pé lá em
 #: cima 22 px à esquerda dele) com k = 1 no QHD: assim o centro da escada da folha cai em ``ESCADA_X``
 AJUSTES_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
-    "parapeito": (1010, "baixo"), "escada-pe": (sp.ESCADA_X + 30, "baixo"),
+    "parapeito": (1000, "baixo"), "escada-pe": (sp.ESCADA_X + 30, "baixo"),
     "escada-topo": (sp.ESCADA_X - 22, "cima")})
 #: (C4) subindo, ela sai de trás do vaso grande da direita (px QHD) antes de parar, se interrompida
 ESCADA_SAIDA_X = 1720
-AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"parapeito": (1150, "baixo")})
+#: (vagas, V2) a gata do parapeito voltou para ``GATA_PONTOS`` (à esquerda dela, 890): nada a ajustar
+AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({})
 
 #: o braseiro: (ponto dela, ponto da gata ao lado), x em px QHD e piso.
 #: Decidido (Pedro, 2026-11-27): andar de baixo, perto da casa (lá em cima ela sumia atrás do guarda-corpo).
@@ -351,12 +434,37 @@ AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"par
 BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["braseiro"],
                                                                    sp.GATA_PONTOS["braseiro"])
 
-#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata. (C5) no pé e no topo
-#: da escada (ela em 1942/1890, a gata em 1780/1760), à esquerda da gata
+#: onde o Pikachu fica (px QHD) quando ela está em cada ponto: do outro lado da gata. (C5) no topo da escada
+#: (ela em 1890, a gata em 1760), à esquerda da gata. (vagas, V1–V3) na casa entre o braseiro e ela; no
+#: parapeito à direita do braseiro; no pé da escada antes do quiosque (entre ele e a escada não cabem dois).
+#: Na casa 1315 (não 1330) e no terminal 1450: deitado ele vai 57 px à direita e precisa dos 8 px de folga
 PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
-    "casa": (1180, "baixo"), "terminal": (1480, "baixo"), "parapeito": (1260, "baixo"),
-    "escada-pe": (1650, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
+    "casa": (1315, "baixo"), "terminal": (1450, "baixo"), "parapeito": (1290, "baixo"),
+    "escada-pe": (1560, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
     "braseiro": (1000, "baixo")})  # (C3) do outro lado do fogo: à direita ficam ela e a gata
+
+#: (vagas, Q1) quanto o sprite opaco vai para a esquerda e para a direita do x de cada um (px QHD), na pose
+#: mais larga do ponto (ela: a postura parada, sem os gestos de passagem; os pets: as poses paradas, pois
+#: deitam e dormem em qualquer ponto); ``"*"`` nos outros pontos (e para o pet parado fora deles). Medido nas folhas por
+#: ``hud/tools/santuario_condessa_check.py --vagas`` (ela: as rotinas do ponto e o idle; a gata sentada,
+#: deitada e dormindo; o Pikachu nas quatro poses paradas)
+LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingProxyType({
+    "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 82)},
+    "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
+    "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)
+})
+#: (vagas, Q1) os itens fixos no chão (px QHD): x esquerdo, x direito e pisos. Nenhum pet para ali
+OCUPADOS_SANTUARIO: Mapping[str, tuple[float, float, tuple[str, ...]]] = MappingProxyType({
+    "braseiro": (sp.BRASEIRO_XY[0], sp.BRASEIRO_XY[0] + sp.BRASEIRO_TAM[0], ("baixo",)),
+    "quiosque": (sp.QUIOSQUE[0], sp.QUIOSQUE[0] + sp.QUIOSQUE[2], ("baixo",)),
+    "escada": (sp.ESCADA_TRILHOS[0][0], sp.ESCADA_TRILHOS[1][1], ("baixo", "cima")),
+})
+#: (vagas) as sobreposições de propósito: ela digitando no quiosque, sentada junto do braseiro, na escada
+SOBREPOSICOES_OK_SANTUARIO = frozenset({
+    ("terminal", "ela", "quiosque"), ("braseiro", "ela", "braseiro"),
+    ("escada-pe", "ela", "escada"), ("escada-topo", "ela", "escada")})
+#: (V4) o vão mínimo entre dois ocupantes do mesmo ponto (px QHD)
+FOLGA_VAGAS = 8
 
 #: (C5) o x (px QHD) da borda esquerda dos pets: ``BORDA_ESQ`` é onde o **corpo** começa a sumir atrás dos
 #: painéis; o pet anda até aqui, com o sprite inteiro já atrás deles (conferido nas prévias da C5)
@@ -397,7 +505,7 @@ def __getattr__(nome: str):
 SANTUARIO: Geometria = _santuario()
 
 # PALCO_PIXEL: via __getattr__ (preguiçosa, importa palco)
-__all__ = ["BORDA_PETS_X", "BRASEIRO_SANTUARIO",
-           "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
+__all__ = ["BORDA_PETS_X", "BRASEIRO_SANTUARIO", "FOLGA_VAGAS", "LARGURAS_SANTUARIO", "OCUPADOS_SANTUARIO",
+           "SOBREPOSICOES_OK_SANTUARIO", "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
            "SANTUARIO", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto", "TrocaBastidor",
            "TrocaEscada", "balao_rect"]

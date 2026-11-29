@@ -219,7 +219,7 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
     assert set(SANT.pontos) == {"casa", "terminal", "parapeito", "varanda", "braseiro", "escada-pe",
                                 "escada-topo"}
     assert SANT.casa == "casa" and SANT.piso_casa == "baixo"
-    assert SANT.pontos["casa"] == (sp.base(1300), "baixo") and SANT.pontos["varanda"][1] == "cima"
+    assert SANT.pontos["casa"] == (sp.base(1450), "baixo") and SANT.pontos["varanda"][1] == "cima"
     assert SANT.troca == TrocaEscada("escada-pe", "escada-topo", frente="cima", degrau=sp.base(50),
                                      saida_x=sp.base(geo_mod.ESCADA_SAIDA_X))
     assert SANT.pontos["escada-pe"][1] == "baixo" and SANT.pontos["escada-topo"][1] == "cima"
@@ -250,9 +250,10 @@ def test_santuario_rotinas_vao_aos_pontos():
 
 
 def test_santuario_braseiro_troca_num_lugar_so(monkeypatch):
-    monkeypatch.setattr(geo_mod, "BRASEIRO_SANTUARIO", ((1500, "baixo"), (1400, "baixo")))
+    # (vagas) a gata à esquerda dela, com a folga das larguras (ela sentada vai 91 px para a esquerda)
+    monkeypatch.setattr(geo_mod, "BRASEIRO_SANTUARIO", ((1500, "baixo"), (1360, "baixo")))
     g = geo_mod._santuario()
-    assert g.pontos["braseiro"] == (1125.0, "baixo") and g.gata_pontos["braseiro"] == (1050.0, "baixo")
+    assert g.pontos["braseiro"] == (1125.0, "baixo") and g.gata_pontos["braseiro"] == (1020.0, "baixo")
     assert g.pikachu_pontos["braseiro"][1] == "baixo" and g.validar() == []
 
 
