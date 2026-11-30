@@ -6,6 +6,8 @@ Design em specs/condessa-acessorios/design.md §3; decisões D1–D12 em APROVAC
 - `escolher(jogo, info, tem_arte, correcao)` desce os níveis: correção local → específico (appid,
   nome como plano B) → LEGO → gênero (tags do SteamSpy antes dos gêneros da loja) → fixos sem loja
   (D3). Sem a arte de um nível, cai no próximo (D12).
+- Emulador rodando Pokémon (``pokemon``/``pokémon`` na ROM ou no nome, sem caixa) → específico
+  `pokemon` (Pokébola no lugar do Pochita, pet Pikachu; APROVACAO 2026-11-29), que vence o JRPG.
 - `Debounce` segura a troca: 5 s para entrar ou trocar, 15 s para sair (D10).
 - `Seletor` junta tudo: dado o estado (jogos abertos, relógio monotônico) devolve `Escolha`
   `(acessorio, pets, cores)` ou None; com dois jogos, vale o mais recente a abrir (D2).
@@ -70,6 +72,7 @@ ACESSORIOS: dict[str, Acessorio] = {a.id: a for a in (
     Acessorio("rdr2", ("gata-bandana",), ("#e8b44a", "#fff3c4"), as_vezes="#c0392b"),
     Acessorio("sonserina", ("coruja",), ("#1a7a3a", "#c8d0d4")),
     Acessorio("lego", ("torre-lego",), ("#d01012", "#f2cd37", "#0057a8", "#237841")),
+    Acessorio("pokemon", ("pikachu",), ("#e3350d", "#fff8e0")),
     # gêneros (arte no repo)
     Acessorio("luta"), Acessorio("fps"), Acessorio("party"), Acessorio("jrpg"), Acessorio("cartas"),
     Acessorio("fazenda"), Acessorio("sobrevivencia"),
@@ -140,7 +143,11 @@ def _niveis(jogo: Jogo, info: Info | None, correcao: str | None) -> Iterable[str
     elif jogo.fonte == "minecraft":
         yield "sobrevivencia"
     elif jogo.fonte == "emulador":
-        yield "jrpg" if jogo.pokemon else "aventura"
+        if jogo.pokemon or "pokemon" in normalizar(jogo.nome):
+            yield "pokemon"   # específico (vence o JRPG); sem a arte dele, cai no JRPG
+            yield "jrpg"
+        else:
+            yield "aventura"
 
 
 def _por_genero(info: Info) -> Iterable[str]:

@@ -87,7 +87,7 @@ Com dois jogos (D2), a integração guarda quando cada um apareceu e passa o mai
    | 11 | `aventura` | gênero Action, Adventure | óculos de aviador |
 
    Exemplos que viram teste: Palworld → `sobrevivencia`; Stardew Valley → `fazenda`.
-5. **Fixos sem loja** (D3): Minecraft → `sobrevivencia`; emulador Pokémon → `jrpg`; outro emulador →
+5. **Fixos sem loja** (D3): Minecraft → `sobrevivencia`; emulador Pokémon → específico `pokemon` (APROVACAO 2026-11-29; sem a arte dele, `jrpg`); outro emulador →
    `aventura`.
 6. Senão, `None`.
 

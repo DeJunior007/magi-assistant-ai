@@ -62,9 +62,30 @@ def test_ordem_do_mais_especifico_e_tags_vencem_generos():
 
 def test_minecraft_e_emuladores():
     assert escolher(Jogo("minecraft", None, "MINECRAFT")) == "sobrevivencia"
-    assert escolher(Jogo("emulador", None, "ryujinx", pokemon=True)) == "jrpg"
+    assert escolher(Jogo("emulador", None, "ryujinx", pokemon=True)) == "pokemon"
     assert escolher(Jogo("emulador", None, "dolphin", pokemon=False)) == "aventura"
     assert escolher(None) is None
+
+
+def test_pokemon_e_especifico_e_vence_o_jrpg():
+    assert ACESSORIOS["pokemon"].pets == ("pikachu",)
+    assert escolher(Jogo("emulador", None, "retroarch:mgba", pokemon=True)) == "pokemon"
+    # pelo nome/título também, com ou sem acento e caixa
+    assert escolher(Jogo("emulador", None, "Pokémon Esmeralda")) == "pokemon"
+    assert escolher(Jogo("emulador", None, "POKEMON-firered")) == "pokemon"
+    # sem a arte do específico, cai no gênero JRPG (D12)
+    poke = Jogo("emulador", None, "ryujinx", pokemon=True)
+    assert escolher(poke, tem_arte=lambda i: i != "pokemon") == "jrpg"
+    # Steam não é emulador: o nome sozinho não liga o específico
+    assert escolher(steam("1", "Pokemon Fan Game")) is None
+
+
+def test_jogos_do_estado_pokemon_vira_especifico():
+    jogos = jogos_do_estado(None, Emulacao("ryujinx", True))
+    assert jogos == [Jogo("emulador", None, "ryujinx", pokemon=True)]
+    s = Seletor(None)
+    s.atualizar(jogos, 0.0)
+    assert s.atualizar(jogos, 5.0) == Escolha("pokemon", ("pikachu",), ACESSORIOS["pokemon"].cores)
 
 
 def test_jogos_do_estado():
@@ -169,8 +190,8 @@ def test_seletor_dois_jogos_vale_o_mais_recente():
     s.atualizar([hl], 0.0)
     assert s.atualizar([hl], 5.0).acessorio == "sonserina"
     assert s.atualizar([hl, poke], 10.0).acessorio == "sonserina"   # a ordem da lista não importa
-    assert s.atualizar([poke, hl], 15.0).acessorio == "jrpg"        # o emulador abriu depois
-    assert s.atualizar([hl], 16.0).acessorio == "jrpg"              # fechou: volta o outro em 5 s
+    assert s.atualizar([poke, hl], 15.0).acessorio == "pokemon"     # o emulador abriu depois
+    assert s.atualizar([hl], 16.0).acessorio == "pokemon"           # fechou: volta o outro em 5 s
     assert s.atualizar([hl], 21.0).acessorio == "sonserina"
 
 
