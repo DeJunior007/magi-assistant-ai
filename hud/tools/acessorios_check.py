@@ -7,8 +7,12 @@ quadros escolhidos, lado a lado, ampliada (vizinho mais próximo).
 
 Sem ``--jogo``: um acessório **sintético** (chapéu = retângulo por vista, com uma aba ``atras`` e um
 lenço no pescoço) gravado numa pasta temporária: nada de arte de jogo no repo. Grava
-``scratch/condessa-acessorios/<tarefa>/prévia.png`` (fora do commit). A magia (``--magia``) e a hora
-entram com a M1.
+``scratch/condessa-acessorios/<tarefa>/prévia.png`` (fora do commit).
+
+``--magia ID [ID ...]`` (M1): em vez das poses, uma tira por id, com a Condessa parada (idle) e o
+acessório entrando com a magia (t = 0…1 s, de 0,1 em 0,1 s) e depois saindo (0…0,8 s), nas cores
+daquele id (``acessorio_magia.cores_de``). A peça é a do ``--jogo`` (ou a sintética); o id só dá as
+cores, ex.: ``--magia witcher cyberpunk rpg pokemon``. ``--gif`` grava também um GIF a 24 quadros/s.
 """
 from __future__ import annotations
 
@@ -62,6 +66,83 @@ def _tag_pos(s: str) -> tuple[str, int]:
     return (tag, int(pos)) if tag and pos.isdigit() else (s, 0)
 
 
+def _quadro_magia(at, mono: float, rotulo: str, caixa: QRect) -> QImage:
+    img = QImage(caixa.width(), caixa.height() + 18, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(QColor("#2a2633"))
+    p = QPainter(img)
+    p.translate(-caixa.x(), 18 - caixa.y())
+    at.tick(mono)
+    at.paint(p, mono)
+    p.resetTransform()
+    p.setPen(QColor("#ffffff"))
+    p.drawText(QRect(2, 1, img.width() - 4, 16), Qt.AlignmentFlag.AlignLeft, rotulo)
+    p.end()
+    return img
+
+
+def _magia(at, id_: str, a) -> Path:
+    """Tiras (e GIF) da magia: entrar e sair, uma por id de cor, a Condessa parada no idle."""
+    from wired import acessorio_magia as mg
+    at.player.tocar("idle", 0.0, pos=0)
+    d = at.rect_dispositivo(1.0)
+    caixa = QRect(d.x() + 20, d.y() - 20, d.width() - 40, 150)   # a cabeça e o peito, com folga em cima
+    tiras, gif = [], []
+    for cor_id in a.magia:
+        cores, av = mg.cores_de(cor_id)
+        linha = []
+
+        def entrar(t0):
+            at.definir_acessorio(None)
+            at.trocar_acessorio(id_, None, t0)
+            at._magia = mg.Magia(True, cores, t0, av, semente=11)   # as cores do id da tira
+
+        def sair(t0):
+            at.trocar_acessorio(None, None, t0)
+            at._magia = mg.Magia(False, cores, t0, av, semente=11)
+
+        entrar(0.0)
+        for i in range(11):
+            linha.append(_quadro_magia(at, i * 0.1, f"{cor_id} entra {i / 10:.1f}s", caixa))
+        sair(10.0)
+        for i in range(9):
+            linha.append(_quadro_magia(at, 10.0 + i * 0.1, f"{cor_id} sai {i / 10:.1f}s", caixa))
+        tiras.append(linha)
+        if a.gif:
+            entrar(20.0)
+            n_e, n_s = round(mg.ENTRAR_S / mg.QUADROS_S), round(mg.SAIR_S / mg.QUADROS_S)
+            for i in range(n_e + 12):
+                gif.append(_quadro_magia(at, 20.0 + i * mg.QUADROS_S, cor_id, caixa))
+            sair(30.0)
+            for i in range(n_s + 12):
+                gif.append(_quadro_magia(at, 30.0 + i * mg.QUADROS_S, cor_id, caixa))
+    z = a.zoom
+    qw, qh = tiras[0][0].width(), tiras[0][0].height()
+    folha = QImage(qw * len(tiras[0]) * z, qh * len(tiras) * z, QImage.Format.Format_ARGB32_Premultiplied)
+    folha.fill(QColor("#1b1822"))
+    p = QPainter(folha)
+    for j, linha in enumerate(tiras):
+        for i, im in enumerate(linha):
+            p.drawImage(QRect(i * qw * z, j * qh * z, qw * z, qh * z), im)
+    p.end()
+    saida = a.saida or RAIZ / "scratch" / "condessa-acessorios" / "m1" / f"magia-{id_}.png"
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    folha.save(str(saida))
+    print(saida)
+    if gif:
+        from PIL import Image
+        quadros = []
+        for im in gif:
+            b = im.convertToFormat(QImage.Format.Format_RGBA8888)
+            pil = Image.frombuffer("RGBA", (b.width(), b.height()), bytes(b.constBits()), "raw", "RGBA",
+                                   b.bytesPerLine(), 1)
+            quadros.append(pil.convert("RGB").resize((b.width() * 3, b.height() * 3), Image.NEAREST))
+        g = saida.with_suffix(".gif")
+        quadros[0].save(g, save_all=True, append_images=quadros[1:], duration=round(mg.QUADROS_S * 1000),
+                        loop=0)
+        print(g)
+    return saida
+
+
 def main(argv: list[str] | None = None) -> Path:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jogo", help="id do acessório (padrão: sintético)")
@@ -69,6 +150,8 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--zoom", type=int, default=2)
     ap.add_argument("--tarefa", default="c1")
     ap.add_argument("--saida", type=Path)
+    ap.add_argument("--magia", nargs="+", help="ids cujas cores a magia usa (tira t = 0…1 s)")
+    ap.add_argument("--gif", action="store_true", help="com --magia: também o GIF (24 quadros/s)")
     a = ap.parse_args(argv)
     _app = QGuiApplication.instance() or QGuiApplication([])  # noqa: F841
 
@@ -82,6 +165,11 @@ def main(argv: list[str] | None = None) -> Path:
         tmp = tempfile.TemporaryDirectory()
         id_, desenhos = "sintetico", ac.Desenhos([sintetico(Path(tmp.name))])
     at = ca.CondessaAtor(diretor=False, relogio=lambda: 0.0, desenhos=desenhos)
+    if a.magia:
+        saida = _magia(at, id_, a)
+        if tmp is not None:
+            tmp.cleanup()
+        return saida
     at.definir_acessorio(id_)
     quadros = []
     for s in a.tags:

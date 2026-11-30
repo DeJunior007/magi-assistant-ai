@@ -51,6 +51,9 @@ vista do quadro (``condessa-ancora.json``) presa à cabeça/pescoço, na mesma e
 (``z: atras``) ou depois (``frente``) do corpo; quadro com âncora ``null`` fica sem; sem a arte
 (``$MAGI_ACESSORIOS_DIR``), nada. As peças entram no desenho comparado pelo ``tick`` e no retângulo
 sujo. ``definir_visual(fn | None)``: recolor do corpo por quadro (``fn(QImage) -> QImage``, cache).
+``trocar_acessorio(id, visual, mono)`` (M1, ``acessorio_magia``): a troca com magia: a peça antiga se
+desfaz em pontilhado (0,8 s), troca acessório e visual, e a nova surge com brilho, faíscas e
+pontilhado (1,0 s), nas cores do acessório; ``MAGI_NO_MAGIA=1`` deixa a troca seca.
 
 **Várias folhas** (2026-11-11): além da oficial, os temas de ``images/condessa/<tema>/`` (``TEMAS``:
 fogueira, costas2, terreno, comer, expr2; ``hud/tools/condessa_temas.py``) entram na mesma folha
@@ -87,8 +90,9 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QRect, QRectF
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import acessorio_magia as magia
 from . import condessa_pontos as pontos
 from . import palco
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos
@@ -492,6 +496,11 @@ class CondessaAtor:
         self._acessorio: str | None = self._acessorio_forcado
         self._visual = None  # fn(QImage) -> QImage
         self._visual_cache: OrderedDict = OrderedDict()
+        # (M1) a magia da troca: a em curso, a troca que espera a saída acabar e o cache do pontilhado
+        self._magia: magia.Magia | None = None
+        self._troca_pendente: tuple | None = None
+        self._magia_mono = 0.0
+        self._pontilhado: OrderedDict = OrderedDict()
 
     # ---------------------------------------------------------------- o que existe
 
@@ -975,6 +984,85 @@ class CondessaAtor:
             self._visual = fn
             self._visual_cache.clear()
 
+    def trocar_acessorio(self, id_: str | None, visual=None, mono: float | None = None) -> None:
+        """(M1) A troca com magia: com acessório antes, ele se desfaz (``SAIR_S``) e só então entram o novo
+        acessório e o ``visual``, surgindo (``ENTRAR_S``); sem antes, entram já surgindo. Sem ``mono`` ou
+        com ``MAGI_NO_MAGIA=1``, a troca é seca. Uma troca no meio da magia termina a anterior na hora."""
+        id_ = id_ or None
+        if self._troca_pendente is not None:   # a saída anterior não acabou: a troca dela vale já
+            self._troca_pendente = None
+        self._magia = None
+        velho = self._acessorio
+        seca = mono is None or os.environ.get("MAGI_NO_MAGIA") == "1"
+        if self._acessorio_forcado is not None:   # prévia fixa: só o visual muda
+            self.definir_visual(visual)
+            return
+        if seca or velho == id_:
+            self.definir_acessorio(id_)
+            self.definir_visual(visual)
+            return
+        if velho is not None:
+            cores, av = magia.cores_de(velho)
+            self._magia = magia.Magia(False, cores, mono, av, semente=hash((velho, round(mono))) & 0xffff)
+            self._troca_pendente = (id_, visual)
+        else:
+            self._entrar(id_, visual, mono)
+
+    def _entrar(self, id_: str | None, visual, mono: float) -> None:
+        self.definir_acessorio(id_)
+        self.definir_visual(visual)
+        if id_ is None:
+            self._magia = None
+            return
+        cores, av = magia.cores_de(id_)
+        self._magia = magia.Magia(True, cores, mono, av, semente=hash((id_, round(mono))) & 0xffff)
+
+    @property
+    def magia(self) -> magia.Magia | None:
+        return self._magia
+
+    def _magia_tick(self, mono: float) -> None:
+        m = self._magia
+        self._magia_mono = mono
+        if m is None or not m.acabou(mono):
+            return
+        if not m.entrando and self._troca_pendente is not None:
+            id_, visual = self._troca_pendente
+            self._troca_pendente = None
+            self._entrar(id_, visual, mono)
+        else:
+            self._magia = None
+
+    def _magia_centro(self) -> tuple[tuple[float, float], float, tuple[int, int]] | None:
+        """(centro da cabeça, raio, alto da cabeça) em px do quadro atual, pela âncora; None sem âncora."""
+        c = self.camada_acessorio if self._ancora_json is not None else None
+        an = None if c is None else c.ancoras.do_indice(self.player.indice)
+        if an is None:
+            return None
+        (hx, hy), (nx, ny) = an.cabeca, an.pescoco
+        raio = max(8.0, 0.5 * ((hx - nx) ** 2 + (hy - ny) ** 2) ** 0.5)
+        return ((hx + nx) / 2, (hy + ny) / 2), raio, (hx, hy)
+
+    def _peca_magica(self, im: QImage, x: int, y: int, mono: float) -> tuple[QImage, int, int] | None:
+        """A peça como a magia mostra no instante: pontilhada, com o contorno (1 px a mais em volta)."""
+        m = self._magia
+        if m is None:
+            return im, x, y
+        nivel, cont = m.nivel(mono), m.contorno(mono)
+        if nivel >= 16 and cont is None:
+            return im, x, y
+        if nivel <= 0 and cont is None:
+            return None
+        chave = (im.cacheKey(), nivel, None if cont is None else cont.rgb(), x % 4, y % 4)
+        c = self._pontilhado
+        r = c.get(chave)
+        if r is None:
+            r = c[chave] = magia.pontilhar(im, nivel, cont, (x, y))
+            if len(c) > 96:
+                c.popitem(last=False)
+        d = 0 if cont is None else 1
+        return r, x - d, y - d
+
     def _recolor(self, chave, img: QImage) -> QImage:
         fn = self._visual
         if fn is None:
@@ -1009,9 +1097,52 @@ class CondessaAtor:
         c = self.camada_acessorio
         return [] if c is None else c.pecas(self.player.indice, self._acessorio)
 
-    def _pecas_dispositivo(self, dst: QRect, k: int) -> list[tuple[QImage, QRect, str]]:
-        return [(im, QRect(dst.x() + x * k, dst.y() + y * k, im.width() * k, im.height() * k), z)
-                for im, x, y, z in self.pecas_visiveis()]
+    def _pecas_dispositivo(self, dst: QRect, k: int, mono: float | None = None
+                           ) -> list[tuple[QImage, QRect, str]]:
+        """As peças no dispositivo; com ``mono`` e magia em curso, como a magia as mostra (pontilhado)."""
+        out = []
+        for im, x, y, z in self.pecas_visiveis():
+            if mono is not None and self._magia is not None:
+                r = self._peca_magica(im, x, y, mono)
+                if r is None:
+                    continue
+                im, x, y = r
+            out.append((im, QRect(dst.x() + x * k, dst.y() + y * k, im.width() * k, im.height() * k), z))
+        return out
+
+    def _pintar_magia(self, p: QPainter, dst: QRect, k: int, mono: float) -> None:
+        """(M1) Estrela, faíscas e o brilho do fecho por cima de tudo, em blocos k×k."""
+        m = self._magia
+        cc = self._magia_centro() if m is not None else None
+        if cc is None:
+            return
+        centro, raio, (hx, hy) = cc
+
+        def px(x, y, tam, cor):
+            p.fillRect(QRect(dst.x() + x * k, dst.y() + y * k, tam * k, tam * k), cor)
+
+        for x, y, tam, cor in m.particulas(mono, centro, raio):
+            px(x, y, tam, cor)
+        e = m.estrela(mono)
+        if e is not None:
+            braco, x_, cor = e
+            for dx, dy in magia.estrela_px(braco, x_):
+                px(hx + dx, hy - 2 + dy, 1, cor)
+        if m.fecho(mono):
+            topo = None
+            for im, x, y, z in self.pecas_visiveis():
+                if z == "atras":
+                    continue
+                a = im.convertToFormat(QImage.Format.Format_ARGB32)
+                for yy in range(a.height()):
+                    xs = [xx for xx in range(a.width()) if a.pixelColor(xx, yy).alpha() > 0]
+                    if xs:
+                        cand = (y + yy, x + xs[len(xs) // 2])
+                        topo = cand if topo is None or cand < topo else topo
+                        break
+            ty, tx = topo if topo is not None else (hy, hx)
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                px(tx + dx, ty - 1 + dy, 1, QColor(magia.BRANCO))
 
     # ---------------------------------------------------------------- palco.Ator
 
@@ -1028,13 +1159,15 @@ class CondessaAtor:
                 p.pose(self._boca)
         finally:
             self._agora_ms = None
+        self._magia_tick(mono)
         visto = self._desenho()
         mudou = visto != self._visto
         self._visto = visto
         r = self._rect_sujo()
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
         self._rect_antes = r
-        return mudou, min(self.player.proximo_ms() / 1000.0, mono + TICK_MAX_S)
+        prazo = mono + (magia.QUADROS_S if self._magia is not None else TICK_MAX_S)
+        return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
         d = self.diretor
@@ -1054,7 +1187,8 @@ class CondessaAtor:
         b = self.boca_visivel()
         acc = tuple((im.cacheKey(), x, y, z) for im, x, y, z in self.pecas_visiveis())
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
-                round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual))
+                round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual),
+                None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)))
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -1065,8 +1199,14 @@ class CondessaAtor:
         s, o = self._escala, self._origem
         d = self.rect_dispositivo(s, o)
         r = d
-        for _im, pr, _z in self._pecas_dispositivo(d, self.escala_inteira(s)):
-            r = r.united(pr)
+        k = self.escala_inteira(s)
+        for _im, pr, _z in self._pecas_dispositivo(d, k):
+            r = r.united(pr.adjusted(-k, -k, k, k))   # o contorno da magia passa 1 px
+        cc = self._magia_centro() if self._magia is not None else None
+        if cc is not None:   # (M1) faíscas e estrela: a caixa da magia em volta da cabeça
+            x0, y0, x1, y1 = self._magia.caixa(cc[0], cc[1])
+            y0 = min(y0, cc[2][1] - 8)
+            r = r.united(QRect(d.x() + x0 * k, d.y() + y0 * k, (x1 - x0 + 1) * k, (y1 - y0 + 1) * k))
         return pontos.rect_base(r, s, o)
 
     def rects(self) -> list[QRectF]:
@@ -1083,7 +1223,7 @@ class CondessaAtor:
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         k = dst.width() // max(1, img.width())
-        pecas = self._pecas_dispositivo(dst, k)
+        pecas = self._pecas_dispositivo(dst, k, mono)
         for im, r, z in pecas:  # (C1) o que fica atrás do corpo: a aba do chapéu de costas, o cachecol
             if z == "atras":
                 p.drawImage(r, im)
@@ -1099,6 +1239,8 @@ class CondessaAtor:
         for im, r, z in pecas:  # (C1) e o que fica na frente (o chapéu sobre o cabelo, o medalhão)
             if z != "atras":
                 p.drawImage(r, im)
+        if self._magia is not None:   # (M1) a magia por cima do corpo e das peças
+            self._pintar_magia(p, dst, k, mono)
         # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela
         pontos.pintar_frente(p, self.geo, self.piso_frente, dst, s, self._origem)
         p.restore()

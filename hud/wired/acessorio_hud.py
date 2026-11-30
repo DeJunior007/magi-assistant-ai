@@ -14,7 +14,10 @@ ficam para os P*: o Pikachu do emulador já tem o caminho próprio, ``set_emulac
 - ``MAGI_NO_ACESSORIOS=1``: nada (nem regra, nem visual). ``MAGI_ACESSORIO=<id>``: fixa o id desde já,
   sem jogo aberto (prévias; o ator já fixa a camada, isto fixa o visual), ex.: ``MAGI_ACESSORIO=pokemon``.
 - A loja da Steam (``acessorio_loja.Loja``, cache em disco + rede) só é montada no primeiro appid.
-- TODO(M1): a magia na troca (``acessorio_magia``, design §5) ainda não existe; hoje a troca é seca.
+- **Magia (M1):** a troca vai por ``ator.trocar_acessorio(id, visual, mono)`` (``acessorio_magia``,
+  design §5): a peça antiga se desfaz, a nova surge com brilho e faíscas nas cores do acessório
+  (``pokemon``: vermelho, branco e às vezes o amarelo de choque). Na partida (``MAGI_ACESSORIO``) e num
+  ator sem ``trocar_acessorio``, a troca é seca.
 """
 from __future__ import annotations
 
@@ -92,7 +95,7 @@ class Acessorios:
         if self.desligado:
             return None
         self.escolha = self.seletor.atualizar(jogos_do_estado(steam, emulacao), mono)
-        self._aplicar(self.forcado or (self.escolha.acessorio if self.escolha else None))
+        self._aplicar(self.forcado or (self.escolha.acessorio if self.escolha else None), mono)
         return self.escolha
 
     def _visual(self, id_: str | None):
@@ -103,14 +106,17 @@ class Acessorios:
             self._fns[id_] = v[1]()
         return self._fns[id_]
 
-    def _aplicar(self, id_: str | None) -> None:
+    def _aplicar(self, id_: str | None, mono: float | None = None) -> None:
         if id_ == self.aplicado or self.ator is None:
             return
         log.info("acessorios: %s → %s", self.aplicado, id_)
         self.aplicado = id_
+        trocar = getattr(self.ator, "trocar_acessorio", None)
+        if trocar is not None:
+            trocar(id_, self._visual(id_), mono)
+            return
         self.ator.definir_acessorio(id_)
         self.ator.definir_visual(self._visual(id_))
-        # TODO(M1): magia de entrada/saída (cores de ACESSORIOS[id_].cores) quando acessorio_magia existir
 
 
 __all__ = ["VISUAIS", "Acessorios"]

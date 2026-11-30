@@ -96,12 +96,18 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
     variante `dormindo` (D5), vista `costas` (D4), caixa suja; `MAGI_NO_ACESSORIOS`, `MAGI_ACESSORIO`.
   - **Pronto:** com um desenho sintético por vista, a peça fica na âncora (±1 px) em todos os quadros;
     some nos `null`; sem acessório nada muda (teste de pixels contra a tela de hoje).
-- [ ] **M1 — Efeito de magia.** *Depende de:* C1.
+- [x] **M1 — Efeito de magia.** *Depende de:* C1.
   - **Escreve:** `hud/wired/acessorio_magia.py`, `tests/hud/test_acessorios_magia.py`.
   - **O que faz:** design §5: brilho, faíscas, pontilhado Bayer + alfa, fecho; o inverso para sair; cores
     por acessório (D11); caixa suja só da magia; não toca na rotina.
   - **Pronto:** tira de quadros (t = 0…1 s) na prévia para 3 paletas (Witcher, Cyberpunk, gênero);
     custo ≤ 1,2 s de repintura limitada à caixa.
+  - **Feito (2026-11-30):** `acessorio_magia.Magia` (linha do tempo, Bayer, faíscas, estrela, fecho) e
+    `CondessaAtor.trocar_acessorio` (sai 0,8 s → troca acessório e visual → entra 1,0 s; 24 quadros/s só
+    durante a magia; caixa suja com as faíscas); `Acessorios` troca por ela; `MAGI_NO_MAGIA=1` seca.
+    Pokémon: vermelho, branco e 1 faísca em 4 amarela (aprovado). Prévia:
+    `acessorios_check.py --jogo pokemon --magia pokemon witcher cyberpunk rpg --gif`.
+
 - [ ] **V1 — Vagas novas.** *Depende de:* `VAGAS.md` aprovado (Q1).
   - **Escreve:** `specs/santuario/VAGAS.md` (seção dos acessórios), `hud/wired/santuario_pontos.py`
     (`POLEIROS`, vagas do lobo, torre LEGO como `ocupado`), testes de `validar()`.
