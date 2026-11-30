@@ -1020,7 +1020,8 @@ class HUD(QWidget):
         self.fpsrc = FpsSource(FPS_DIR)
         self.spec = system_info(self.sensors.gpu_dev)
         self.pads = controllers()
-        self.steam_game = steam_game()
+        self.steam_app = steam_app()       # (appid, nome) para os acessórios da Condessa (I1)
+        self.steam_game = self.steam_app[1] if self.steam_app else None
         self.fpsrc.java_ok = self.steam_game == MINECRAFT
         self.emulacao = emulacao_atual()   # emulador Nintendo aberto: o Pikachu no palco
         self.hist = {k: deque([0.0] * HISTORY, maxlen=HISTORY) for k in ("fps", "gpu", "cpu")}
@@ -1128,6 +1129,7 @@ class HUD(QWidget):
         d = self.sensors.data
         self.wired.poll(d, self.fpsrc.fps, self.steam_game or self.fpsrc.name)
         self.wired.set_emulacao(self.emulacao)
+        self.wired.set_jogo(self.steam_app, self.emulacao)   # I1: acessório da Condessa pelo jogo
         self.wired_refresh()
 
     def wired_refresh(self, detail=False):
@@ -1465,7 +1467,8 @@ class HUD(QWidget):
         self.sample_count += 1
         if self.sample_count % 4 == 0:
             self.pads = controllers()
-            self.steam_game = steam_game()
+            self.steam_app = steam_app()
+            self.steam_game = self.steam_app[1] if self.steam_app else None
             self.fpsrc.java_ok = self.steam_game == MINECRAFT
             self.emulacao = emulacao_atual()
         if self.detail:

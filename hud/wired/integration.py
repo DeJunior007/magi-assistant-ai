@@ -19,7 +19,7 @@ from collections import deque
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QPainter
 
-from . import condessa_ator, condessa_estado, geometria, kit, tela_santuario
+from . import acessorio_hud, condessa_ator, condessa_estado, geometria, kit, tela_santuario
 from . import data as _data
 from .data import (
     ClaudeStats,
@@ -269,6 +269,8 @@ class WiredUI:
         self.led_rgb: str | None = None
         self._game: str | None = None
         self._emulacao = None  # emulador.Emulacao aberto (o Pikachu no palco); None = nenhum
+        # (I1 condessa-acessorios) jogo aberto → acessório e visual da Condessa; MAGI_NO_ACESSORIOS=1 desliga
+        self.acessorios = acessorio_hud.Acessorios(condessa) if condessa is not None else None
         self.pikachu_rotina = PikachuRotina()
         self._pk_elemento = None  # o Pikachu do palco (False = não há)
         self._pk_chegou_em: float | None = None
@@ -344,6 +346,18 @@ class WiredUI:
             self._track = key
 
     # ---------------------------------------------------------------- o Pikachu (acordo 2026-11-26)
+
+    def set_jogo(self, steam, emulacao, mono: float | None = None):
+        """(I1) ``steam``: ``gamerhud.steam_app()`` (``(appid, nome)``, ``(None, MINECRAFT)`` ou None);
+        ``emulacao``: a do ``set_emulacao``. Passa pelo seletor (debounce) e aplica no ator; a ``Escolha``."""
+        if self.acessorios is None:
+            return None
+        try:
+            return self.acessorios.atualizar(steam, emulacao, time.monotonic() if mono is None else mono)
+        except Exception:  # noqa: BLE001 - acessório quebrado não derruba o HUD
+            import logging
+            logging.getLogger(__name__).exception("acessorios: falhou ao atualizar")
+            return None
 
     def set_emulacao(self, e, mono: float | None = None, wall: float | None = None) -> None:
         """Emulador Nintendo aberto (``emulador.Emulacao``) ou None. O Pikachu do palco lê do ator; o que a
