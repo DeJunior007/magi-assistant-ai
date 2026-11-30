@@ -139,7 +139,13 @@ Cada A* tem duas etapas:
 - [ ] **A8 — Torre LEGO.** *Depende de:* A7, V1. Item de chão na vaga da D8: cresce uma peça a cada ~10 min
   de jogo (máx. 8), cada peça cai e encaixa (3 quadros); some com a magia quando o jogo fecha. Fora do repo.
 
+## Pokémon (prioridade)
+
+Estado, correções em andamento e passos PK1–PK4: **`ESTADO-2026-11-30.md`** (ler primeiro).
+
 ## Pets (P*)
+
+> **Movidos para `specs/condessa-pets/`** (2026-11-30), para outra sessão. O texto abaixo é o ponto de partida.
 
 Cada P* tem três etapas, nesta ordem:
 1. **Portão:** a aprovação do Pedro do protótipo do pet na pasta de aprovação fora do repo (F0).
