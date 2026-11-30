@@ -140,10 +140,18 @@ continua fazendo tudo o que faz hoje, com o acessório acompanhando a cabeça em
   da cabeça conforme o desenho, com o mesmo espelho e o mesmo deslocamento do quadro.
 - **R8 — Magia.** QUANDO o acessório entrar, o HUD DEVE tocar a magia (brilho → partículas → fade-in) nas
   cores dele; QUANDO sair, a mesma ao contrário. A magia NÃO DEVE interromper a rotina dela.
+- **R8.1 — Nada seco (Pedro, 2026-11-30).** TODA alteração na aparência dela (peça, visual/recolor da
+  roupa, troca do Pochita pela Pokébola, e as que vierem) DEVE ter animação para aparecer, mudar ou sair.
+  A roupa e a Pokébola DEVEM surgir pela mesma magia da peça. Só a partida do HUD (o acessório já valendo
+  ao abrir) e `MAGI_NO_MAGIA=1` trocam sem animação.
+- **R8.2 — O "tcham".** QUANDO a entrada terminar, o HUD DEVE tocar um fecho visível (o "tcham") que deixe
+  claro que o item foi carregado (design §5.1).
 - **R9 — Arte de fora.** A arte dos jogos específicos e do LEGO (acessórios e pets) DEVE ser lida de
   `MAGI_ACESSORIOS_DIR`. SE faltar, ENTÃO vale a D12.
 - **R10 — Pets.** QUANDO o acessório tiver pet, o HUD DEVE criar o pet (pousado, flutuante ou de chão) e
-  retirá-lo, com a entrada/saída dele, quando o acessório sair. O pet de chão DEVE respeitar as vagas do
+  retirá-lo, com a entrada/saída dele, quando o acessório sair. **Por enquanto (Pedro, 2026-11-30), todo pet
+  chega andando para a vista e sai andando, como o Pikachu faz** (os voos e a torre crescendo ficam para
+  depois). O pet de chão DEVE respeitar as vagas do
   `VAGAS.md` (`Geometria.validar()`).
 - **R11 — Vivos.** A lanterna DEVE acender pelo peso da noite; o LED DEVE ter a cor de `cor_humor`; as
   pontas do hachimaki DEVEM seguir o `Vento` do `vivo_tecnica`; os olhos do lobo DEVEM brilhar pelo peso

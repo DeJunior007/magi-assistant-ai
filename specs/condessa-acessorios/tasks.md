@@ -108,6 +108,21 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
     Pokémon: vermelho, branco e 1 faísca em 4 amarela (aprovado). Prévia:
     `acessorios_check.py --jogo pokemon --magia pokemon witcher cyberpunk rpg --gif`.
 
+- [ ] **M2 — Magia v2: roupa e Pokébola animadas, mais lenta, com "tcham".** *Depende de:* M1, aprovação
+  da §5.1 do design (Pedro).
+  - **Escreve:** `hud/wired/acessorio_magia.py` (Bayer 8×8, tempos novos, `pontilhar_visual`, o tcham),
+    `hud/wired/condessa_ator.py` (visual de antes/depois na magia, pontos dos itens), `hud/wired/visual_pokebola.py`
+    (expor onde a bola foi colada), testes em `tests/hud/test_acessorios_magia.py`.
+  - **O que faz:** design §5.1: R8.1 (nada seco: a roupa e a Pokébola surgem por pontilhado) e R8.2 (tcham:
+    clarão, estouro de 8 faíscas, piscada em cada item novo); 1,8 s / 1,2 s a 30 quadros/s.
+  - **Pronto:** GIF `acessorios_check.py --jogo pokemon --magia pokemon --gif` com o casaco, a Pokébola e o
+    boné surgindo e o tcham; o Pedro aprova vendo o GIF e no HUD.
+- [ ] **RC1 — Correção de cores dos quadros dela (prioridade do Pedro).** Roupa coerente em todas as
+  animações: bota × meia-calça, bordado do vestido que some. Relatório por material contra o idle, depois a
+  correção na arte (fora do repo) e a folha nova.
+- [ ] **RQ1 — Quadros que perdem acessório ou textura.** A perna na escada; a âncora `null` em
+  `escada:chegar-topo` e `escada:descer-escada` (30 quadros: o boné some); o boné na vista `deitada`.
+
 - [ ] **V1 — Vagas novas.** *Depende de:* `VAGAS.md` aprovado (Q1).
   - **Escreve:** `specs/santuario/VAGAS.md` (seção dos acessórios), `hud/wired/santuario_pontos.py`
     (`POLEIROS`, vagas do lobo, torre LEGO como `ocupado`), testes de `validar()`.

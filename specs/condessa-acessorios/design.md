@@ -185,7 +185,44 @@ Cores (D11; os hex finais são acertados na arte, contra a paleta dela):
 | gêneros | dourado ≈ #ffd36b | branco ≈ #fff8e0 | — |
 | narrativa | dourado | a cor do humor (`cor_humor`) | — |
 
+### 5.1 Magia v2 (M2; retorno do Pedro em 2026-11-30, proposta a aprovar)
+
+**Regra (R8.1):** nada muda seco. A magia cobre a **peça**, o **visual** (a roupa do recolor, a Pokébola no
+lugar do Pochita) e o que vier; a saída desfaz tudo ao contrário.
+
+**Mais lenta e com mais quadros:** entrar **1,8 s**, sair **1,2 s**, a **30 quadros/s** (hoje 1,0 s / 0,8 s
+a 24). O pontilhado passa de 16 para **32 passos** (Bayer 8×8), então cada degrau dura ~1 quadro.
+
+| fase | t (entrar) | o que se vê |
+|---|---|---|
+| brilho | 0–0,35 s | a estrela de 4 pontas (igual, mais devagar) |
+| faíscas | 0,15–1,2 s | as 14 faíscas em espiral, subindo |
+| roupa | 0,35–1,0 s | **o visual surge por pontilhado**: em cada pixel que muda entre o quadro de antes e o de depois (casaco verde → azul, Pochita → Pokébola), o de depois aparece no Bayer 8×8; os pixels que mudam ganham um contorno de 1 px na cor 1 enquanto surgem |
+| peça | 0,6–1,35 s | o boné surge por pontilhado, com o contorno (igual à M1) |
+| **tcham** | 1,35–1,8 s | ver abaixo |
+
+**O "tcham" (R8.2)**, em 0,45 s:
+1. **Clarão (2 quadros):** tudo o que é novo (a peça e os pixels que mudaram na roupa) pisca **branco** e
+   volta; é o "carregou".
+2. **Estouro:** 8 faíscas saem do alto da cabeça em raio (as 4 retas e as 4 diagonais), rápidas, nas cores
+   do acessório, perdendo o brilho até sumir (~10 px).
+3. **Piscadas nos itens:** uma estrelinha de 4 pontas (braço 2) pisca no ponto mais alto de **cada item
+   novo**: no topo do boné e na Pokébola (no botão dela), uma depois da outra (0,1 s de intervalo).
+
+Sair: o inverso de roupa e peça, as faíscas subindo e sumindo, sem tcham. Uma troca no meio de outra
+termina a anterior na hora (como na M1).
+
+**Como (código):** o ator guarda o visual de antes e o de depois durante a magia; no quadro atual, monta
+as duas versões (cache por quadro), acha os pixels que diferem e compõe pelo limiar do Bayer
+(`acessorio_magia.pontilhar_visual(antes, depois, nivel)`); o resto da M1 (peça, faíscas, caixa suja)
+continua. O "ponto do item" da Pokébola vem do `visual_pokebola` (a caixa onde a bola foi colada no
+quadro).
+
 ## 6. Pets do jogo
+
+**Por enquanto (Pedro, 2026-11-30): todo pet chega andando para a vista e sai andando, como o Pikachu
+(`pikachu.py`)**; os voos, os poleiros e a torre crescendo da tabela abaixo ficam para depois. O Pedro tem
+sprites de animação do Pikachu (em Downloads) para quando os pets forem refeitos.
 
 Todos seguem o fluxo das folhas da Condessa e da gata (folhas 2×2 em 2K no Nano Banana a partir do
 protótipo aprovado → grade e paleta → limpeza → peças rígidas → folha + json), lidos de

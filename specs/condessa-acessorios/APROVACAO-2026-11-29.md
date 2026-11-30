@@ -61,3 +61,22 @@ Descartados (pasta `descartado/` da aprovação): 01 visor, 02b medalhão maior,
 - **Magia do RPG (49–52):** fica como está, **só referência**; as animações de magia são feitas por código.
 - **Pokémon:** o protótipo da Pokébola no lugar do Pochita + boné de treinador ainda vai ser gerado
   (ele não viu o boné ainda).
+
+## Retorno da M1 e regra das animações (2026-11-30, manhã)
+
+Depois de ver a magia da M1 (`scratch/condessa-acessorios/m1/magia-pokemon.gif`): "bem legal, mas":
+
+- **A roupa e a Pokébola também têm de ter animação de aparecer**, não só o boné (hoje o casaco e a
+  Pokébola trocam secos no começo da magia).
+- A animação **pode ser um pouco mais lenta, com mais quadros**.
+- **Tem de ter um "tcham" no final**, para ver que o item foi carregado.
+- **Regra geral: toda e qualquer alteração na aparência dela tem animação para aparecer ou mudar** (peça,
+  roupa/recolor, Pochita → Pokébola, e o que vier: Rebecca, Witcher, acessórios dos gêneros). Nada seco.
+- **Os pets, por enquanto, chegam andando para a vista, como o Pikachu já faz.**
+
+Antes disso, na mesma manhã: boné do 72 aprovado nas 4 vistas (das folhas só se aproveita o acessório; a
+Condessa delas sai distorcida), Pokébola com o botão virado para baixo e à esquerda, cores da magia do
+Pokémon = vermelho, branco e às vezes amarelo de choque. E o **retrabalho dos quadros** dela (correção de
+cores para a roupa ficar coerente em todas as animações: bota × meia-calça, bordado do vestido; e quadros
+que perdem acessório ou textura, a perna na escada) entra na fila, com a correção de cores como prioridade.
+
