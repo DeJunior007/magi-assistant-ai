@@ -144,4 +144,5 @@ def test_ator_de_verdade_casaco_azul_e_pochita(tmp_path):
     acc2.atualizar(None, POKE, 0.0)
     acc2.atualizar(None, POKE, 5.0)
     com_bola = _quadro(ator)
-    assert ((com_bola[..., :3] == (0xE3, 0x35, 0x0D)).all(-1)).sum() == 144
+    # o 12×12 ampliado para o lado mínimo: o apagado do idle tem 16 px de largura → 16 + 2
+    assert ((com_bola[..., :3] == (0xE3, 0x35, 0x0D)).all(-1)).sum() == 18 * 18

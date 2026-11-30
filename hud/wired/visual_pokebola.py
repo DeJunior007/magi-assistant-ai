@@ -7,24 +7,33 @@
    vizinhos) com ``PX_MIN``…``PX_MAX`` px, mais os pedacinhos a ≤ 2 px da caixa dele (pernas soltas no
    sentar). Quadro sem o Pochita (costas, comer, deitada, só 6 px à vista): nada muda.
 2. **Apaga o Pochita**: o laranja, o contorno e o olho (o laranja dilatado ``APAGAR_R`` px, com os
-   buracos fechados) e a serra (cinza-azulada, ligada a ele, nas linhas dele). A escolha: cada pixel
+   buracos fechados), a serra (cinza-azulada, ligada a ele, nas linhas dele) e o contorno vinho que
+   ainda encosta nisso (o da língua, a 2 px do laranja). A escolha: cada pixel
    apagado **recebe a cor do vizinho do corpo** (de fora para dentro, em camadas; o de cima/baixo antes
    do lado, porque o vestido tem pregas verticais), e só vira transparente quando os vizinhos são todos
    transparentes (Pochita na borda da silhueta). Deixar tudo transparente abriria um buraco no vestido
    em volta da bola; a cor vizinha fica limpa porque o anel que sobra fora da bola é de 1–2 px e
    continua as pregas.
-3. **Cola a Pokébola** centrada na caixa do laranja, quadrada, com o lado da caixa (o maior lado),
-   ampliada/reduzida por vizinho mais próximo (pixel art). O vermelho de uma Pokébola cai na família
-   laranja: a fn vale para os quadros originais (o cache do ator), não para um quadro já trocado.
+3. **Cola a Pokébola de frente, pendurada na corrente** (protótipo 68, revisão 2026-11-30: "fora de
+   ângulo e menor do que deveria"). O lado mínimo é o maior lado da caixa apagada + ``MARGEM``; o
+   centro horizontal é o da caixa e o topo da bola fica no topo do que foi apagado (onde a corrente
+   encontra o Pochita), subindo até ``SUBIR_MAX`` px pela corrente quando o alto estreito do círculo
+   não cobre os cantos de cima. Vale o **menor tamanho** cuja parte opaca cobre todos os pixels
+   apagados (``posicionar``): primeiro os arquivos do tamanho certo, depois o maior ampliado por vizinho
+   mais próximo (até lado mínimo + ``ESCALAR_ATE``). Assim nada do Pochita sobra fora da bola. O
+   vermelho de uma Pokébola cai na família laranja: a fn vale para os quadros originais (o cache do
+   ator), não para um quadro já trocado.
 
 O sprite é arte de IP de terceiros e fica **fora do repo**: ``<$MAGI_ACESSORIOS_DIR>/pokemon/pokebola.png``
-(padrão ``~/.local/share/magi/acessorios/pokemon/``). Enquanto a arte aprovada não existe, o placeholder
-sai de ``hud/tools/pokebola_placeholder.py``. Sem o arquivo, ``disponivel()`` é falso e a fn devolve o
-quadro como veio.
+(padrão ``~/.local/share/magi/acessorios/pokemon/``), mais os outros tamanhos ao lado como
+``pokebola-<lado>.png`` (ex.: ``pokebola-16.png``, ``pokebola-20.png``). Enquanto a arte aprovada não
+existe, o placeholder sai de ``hud/tools/pokebola_placeholder.py``. Sem o arquivo, ``disponivel()`` é
+falso e a fn devolve o quadro como veio.
 """
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +50,9 @@ PX_MAX = 400      # mais que isto é outra coisa laranja (o fogo tem ~190 px num
 JUNTAR = 2        # pedacinho laranja a até 2 px da caixa do maior entra junto
 APAGAR_R = 1      # o contorno do Pochita tem 1 px
 SERRA_R = 3       # a serra (cinza-azulada) sai até 3 px do laranja, na altura dele
+MARGEM = 2        # lado mínimo da bola = maior lado da caixa apagada + 2 (o contorno dela por fora)
+SUBIR_MAX = 4     # a bola sobe até 4 px pela corrente (o alto do círculo é estreito para os cantos)
+ESCALAR_ATE = 8   # sem arquivo do tamanho, o maior sprite ampliado até lado mínimo + 8
 _FMT = QImage.Format.Format_RGBA8888
 
 
@@ -51,6 +63,16 @@ def caminho() -> Path:
 
 def disponivel(arquivo: Path | None = None) -> bool:
     return (arquivo or caminho()).is_file()
+
+
+def arquivos(arquivo: Path | None = None) -> list[Path]:
+    """O sprite principal e os outros tamanhos ao lado (``<nome>-<lado>.png``; ``-v1``/``-v2`` não)."""
+    arquivo = arquivo or caminho()
+    if not arquivo.is_file():
+        return []
+    padrao = re.compile(rf"{re.escape(arquivo.stem)}-\d+{re.escape(arquivo.suffix)}")
+    outros = sorted(p for p in arquivo.parent.iterdir() if padrao.fullmatch(p.name) and p.is_file())
+    return [arquivo, *outros]
 
 
 # ---------------------------------------------------------------- cor (família laranja da paleta)
@@ -154,7 +176,13 @@ def mascara_apagar(a: np.ndarray, m: np.ndarray) -> np.ndarray:
     for c in _componentes(serra):
         if _dilatar(base, 1)[c[:, 0], c[:, 1]].any():
             base[c[:, 0], c[:, 1]] = True
-    return base
+    # o contorno vinho que ainda encosta (4 vizinhos) no apagado, nas linhas dele: o da língua (rosa, fora
+    # do laranja) fica a 2 px; o casaco (verde-escuro) e as pregas (cinza) não são vinho
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    vinho = (a[..., 3] > 0) & (rgb.max(-1) < 100) & (r >= g + 15) & (r >= b)
+    p = np.pad(base, 1)
+    encosta = p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+    return base | (encosta & vinho & linhas)
 
 
 # ---------------------------------------------------------------- apagar e colar
@@ -194,12 +222,50 @@ def apagar(a: np.ndarray, m: np.ndarray) -> np.ndarray:
     return a
 
 
-def colar(a: np.ndarray, sprite: np.ndarray, caixa: tuple[int, int, int, int]) -> np.ndarray:
-    """``sprite`` RGBA já no tamanho, centrado na ``caixa`` (alfa por cima, recortado no quadro)."""
-    x0, y0, x1, y1 = caixa
+def _ampliar(sprite: np.ndarray, lado: int) -> np.ndarray:
+    """Vizinho mais próximo (pixel art) para ``lado``×``lado``."""
+    iy = np.arange(lado) * sprite.shape[0] // lado
+    ix = np.arange(lado) * sprite.shape[1] // lado
+    return sprite[iy][:, ix]
+
+
+def _candidatas(bolas: list[np.ndarray], minimo: int) -> list[np.ndarray]:
+    """Os sprites com lado ≥ ``minimo`` (do menor ao maior), depois o maior ampliado até
+    ``minimo + ESCALAR_ATE``."""
+    bolas = sorted(bolas, key=lambda b: b.shape[0])
+    out = [b for b in bolas if b.shape[0] >= minimo]
+    maior = bolas[-1]
+    lados = range(max(minimo, maior.shape[0] + 1), minimo + ESCALAR_ATE + 1)
+    out += [_ampliar(maior, lado) for lado in lados]
+    return out
+
+
+def posicionar(apagado: np.ndarray, bolas: list[np.ndarray]) -> tuple[np.ndarray, int, int]:
+    """(sprite, x, y do canto) da bola que cobre ``apagado`` com a parte opaca: a menor que cobre, centrada
+    na horizontal, com o topo no topo do apagado (a corrente) e subindo até ``SUBIR_MAX`` px. Nenhuma
+    cobre (não acontece nas folhas de 2026-11): a maior, centrada na caixa."""
+    ys, xs = np.nonzero(apagado)
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+    cands = _candidatas(bolas, max(x1 - x0 + 1, y1 - y0 + 1) + MARGEM)
+    for sprite in cands:
+        lado = sprite.shape[0]
+        opaco = sprite[..., 3] > 0
+        ox = (x0 + x1 + 1 - lado) // 2
+        for subir in range(SUBIR_MAX + 1):
+            oy = y0 - subir
+            sy, sx = ys - oy, xs - ox
+            if (sy >= 0).all() and (sy < lado).all() and (sx >= 0).all() and (sx < lado).all() \
+                    and opaco[sy, sx].all():
+                return sprite, ox, oy
+    sprite = cands[-1]
+    lado = sprite.shape[0]
+    log.debug("pokébola: nenhum tamanho cobre a caixa %s; a maior (%d) centrada", (x0, y0, x1, y1), lado)
+    return sprite, (x0 + x1 + 1 - lado) // 2, (y0 + y1 + 1 - lado) // 2
+
+
+def colar(a: np.ndarray, sprite: np.ndarray, ox: int, oy: int) -> np.ndarray:
+    """``sprite`` RGBA com o canto em (``ox``, ``oy``) (alfa por cima, recortado no quadro)."""
     h, w = sprite.shape[:2]
-    ox = (x0 + x1 + 1 - w) // 2
-    oy = (y0 + y1 + 1 - h) // 2
     H, W = a.shape[:2]
     sx0, sy0 = max(0, -ox), max(0, -oy)
     dx0, dy0 = max(0, ox), max(0, oy)
@@ -232,36 +298,47 @@ def _qimage(a: np.ndarray, fmt: QImage.Format) -> QImage:
     return QImage(np.ascontiguousarray(a).tobytes(), w, h, w * 4, _FMT).copy().convertToFormat(fmt)
 
 
-def trocar(a: np.ndarray, bola: QImage) -> np.ndarray | None:
-    """O quadro RGBA com a Pokébola no lugar do Pochita, ou None quando ele não está à vista."""
+def trocar(a: np.ndarray, bolas: list[np.ndarray]) -> np.ndarray | None:
+    """O quadro RGBA com a Pokébola no lugar do Pochita (``bolas``: os sprites RGBA quadrados, um por
+    tamanho), ou None quando ele não está à vista."""
     achado = achar_pochita(a)
     if achado is None:
         return None
-    m, caixa = achado
-    x0, y0, x1, y1 = caixa
-    lado = max(x1 - x0 + 1, y1 - y0 + 1)
-    apagado = apagar(a, mascara_apagar(a, m))
-    sprite = bola if bola.width() == lado and bola.height() == lado else bola.scaled(
-        lado, lado, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
-    return colar(apagado, _np(sprite), caixa)
+    m = mascara_apagar(a, achado[0])
+    sprite, ox, oy = posicionar(m, bolas)
+    return colar(apagar(a, m), sprite, ox, oy)
+
+
+def _carregar(arquivo: Path) -> list[np.ndarray]:
+    bolas = []
+    for p in arquivos(arquivo):
+        im = QImage(str(p))
+        if im.isNull():
+            continue
+        if im.width() != im.height():   # quadrada: a escolha do tamanho mede um lado só
+            lado = max(im.width(), im.height())
+            im = im.scaled(lado, lado, Qt.AspectRatioMode.IgnoreAspectRatio,
+                           Qt.TransformationMode.FastTransformation)
+        bolas.append(_np(im))
+    return bolas
 
 
 def criar(arquivo: Path | None = None):
     """A ``fn(QImage) -> QImage`` do ``definir_visual``. Sem o sprite (ou ilegível), a fn não troca nada."""
     arquivo = arquivo or caminho()
-    bola = QImage(str(arquivo)) if arquivo.is_file() else QImage()
-    if bola.isNull():
+    bolas = _carregar(arquivo)
+    if not bolas:
         log.info("pokébola: sem o sprite em %s, o Pochita fica", arquivo)
 
     def pokebola(img: QImage) -> QImage:
-        if bola.isNull() or img.isNull():
+        if not bolas or img.isNull():
             return img
-        out = trocar(_np(img), bola)
+        out = trocar(_np(img), bolas)
         return img if out is None else _qimage(out, img.format())
 
     pokebola.arquivo = arquivo   # para log e testes
     return pokebola
 
 
-__all__ = ["achar_pochita", "apagar", "caminho", "colar", "criar", "disponivel", "mascara_apagar",
-           "mascara_laranja", "trocar"]
+__all__ = ["achar_pochita", "apagar", "arquivos", "caminho", "colar", "criar", "disponivel", "mascara_apagar",
+           "mascara_laranja", "posicionar", "trocar"]

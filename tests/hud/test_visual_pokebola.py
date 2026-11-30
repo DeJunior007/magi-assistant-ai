@@ -35,13 +35,19 @@ def _qimg(a: np.ndarray) -> QImage:
     return QImage(np.ascontiguousarray(a).tobytes(), w, h, w * 4, QImage.Format.Format_RGBA8888).copy()
 
 
-def _bola(tmp_path, lado=4):
+def _bola(tmp_path, lado=4, nome=vp.ARQUIVO, disco=False):
+    """Sprite de teste: quadrado cheio, ou um disco (o alto estreito de uma bola de verdade)."""
     im = QImage(lado, lado, QImage.Format.Format_RGBA8888)
-    im.fill(QColor(*BOLA))
-    p = tmp_path / "pokemon" / vp.ARQUIVO
-    p.parent.mkdir(parents=True)
+    im.fill(0 if disco else QColor(*BOLA))
+    if disco:
+        for y in range(lado):
+            for x in range(lado):
+                if (x + 0.5 - lado / 2) ** 2 + (y + 0.5 - lado / 2) ** 2 <= (lado / 2 - 0.3) ** 2:
+                    im.setPixelColor(x, y, QColor(*BOLA))
+    p = tmp_path / "pokemon" / nome
+    p.parent.mkdir(parents=True, exist_ok=True)
     im.save(str(p))
-    return p
+    return tmp_path / "pokemon" / vp.ARQUIVO
 
 
 def test_acha_o_pochita_pela_familia_laranja():
@@ -65,13 +71,59 @@ def test_troca_apaga_contorno_olho_serra_e_cola_a_bola(tmp_path):
     # nada do Pochita sobra (laranja, contorno, olho, serra)
     for cor in (LARANJA, CONTORNO, OLHO, SERRA):
         assert not (out[..., :3] == cor).all(-1).any(), cor
-    # a bola (12 px = o maior lado da caixa) centrada na caixa: x 14..25, y 9..20
-    assert (out[9:21, 14:26, :3] == BOLA).all()
-    assert not (out[8, 14:26, :3] == BOLA).any() and not (out[9:21, 13, :3] == BOLA).any()
-    # em volta, a cor vizinha do corpo (vestido) e a prega continua inteira
+    # apagado: x 13..28 (com a serra), y 11..19 → lado 16 + 2 = 18 (o 4×4 ampliado), centrada na
+    # horizontal (x 12..29) e pendurada pelo topo do apagado (y 11..28: o quadrado cobre sem subir)
+    assert (out[11:29, 12:30, :3] == BOLA).all()
+    assert not (out[10, 12:30, :3] == BOLA).any()
+    assert not (out[11:29, 11, :3] == BOLA).any() and not (out[2:28, 30, :3] == BOLA).any()
+    assert (out[2:28, 30, :3] == PREGA).all()   # a prega ao lado continua inteira
+    fora = np.ones(out.shape[:2], bool)
+    fora[11:29, 12:30] = False
+    assert (out[..., 3] == _quadro()[..., 3])[fora].all()   # fora da bola, silhueta igual
+
+
+def test_apagado_recebe_a_cor_vizinha_do_corpo():
+    a = _quadro()
+    m, _ = vp.achar_pochita(a)
+    out = vp.apagar(a, vp.mascara_apagar(a, m))
     assert (out[11, 13, :3] == VESTIDO).all() and (out[15, 27, :3] == VESTIDO).all()
-    assert (out[2:28, 30, :3] == PREGA).all()
-    assert (out[..., 3] == _quadro()[..., 3]).all()   # silhueta igual: nada vira buraco
+    assert (out[..., 3] == a[..., 3]).all()   # nada vira buraco
+
+
+def test_contorno_vinho_a_2px_do_laranja_sai_junto():
+    a = _quadro()
+    a[15, 12] = (*CONTORNO, 255)   # o contorno da língua: encosta no contorno, a 2 px do laranja
+    m, _ = vp.achar_pochita(a)
+    assert vp.mascara_apagar(a, m)[15, 12]
+
+
+def test_tamanho_e_posicao_pela_corrente(tmp_path):
+    """Discos 16/18/20 (pokebola.png + pokebola-<lado>.png; -v1 fica de fora): vale o menor que cobre
+    todo o apagado, centrado na horizontal, com o topo no topo do apagado e subindo pouco."""
+    for lado in (16, 20):
+        _bola(tmp_path, lado=lado, nome=f"pokebola-{lado}.png", disco=True)
+    _bola(tmp_path, lado=30, nome="pokebola-v1.png", disco=True)
+    arq = _bola(tmp_path, lado=18, disco=True)
+    assert [p.name for p in vp.arquivos(arq)] == ["pokebola.png", "pokebola-16.png", "pokebola-20.png"]
+    bolas = vp._carregar(arq)
+    a = _quadro()
+    m = vp.mascara_apagar(a, vp.achar_pochita(a)[0])   # x 13..28, y 11..19 (16×9)
+    sprite, ox, oy = vp.posicionar(m, bolas)
+    lado = sprite.shape[0]
+    assert lado >= 16 + vp.MARGEM and lado in (18, 20)
+    assert ox == (13 + 28 + 1 - lado) // 2
+    assert 11 - vp.SUBIR_MAX <= oy <= 11
+    ys, xs = np.nonzero(m)
+    assert (sprite[ys - oy, xs - ox, 3] > 0).all()   # nada do apagado fora da parte opaca
+
+
+def test_sem_tamanho_que_cubra_amplia_o_maior(tmp_path):
+    bolas = vp._carregar(_bola(tmp_path, lado=8, disco=True))
+    a = _quadro()
+    m = vp.mascara_apagar(a, vp.achar_pochita(a)[0])
+    sprite, ox, oy = vp.posicionar(m, bolas)
+    ys, xs = np.nonzero(m)
+    assert sprite.shape[0] >= 18 and (sprite[ys - oy, xs - ox, 3] > 0).all()
 
 
 def test_na_borda_da_silhueta_vira_transparente():
@@ -93,7 +145,7 @@ def test_sem_o_sprite_nada_muda(tmp_path, monkeypatch):
 
 
 def test_quadros_reais_frente_troca_costas_nao(tmp_path):
-    fn = vp.criar(_bola(tmp_path, lado=12))
+    fn = vp.criar(_bola(tmp_path, lado=18))
     base = ca.ANCORA_JSON.parent
     for folha, tag, muda in (("condessa-sheet", "idle", True), ("costas2/costas2-sheet", "costas", False)):
         d = json.loads((base / f"{folha}.json").read_text())
@@ -106,5 +158,35 @@ def test_quadros_reais_frente_troca_costas_nao(tmp_path):
         if muda:
             a = vp._np(out)
             bola = (a[..., :3] == BOLA).all(-1)
-            assert bola.sum() == 12 * 12
+            assert bola.sum() == 18 * 18   # o apagado do idle tem 16 px de largura: 16 + 2
             assert not (vp.mascara_laranja(a) & ~bola).any()   # o vermelho da bola é da família laranja
+
+
+def test_quadros_reais_nada_do_pochita_fora_da_bola(tmp_path):
+    """Discos 16/18/20/22 nos quadros de frente, sentada, levantar e escada (e o andar espelhado): todo
+    pixel apagado fica sob a parte opaca da bola e nenhum laranja sobra perto dela."""
+    for lado in (16, 20, 22):
+        _bola(tmp_path, lado=lado, nome=f"pokebola-{lado}.png", disco=True)
+    bolas = vp._carregar(_bola(tmp_path, lado=18, disco=True))
+    base = ca.ANCORA_JSON.parent
+    casos = (("condessa-sheet", "idle", 7), ("condessa-sheet", "andar", 2), ("condessa-sheet", "acenar", 10),
+             ("fogueira/fogueira-sheet", "sentada", 0), ("fogueira/fogueira-sheet", "levantar", 3),
+             ("escada/escada-sheet", "chegar-topo", 10), ("costas2/costas2-sheet", "virar-costas", 3))
+    for folha, tag, i in casos:
+        d = json.loads((base / f"{folha}.json").read_text())
+        fr = d["frames"] if isinstance(d["frames"], list) else list(d["frames"].values())
+        t = next(t for t in d["meta"]["frameTags"] if t["name"] == tag)
+        f = fr[t["from"] + i]["frame"]
+        q = vp._np(QImage(str(base / f"{folha}.png")))[f["y"]:f["y"] + f["h"], f["x"]:f["x"] + f["w"]]
+        for a in (q.copy(), q[:, ::-1].copy()):   # o andar para o outro lado é o espelho
+            m = vp.mascara_apagar(a, vp.achar_pochita(a)[0])
+            sprite, ox, oy = vp.posicionar(m, bolas)
+            ys, xs = np.nonzero(m)
+            assert (sprite[ys - oy, xs - ox, 3] > 0).all(), tag
+            assert sprite.shape[0] <= 22 and ys.min() - oy <= vp.SUBIR_MAX, tag
+            out = vp.trocar(a, bolas)
+            sob = np.zeros(a.shape[:2], bool)
+            h, w = sprite.shape[:2]
+            sob[max(oy, 0):oy + h, max(ox, 0):ox + w] = True
+            perto = vp._dilatar(sob, 3) & ~sob
+            assert not (vp.mascara_laranja(out) & perto).any(), tag

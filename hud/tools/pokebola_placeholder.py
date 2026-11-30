@@ -7,7 +7,8 @@
 Pixel art 12×12 desenhada aqui (círculo vermelho/branco, faixa preta e botão), na grade do sprite da
 Condessa. Grava **fora do repo**, em ``<$MAGI_ACESSORIOS_DIR>/pokemon/pokebola.png`` (padrão
 ``~/.local/share/magi/acessorios/pokemon/``), onde ``wired.visual_pokebola`` procura. A arte aprovada,
-quando vier, substitui este arquivo (sem ``--forcar`` a ferramenta não a sobrescreve).
+quando vier, substitui este arquivo (sem ``--forcar`` a ferramenta não a sobrescreve). A v2 (de frente,
+16/18/20/22 px, 2026-11-30) já está lá; ``--previa`` sozinho só gera a prévia com ela.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from wired import visual_pokebola  # noqa: E402
 
@@ -61,30 +63,32 @@ def imagem() -> QImage:
 RAIZ = Path(__file__).resolve().parents[2]
 CONDESSA = RAIZ / "hud" / "images" / "condessa"
 PREVIA = RAIZ / "scratch" / "condessa-acessorios" / "pokemon"
-# (folha, tag, quadro na tag): idle, 3/4, andar, falar, dormindo, sentada, levantar, escada, costas, comer
+# (folha, tag, quadro na tag, espelhado): idle, 3/4, andar (os dois lados: o ator espelha antes do
+# visual), acenar, sentada, levantar, acordar (a maior caixa), escada, virar-costas, costas, comer
 QUADROS = (
-    ("condessa-sheet", "idle", 7), ("condessa-sheet", "idle-virada", 7), ("condessa-sheet", "andar", 2),
-    ("condessa-sheet", "acenar", 10), ("condessa-sheet", "dormindo", 5),
-    ("fogueira/fogueira-sheet", "sentada", 0),
-    ("fogueira/fogueira-sheet", "levantar", 3), ("escada/escada-sheet", "chegar-topo", 4),
-    ("costas2/costas2-sheet", "virar-costas", 3), ("costas2/costas2-sheet", "costas", 0),
-    ("comer/comer-sheet", "comer-onigiri", 0), ("fogueira/fogueira-sheet", "dormindo-deitada", 0),
+    ("condessa-sheet", "idle", 7, False), ("condessa-sheet", "idle-virada", 7, False),
+    ("condessa-sheet", "andar", 2, False), ("condessa-sheet", "andar", 2, True),
+    ("condessa-sheet", "acenar", 10, False), ("fogueira/fogueira-sheet", "sentada", 0, False),
+    ("fogueira/fogueira-sheet", "levantar", 3, False), ("fogueira/fogueira-sheet", "acordar", 3, False),
+    ("escada/escada-sheet", "chegar-topo", 4, False), ("escada/escada-sheet", "chegar-topo", 10, False),
+    ("costas2/costas2-sheet", "virar-costas", 3, False), ("costas2/costas2-sheet", "costas", 0, False),
+    ("comer/comer-sheet", "comer-onigiri", 0, False),
 )
 
 
-def quadro(folha: str, tag: str, i: int) -> QImage:
+def quadro(folha: str, tag: str, i: int, espelho: bool = False) -> QImage:
     import json
     d = json.loads((CONDESSA / f"{folha}.json").read_text())
     fr = d["frames"] if isinstance(d["frames"], list) else list(d["frames"].values())
     t = next(t for t in d["meta"]["frameTags"] if t["name"] == tag)
     f = fr[t["from"] + i]["frame"]
-    return QImage(str(CONDESSA / f"{folha}.png")).copy(f["x"], f["y"], f["w"], f["h"])
+    im = QImage(str(CONDESSA / f"{folha}.png")).copy(f["x"], f["y"], f["w"], f["h"])
+    return im.flipped(Qt.Orientation.Horizontal) if espelho else im
 
 
 def previa(sprite: Path, zoom: int = 3) -> Path:
     """Antes (em cima) e o visual ``pokemon`` inteiro (casaco azul + Pokébola, embaixo) de cada quadro de
     ``QUADROS``, ampliado, fundo claro."""
-    from PySide6.QtCore import Qt
     from PySide6.QtGui import QPainter
     from wired import visual_recolor
     fn = visual_recolor.compor(visual_recolor.criar("pokemon"), visual_pokebola.criar(sprite))
