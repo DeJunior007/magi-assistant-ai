@@ -1,0 +1,267 @@
+"""Pokébola no lugar do Pochita (acessório ``pokemon``, APROVACAO 2026-11-29 do SDD condessa-acessorios).
+
+``criar()`` devolve a ``fn(QImage) -> QImage`` do ``CondessaAtor.definir_visual``. Em cada quadro:
+
+1. **Acha o Pochita** pela família laranja da paleta da Condessa (a mesma regra de cor das rampas por
+   material do sprite: matiz 5–22°, saturação ≥ 0,62, valor ≥ 0,10). Vale o maior pedaço laranja (8
+   vizinhos) com ``PX_MIN``…``PX_MAX`` px, mais os pedacinhos a ≤ 2 px da caixa dele (pernas soltas no
+   sentar). Quadro sem o Pochita (costas, comer, deitada, só 6 px à vista): nada muda.
+2. **Apaga o Pochita**: o laranja, o contorno e o olho (o laranja dilatado ``APAGAR_R`` px, com os
+   buracos fechados) e a serra (cinza-azulada, ligada a ele, nas linhas dele). A escolha: cada pixel
+   apagado **recebe a cor do vizinho do corpo** (de fora para dentro, em camadas; o de cima/baixo antes
+   do lado, porque o vestido tem pregas verticais), e só vira transparente quando os vizinhos são todos
+   transparentes (Pochita na borda da silhueta). Deixar tudo transparente abriria um buraco no vestido
+   em volta da bola; a cor vizinha fica limpa porque o anel que sobra fora da bola é de 1–2 px e
+   continua as pregas.
+3. **Cola a Pokébola** centrada na caixa do laranja, quadrada, com o lado da caixa (o maior lado),
+   ampliada/reduzida por vizinho mais próximo (pixel art). O vermelho de uma Pokébola cai na família
+   laranja: a fn vale para os quadros originais (o cache do ator), não para um quadro já trocado.
+
+O sprite é arte de IP de terceiros e fica **fora do repo**: ``<$MAGI_ACESSORIOS_DIR>/pokemon/pokebola.png``
+(padrão ``~/.local/share/magi/acessorios/pokemon/``). Enquanto a arte aprovada não existe, o placeholder
+sai de ``hud/tools/pokebola_placeholder.py``. Sem o arquivo, ``disponivel()`` é falso e a fn devolve o
+quadro como veio.
+"""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
+
+from .acessorio_camada import pastas_padrao
+
+log = logging.getLogger(__name__)
+
+ARQUIVO = "pokebola.png"
+PX_MIN = 20       # menos que isto à vista não é o Pochita (deitada: 6 px por baixo do braço)
+PX_MAX = 400      # mais que isto é outra coisa laranja (o fogo tem ~190 px numa folha própria)
+JUNTAR = 2        # pedacinho laranja a até 2 px da caixa do maior entra junto
+APAGAR_R = 1      # o contorno do Pochita tem 1 px
+SERRA_R = 3       # a serra (cinza-azulada) sai até 3 px do laranja, na altura dele
+_FMT = QImage.Format.Format_RGBA8888
+
+
+def caminho() -> Path:
+    """Onde o sprite da Pokébola é procurado (a primeira pasta de ``pastas_padrao``: a de fora do repo)."""
+    return pastas_padrao()[0] / "pokemon" / ARQUIVO
+
+
+def disponivel(arquivo: Path | None = None) -> bool:
+    return (arquivo or caminho()).is_file()
+
+
+# ---------------------------------------------------------------- cor (família laranja da paleta)
+
+
+def mascara_laranja(a: np.ndarray) -> np.ndarray:
+    """``a`` RGBA (H, W, 4) uint8 → máscara da família "laranja" (HSV como ``colorsys``), só opacos."""
+    rgb = a[..., :3].astype(np.float32) / 255.0
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    d = mx - mn
+    s = np.where(mx > 0, d / np.maximum(mx, 1e-9), 0.0)
+    dd = np.maximum(d, 1e-9)
+    h = np.where(mx == r, ((g - b) / dd) % 6.0, np.where(mx == g, (b - r) / dd + 2.0, (r - g) / dd + 4.0))
+    h = np.where(d == 0, 0.0, h) * 60.0
+    return (a[..., 3] > 0) & (mx >= 0.10) & (h >= 5.0) & (h <= 22.0) & (s >= 0.62)
+
+
+# ---------------------------------------------------------------- máscaras
+
+
+def _dilatar(m: np.ndarray, r: int = 1) -> np.ndarray:
+    out = m.copy()
+    for _ in range(r):
+        p = np.pad(out, 1)
+        out = np.zeros_like(m)
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2):
+                out |= p[dy:dy + m.shape[0], dx:dx + m.shape[1]]
+    return out
+
+
+def _componentes(m: np.ndarray) -> list[np.ndarray]:
+    """Pedaços 8-conexos de ``m`` (poucos pixels: busca simples), cada um como array (n, 2) de (y, x)."""
+    H, W = m.shape
+    visto = np.zeros_like(m)
+    comps = []
+    for y0, x0 in zip(*np.nonzero(m), strict=True):
+        if visto[y0, x0]:
+            continue
+        pilha, comp = [(y0, x0)], []
+        visto[y0, x0] = True
+        while pilha:
+            y, x = pilha.pop()
+            comp.append((y, x))
+            for ny in (y - 1, y, y + 1):
+                for nx in (x - 1, x, x + 1):
+                    if 0 <= ny < H and 0 <= nx < W and m[ny, nx] and not visto[ny, nx]:
+                        visto[ny, nx] = True
+                        pilha.append((ny, nx))
+        comps.append(np.array(comp))
+    return comps
+
+
+def _fechar_buracos(m: np.ndarray) -> np.ndarray:
+    """``m`` mais o que ele cerca (o olho do Pochita): o que não chega à borda por fora de ``m``."""
+    fora = ~m
+    alcance = np.zeros_like(m)
+    for borda in ((0, slice(None)), (-1, slice(None)), (slice(None), 0), (slice(None), -1)):
+        alcance[borda] = fora[borda]
+    while True:
+        p = np.pad(alcance, 1)
+        novo = (alcance | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]) & fora
+        if (novo == alcance).all():
+            return m | ~alcance
+        alcance = novo
+
+
+def achar_pochita(a: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]] | None:
+    """(máscara do laranja do Pochita, caixa (x0, y0, x1, y1) inclusiva) ou None (não está à vista)."""
+    comps = _componentes(mascara_laranja(a))
+    if not comps:
+        return None
+    maior = max(comps, key=len)
+    if not PX_MIN <= len(maior) <= PX_MAX:
+        return None
+    y0, x0 = maior.min(0)
+    y1, x1 = maior.max(0)
+    m = np.zeros(a.shape[:2], bool)
+    for c in comps:
+        cy0, cx0 = c.min(0)
+        cy1, cx1 = c.max(0)
+        perto = cx1 >= x0 - JUNTAR and cx0 <= x1 + JUNTAR and cy1 >= y0 - JUNTAR and cy0 <= y1 + JUNTAR
+        if c is maior or perto:
+            m[c[:, 0], c[:, 1]] = True
+    ys, xs = np.nonzero(m)
+    return m, (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+
+
+def mascara_apagar(a: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """O que sai junto com o laranja ``m``: o contorno (``APAGAR_R``), o olho (buracos) e a serra (pixels
+    cinza-azulados a até ``SERRA_R`` px, só nas linhas do Pochita, ligados ao resto: o fecho de prata
+    acima dele fica)."""
+    base = _fechar_buracos(_dilatar(m, APAGAR_R))
+    ys = np.nonzero(m.any(1))[0]
+    linhas = np.zeros_like(m)
+    linhas[ys.min():ys.max() + 1, :] = True
+    rgb = a[..., :3].astype(np.int16)
+    azulado = (a[..., 3] > 0) & (rgb[..., 2] > rgb[..., 0] + 8)
+    serra = _dilatar(m, SERRA_R) & linhas & azulado & ~base
+    for c in _componentes(serra):
+        if _dilatar(base, 1)[c[:, 0], c[:, 1]].any():
+            base[c[:, 0], c[:, 1]] = True
+    return base
+
+
+# ---------------------------------------------------------------- apagar e colar
+
+
+def apagar(a: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """Os pixels de ``m`` recebem a cor do vizinho do corpo (cima, baixo, esquerda, direita), em camadas
+    de fora para dentro; sem vizinho opaco (só transparente), viram transparentes."""
+    a = a.copy()
+    falta = m & (a[..., 3] > 0)
+    H, W = falta.shape
+    vizinhos = ((-1, 0), (1, 0), (0, -1), (0, 1))
+    while falta.any():
+        conhecido = ~falta
+        pegou = np.zeros_like(falta)
+        novo = a.copy()
+        for y, x in zip(*np.nonzero(falta), strict=True):
+            cor = None
+            tem_vizinho = False
+            for dy, dx in vizinhos:
+                ny, nx = y + dy, x + dx
+                if 0 <= ny < H and 0 <= nx < W and conhecido[ny, nx]:
+                    tem_vizinho = True
+                    if a[ny, nx, 3] > 0:
+                        cor = a[ny, nx]
+                        break
+            if cor is not None:
+                novo[y, x] = cor
+                pegou[y, x] = True
+            elif tem_vizinho:
+                novo[y, x] = 0
+                pegou[y, x] = True
+        if not pegou.any():   # ilha sem vizinho nenhum (não acontece numa máscara dilatada): transparente
+            novo[falta] = 0
+            pegou = falta
+        a, falta = novo, falta & ~pegou
+    return a
+
+
+def colar(a: np.ndarray, sprite: np.ndarray, caixa: tuple[int, int, int, int]) -> np.ndarray:
+    """``sprite`` RGBA já no tamanho, centrado na ``caixa`` (alfa por cima, recortado no quadro)."""
+    x0, y0, x1, y1 = caixa
+    h, w = sprite.shape[:2]
+    ox = (x0 + x1 + 1 - w) // 2
+    oy = (y0 + y1 + 1 - h) // 2
+    H, W = a.shape[:2]
+    sx0, sy0 = max(0, -ox), max(0, -oy)
+    dx0, dy0 = max(0, ox), max(0, oy)
+    dx1, dy1 = min(W, ox + w), min(H, oy + h)
+    if dx1 <= dx0 or dy1 <= dy0:
+        return a
+    a = a.copy()
+    src = sprite[sy0:sy0 + dy1 - dy0, sx0:sx0 + dx1 - dx0].astype(np.float32)
+    dst = a[dy0:dy1, dx0:dx1].astype(np.float32)
+    al = src[..., 3:4] / 255.0
+    out_a = al + dst[..., 3:4] / 255.0 * (1 - al)
+    rgb = (src[..., :3] * al + dst[..., :3] * (dst[..., 3:4] / 255.0) * (1 - al)) / np.maximum(out_a, 1e-6)
+    a[dy0:dy1, dx0:dx1, :3] = np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
+    a[dy0:dy1, dx0:dx1, 3] = np.clip(np.rint(out_a[..., 0] * 255), 0, 255).astype(np.uint8)
+    return a
+
+
+# ---------------------------------------------------------------- QImage
+
+
+def _np(im: QImage) -> np.ndarray:
+    im = im.convertToFormat(_FMT)
+    a = np.frombuffer(im.constBits(), np.uint8, count=im.sizeInBytes())
+    a = a.reshape(im.height(), im.bytesPerLine())
+    return a[:, :im.width() * 4].reshape(im.height(), im.width(), 4).copy()
+
+
+def _qimage(a: np.ndarray, fmt: QImage.Format) -> QImage:
+    h, w = a.shape[:2]
+    return QImage(np.ascontiguousarray(a).tobytes(), w, h, w * 4, _FMT).copy().convertToFormat(fmt)
+
+
+def trocar(a: np.ndarray, bola: QImage) -> np.ndarray | None:
+    """O quadro RGBA com a Pokébola no lugar do Pochita, ou None quando ele não está à vista."""
+    achado = achar_pochita(a)
+    if achado is None:
+        return None
+    m, caixa = achado
+    x0, y0, x1, y1 = caixa
+    lado = max(x1 - x0 + 1, y1 - y0 + 1)
+    apagado = apagar(a, mascara_apagar(a, m))
+    sprite = bola if bola.width() == lado and bola.height() == lado else bola.scaled(
+        lado, lado, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
+    return colar(apagado, _np(sprite), caixa)
+
+
+def criar(arquivo: Path | None = None):
+    """A ``fn(QImage) -> QImage`` do ``definir_visual``. Sem o sprite (ou ilegível), a fn não troca nada."""
+    arquivo = arquivo or caminho()
+    bola = QImage(str(arquivo)) if arquivo.is_file() else QImage()
+    if bola.isNull():
+        log.info("pokébola: sem o sprite em %s, o Pochita fica", arquivo)
+
+    def pokebola(img: QImage) -> QImage:
+        if bola.isNull() or img.isNull():
+            return img
+        out = trocar(_np(img), bola)
+        return img if out is None else _qimage(out, img.format())
+
+    pokebola.arquivo = arquivo   # para log e testes
+    return pokebola
+
+
+__all__ = ["achar_pochita", "apagar", "caminho", "colar", "criar", "disponivel", "mascara_apagar",
+           "mascara_laranja", "trocar"]
