@@ -190,3 +190,29 @@ def test_quadros_reais_nada_do_pochita_fora_da_bola(tmp_path):
             sob[max(oy, 0):oy + h, max(ox, 0):ox + w] = True
             perto = vp._dilatar(sob, 3) & ~sob
             assert not (vp.mascara_laranja(out) & perto).any(), tag
+
+
+def test_lamina_da_serra_acima_da_cabeca_sai_e_a_corrente_fica(tmp_path):
+    """Idle/andar: a lâmina (prata, contorno e dentes escuros) fica em cima da cabeça do Pochita, fora das
+    linhas dele. Sai do quadro sem aumentar a bola; a corrente dourada ao lado fica."""
+    DENTE, CORRENTE = (28, 25, 35), (214, 199, 143)
+    a = _quadro()
+    a[2:11, 20] = (*CORRENTE, 255)
+    a[9:11, 11:17] = (*SERRA, 255)      # a lâmina, encostada no contorno (linha 11)
+    a[8, 11:17] = (*DENTE, 255)         # o contorno de cima
+    a[7, 11:17:2] = (*DENTE, 255)       # os dentes
+    achado = vp.achar_pochita(a)
+    base = vp.mascara_apagar(a, achado[0])
+    serra = vp.mascara_serra_acima(a, achado[0], base)
+    assert serra[9:11, 11:17].all() and serra[8, 11:17].all() and serra[7, 11:17:2].all()
+    assert not serra[:, 20].any()
+    assert not vp.mascara_serra_acima(_quadro(), achado[0], base).any()   # sem lâmina, nada
+    fn = vp.criar(_bola(tmp_path, lado=16, disco=True))
+    out = vp._np(fn(_qimg(a)))
+    for cor in (SERRA, DENTE):
+        assert not (out[..., :3] == cor).all(-1).any(), cor
+    assert (out[2:5, 20, :3] == CORRENTE).all()
+    # a bola é a mesma de sem a lâmina (a lâmina não entra na conta do tamanho)
+    sem = _quadro()
+    sem[2:11, 20] = (*CORRENTE, 255)
+    assert ((vp._np(fn(_qimg(sem)))[..., :3] == BOLA).all(-1) == (out[..., :3] == BOLA).all(-1)).all()

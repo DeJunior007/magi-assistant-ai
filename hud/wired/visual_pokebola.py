@@ -8,7 +8,9 @@
    sentar). Quadro sem o Pochita (costas, comer, deitada, só 6 px à vista): nada muda.
 2. **Apaga o Pochita**: o laranja, o contorno e o olho (o laranja dilatado ``APAGAR_R`` px, com os
    buracos fechados), a serra (cinza-azulada, ligada a ele, nas linhas dele) e o contorno vinho que
-   ainda encosta nisso (o da língua, a 2 px do laranja). A escolha: cada pixel
+   ainda encosta nisso (o da língua, a 2 px do laranja); e a lâmina da serra **acima** da cabeça
+   (prata com dentes pretos, até ``SERRA_ACIMA`` linhas acima), que sai do quadro mas não entra na conta
+   do tamanho da bola: fora dela, o vestido preenche. A escolha: cada pixel
    apagado **recebe a cor do vizinho do corpo** (de fora para dentro, em camadas; o de cima/baixo antes
    do lado, porque o vestido tem pregas verticais), e só vira transparente quando os vizinhos são todos
    transparentes (Pochita na borda da silhueta). Deixar tudo transparente abriria um buraco no vestido
@@ -50,6 +52,8 @@ PX_MAX = 400      # mais que isto é outra coisa laranja (o fogo tem ~190 px num
 JUNTAR = 2        # pedacinho laranja a até 2 px da caixa do maior entra junto
 APAGAR_R = 1      # o contorno do Pochita tem 1 px
 SERRA_R = 3       # a serra (cinza-azulada) sai até 3 px do laranja, na altura dele
+SERRA_ACIMA = 5   # ... e a lâmina de frente fica em cima da cabeça, até 5 linhas acima do laranja
+ESCURO_MAX = 64   # contorno e dentes da lâmina: canal mais claro < 64 (a corrente dourada não entra)
 MARGEM = 2        # lado mínimo da bola = maior lado da caixa apagada + 2 (o contorno dela por fora)
 SUBIR_MAX = 4     # a bola sobe até 4 px pela corrente (o alto do círculo é estreito para os cantos)
 ESCALAR_ATE = 8   # sem arquivo do tamanho, o maior sprite ampliado até lado mínimo + 8
@@ -163,9 +167,9 @@ def achar_pochita(a: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]]
 
 
 def mascara_apagar(a: np.ndarray, m: np.ndarray) -> np.ndarray:
-    """O que sai junto com o laranja ``m``: o contorno (``APAGAR_R``), o olho (buracos) e a serra (pixels
-    cinza-azulados a até ``SERRA_R`` px, só nas linhas do Pochita, ligados ao resto: o fecho de prata
-    acima dele fica)."""
+    """O que sai junto com o laranja ``m`` e a bola cobre: o contorno (``APAGAR_R``), o olho (buracos) e a
+    serra e a cauda (pixels cinza-azulados a até ``SERRA_R`` px, nas linhas do Pochita, ligados ao resto).
+    A lâmina acima dele sai à parte (``mascara_serra_acima``)."""
     base = _fechar_buracos(_dilatar(m, APAGAR_R))
     ys = np.nonzero(m.any(1))[0]
     linhas = np.zeros_like(m)
@@ -183,6 +187,31 @@ def mascara_apagar(a: np.ndarray, m: np.ndarray) -> np.ndarray:
     p = np.pad(base, 1)
     encosta = p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
     return base | (encosta & vinho & linhas)
+
+
+def mascara_serra_acima(a: np.ndarray, m: np.ndarray, base: np.ndarray) -> np.ndarray:
+    """A lâmina da serra **acima** do Pochita (idle, andar: barra de prata com dentes pretos em cima da
+    cabeça; não é um fecho): os cinza-azulados nas ``SERRA_ACIMA`` linhas acima do laranja ``m``, a até
+    ``SERRA_R`` px dele, ligados ao ``base`` (o apagado), e o contorno e os dentes escuros encostados neles
+    (2 camadas, nas mesmas linhas). Só entra no apagar: a bola não precisa cobrir, o vestido preenche."""
+    ys = np.nonzero(m.any(1))[0]
+    acima = np.zeros_like(m)
+    acima[max(0, ys.min() - SERRA_ACIMA):ys.min(), :] = True
+    rgb = a[..., :3].astype(np.int16)
+    opaco = a[..., 3] > 0
+    azulado = opaco & (rgb[..., 2] > rgb[..., 0] + 8)
+    perto = _dilatar(m, SERRA_R) & acima & azulado & ~base
+    serra = np.zeros_like(m)
+    encosta = _dilatar(base, 1)
+    for c in _componentes(perto):
+        if encosta[c[:, 0], c[:, 1]].any():
+            serra[c[:, 0], c[:, 1]] = True
+    if not serra.any():
+        return serra
+    escuro = opaco & (rgb.max(-1) < ESCURO_MAX) & acima & ~base
+    for _ in range(2):
+        serra |= _dilatar(serra, 1) & escuro
+    return serra
 
 
 # ---------------------------------------------------------------- apagar e colar
@@ -306,7 +335,7 @@ def trocar(a: np.ndarray, bolas: list[np.ndarray]) -> np.ndarray | None:
         return None
     m = mascara_apagar(a, achado[0])
     sprite, ox, oy = posicionar(m, bolas)
-    return colar(apagar(a, m), sprite, ox, oy)
+    return colar(apagar(a, m | mascara_serra_acima(a, achado[0], m)), sprite, ox, oy)
 
 
 def _carregar(arquivo: Path) -> list[np.ndarray]:
@@ -340,5 +369,5 @@ def criar(arquivo: Path | None = None):
     return pokebola
 
 
-__all__ = ["achar_pochita", "apagar", "arquivos", "caminho", "colar", "criar", "disponivel", "mascara_apagar",
+__all__ = ["achar_pochita", "apagar", "arquivos", "caminho", "colar", "criar", "disponivel", "mascara_apagar", "mascara_serra_acima",
            "mascara_laranja", "posicionar", "trocar"]
