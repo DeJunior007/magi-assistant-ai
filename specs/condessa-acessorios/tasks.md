@@ -174,6 +174,10 @@ Cada P* tem três etapas, nesta ordem:
     emulador ao mesmo tempo, os dois convivem pela D2.
   - **Pronto:** simulação com um `/proc` falso: abrir Cyberpunk → visor + drone em ≤ 10 s; fechar → somem
     com a magia em ≤ 20 s; sem a pasta de fora → gênero; `MAGI_NO_ACESSORIOS=1` → nada.
+  - **Em parte (2026-11-30):** `acessorio_hud.Acessorios` + `WiredUI.set_jogo` (gamerhud passa `steam_app()`
+    e a emulação); visuais por id (`pokemon` = casaco azul por `visual_recolor` + Pokébola no lugar do
+    Pochita por `visual_pokebola`, sprite fora do repo). Falta: a magia na troca (M1), os pets da `Escolha`
+    e o recolor da Rebecca/Witcher (máscaras de cabelo/olho/zonas do casaco).
 - [ ] **F1 — Pedro no monitor.** Joga um específico, um LEGO e um de gênero; aprova a magia, as vistas e os
   pets.
 - [ ] **D1 — Docs.** `hud/images/condessa/README.md` (âncora, acessórios, `MAGI_ACESSORIOS_DIR`) e o status

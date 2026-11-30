@@ -82,10 +82,12 @@ def quadro(folha: str, tag: str, i: int) -> QImage:
 
 
 def previa(sprite: Path, zoom: int = 3) -> Path:
-    """Antes (em cima) e depois (embaixo) de cada quadro de ``QUADROS``, ampliado, fundo claro."""
+    """Antes (em cima) e o visual ``pokemon`` inteiro (casaco azul + Pokébola, embaixo) de cada quadro de
+    ``QUADROS``, ampliado, fundo claro."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPainter
-    fn = visual_pokebola.criar(sprite)
+    from wired import visual_recolor
+    fn = visual_recolor.compor(visual_recolor.criar("pokemon"), visual_pokebola.criar(sprite))
     pares = [(q, fn(q)) for q in (quadro(*k) for k in QUADROS)]
     cw = max(q.width() for q, _ in pares) * zoom
     ch = max(q.height() for q, _ in pares) * zoom

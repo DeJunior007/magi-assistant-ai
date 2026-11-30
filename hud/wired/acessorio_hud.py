@@ -6,9 +6,11 @@ e ``ator.definir_visual`` (o recolor/troca do corpo de ``VISUAIS``). Devolve a `
 ficam para os P*: o Pikachu do emulador já tem o caminho próprio, ``set_emulacao``).
 
 - **Arte (D12):** um id tem arte quando a camada tem os desenhos dele (``ator.tem_arte``) **ou** quando
-  o visual dele está disponível. Assim o ``pokemon`` funciona só com a Pokébola no lugar do Pochita
-  (``~/.local/share/magi/acessorios/pokemon/pokebola.png``), antes do boné de treinador ser aprovado: a
-  camada não acha ``pokemon/acessorio.json`` e não desenha nada, e o visual troca o pingente.
+  o visual dele está disponível. O visual do ``pokemon`` é o casaco azul do Ash (``visual_recolor``, só
+  código, aprovado 2026-11-29) e depois a Pokébola no lugar do Pochita (``visual_pokebola``, sprite em
+  ``~/.local/share/magi/acessorios/pokemon/pokebola.png``; sem ele o Pochita fica). Como o casaco não
+  depende de arte, ``pokemon`` sempre tem arte: funciona antes do boné de treinador ser aprovado (a
+  camada não acha ``pokemon/acessorio.json`` e não desenha peça nenhuma).
 - ``MAGI_NO_ACESSORIOS=1``: nada (nem regra, nem visual). ``MAGI_ACESSORIO=<id>``: fixa o id desde já,
   sem jogo aberto (prévias; o ator já fixa a camada, isto fixa o visual), ex.: ``MAGI_ACESSORIO=pokemon``.
 - A loja da Steam (``acessorio_loja.Loja``, cache em disco + rede) só é montada no primeiro appid.
@@ -25,16 +27,17 @@ from .acessorio_regra import Escolha, Seletor, jogos_do_estado
 log = logging.getLogger(__name__)
 
 
-def _pokebola():
-    from . import visual_pokebola
-    return visual_pokebola
+def _pokemon():
+    """Casaco azul (recolor por material) e depois a Pokébola no lugar do Pochita."""
+    from . import visual_pokebola, visual_recolor
+    return visual_recolor.compor(visual_recolor.criar("pokemon"), visual_pokebola.criar())
 
 
-# id → (disponível?, criar a fn(QImage) -> QImage). Gancho para os recolores aprovados (Rebecca no
-# ``cyberpunk``, Witcher no ``witcher``: ``condessa-pet/pixel-art/visual_recolor.py``, fora do repo):
-# entram aqui quando o recolor por material vier para o repo (ou for carregado de fora).
+# id → (disponível?, criar a fn(QImage) -> QImage). Gancho para os outros recolores aprovados (Rebecca
+# no ``cyberpunk``, Witcher no ``witcher``): entram em ``visual_recolor.VISUAIS`` quando as máscaras de
+# cabelo/olho/zonas do casaco vierem para o repo, e aqui com ``visual_recolor.criar(<nome>)``.
 VISUAIS: dict[str, tuple[Callable[[], bool], Callable[[], Callable]]] = {
-    "pokemon": (lambda: _pokebola().disponivel(), lambda: _pokebola().criar()),
+    "pokemon": (lambda: True, _pokemon),
 }
 
 

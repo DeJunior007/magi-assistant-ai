@@ -14,6 +14,7 @@ from wired import acessorio_hud as ah
 from wired import condessa_ator as ca
 from wired import integration
 from wired import visual_pokebola as vp
+from wired import visual_recolor as vr
 from wired.emulador import Emulacao
 
 POKE = Emulacao("retroarch:mgba", True)
@@ -103,15 +104,9 @@ def test_magi_acessorio_fixa_desde_ja(monkeypatch):
     assert ator.acessorio == "pokemon" and ator.visual is _fn
 
 
-def test_tem_arte_do_pokemon_pela_pokebola(tmp_path):
-    ator = AtorFalso()
-    acc = ah.Acessorios(ator)                    # VISUAIS de verdade, MAGI_ACESSORIOS_DIR vazio
-    assert not acc.tem_arte("pokemon")
-    p = vp.caminho()
-    p.parent.mkdir(parents=True)
-    im = QImage(12, 12, QImage.Format.Format_RGBA8888)
-    im.fill(QColor("#e3350d"))
-    im.save(str(p))
+def test_pokemon_tem_arte_pelo_casaco_azul_mesmo_sem_pokebola():
+    acc = ah.Acessorios(AtorFalso())             # VISUAIS de verdade, MAGI_ACESSORIOS_DIR vazio
+    assert not vp.disponivel()
     assert acc.tem_arte("pokemon") and not acc.tem_arte("witcher")
 
 
@@ -123,18 +118,30 @@ def test_set_jogo_do_wired_ui():
     assert integration.WiredUI.set_jogo(types.SimpleNamespace(acessorios=None), None, POKE) is None
 
 
-def test_ator_de_verdade_troca_o_pochita(tmp_path):
+def _quadro(ator):
+    return vp._np(ator.imagem_atual())
+
+
+def test_ator_de_verdade_casaco_azul_e_pochita(tmp_path):
+    ator = ca.CondessaAtor(diretor=False, relogio=lambda: 0.0, desenhos=ac.Desenhos([tmp_path / "fora"]))
+    antes = _quadro(ator)
+    acc = ah.Acessorios(ator)
+    assert not ator.tem_arte("pokemon")          # sem desenhos: só o visual
+    acc.atualizar(None, POKE, 0.0)
+    acc.atualizar(None, POKE, 5.0)
+    assert ator.acessorio == "pokemon" and ator.pecas_visiveis() == []
+    sem_bola = _quadro(ator)
+    verde = (antes[..., :3] == vr._h("123824")).all(-1)
+    assert verde.any() and (sem_bola[verde][:, :3] == vr._h("2f55c0")).all()   # casaco azul
+    assert vp.achar_pochita(sem_bola) is not None                              # sem o sprite: Pochita fica
+    # com a Pokébola (sintética) o visual novo troca também o Pochita
     p = vp.caminho()
     p.parent.mkdir(parents=True)
     im = QImage(12, 12, QImage.Format.Format_RGBA8888)
     im.fill(QColor("#e3350d"))
     im.save(str(p))
-    ator = ca.CondessaAtor(diretor=False, relogio=lambda: 0.0, desenhos=ac.Desenhos([tmp_path / "fora"]))
-    antes = ator.imagem_atual()
-    acc = ah.Acessorios(ator)
-    assert acc.tem_arte("pokemon") and not ator.tem_arte("pokemon")   # só a Pokébola, sem desenhos
-    acc.atualizar(None, POKE, 0.0)
-    acc.atualizar(None, POKE, 5.0)
-    assert ator.acessorio == "pokemon" and ator.pecas_visiveis() == []
-    depois = ator.imagem_atual()
-    assert depois.size() == antes.size() and depois != antes
+    acc2 = ah.Acessorios(ator)
+    acc2.atualizar(None, POKE, 0.0)
+    acc2.atualizar(None, POKE, 5.0)
+    com_bola = _quadro(ator)
+    assert ((com_bola[..., :3] == (0xE3, 0x35, 0x0D)).all(-1)).sum() == 144
