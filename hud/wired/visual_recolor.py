@@ -417,7 +417,7 @@ DEDOS = 0.34                          # a fração da mão do lado de fora (os d
 JOELHO_MEIA, JOELHO_SAIA = 16, 8      # joelho: a meia até 16 linhas abaixo (em ≥ 40 % das colunas; entre
                                       # eles a sombra e o traço) e a saia até 8 acima
 ROSTO_LONGE = 10                      # px: pele a menos disto do rosto é orelha/pescoço, não mão
-MAOS_ALTURA = (0.25, 0.8)             # as mãos ficam entre 25 % e 80 % da altura da figura
+MAOS_ALTURA = (0.05, 0.8)             # as mãos ficam entre 5 % (acenando) e 80 % da altura da figura
 MEIA_MIN = 150                        # px: escuro neutro na metade de baixo, em pedaço grande, é a meia-calça
 BORDADO_MAX = 40                      # px: pele pequena que não toca o fundo é bordado/broche, não mão
 MAO_BAIXA_MIN = 30                    # px: abaixo de 65 % da figura, pele menor que isto é a barra da saia

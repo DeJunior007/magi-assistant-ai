@@ -194,3 +194,15 @@ def test_maos_sem_bordado_orelha_nem_barra_da_saia():
             assert len(maos) <= 2, tag
             for m in maos:
                 assert (a[m][:, :3].max(-1) >= vr.MAO_CLARA[0] * 255).mean() >= vr.MAO_CLARA[1], tag
+
+
+def test_mao_levantada_tambem_ganha_luva():
+    """Pedro (01/12): no acenar de frente a mão que acena estava sem luva (acima da faixa das mãos)."""
+    for tag in ("acenar", "pulinho", "expr2:piscadinha"):
+        no_alto = False
+        for a in _quadros_da_tag(tag, 4):
+            maos = vr.mascara_maos(a)
+            ys = np.nonzero(a[..., 3])[0]
+            assert len(maos) == 2, tag
+            no_alto |= any(np.nonzero(m)[0].mean() < ys.min() + 0.25 * (ys.max() - ys.min()) for m in maos)
+        assert no_alto, tag
