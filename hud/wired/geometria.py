@@ -141,7 +141,9 @@ class Geometria:
       pontos sem entrada (e é a largura do pet parado fora dos pontos). Vazio = sem conferir vagas;
     - ``ocupados``: item fixo no chão → (x esquerdo, x direito, pisos): a faixa dele, onde nenhum pet para;
     - ``sobreposicoes_ok``: as exceções declaradas (ponto, ocupante, item), como ela digitando no quiosque;
-    - ``folga``: o vão mínimo entre dois ocupantes (e itens) no mesmo ponto (V4)."""
+    - ``folga``: o vão mínimo entre dois ocupantes (e itens) no mesmo ponto (V4);
+    - ``pets_pontos``: pet do jogo (``"lobo"``, ``"corvo"``, W4) → {ponto dela: (x, piso) dele}; sem a
+      tabela, o pet usa a do Pikachu (``pontos_do_pet``)."""
 
     pisos: Mapping[str, float]
     limites: Mapping[str, tuple[float, float]]
@@ -163,6 +165,7 @@ class Geometria:
     ocupados: Mapping[str, tuple[float, float, tuple[str, ...]]] = field(default_factory=dict)
     sobreposicoes_ok: frozenset[tuple[str, str, str]] = frozenset()
     folga: float = 0.0
+    pets_pontos: Mapping[str, Mapping[str, Ponto]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",
@@ -171,11 +174,17 @@ class Geometria:
         object.__setattr__(self, "larguras",
                            _congelar({n: _congelar(v) for n, v in self.larguras.items()}))
         object.__setattr__(self, "sobreposicoes_ok", frozenset(self.sobreposicoes_ok))
+        object.__setattr__(self, "pets_pontos",
+                           _congelar({n: _congelar(v) for n, v in self.pets_pontos.items()}))
 
     # -- leituras
     @property
     def piso_casa(self) -> str:
         return self.pontos[self.casa][1]
+
+    def pontos_do_pet(self, pet: str) -> Mapping[str, Ponto]:
+        """Onde o pet ``pet`` fica em cada ponto dela (a tabela dele, ou a do Pikachu)."""
+        return self.pets_pontos.get(pet) or self.pikachu_pontos
 
     def ponto_da_rotina(self, rotina: str) -> str | None:
         return self.rotinas.get(rotina)
@@ -257,7 +266,8 @@ class Geometria:
             return erros
         for ponto, (x, piso) in self.pontos.items():
             quem = [("ela", *self.faixa("ela", x, ponto), piso)]
-            for pet, tabela in (("gata", self.gata_pontos), ("pikachu", self.pikachu_pontos)):
+            for pet, tabela in (("gata", self.gata_pontos), ("pikachu", self.pikachu_pontos),
+                                *self.pets_pontos.items()):
                 if pet in self.larguras and ponto in tabela:
                     px, pp = tabela[ponto]
                     quem.append((pet, *self.faixa(pet, px, ponto), pp))
@@ -266,6 +276,8 @@ class Geometria:
                 for n2, b0, b1, p2 in quem[i + 1:] + itens:
                     if p1 != p2 or (ponto, n1, n2) in self.sobreposicoes_ok:
                         continue
+                    if {n1, n2} & {"pikachu"} and {n1, n2} & set(self.pets_pontos):
+                        continue   # o Pikachu (emulador) e os pets do jogo não ficam no palco juntos
                     vao = max(b0 - a1, a0 - b1)
                     if vao < self.folga - 1e-6:
                         erros.append(f"vaga {ponto}: {n1} × {n2} (vão {vao:.1f} < folga {self.folga:.1f})")
@@ -282,8 +294,10 @@ class Geometria:
         erros = self._erros_vagas()
         if self.casa not in self.pontos:
             erros.append(f"casa {self.casa!r} não é ponto")
-        for tabela in ("pontos", "gata_pontos", "pikachu_pontos"):
-            for nome, (x, piso) in getattr(self, tabela).items():
+        tabelas = [(t, getattr(self, t)) for t in ("pontos", "gata_pontos", "pikachu_pontos")]
+        tabelas += [(f"pets_pontos[{pet}]", tab) for pet, tab in self.pets_pontos.items()]
+        for tabela, valores in tabelas:
+            for nome, (x, piso) in valores.items():
                 if piso not in self.pisos:
                     erros.append(f"{tabela}[{nome}]: piso {piso!r}")
                     continue
@@ -355,7 +369,8 @@ def _palco_pixel() -> Geometria:
         pikachu_pontos={"casa": (945.0, "ponte"), "fogueira": (1490.0, "ponte"),
                         "parapeito": (1065.0, "ponte"), "pc": (1480.0, "deck")},
         troca=TrocaBastidor(bastidor),
-        bordas={"pikachu": Borda("bastidor", bastidor, "rádio"), "gata": Borda("dissolve")},
+        bordas={"pikachu": Borda("bastidor", bastidor, "rádio"), "gata": Borda("dissolve"),
+                "lobo": Borda("bastidor", bastidor, "rádio"), "corvo": Borda("bastidor", bastidor, "rádio")},
         itens={"fogueira": "fogueira", "parapeito_tampo": "parapeito", "parapeito_pilar": "parapeito"},
         arte=arte,
         # 480 células na largura da arte (a mesma de ``cenario_ceu``: 4 px em 1920, 5,33 em 2560)
@@ -394,7 +409,10 @@ def _santuario() -> Geometria:
                           saida_x=b(ESCADA_SAIDA_X)),
         # os pets saem pela esquerda (atrás dos painéis) nos dois andares e entram por lá (D9; o uso é a C5)
         bordas={"pikachu": Borda("esquerda", esq, "painéis", ("baixo", "cima")),
-                "gata": Borda("esquerda", esq, "painéis", ("baixo", "cima"))},
+                "gata": Borda("esquerda", esq, "painéis", ("baixo", "cima")),
+                # (W4, D7) o lobo só no andar de baixo; o corvo nos dois
+                "lobo": Borda("esquerda", esq, "painéis", ("baixo",)),
+                "corvo": Borda("esquerda", esq, "painéis", ("baixo", "cima"))},
         itens={"braseiro": "braseiro"},  # o fogo do braseiro (C3), preso ao ponto dela
         # as camadas do santuário estão em px QHD; a célula da arte é ~5,33 px QHD = 4 na base
         arte=Conversao(0.0, 0.0, sp.BASE_K),
@@ -406,6 +424,7 @@ def _santuario() -> Geometria:
         ocupados={n: (b(lo), b(hi), ps) for n, (lo, hi, ps) in OCUPADOS_SANTUARIO.items()},
         sobreposicoes_ok=SOBREPOSICOES_OK_SANTUARIO,
         folga=b(FOLGA_VAGAS),
+        pets_pontos={pet: {n: ponto(v) for n, v in tab.items()} for pet, tab in PETS_SANTUARIO.items()},
     )
 
 
@@ -452,6 +471,21 @@ LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingPro
     "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 82)},
     "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
     "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)
+    # (W4) os pets do Witcher, folhas provisórias dos protótipos: o lobo andando (deitado: 30/60), o corvo
+    "lobo": {"*": (30, 77)},
+    "corvo": {"*": (16, 28)},
+})
+#: (W4) onde os pets do Witcher ficam (px QHD) quando ela está em cada ponto. O lobo só embaixo (D7): com
+#: ela lá em cima, ele deita no pé da escada (antes do quiosque). O corvo fica do lado esquerdo do braseiro
+#: (pousado perto do fogo) e sobe com ela, longe da gata; no parapeito (ela entre a gata e o braseiro) ele espera
+#: lá em cima. Nunca no palco junto com o Pikachu
+PETS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, str]]] = MappingProxyType({
+    "lobo": {"casa": (1270, "baixo"), "terminal": (1430, "baixo"), "parapeito": (1290, "baixo"),
+             "escada-pe": (1530, "baixo"), "escada-topo": (1530, "baixo"), "varanda": (1530, "baixo"),
+             "braseiro": (990, "baixo")},
+    "corvo": {"casa": (1050, "baixo"), "terminal": (1050, "baixo"), "parapeito": (990, "cima"),
+              "escada-pe": (1050, "baixo"), "escada-topo": (1500, "cima"), "varanda": (990, "cima"),
+              "braseiro": (910, "baixo")},
 })
 #: (vagas, Q1) os itens fixos no chão (px QHD): x esquerdo, x direito e pisos. Nenhum pet para ali
 OCUPADOS_SANTUARIO: Mapping[str, tuple[float, float, tuple[str, ...]]] = MappingProxyType({

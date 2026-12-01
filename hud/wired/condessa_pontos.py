@@ -879,6 +879,10 @@ def criar(ator, geo: Geometria | None = None) -> list:
     pk = pikachu.criar(ator, gata, geo=geo)
     if pk is not None:
         out.insert(1 if gata is not None else 0, pk)
+    from . import pets_witcher  # (W4) corvo e lobo com o medalhão do Witcher (folhas fora do repositório)
+
+    for i, pet in enumerate(pets_witcher.criar(ator, gata, geo=geo)):
+        out.insert((1 if gata is not None else 0) + (pk is not None) + i, pet)
     if fogueira is not None and not isinstance(fogueira, Braseiro):  # o braseiro já pinta a luz depois dela
         out.append(LuzNela(ator, fogueira))
     return out

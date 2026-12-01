@@ -57,44 +57,61 @@ POSES = ("em-pe", "sentado", "deitado", "dormindo")
 PONTE_PASSOS, PONTE_MS = 2, 90
 
 
-def _folha(json_path: Path) -> Folha:
+def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
+           extras: tuple[str, ...] = ("pulo", "faisca")) -> Folha:
+    """A folha montada de um pet de chão: ``<pre>-<pose>`` de cada pose parada e ``<pre>-andar`` viram
+    ``<pre>:<pose>``, ``<pre>:andar`` e o espelho ``<pre>:andar-d``, com dissolves curtos entre todas
+    (``<pre>:a>b``); os ``extras`` (um tiro só) entram como ``<pre>:<extra>``."""
     m = Montador()
     m.add_folha(json_path, "")
     T = m.tag
-    um = {p: T(f"pk-{p}")[0] for p in POSES}
-    for p in POSES:
-        m.add_tag(f"pk:{p}", T(f"pk-{p}"))
-    andar = T("pk-andar")
-    m.add_tag("pk:andar", andar)
-    m.add_tag("pk:andar-d", [espelhar(q) for q in andar])
+    um = {p: T(f"{pre}-{p}")[0] for p in poses}
+    for p in poses:
+        m.add_tag(f"{pre}:{p}", T(f"{pre}-{p}"))
+    andar = T(f"{pre}-andar")
+    m.add_tag(f"{pre}:andar", andar)
+    m.add_tag(f"{pre}:andar-d", [espelhar(q) for q in andar])
     um["andar"], um["andar-d"] = andar[0], espelhar(andar[0])
     # dissolves curtos entre as poses paradas e o andar (a ponte + o 1º quadro do destino)
-    nos = (*POSES, "andar", "andar-d")
+    nos = (*poses, "andar", "andar-d")
     for a in nos:
         for b in nos:
             if a != b:
-                m.add_tag(f"pk:{a}>{b}", ponte(um[a], um[b], PONTE_PASSOS, PONTE_MS))
-    m.add_tag("pk:pulo", T("pk-pulo"))
-    m.add_tag("pk:faisca", T("pk-faisca"))
+                m.add_tag(f"{pre}:{a}>{b}", ponte(um[a], um[b], PONTE_PASSOS, PONTE_MS))
+    for x in extras:
+        m.add_tag(f"{pre}:{x}", T(f"{pre}-{x}"))
     return m.folha()
 
 
 class Pikachu:
-    """O Pikachu: terceiro ator do palco (um ``palco.Elemento``). Ver o docstring do módulo."""
+    """O Pikachu: terceiro ator do palco (um ``palco.Elemento``). Ver o docstring do módulo.
+
+    É também a base dos outros pets de chão (``pets_witcher``): ``NOME`` (a chave na geometria: borda,
+    vagas, rota), ``PRE`` (o prefixo das tags), ``POSES``/``EXTRAS`` (a folha), ``_ativo`` (quando está no
+    palco), ``_pontos`` (onde fica), ``CHEGADA`` (o tiro ao chegar), ``DESCONFIA`` (a gata desconfia dele) e
+    ``_ocioso`` (o que faz parado)."""
+
+    NOME = "pikachu"
+    PRE = "pk"
+    POSES = POSES
+    EXTRAS = ("pulo", "faisca")
+    CHEGADA: str | None = "pulo"
+    DESCONFIA = True
+    VEL = VEL
 
     def __init__(self, ator, gata=None, json_path: Path = PIKACHU_JSON,
                  rng: random.Random | None = None, geo: Geometria = cp.GEO) -> None:
         self.ator = ator
         self.geo = geo
         #: por onde ele entra e sai (no palco antigo: andando de trás do card do rádio)
-        self.borda = geo.bordas["pikachu"]
+        self.borda = geo.bordas[self.NOME]
         if self.borda.tipo not in ("bastidor", "esquerda") or self.borda.x is None:
-            raise ValueError(f"pikachu: borda {self.borda.tipo!r} (só 'bastidor' ou 'esquerda')")
+            raise ValueError(f"{self.NOME}: borda {self.borda.tipo!r} (só 'bastidor' ou 'esquerda')")
         self.gata = gata
         self.rng = rng or random.Random()
-        self.folha = _folha(json_path)
+        self.folha = _folha(json_path, self.PRE, self.POSES, self.EXTRAS)
         self.quadros = Quadros(self.folha, cache=16)
-        self.player = Player(self.folha, regras={}, loop_inicial="pk:em-pe")
+        self.player = Player(self.folha, regras={}, loop_inicial=f"{self.PRE}:em-pe")
         self.player.iniciar(0.0)
         self.visivel = False
         self.x, self.piso = self.borda.x, geo.piso_casa
@@ -134,23 +151,24 @@ class Pikachu:
     # -- poses
     def _para(self, pose: str, ms: float) -> None:
         """Vai para ``pose`` (loop), pelo dissolve curto se vier de outra."""
-        if pose == self.pose and self.player.loop_atual == f"pk:{pose}":
+        pre = self.PRE
+        if pose == self.pose and self.player.loop_atual == f"{pre}:{pose}":
             return
-        ponte_tag = f"pk:{self.pose}>{pose}"
+        ponte_tag = f"{pre}:{self.pose}>{pose}"
         if self.player.tem(ponte_tag):
-            self.player.tocar(ponte_tag, ms, loop=False, destino=f"pk:{pose}")
+            self.player.tocar(ponte_tag, ms, loop=False, destino=f"{pre}:{pose}")
         else:
-            self.player.tocar(f"pk:{pose}", ms, loop=True)
+            self.player.tocar(f"{pre}:{pose}", ms, loop=True)
         self.pose = pose
 
     def _one_shot(self, tag: str, ms: float) -> None:
         self._para("em-pe", ms)
-        self.player.tocar(tag, ms, loop=False, destino="pk:em-pe")
+        self.player.tocar(tag, ms, loop=False, destino=f"{self.PRE}:em-pe")
         if tag == "pk:faisca":
             self.eventos.append("faisca")
 
     def _rota_ate(self, alvo: tuple[float, str]) -> list[tuple[float, str]]:
-        return self.geo.rota_pet("pikachu", self.piso, alvo)
+        return self.geo.rota_pet(self.NOME, self.piso, alvo)
 
     def _entrada(self, alvo: tuple[float, str]) -> tuple[str, list[tuple[float, str]]]:
         """(piso por onde ele entra, rota a partir da borda). Bastidor: no piso do lugar dele. Esquerda:
@@ -173,7 +191,12 @@ class Pikachu:
         if (g is not None and getattr(g, "piso", None) == piso and not getattr(g, "andando", False)
                 and getattr(g, "estado", "") != "gato:fora"):
             outros.append(geo.faixa("gata", g.x))
-        return geo.vaga_livre("pikachu", x, piso, tuple(outros)), piso
+        outros.extend(self._outros(piso))
+        return geo.vaga_livre(self.NOME, x, piso, tuple(outros)), piso
+
+    def _outros(self, piso: str) -> list[tuple[float, float]]:
+        """Faixas de outros pets parados no ``piso`` (os do Witcher se evitam); o Pikachu não tem."""
+        return []
 
     def _andar(self, rota: list[tuple[float, str]], ms: float) -> None:
         self._rota = list(rota)
@@ -199,13 +222,17 @@ class Pikachu:
             self.eventos.append("saiu")
             return
         self._para("em-pe", ms)
+        chegada = f"{self.PRE}:{self.CHEGADA}" if self.CHEGADA else None
         if not self._chegou_cb and self.piso != self.ator.posicao[1]:  # espiando no outro andar: só o pulo
-            self.player.tocar("pk:pulo", ms, loop=False, destino="pk:em-pe")
+            if chegada:
+                self.player.tocar(chegada, ms, loop=False, destino=f"{self.PRE}:em-pe")
         elif not self._chegou_cb:
             self._chegou_cb = True
-            self.player.tocar("pk:pulo", ms, loop=False, destino="pk:em-pe")
+            if chegada:
+                self.player.tocar(chegada, ms, loop=False, destino=f"{self.PRE}:em-pe")
             self.eventos.append("chegou")
-            desconfiar = getattr(self.gata, "desconfiar", None) if self.gata_arrepia else None
+            desconfiar = (getattr(self.gata, "desconfiar", None) if self.gata_arrepia and self.DESCONFIA
+                          else None)
             if desconfiar is not None:
                 try:
                     desconfiar()
@@ -217,7 +244,7 @@ class Pikachu:
         if not self._rota or self.player.ocupado():
             return
         x, piso = self._rota[0]
-        passo = VEL * dt
+        passo = self.VEL * dt
         if abs(x - self.x) <= passo:
             self.x = x
             self._rota.pop(0)
@@ -226,8 +253,12 @@ class Pikachu:
             self.x += passo if x > self.x else -passo
 
     # -- cérebro
+    def _pontos(self):
+        """Onde ele fica (x, piso) quando ela está em cada ponto."""
+        return self.geo.pikachu_pontos
+
     def _alvo(self) -> tuple[float, str]:
-        pp, casa = self.geo.pikachu_pontos, self.geo.casa
+        pp, casa = self._pontos(), self.geo.casa
         return self._livre(*pp.get(self.ator.lugar or casa, pp[casa]))
 
     def _cerebro(self, mono: float) -> None:
@@ -239,7 +270,7 @@ class Pikachu:
                 self.visivel, self._saindo, self._chegou_cb = True, False, False
                 self.x, self.piso = self.borda.x, piso
                 self.pose = "andar"
-                self.player.tocar("pk:andar", ms, loop=True)
+                self.player.tocar(f"{self.PRE}:andar", ms, loop=True)
                 self._andar(rota, ms)
             return
         if not ativo and not self._saindo:
@@ -261,6 +292,10 @@ class Pikachu:
             return
         if mono < self._prox:
             return
+        self._ocioso(mono, ms)
+
+    def _ocioso(self, mono: float, ms: float) -> None:
+        """Parado no lugar dele, na hora de mudar: troca de pose ou um tiro (pulo, faísca)."""
         noite, r = self._noite(), self.rng.random()
         p = self.pose
         if p == "em-pe":
