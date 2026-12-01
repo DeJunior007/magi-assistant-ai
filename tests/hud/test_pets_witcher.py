@@ -193,3 +193,17 @@ def test_olhos_acendem_a_noite_com_fade_de_1s(folhas, monkeypatch):
     noite["v"] = 0.2
     rodar([lobo], t, t + 1.2)
     assert lobo.brilho == 0.0
+
+
+def test_lobo_chega_logo_depois_do_corvo(folhas, monkeypatch):
+    """D9 revista (Pedro, 01/12): sem ``MAGI_LOBO_ATRASO_S``, o lobo vem segundos depois do corvo."""
+    monkeypatch.delenv("MAGI_LOBO_ATRASO_S", raising=False)
+    geo = gm.SANTUARIO
+    ator, gata = Ator(geo), Gata()
+    lobo = pw.Lobo(ator, gata, json_path=folhas[0], rng=random.Random(1), geo=geo)
+    corvo = pw.Corvo(ator, gata, json_path=folhas[1], rng=random.Random(2), geo=geo)
+    ator.acessorio = "witcher"
+    rodar([lobo, corvo], 0.0, 0.2)
+    assert corvo.visivel and not lobo.visivel
+    rodar([lobo, corvo], 0.2, pw.ATRASO_LOBO[1] + 0.5)
+    assert lobo.visivel

@@ -215,7 +215,7 @@ Cada P* tem três etapas, nesta ordem:
 - [ ] **P4 — Lobo branco (Witcher).** Pet de chão. *Depende também de:* V1, P2. **Loops mínimos:** sentado,
   deitado, dormindo, andar, uivar e entrar pela borda esquerda, com a **variante noturna dos olhos** (camada
   de olhos de bruxo acesa pelo peso da noite). Visual a partir do medalhão da Escola do Lobo. Só no andar de
-  baixo (D7), chega 2–5 min depois do corvo (D9), convive com a gata pela D6. **Pronto:** `validar()` verde
+  baixo (D7), chega logo depois do corvo (3–6 s, D9 revista em 01/12), convive com a gata pela D6. **Pronto:** `validar()` verde
   com ele em todos os pontos; prévias dia/noite; a gata desconfia na chegada.
 
 ## Ligar e fechar

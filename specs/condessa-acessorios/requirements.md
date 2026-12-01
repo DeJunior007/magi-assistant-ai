@@ -113,6 +113,7 @@ continua fazendo tudo o que faz hoje, com o acessório acompanhando a cabeça em
 - **D9 — Pets do Witcher juntos?** *Recomendo* o corvo **sempre** e o lobo chegando 2–5 min depois de o
   jogo abrir (e saindo pela esquerda antes do sumiço do medalhão). *Alternativa:* um ou outro por sessão,
   sorteado.
+  **Decidido (Pedro, 2026-12-01):** o lobo chega **logo depois do corvo** (3–6 s), não minutos depois.
 - **D10 — Tempos da troca.** *Recomendo* o jogo aberto há ≥ 5 s para ganhar o acessório (pula launcher e
   atualização) e fechado há ≥ 2,5 s para tirar (D10, Pedro 2026-12-01: "2 a 3 s"; era 15 s).
 - **D11 — Tabela de cores da magia** ([design §5](design.md)). *Recomendo* aprovar como está.

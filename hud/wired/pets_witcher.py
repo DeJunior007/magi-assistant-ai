@@ -6,7 +6,7 @@ todos chegam andando, como o Pikachu), ficam no lugar deles (``Geometria.pontos_
 medalhão sai, **vão embora andando** pela mesma borda.
 
 - **corvo**: chega logo; parado, pisca de vez em quando. A gata não liga para ele.
-- **lobo**: chega ``ATRASO_LOBO`` (2–5 min, D9) depois do corvo; a gata desconfia dele na chegada (D6); só no
+- **lobo**: chega ``ATRASO_LOBO`` (3–6 s, D9: logo atrás do corvo) depois dele; a gata desconfia dele na chegada (D6); só no
   andar de baixo (D7: com ela lá em cima, ele espera deitado no pé da escada); quando ele aparece, o medalhão
   vibra (``ator.vibrar``); sentado, deitado e dormindo
   (mais à noite) e, de vez em quando, um uivo (mais à noite). ``MAGI_LOBO_ATRASO_S`` muda o atraso (prévias).
@@ -36,7 +36,7 @@ log = logging.getLogger(__name__)
 
 PETS_DIR = Path(os.environ.get("MAGI_ACESSORIOS_DIR") or Path.home() / ".local/share/magi/acessorios") / "pets"
 ACESSORIO = "witcher"
-ATRASO_LOBO = (120.0, 300.0)   # s depois do corvo (D9)
+ATRASO_LOBO = (3.0, 6.0)       # s depois do corvo (D9, Pedro 01/12: logo depois, não minutos)
 NOITE_OLHOS = 0.5              # peso da noite (vivo_tecnica.pesos) a partir do qual os olhos acendem
 OLHOS_FADE_S = 1.0
 OLHOS_NIVEIS = 8               # degraus do fade (cache por quadro × degrau)
