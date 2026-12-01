@@ -117,9 +117,13 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
     clarão, estouro de 8 faíscas, piscada em cada item novo); 3,0 s / 2,0 s a 30 quadros/s (Pedro: "uns 3 segundos").
   - **Pronto:** GIF `acessorios_check.py --jogo pokemon --magia pokemon --gif` com o casaco, a Pokébola e o
     boné surgindo e o tcham; o Pedro aprova vendo o GIF e no HUD.
-- [ ] **RC1 — Correção de cores dos quadros dela (prioridade do Pedro).** Roupa coerente em todas as
+- [~] **RC1 — Correção de cores dos quadros dela (prioridade do Pedro).** Roupa coerente em todas as
   animações: bota × meia-calça, bordado do vestido que some. Relatório por material contra o idle, depois a
   correção na arte (fora do repo) e a folha nova.
+  - **Feito (2026-12-01): bota × meia na escada** (relatório `A/101`, proposta `A/102` aprovada): em
+    `subir-escada`, nos ciclos e no `sair-escada` o marrom da bota a mais de 27 px da sola vira meia
+    (`condessa_temas.meia_da_escada`, aplicada na importação e na folha gravada). **Falta:** o bordado do
+    vestido que some.
 - [~] **RQ1 — Quadros que perdem acessório ou textura.** A perna na escada; a âncora `null` em
   `escada:chegar-topo` e `escada:descer-escada` (30 quadros: o boné some); o boné na vista `deitada`.
   - **Feito (2026-12-01, Pokémon):** nenhum quadro sem âncora — `condessa_ancora.completar`: moldes em

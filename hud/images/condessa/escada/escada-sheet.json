@@ -1075,6 +1075,7 @@
   ],
   "magi": {
    "origem": "escada/escada-sheet.png + escada.json",
+   "rc1": "meia: ['subir-escada', 'subir-escada-ciclo', 'descer-escada-ciclo', 'sair-escada'], marrom da bota a mais de 27 px da sola vira meia",
    "dc": [
     30,
     0

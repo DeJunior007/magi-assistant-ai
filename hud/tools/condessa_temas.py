@@ -51,6 +51,12 @@ ORIGEM = Path.home() / "Documentos" / "condessa-pet" / "pixel-art" / "aseprite"
 OFICIAL = DESTINO / "condessa-sheet.json"
 REF_OFICIAL = (79, 255)
 LARGURA_MAX = 4096  # largura máxima da grade da PNG
+# RC1 (Pedro, 2026-12-01): na escada a meia-calça veio pintada com o marrom da bota. Acima de BOTA_PX da sola
+# (a altura da bota na vista de costas do costas2) o marrom vira o tom da meia.
+BOTA_MARROM = (0x3C, 0x26, 0x27)
+MEIA_TOM = (0x1C, 0x19, 0x23)
+BOTA_PX = 27
+MEIA_TAGS = ("subir-escada", "subir-escada-ciclo", "descer-escada-ciclo", "sair-escada")
 
 
 # ---------------------------------------------------------------- leitura
@@ -157,6 +163,28 @@ def _gravar(tema: str, quadros: list[np.ndarray], durs: list[int], refs: list[tu
                    "magi": extra}}
     out = pasta / f"{tema}-sheet.json"
     out.write_text(json.dumps(js, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return out
+
+
+def meia_da_escada(q: np.ndarray) -> np.ndarray:
+    """RC1: em cada perna (pedaço escuro grande: meia + bota), o ``BOTA_MARROM`` a mais de ``BOTA_PX`` da
+    sola (o pé mais baixo daquela coluna da perna) vira ``MEIA_TOM``. Idempotente."""
+    from scipy import ndimage
+    out = q.copy()
+    op = q[..., 3] > 0
+    perna = op & (q[..., :3].max(-1) < 70)
+    marrom = (q[..., :3] == BOTA_MARROM).all(-1) & op
+    lab, n = ndimage.label(perna)
+    for k in range(1, n + 1):
+        c = lab == k
+        ys, xs = np.nonzero(c)
+        if len(ys) < 60:
+            continue
+        for x in np.unique(xs):
+            sola = ys[xs == x].max()
+            col = marrom[:, x] & c[:, x]
+            col[sola - (BOTA_PX - 1):] = False
+            out[np.nonzero(col)[0], x, :3] = MEIA_TOM
     return out
 
 
@@ -310,6 +338,9 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
     w, _h = d["quadro"]
     qs = _tira(src / "escada-sheet.png", w, len(d["quadros"]))
     tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
+    for t in MEIA_TAGS:
+        for i in range(tags[t][0], tags[t][1] + 1):
+            qs[i] = meia_da_escada(qs[i])
     mundo = d["mundo"]
     r = int(mundo["degrau_px"])
     beirada = int(mundo["beirada_acima_do_pe_de_baixo_do_escalar1_no_chegar_topo"])
@@ -349,6 +380,7 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
             refs.append((rx + dc[0], ry + dc[1]))
             info.append(["chao", 0, ax, ay])
     extra = {"origem": "escada/escada-sheet.png + escada.json",
+             "rc1": f"meia: {list(MEIA_TAGS)}, marrom da bota a mais de {BOTA_PX} px da sola vira meia",
              "dc": list(dc), "dt": list(dt), "degrau_px": r, "beirada_px": beirada, "quadros": info,
              "repousos": {"costas": "1º do subir-escada e último do sair-escada = quadros do loop costas "
                                     "(costas2)",
