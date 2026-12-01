@@ -185,23 +185,24 @@ Cores (D11; os hex finais são acertados na arte, contra a paleta dela):
 | gêneros | dourado ≈ #ffd36b | branco ≈ #fff8e0 | — |
 | narrativa | dourado | a cor do humor (`cor_humor`) | — |
 
-### 5.1 Magia v2 (M2; retorno do Pedro em 2026-11-30, proposta a aprovar)
+### 5.1 Magia v2 (M2; aprovada em 2026-11-30 à tarde com ~3 s)
 
 **Regra (R8.1):** nada muda seco. A magia cobre a **peça**, o **visual** (a roupa do recolor, a Pokébola no
 lugar do Pochita) e o que vier; a saída desfaz tudo ao contrário.
 
-**Mais lenta e com mais quadros:** entrar **1,8 s**, sair **1,2 s**, a **30 quadros/s** (hoje 1,0 s / 0,8 s
-a 24). O pontilhado passa de 16 para **32 passos** (Bayer 8×8), então cada degrau dura ~1 quadro.
+**Mais lenta e com mais quadros (Pedro, 30/11 à tarde: "tinha que durar tipo 3 segundos"):** entrar
+**3,0 s**, sair **2,0 s**, a **30 quadros/s** (a M1 era 1,0 s / 0,8 s a 24). O pontilhado passa de 16 para
+**64 passos** (Bayer 8×8).
 
 | fase | t (entrar) | o que se vê |
 |---|---|---|
-| brilho | 0–0,35 s | a estrela de 4 pontas (igual, mais devagar) |
-| faíscas | 0,15–1,2 s | as 14 faíscas em espiral, subindo |
-| roupa | 0,35–1,0 s | **o visual surge por pontilhado**: em cada pixel que muda entre o quadro de antes e o de depois (casaco verde → azul, Pochita → Pokébola), o de depois aparece no Bayer 8×8; os pixels que mudam ganham um contorno de 1 px na cor 1 enquanto surgem |
-| peça | 0,6–1,35 s | o boné surge por pontilhado, com o contorno (igual à M1) |
-| **tcham** | 1,35–1,8 s | ver abaixo |
+| brilho | 0–0,6 s | a estrela de 4 pontas (igual, mais devagar) |
+| faíscas | 0,25–2,0 s | as 14 faíscas em espiral, subindo |
+| roupa | 0,6–1,7 s | **o visual surge por pontilhado**: em cada pixel que muda entre o quadro de antes e o de depois (casaco verde → azul, Pochita → Pokébola, cabelo vinho → prata), o de depois aparece no Bayer 8×8; os pixels que mudam ganham um contorno de 1 px na cor 1 enquanto surgem |
+| peça | 1,0–2,25 s | o boné/medalhão surge por pontilhado, com o contorno (igual à M1) |
+| **tcham** | 2,25–3,0 s | ver abaixo |
 
-**O "tcham" (R8.2)**, em 0,45 s:
+**O "tcham" (R8.2)**, em 0,75 s:
 1. **Clarão (2 quadros):** tudo o que é novo (a peça e os pixels que mudaram na roupa) pisca **branco** e
    volta; é o "carregou".
 2. **Estouro:** 8 faíscas saem do alto da cabeça em raio (as 4 retas e as 4 diagonais), rápidas, nas cores

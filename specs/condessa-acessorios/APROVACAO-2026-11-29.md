@@ -80,3 +80,17 @@ Pokémon = vermelho, branco e às vezes amarelo de choque. E o **retrabalho dos 
 cores para a roupa ficar coerente em todas as animações: bota × meia-calça, bordado do vestido; e quadros
 que perdem acessório ou textura, a perna na escada) entra na fila, com a correção de cores como prioridade.
 
+
+## Retorno do Witcher W1/W2 (2026-11-30, tarde)
+
+Vendo o Witcher no HUD (W1 visual + W2 medalhão): **medalhão e animações aprovados** ("de resto medalhão
+etc animações tá legal sim"). Pedidos:
+
+- **Cores:** parte do cabelo ainda ficava rosa em algumas animações e havia bastante erro de cor sentada,
+  "até a mão falha". → **RC1 do Witcher feito** (`2007d04`, prévia `A/92-witcher-cores-rc1.png`: mecha solta,
+  sombra do cabelo, traço da mão, olho entreaberto).
+- **"Colocar o lobo e o corvo, depois continua normal."** → **W4 feito** (`e2e43a3`) com folhas
+  **provisórias** (as poses dos protótipos, o andar só balança; prévias `A/93`–`A/95`); as folhas finais do
+  Nano Banana precisam do Chrome conectado.
+- **A troca de roupa está muito rápida: a animação tem de durar uns 3 segundos.** → vale como **aprovação da
+  M2** (design §5.1) com a entrada em **3,0 s** (a saída em 2,0 s).

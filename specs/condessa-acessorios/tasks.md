@@ -109,12 +109,12 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
     `acessorios_check.py --jogo pokemon --magia pokemon witcher cyberpunk rpg --gif`.
 
 - [ ] **M2 — Magia v2: roupa e Pokébola animadas, mais lenta, com "tcham".** *Depende de:* M1, aprovação
-  da §5.1 do design (Pedro).
+  da §5.1 do design (**aprovada 30/11 à tarde**, com ~3 s).
   - **Escreve:** `hud/wired/acessorio_magia.py` (Bayer 8×8, tempos novos, `pontilhar_visual`, o tcham),
     `hud/wired/condessa_ator.py` (visual de antes/depois na magia, pontos dos itens), `hud/wired/visual_pokebola.py`
     (expor onde a bola foi colada), testes em `tests/hud/test_acessorios_magia.py`.
   - **O que faz:** design §5.1: R8.1 (nada seco: a roupa e a Pokébola surgem por pontilhado) e R8.2 (tcham:
-    clarão, estouro de 8 faíscas, piscada em cada item novo); 1,8 s / 1,2 s a 30 quadros/s.
+    clarão, estouro de 8 faíscas, piscada em cada item novo); 3,0 s / 2,0 s a 30 quadros/s (Pedro: "uns 3 segundos").
   - **Pronto:** GIF `acessorios_check.py --jogo pokemon --magia pokemon --gif` com o casaco, a Pokébola e o
     boné surgindo e o tcham; o Pedro aprova vendo o GIF e no HUD.
 - [ ] **RC1 — Correção de cores dos quadros dela (prioridade do Pedro).** Roupa coerente em todas as
@@ -168,8 +168,11 @@ corvo e lobo chegando andando. Detalhe no topo de `ESTADO-2026-11-30.md`.
 
 - [x] **W1** visual do Witcher no repo (`2c473f3`; prévia `A/89`).
 - [x] **W2** medalhão + `vibra` (`3c7d762`; prévias `A/90` zoom, `A/91` GIF do tremor).
-- [ ] **W3** animação com tcham: espera o Pedro aprovar a M2 (design §5.1).
-- [ ] **W4** corvo e lobo branco chegando andando (o lobo entrando chama `CondessaAtor.vibrar`).
+- [ ] **W3** animação com tcham: **a fazer agora** (M2 aprovada com ~3 s; faz a M2 junto, para Witcher e Pokémon).
+- [x] **RC1 do Witcher** (`2007d04`; prévia `A/92`): mecha rosa, sombra do cabelo, mão, olho entreaberto.
+- [x] **W4** corvo e lobo branco chegando andando (`e2e43a3`; folhas provisórias, prévias `A/93`–`A/95`).
+  Falta: folhas finais do Nano Banana (pernas no andar), olhos noturnos do lobo (R11), o lobo entrando
+  chamar `CondessaAtor.vibrar`.
 
 ## Pokémon (prioridade, abaixo do Witcher)
 
