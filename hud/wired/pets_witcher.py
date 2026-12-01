@@ -11,7 +11,7 @@ medalhão sai, **vão embora andando** pela mesma borda.
   vibra (``ator.vibrar``); sentado, deitado e dormindo
   (mais à noite) e, de vez em quando, um uivo (mais à noite). ``MAGI_LOBO_ATRASO_S`` muda o atraso (prévias).
   **Olhos noturnos** (R11, design §6): com o peso da noite do céu ≥ ``NOITE_OLHOS`` os olhos amarelos da folha
-  acendem em âmbar com um halo de 1 px, entrando e saindo em ``OLHOS_FADE_S`` (de olhos fechados, nada).
+  acendem quase brancos com um halo âmbar de 2 px, entrando e saindo em ``OLHOS_FADE_S`` (de olhos fechados, nada).
 
 Arte de jogo: as folhas ficam **fora do repo**, em ``$MAGI_ACESSORIOS_DIR/pets/{lobo,corvo}/``
 (``condessa-pet/pixel-art/witcher_folha.py``); sem elas, nada aparece. As folhas de 2026-11-30 são
@@ -40,8 +40,9 @@ ATRASO_LOBO = (3.0, 6.0)       # s depois do corvo (D9, Pedro 01/12: logo depois
 NOITE_OLHOS = 0.5              # peso da noite (vivo_tecnica.pesos) a partir do qual os olhos acendem
 OLHOS_FADE_S = 1.0
 OLHOS_NIVEIS = 8               # degraus do fade (cache por quadro × degrau)
-OLHO_ACESO = (255, 226, 120)   # o olho aceso
-OLHO_HALO = (255, 168, 40)     # o halo âmbar de 1 px (meio transparente sobre o fundo)
+OLHO_ACESO = (255, 244, 186)   # o olho aceso (quase branco-quente: Pedro 01/12, "brilho mais forte")
+OLHO_HALO = (255, 168, 40)     # o halo âmbar: 1 px forte + 1 px fraco em volta
+HALO = ((1, 0.75, 210), (2, 0.35, 90))   # (raio, quanto puxa o pelo para o âmbar, alfa sobre o fundo)
 OLHO_MAX_PX = 8                # amarelo em pedaço maior que isto não é olho
 
 
@@ -58,19 +59,22 @@ def olhos(a: np.ndarray) -> np.ndarray:
 
 
 def acender(a: np.ndarray, f: float) -> np.ndarray:
-    """O quadro com os olhos acesos na fração ``f`` (0…1): o olho vai para ``OLHO_ACESO`` e ganha o halo."""
+    """O quadro com os olhos acesos na fração ``f`` (0…1): o olho vai para ``OLHO_ACESO`` e ganha o halo (``HALO``)."""
     m = olhos(a)
     if f <= 0 or not m.any():
         return a
     from .visual_recolor import _dilatar
     out = a.astype(float)
     out[m, :3] += (np.array(OLHO_ACESO) - out[m, :3]) * f
-    halo = _dilatar(m, 1) & ~m
-    cheio = halo & (a[..., 3] > 0)
-    out[cheio, :3] += (np.array(OLHO_HALO) - out[cheio, :3]) * 0.45 * f
-    vazio = halo & (a[..., 3] == 0)
-    out[vazio, :3] = OLHO_HALO
-    out[vazio, 3] = 120 * f
+    dentro = m
+    for raio, puxa, alfa in HALO:
+        anel = _dilatar(m, raio) & ~dentro
+        dentro = dentro | anel
+        cheio = anel & (a[..., 3] > 0)
+        out[cheio, :3] += (np.array(OLHO_HALO) - out[cheio, :3]) * puxa * f
+        vazio = anel & (a[..., 3] == 0)
+        out[vazio, :3] = OLHO_HALO
+        out[vazio, 3] = alfa * f
     return np.clip(out.round(), 0, 255).astype(np.uint8)
 
 
