@@ -210,6 +210,7 @@ class Desenho:
     id: str
     pecas: dict[tuple[str, str], tuple[Peca, Peca | None]]
     pasta: Path
+    vivo: str | None = None     # design §4.2: ``vibra`` (medalhão; ``acessorio_vivo``)
 
 
 def _peca(pasta: Path, e: dict, png_padrao: str) -> Peca:
@@ -245,7 +246,10 @@ def carregar_desenho(pasta: Path) -> Desenho:
             pecas[(ponto, vista)] = (normal, sono)
     if not pecas:
         raise ValueError("sem vistas")
-    return Desenho(str(d.get("id") or pasta.name), pecas, pasta)
+    vivo = d.get("vivo") or None
+    if vivo is not None and vivo not in ("vibra",):   # os outros (lanterna, led, vento, holo) vêm com a arte
+        raise ValueError(f"vivo {vivo!r}")
+    return Desenho(str(d.get("id") or pasta.name), pecas, pasta, vivo)
 
 
 class Desenhos:

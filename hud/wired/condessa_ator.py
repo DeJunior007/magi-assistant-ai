@@ -54,6 +54,8 @@ sujo. ``definir_visual(fn | None)``: recolor do corpo por quadro (``fn(QImage) -
 ``trocar_acessorio(id, visual, mono)`` (M1, ``acessorio_magia``): a troca com magia: a peça antiga se
 desfaz em pontilhado (0,8 s), troca acessório e visual, e a nova surge com brilho, faíscas e
 pontilhado (1,0 s), nas cores do acessório; ``MAGI_NO_MAGIA=1`` deixa a troca seca.
+``"vivo": "vibra"`` no ``acessorio.json`` (W2, ``acessorio_vivo``): a peça treme 1 px e brilha fraco
+por 0,6 s a cada 40–120 s (parada durante a magia); ``vibrar(mono)`` dispara já.
 
 **Várias folhas** (2026-11-11): além da oficial, os temas de ``images/condessa/<tema>/`` (``TEMAS``:
 fogueira, costas2, terreno, comer, expr2; ``hud/tools/condessa_temas.py``) entram na mesma folha
@@ -93,6 +95,7 @@ from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from . import acessorio_magia as magia
+from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import palco
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos
@@ -501,6 +504,10 @@ class CondessaAtor:
         self._troca_pendente: tuple | None = None
         self._magia_mono = 0.0
         self._pontilhado: OrderedDict = OrderedDict()
+        # (W2) o ``vivo`` da peça: (id do acessório, Vibra) e o cache das peças brilhando
+        self._vivo: tuple[str, vivo.Vibra] | None = None
+        self._vivo_mono = 0.0
+        self._brilho: OrderedDict = OrderedDict()
 
     # ---------------------------------------------------------------- o que existe
 
@@ -1021,6 +1028,52 @@ class CondessaAtor:
     def magia(self) -> magia.Magia | None:
         return self._magia
 
+    # ---------------------------------------------------------------- (W2) o vivo da peça
+
+    def _vibra(self) -> vivo.Vibra | None:
+        return None if self._vivo is None else self._vivo[1]
+
+    def _vivo_tick(self, mono: float) -> None:
+        """Monta/desmonta o ``Vibra`` conforme o acessório à vista e anda a linha do tempo dele."""
+        self._vivo_mono = mono
+        id_ = self._acessorio
+        c = self.camada_acessorio if id_ and self._ancora_json is not None else None
+        des = None if c is None else c.desenhos.get(id_)
+        if des is None or des.vivo != "vibra":
+            self._vivo = None
+            return
+        if self._vivo is None or self._vivo[0] != id_:
+            self._vivo = (id_, vivo.Vibra(mono, semente=hash((id_, round(mono))) & 0xffff))
+        if self._magia is None:
+            self._vivo[1].tick(mono)
+
+    def vibrar(self, mono: float) -> bool:
+        """Dispara o tremor do medalhão já (o lobo do W4 entrando); False sem peça que vibre."""
+        self._vivo_tick(mono)
+        v = self._vibra()
+        if v is None:
+            return False
+        v.disparar(mono)
+        return True
+
+    def _vivo_estado(self, mono: float | None) -> tuple[int, int] | None:
+        v = self._vibra()
+        if v is None or mono is None or self._magia is not None:
+            return None
+        return v.estado(mono)
+
+    def _peca_viva(self, im: QImage, nivel: int) -> QImage:
+        if nivel <= 0:
+            return im
+        chave = (im.cacheKey(), nivel)
+        c = self._brilho
+        r = c.get(chave)
+        if r is None:
+            r = c[chave] = vivo.brilhar(im, nivel)
+            if len(c) > 4 * vivo.NIVEIS:
+                c.popitem(last=False)
+        return r
+
     def _magia_tick(self, mono: float) -> None:
         m = self._magia
         self._magia_mono = mono
@@ -1101,12 +1154,15 @@ class CondessaAtor:
                            ) -> list[tuple[QImage, QRect, str]]:
         """As peças no dispositivo; com ``mono`` e magia em curso, como a magia as mostra (pontilhado)."""
         out = []
+        ev = self._vivo_estado(mono)
         for im, x, y, z in self.pecas_visiveis():
             if mono is not None and self._magia is not None:
                 r = self._peca_magica(im, x, y, mono)
                 if r is None:
                     continue
                 im, x, y = r
+            elif ev is not None:   # (W2) o medalhão tremendo e brilhando
+                im, x = self._peca_viva(im, ev[1]), x + ev[0]
             out.append((im, QRect(dst.x() + x * k, dst.y() + y * k, im.width() * k, im.height() * k), z))
         return out
 
@@ -1160,6 +1216,7 @@ class CondessaAtor:
         finally:
             self._agora_ms = None
         self._magia_tick(mono)
+        self._vivo_tick(mono)
         visto = self._desenho()
         mudou = visto != self._visto
         self._visto = visto
@@ -1167,6 +1224,9 @@ class CondessaAtor:
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
         self._rect_antes = r
         prazo = mono + (magia.QUADROS_S if self._magia is not None else TICK_MAX_S)
+        v = self._vibra()
+        if v is not None and self._magia is None:
+            prazo = min(prazo, v.prazo(mono))
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
@@ -1188,7 +1248,8 @@ class CondessaAtor:
         acc = tuple((im.cacheKey(), x, y, z) for im, x, y, z in self.pecas_visiveis())
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
                 round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual),
-                None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)))
+                None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
+                self._vivo_estado(self._vivo_mono))
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem

@@ -143,6 +143,34 @@ def _magia(at, id_: str, a) -> Path:
     return saida
 
 
+def _vibra(at, id_: str, a) -> Path:
+    """GIF do ``vivo: vibra`` (W2): o peito no idle, 0,4 s parado, o tremor (0,6 s), 0,6 s parado."""
+    from PIL import Image
+    from wired import acessorio_vivo as vv
+    at.definir_acessorio(id_)
+    at.player.tocar("idle", 0.0, pos=0)
+    at.tick(0.0)
+    d = at.rect_dispositivo(1.0)
+    caixa = QRect(d.x() + 30, d.y() + 40, d.width() - 60, 110)
+    t0 = 0.4
+    quadros = []
+    n = round((t0 + vv.DURACAO_S + 0.6) / vv.QUADROS_S)
+    for i in range(n):
+        t = i * vv.QUADROS_S
+        if abs(t - t0) < vv.QUADROS_S / 2:
+            at.vibrar(t)
+        im = _quadro_magia(at, t, f"{id_} vibra {t:.2f}s", caixa)
+        b = im.convertToFormat(QImage.Format.Format_RGBA8888)
+        pil = Image.frombuffer("RGBA", (b.width(), b.height()), bytes(b.constBits()), "raw", "RGBA",
+                               b.bytesPerLine(), 1)
+        quadros.append(pil.convert("RGB").resize((b.width() * a.zoom, b.height() * a.zoom), Image.NEAREST))
+    saida = (a.saida or RAIZ / "scratch" / "condessa-acessorios" / "w2" / f"vibra-{id_}.png").with_suffix(".gif")
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    quadros[0].save(saida, save_all=True, append_images=quadros[1:], duration=round(vv.QUADROS_S * 1000), loop=0)
+    print(saida)
+    return saida
+
+
 def main(argv: list[str] | None = None) -> Path:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jogo", help="id do acessório (padrão: sintético)")
@@ -153,6 +181,7 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--magia", nargs="+", help="ids cujas cores a magia usa (tira t = 0…1 s)")
     ap.add_argument("--gif", action="store_true", help="com --magia: também o GIF (24 quadros/s)")
     ap.add_argument("--sem-visual", action="store_true", help="só a peça, sem o recolor do jogo")
+    ap.add_argument("--vibra", action="store_true", help="GIF do tremor do medalhão (vivo: vibra)")
     a = ap.parse_args(argv)
     _app = QGuiApplication.instance() or QGuiApplication([])  # noqa: F841
 
@@ -177,6 +206,8 @@ def main(argv: list[str] | None = None) -> Path:
         v = ah.VISUAIS.get(id_)
         if v is not None and v[0]():
             at.definir_visual(v[1]())
+    if a.vibra:
+        return _vibra(at, id_, a)
     quadros = []
     for s in a.tags:
         tag, pos = _tag_pos(s)
