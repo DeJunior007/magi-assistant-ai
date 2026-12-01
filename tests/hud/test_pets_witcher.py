@@ -148,3 +148,48 @@ def test_vagas_dos_pets_no_santuario():
     for pet in ("lobo", "corvo"):
         assert set(gm.SANTUARIO.pontos_do_pet(pet)) == set(gm.SANTUARIO.pontos)
     assert {p for _, p in gm.SANTUARIO.pontos_do_pet("lobo").values()} == {"baixo"}
+
+
+def _quadro_lobo():
+    """Cabeça cinza 12×8 com dois olhos amarelos de 2×2 (como os da folha) e um corpo amarelo grande."""
+    a = np.zeros((14, 20, 4), np.uint8)
+    a[2:10, 4:16] = (200, 200, 205, 255)
+    a[4:6, 6:8] = (240, 215, 40, 255)
+    a[4:6, 11:13] = (240, 215, 40, 255)
+    a[11:14, 2:18] = (230, 200, 30, 255)          # amarelo grande: não é olho
+    return a
+
+
+def test_olhos_sao_os_pedacinhos_amarelos():
+    m = pw.olhos(_quadro_lobo())
+    assert m.sum() == 8 and m[4:6, 6:8].all() and m[4:6, 11:13].all() and not m[11:].any()
+
+
+def test_acender_olho_aceso_e_halo_de_1px():
+    a = _quadro_lobo()
+    assert (pw.acender(a, 0.0) == a).all()
+    b = pw.acender(a, 1.0)
+    assert tuple(b[4, 6, :3]) == pw.OLHO_ACESO
+    assert b[3, 6, 0] > a[3, 6, 0] - 1 and b[3, 6, 2] < a[3, 6, 2]   # o pelo em volta puxa para o âmbar
+    assert (b[11:] == a[11:]).all() and (b[:, :3] == a[:, :3]).all()  # longe dos olhos nada muda
+    olho_fechado = a.copy()
+    olho_fechado[4:6, 6:8] = olho_fechado[4:6, 11:13] = (200, 200, 205, 255)
+    assert (pw.acender(olho_fechado, 1.0) == olho_fechado).all()      # dormindo: nada acende
+
+
+def test_olhos_acendem_a_noite_com_fade_de_1s(folhas, monkeypatch):
+    geo = gm.SANTUARIO
+    ator, gata, lobo, corvo = _pets(folhas, geo, monkeypatch, atraso="0")
+    noite = {"v": 0.0}
+    monkeypatch.setattr(pw, "_peso_noite", lambda sky: noite["v"])
+    ator.acessorio = "witcher"
+    t = rodar([lobo], 0.0, 3.0)
+    assert lobo.visivel and lobo.brilho == 0.0
+    noite["v"] = 0.8
+    t = rodar([lobo], t, t + 0.5)
+    assert 0.3 < lobo.brilho < 0.7                                     # no meio do fade
+    t = rodar([lobo], t, t + 0.7)
+    assert lobo.brilho == 1.0
+    noite["v"] = 0.2
+    rodar([lobo], t, t + 1.2)
+    assert lobo.brilho == 0.0

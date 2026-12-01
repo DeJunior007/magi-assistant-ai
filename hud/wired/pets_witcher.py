@@ -10,6 +10,8 @@ medalhão sai, **vão embora andando** pela mesma borda.
   andar de baixo (D7: com ela lá em cima, ele espera deitado no pé da escada); quando ele aparece, o medalhão
   vibra (``ator.vibrar``); sentado, deitado e dormindo
   (mais à noite) e, de vez em quando, um uivo (mais à noite). ``MAGI_LOBO_ATRASO_S`` muda o atraso (prévias).
+  **Olhos noturnos** (R11, design §6): com o peso da noite do céu ≥ ``NOITE_OLHOS`` os olhos amarelos da folha
+  acendem em âmbar com um halo de 1 px, entrando e saindo em ``OLHOS_FADE_S`` (de olhos fechados, nada).
 
 Arte de jogo: as folhas ficam **fora do repo**, em ``$MAGI_ACESSORIOS_DIR/pets/{lobo,corvo}/``
 (``condessa-pet/pixel-art/witcher_folha.py``); sem elas, nada aparece. As folhas de 2026-11-30 são
@@ -21,7 +23,10 @@ from __future__ import annotations
 import logging
 import os
 import random
+from collections import OrderedDict
 from pathlib import Path
+
+import numpy as np
 
 from . import condessa_pontos as cp
 from .geometria import Geometria
@@ -32,6 +37,49 @@ log = logging.getLogger(__name__)
 PETS_DIR = Path(os.environ.get("MAGI_ACESSORIOS_DIR") or Path.home() / ".local/share/magi/acessorios") / "pets"
 ACESSORIO = "witcher"
 ATRASO_LOBO = (120.0, 300.0)   # s depois do corvo (D9)
+NOITE_OLHOS = 0.5              # peso da noite (vivo_tecnica.pesos) a partir do qual os olhos acendem
+OLHOS_FADE_S = 1.0
+OLHOS_NIVEIS = 8               # degraus do fade (cache por quadro × degrau)
+OLHO_ACESO = (255, 226, 120)   # o olho aceso
+OLHO_HALO = (255, 168, 40)     # o halo âmbar de 1 px (meio transparente sobre o fundo)
+OLHO_MAX_PX = 8                # amarelo em pedaço maior que isto não é olho
+
+
+def olhos(a: np.ndarray) -> np.ndarray:
+    """Máscara dos olhos do lobo num quadro RGBA: os pedacinhos amarelos (os olhos de bruxo da folha)."""
+    r, g, b = (a[..., i].astype(int) for i in range(3))
+    m = (r > 170) & (g > 140) & (b < 130) & (r - b > 80) & (a[..., 3] > 0)
+    if not m.any():
+        return m
+    from .visual_recolor import _rotulos
+    lab = _rotulos(m)
+    tam = np.bincount(lab[m])
+    return m & (tam[np.maximum(lab, 0)] <= OLHO_MAX_PX)
+
+
+def acender(a: np.ndarray, f: float) -> np.ndarray:
+    """O quadro com os olhos acesos na fração ``f`` (0…1): o olho vai para ``OLHO_ACESO`` e ganha o halo."""
+    m = olhos(a)
+    if f <= 0 or not m.any():
+        return a
+    from .visual_recolor import _dilatar
+    out = a.astype(float)
+    out[m, :3] += (np.array(OLHO_ACESO) - out[m, :3]) * f
+    halo = _dilatar(m, 1) & ~m
+    cheio = halo & (a[..., 3] > 0)
+    out[cheio, :3] += (np.array(OLHO_HALO) - out[cheio, :3]) * 0.45 * f
+    vazio = halo & (a[..., 3] == 0)
+    out[vazio, :3] = OLHO_HALO
+    out[vazio, 3] = 120 * f
+    return np.clip(out.round(), 0, 255).astype(np.uint8)
+
+
+def _peso_noite(sky) -> float:
+    try:
+        from .vivo_tecnica import pesos
+        return float(pesos(sky).get("noite", 0.0))
+    except Exception:   # céu num formato inesperado: sem brilho, nada quebra
+        return 0.0
 
 
 def _atraso_lobo(rng: random.Random) -> float:
@@ -99,6 +147,37 @@ class Lobo(_PetDoJogo):
         super().__init__(*a, **kw)
         self._desde: float | None = None     # quando o medalhão apareceu
         self._atraso = _atraso_lobo(self.rng)
+        self.brilho = 0.0                     # os olhos acesos (0…1, com fade)
+        self._acesos: OrderedDict = OrderedDict()
+
+    def tick(self, mono, sky):
+        antes = self._t
+        mudou, prazo = super().tick(mono, sky)
+        dt = 0.0 if antes is None else max(0.0, min(0.5, mono - antes))
+        alvo = 1.0 if _peso_noite(sky) >= NOITE_OLHOS else 0.0
+        nivel = round(self.brilho * OLHOS_NIVEIS)
+        passo = dt / OLHOS_FADE_S
+        self.brilho = min(alvo, self.brilho + passo) if alvo > self.brilho else max(alvo, self.brilho - passo)
+        if self.visivel and self.brilho != alvo:
+            prazo = min(prazo, mono + OLHOS_FADE_S / OLHOS_NIVEIS / 2)
+        if self.visivel and round(self.brilho * OLHOS_NIVEIS) != nivel:
+            mudou = True
+        return mudou, prazo
+
+    def _imagem(self):
+        img = super()._imagem()
+        n = round(self.brilho * OLHOS_NIVEIS)
+        if n == 0:
+            return img
+        chave = (self.player.indice, n)
+        r = self._acesos.get(chave)
+        if r is None:
+            from .visual_recolor import _np, _qimage
+            r = _qimage(acender(_np(img), n / OLHOS_NIVEIS), img.format())
+            self._acesos[chave] = r
+            if len(self._acesos) > 64:
+                self._acesos.popitem(last=False)
+        return r
 
     def _ativo(self) -> bool:
         if not self._witcher():
@@ -170,4 +249,4 @@ def criar(ator, gata=None, geo: Geometria | None = None) -> list[_PetDoJogo]:
     return out
 
 
-__all__ = ["ACESSORIO", "ATRASO_LOBO", "Corvo", "Lobo", "PETS_DIR", "criar"]
+__all__ = ["ACESSORIO", "ATRASO_LOBO", "NOITE_OLHOS", "Corvo", "Lobo", "PETS_DIR", "acender", "criar", "olhos"]

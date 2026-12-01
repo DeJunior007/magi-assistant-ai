@@ -181,8 +181,10 @@ corvo e lobo chegando andando. Detalhe no topo de `ESTADO-2026-11-30.md`.
   e estrelinha em cada item (medalhão, boné, Pokébola). Prévias `A/96`–`A/99`. O Pedro aprova no HUD.
 - [x] **RC1 do Witcher** (`2007d04`; prévia `A/92`): mecha rosa, sombra do cabelo, mão, olho entreaberto.
 - [x] **W4** corvo e lobo branco chegando andando (`e2e43a3`; folhas provisórias, prévias `A/93`–`A/95`).
-  O lobo aparecendo chama `CondessaAtor.vibrar`. Falta: folhas finais do Nano Banana (pernas no andar), olhos
-  noturnos do lobo (R11).
+  O lobo aparecendo chama `CondessaAtor.vibrar`. **Olhos noturnos (R11) feitos em 2026-12-01** (prévia `A/103`:
+  dia, meia-noite, noite): com `pesos(sky)["noite"] ≥ 0,5` os olhos amarelos da folha acendem em âmbar com halo
+  de 1 px, fade de 1 s; dormindo/uivando (olhos fechados) nada acende. Falta: folhas finais do Nano Banana
+  (pernas no andar).
 
 ## Pokémon (prioridade, abaixo do Witcher)
 

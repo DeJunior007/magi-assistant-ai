@@ -356,12 +356,16 @@ class Pikachu:
     def rects(self) -> list[QRectF]:
         return list(self._rects)
 
+    def _imagem(self):
+        """O quadro atual (gancho: o lobo acende os olhos por cima)."""
+        return self.quadros.imagem(self.player.indice)
+
     def paint(self, p: QPainter, mono: float, sky) -> None:
         if not self.visivel:
             return
         s, o = cp._sem_transformar(p)
         dst = self.disp(s, o)
-        cp._desenhar(p, self.quadros.imagem(self.player.indice), dst)
+        cp._desenhar(p, self._imagem(), dst)
         # no santuário, o guarda-corpo de cima (como a gata); atrás dela no mesmo piso, o pedaço dela fica
         if self.piso in self.geo.frentes:
             _, piso_dela = self.ator.posicao
