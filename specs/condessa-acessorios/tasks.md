@@ -150,7 +150,7 @@ Cada A* tem duas etapas:
   pelo `Vento` do `vivo_tecnica`). **Pronto:** prévias de dia/noite, de cada humor e da rajada.
 - [ ] **A3 — Cyberpunk 2077.** Visor holográfico neon (`holo`: cintila) + linha de implante no rosto
   (só `frente`/`virada`/`sentada`). Fora do repo.
-- [ ] **A4 — The Witcher 3 (SSS: é a W2).** Medalhão de lobo no pescoço (`vibra`: 0,6 s de tremor de 1 px + brilho fraco a
+- [x] **A4 — The Witcher 3 (SSS: é a W2; feita 2026-11-30, `3c7d762`, falta o Pedro aprovar 89–91).** Medalhão de lobo no pescoço (`vibra`: 0,6 s de tremor de 1 px + brilho fraco a
   cada 40–120 s e quando o lobo entra). Fora do repo.
 - [ ] **A5 — Red Dead Redemption 2.** Chapéu de cowboy (com `dormindo`) + lenço no pescoço; a bandana da gata
   (camada na âncora da K2). *Depende também de:* K2. Fora do repo.
@@ -165,6 +165,11 @@ Cada A* tem duas etapas:
 Acima de todo o resto, inclusive do Pokémon que falta (M2, RC1, RQ1): **W1** visual (recolor no repo) →
 **W2** medalhão (A4) → **W3** animação com tcham (R8.1/R8.2; faz a M2 junto se ela não existir) → **W4**
 corvo e lobo chegando andando. Detalhe no topo de `ESTADO-2026-11-30.md`.
+
+- [x] **W1** visual do Witcher no repo (`2c473f3`; prévia `A/89`).
+- [x] **W2** medalhão + `vibra` (`3c7d762`; prévias `A/90` zoom, `A/91` GIF do tremor).
+- [ ] **W3** animação com tcham: espera o Pedro aprovar a M2 (design §5.1).
+- [ ] **W4** corvo e lobo branco chegando andando (o lobo entrando chama `CondessaAtor.vibrar`).
 
 ## Pokémon (prioridade, abaixo do Witcher)
 
