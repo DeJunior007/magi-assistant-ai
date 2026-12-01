@@ -25,7 +25,7 @@ import logging
 import os
 from collections.abc import Callable
 
-from .acessorio_regra import Escolha, Seletor, jogos_do_estado
+from .acessorio_regra import SAIR_S, Escolha, Seletor, jogos_do_estado
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ class _LojaPreguicosa:
 
 
 class Acessorios:
-    def __init__(self, ator, loja=None, entrar: float = 5.0, sair: float = 15.0,
+    def __init__(self, ator, loja=None, entrar: float = 5.0, sair: float = SAIR_S,
                  visuais: dict | None = None):
         self.ator = ator
         self.visuais = VISUAIS if visuais is None else visuais

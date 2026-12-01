@@ -114,7 +114,7 @@ continua fazendo tudo o que faz hoje, com o acessório acompanhando a cabeça em
   jogo abrir (e saindo pela esquerda antes do sumiço do medalhão). *Alternativa:* um ou outro por sessão,
   sorteado.
 - **D10 — Tempos da troca.** *Recomendo* o jogo aberto há ≥ 5 s para ganhar o acessório (pula launcher e
-  atualização) e fechado há ≥ 15 s para tirar (pula crash e reinício).
+  atualização) e fechado há ≥ 2,5 s para tirar (D10, Pedro 2026-12-01: "2 a 3 s"; era 15 s).
 - **D11 — Tabela de cores da magia** ([design §5](design.md)). *Recomendo* aprovar como está.
 - **D12 — Sem a arte de fora.** Com o jogo específico aberto e sem `MAGI_ACESSORIOS_DIR` (ou sem a peça
   dele lá): *recomendo* cair no próximo nível (LEGO → gênero → nada), em silêncio, com uma linha no log.

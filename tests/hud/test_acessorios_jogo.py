@@ -115,18 +115,18 @@ def test_sem_arte_desce_um_nivel():
 
 # ---- debounce (D10) ----
 
-def test_debounce_entra_em_5s_sai_em_15s():
+def test_debounce_entra_em_5s_sai_em_2_5s():
     d = Debounce()
     assert d.passo("rpg", 0.0) is None
     assert d.passo("rpg", 4.9) is None
     assert d.passo("rpg", 5.0) == "rpg"
     assert d.passo(None, 6.0) == "rpg"
-    assert d.passo(None, 20.9) == "rpg"
-    assert d.passo(None, 21.0) is None
+    assert d.passo(None, 8.4) == "rpg"
+    assert d.passo(None, 8.5) is None                # D10 (2026-12-01): 2,5 s
 
 
 def test_debounce_pula_launcher_e_crash():
-    d = Debounce()
+    d = Debounce(sair=15.0)
     d.passo("rpg", 0.0)
     assert d.passo(None, 3.0) is None        # launcher fechou antes dos 5 s
     assert d.passo("rpg", 4.0) is None       # recomeça a contar

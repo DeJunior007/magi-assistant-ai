@@ -8,7 +8,8 @@ Design em specs/condessa-acessorios/design.md §3; decisões D1–D12 em APROVAC
   (D3). Sem a arte de um nível, cai no próximo (D12).
 - Emulador rodando Pokémon (``pokemon``/``pokémon`` na ROM ou no nome, sem caixa) → específico
   `pokemon` (Pokébola no lugar do Pochita, pet Pikachu; APROVACAO 2026-11-29), que vence o JRPG.
-- `Debounce` segura a troca: 5 s para entrar ou trocar, 15 s para sair (D10).
+- `Debounce` segura a troca: 5 s para entrar ou trocar, 2,5 s para sair (D10; Pedro, 2026-12-01: "2 a 3 s,
+  não precisa esperar 15").
 - `Seletor` junta tudo: dado o estado (jogos abertos, relógio monotônico) devolve `Escolha`
   `(acessorio, pets, cores)` ou None; com dois jogos, vale o mais recente a abrir (D2).
 
@@ -182,10 +183,13 @@ def escolher(jogo: Jogo | None, info: Info | None = None,
     return None
 
 
+SAIR_S = 2.5   # D10: o jogo fechado há 2,5 s tira o acessório (era 15 s)
+
+
 class Debounce:
     """Só troca quando a escolha nova dura `entrar` s (entrar ou trocar) ou `sair` s (para None)."""
 
-    def __init__(self, entrar: float = 5.0, sair: float = 15.0):
+    def __init__(self, entrar: float = 5.0, sair: float = SAIR_S):
         self.entrar, self.sair = entrar, sair
         self.atual: str | None = None
         self._pendente: str | None = None
@@ -226,7 +230,7 @@ class Seletor:
     """Estado → `Escolha` estável (D2 + D10). Chamar `atualizar` a cada ciclo do chip."""
 
     def __init__(self, loja: _Loja | None = None, tem_arte: Callable[[str], bool] = lambda _id: True,
-                 entrar: float = 5.0, sair: float = 15.0):
+                 entrar: float = 5.0, sair: float = SAIR_S):
         self.loja = loja
         self.tem_arte = tem_arte
         self.debounce = Debounce(entrar, sair)
