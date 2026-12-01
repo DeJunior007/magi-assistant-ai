@@ -51,9 +51,10 @@ vista do quadro (``condessa-ancora.json``) presa à cabeça/pescoço, na mesma e
 (``z: atras``) ou depois (``frente``) do corpo; quadro com âncora ``null`` fica sem; sem a arte
 (``$MAGI_ACESSORIOS_DIR``), nada. As peças entram no desenho comparado pelo ``tick`` e no retângulo
 sujo. ``definir_visual(fn | None)``: recolor do corpo por quadro (``fn(QImage) -> QImage``, cache).
-``trocar_acessorio(id, visual, mono)`` (M1, ``acessorio_magia``): a troca com magia: a peça antiga se
-desfaz em pontilhado (0,8 s), troca acessório e visual, e a nova surge com brilho, faíscas e
-pontilhado (1,0 s), nas cores do acessório; ``MAGI_NO_MAGIA=1`` deixa a troca seca.
+``trocar_acessorio(id, visual, mono)`` (M1/M2, ``acessorio_magia``): a troca com magia: a peça antiga e
+o visual dela se desfazem em pontilhado (2,0 s), troca acessório e visual, e o novo surge com brilho,
+faíscas, a roupa e a peça em pontilhado e o "tcham" (3,0 s), nas cores do acessório; ``MAGI_NO_MAGIA=1``
+deixa a troca seca.
 ``"vivo": "vibra"`` no ``acessorio.json`` (W2, ``acessorio_vivo``): a peça treme 1 px e brilha fraco
 por 0,6 s a cada 40–120 s (parada durante a magia); ``vibrar(mono)`` dispara já.
 
@@ -504,6 +505,12 @@ class CondessaAtor:
         self._troca_pendente: tuple | None = None
         self._magia_mono = 0.0
         self._pontilhado: OrderedDict = OrderedDict()
+        # (M2) o visual sem e com o acessório durante a magia (None = as cores dela) e os caches da roupa
+        self._magia_base = None
+        self._magia_com = None
+        self._base_cache: OrderedDict = OrderedDict()
+        self._roupa: OrderedDict = OrderedDict()
+        self._itens: dict = {}
         # (W2) o ``vivo`` da peça: (id do acessório, Vibra) e o cache das peças brilhando
         self._vivo: tuple[str, vivo.Vibra] | None = None
         self._vivo_mono = 0.0
@@ -969,8 +976,40 @@ class CondessaAtor:
             self._balao_fixo = balao_rect(c, self.balao_tam, g.balao, g.balao_folga)
         return self._balao_fixo
 
-    def imagem_atual(self) -> QImage:
-        return self._recolor(self.player.indice, self.quadros.imagem(self.player.indice))
+    def imagem_atual(self, mono: float | None = None) -> QImage:
+        """O quadro com o visual; com ``mono`` e a magia trocando o visual (M2), no meio da troca."""
+        i = self.player.indice
+        bruto = self.quadros.imagem(i)
+        img = self._recolor(i, bruto)
+        m = self._magia
+        if mono is None or m is None or self._magia_com is self._magia_base or self._visual is not self._magia_com:
+            return img
+        nivel, clarao = m.nivel_roupa(mono), m.clarao(mono)
+        if nivel >= magia.NIVEIS and not clarao:
+            return img
+        chave = (id(m), i, nivel, clarao)
+        c = self._roupa
+        r = c.get(chave)
+        if r is None:
+            antes = self._visual_base(i, bruto)
+            r = c[chave] = antes if nivel <= 0 and not clarao else magia.pontilhar_visual(
+                antes, img, nivel, QColor(m.cores[0]), clarao)
+            if len(c) > 48:
+                c.popitem(last=False)
+        return r
+
+    def _visual_base(self, i: int, bruto: QImage) -> QImage:
+        fn = self._magia_base
+        if fn is None:
+            return bruto
+        c = self._base_cache
+        chave = (id(fn), i)
+        r = c.get(chave)
+        if r is None:
+            r = c[chave] = fn(bruto)
+            if len(c) > CACHE_QUADROS:
+                c.popitem(last=False)
+        return r
 
     # ---------------------------------------------------------------- acessório e visual (C1)
 
@@ -998,6 +1037,9 @@ class CondessaAtor:
         id_ = id_ or None
         if self._troca_pendente is not None:   # a saída anterior não acabou: a troca dela vale já
             self._troca_pendente = None
+            if self._acessorio_forcado is None:
+                self._acessorio = None
+            self.definir_visual(None)
         self._magia = None
         velho = self._acessorio
         seca = mono is None or os.environ.get("MAGI_NO_MAGIA") == "1"
@@ -1011,11 +1053,13 @@ class CondessaAtor:
         if velho is not None:
             cores, av = magia.cores_de(velho)
             self._magia = magia.Magia(False, cores, mono, av, semente=hash((velho, round(mono))) & 0xffff)
+            self._magia_base, self._magia_com = None, self._visual   # o visual dele se desfaz junto
             self._troca_pendente = (id_, visual)
         else:
             self._entrar(id_, visual, mono)
 
     def _entrar(self, id_: str | None, visual, mono: float) -> None:
+        antes = self._visual
         self.definir_acessorio(id_)
         self.definir_visual(visual)
         if id_ is None:
@@ -1023,6 +1067,7 @@ class CondessaAtor:
             return
         cores, av = magia.cores_de(id_)
         self._magia = magia.Magia(True, cores, mono, av, semente=hash((id_, round(mono))) & 0xffff)
+        self._magia_base, self._magia_com = antes, visual
 
     @property
     def magia(self) -> magia.Magia | None:
@@ -1082,6 +1127,7 @@ class CondessaAtor:
         if not m.entrando and self._troca_pendente is not None:
             id_, visual = self._troca_pendente
             self._troca_pendente = None
+            self.definir_visual(None)   # a saída terminou nas cores dela
             self._entrar(id_, visual, mono)
         else:
             self._magia = None
@@ -1101,12 +1147,17 @@ class CondessaAtor:
         m = self._magia
         if m is None:
             return im, x, y
+        if m.clarao(mono):   # (M2) o tcham: a peça pisca branca
+            r = self._pontilhado.get(("branco", im.cacheKey()))
+            if r is None:
+                r = self._pontilhado[("branco", im.cacheKey())] = magia.branco(im)
+            return r, x, y
         nivel, cont = m.nivel(mono), m.contorno(mono)
-        if nivel >= 16 and cont is None:
+        if nivel >= magia.NIVEIS and cont is None:
             return im, x, y
         if nivel <= 0 and cont is None:
             return None
-        chave = (im.cacheKey(), nivel, None if cont is None else cont.rgb(), x % 4, y % 4)
+        chave = (im.cacheKey(), nivel, None if cont is None else cont.rgb(), x % magia.LADO, y % magia.LADO)
         c = self._pontilhado
         r = c.get(chave)
         if r is None:
@@ -1184,21 +1235,41 @@ class CondessaAtor:
             braco, x_, cor = e
             for dx, dy in magia.estrela_px(braco, x_):
                 px(hx + dx, hy - 2 + dy, 1, cor)
-        if m.fecho(mono):
-            topo = None
-            for im, x, y, z in self.pecas_visiveis():
-                if z == "atras":
-                    continue
-                a = im.convertToFormat(QImage.Format.Format_ARGB32)
-                for yy in range(a.height()):
-                    xs = [xx for xx in range(a.width()) if a.pixelColor(xx, yy).alpha() > 0]
-                    if xs:
-                        cand = (y + yy, x + xs[len(xs) // 2])
-                        topo = cand if topo is None or cand < topo else topo
-                        break
-            ty, tx = topo if topo is not None else (hy, hx)
-            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
-                px(tx + dx, ty - 1 + dy, 1, QColor(magia.BRANCO))
+        for x, y, cor in m.estouro(mono, (hx, hy - 2)):   # (M2) o tcham
+            px(x, y, 1, cor)
+        pisc = m.piscadas(mono, self._itens_novos())
+        for x, y, braco, cor in pisc:
+            for dx, dy in magia.estrela_px(braco, False):
+                px(x + dx, y + dy, 1, cor)
+
+    def _itens_novos(self) -> list[tuple[int, int]]:
+        """(M2) Onde pisca a estrelinha do tcham: o alto de cada peça da frente e os pontos do visual (o
+        botão da Pokébola: ``fn.pontos(quadro)``), em px do quadro; cache por magia e quadro."""
+        i = self.player.indice
+        chave = (id(self._magia), i)
+        r = self._itens.get(chave)
+        if r is not None:
+            return r
+        if len(self._itens) > 64:
+            self._itens.clear()
+        r = []
+        for im, x, y, z in self.pecas_visiveis():
+            if z == "atras":
+                continue
+            al = magia._np(im)[..., 3] > 0
+            ys, xs = np.nonzero(al)
+            if len(ys):
+                topo = ys.min()
+                linha = xs[ys == topo]
+                r.append((x + int(linha[len(linha) // 2]), y + int(topo) - 1))
+        pontos = getattr(self._magia_com, "pontos", None)
+        if pontos is not None:
+            try:
+                r += [(int(px_), int(py_)) for px_, py_ in pontos(self.quadros.imagem(i))]
+            except Exception:   # noqa: BLE001 — o tcham não derruba a pintura
+                log.debug("pontos do visual falharam", exc_info=True)
+        self._itens[chave] = r
+        return r
 
     # ---------------------------------------------------------------- palco.Ator
 
@@ -1262,7 +1333,8 @@ class CondessaAtor:
         r = d
         k = self.escala_inteira(s)
         for _im, pr, _z in self._pecas_dispositivo(d, k):
-            r = r.united(pr.adjusted(-k, -k, k, k))   # o contorno da magia passa 1 px
+            f = 3 * k if self._magia is not None else k   # o contorno passa 1 px; a estrelinha do tcham, 3
+            r = r.united(pr.adjusted(-f, -f, f, f))
         cc = self._magia_centro() if self._magia is not None else None
         if cc is not None:   # (M1) faíscas e estrela: a caixa da magia em volta da cabeça
             x0, y0, x1, y1 = self._magia.caixa(cc[0], cc[1])
@@ -1278,7 +1350,7 @@ class CondessaAtor:
         s = t.m11() or 1.0
         self._escala, self._origem = s, (t.dx(), t.dy())
         dst = self.rect_dispositivo(s, self._origem)
-        img = self.imagem_atual()
+        img = self.imagem_atual(mono)
         p.save()
         p.resetTransform()  # o recorte (palco menos os cards) continua valendo
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)

@@ -108,7 +108,7 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
     Pokémon: vermelho, branco e 1 faísca em 4 amarela (aprovado). Prévia:
     `acessorios_check.py --jogo pokemon --magia pokemon witcher cyberpunk rpg --gif`.
 
-- [ ] **M2 — Magia v2: roupa e Pokébola animadas, mais lenta, com "tcham".** *Depende de:* M1, aprovação
+- [x] **M2 — Magia v2: roupa e Pokébola animadas, mais lenta, com "tcham".** *Depende de:* M1, aprovação
   da §5.1 do design (**aprovada 30/11 à tarde**, com ~3 s).
   - **Escreve:** `hud/wired/acessorio_magia.py` (Bayer 8×8, tempos novos, `pontilhar_visual`, o tcham),
     `hud/wired/condessa_ator.py` (visual de antes/depois na magia, pontos dos itens), `hud/wired/visual_pokebola.py`
@@ -168,11 +168,13 @@ corvo e lobo chegando andando. Detalhe no topo de `ESTADO-2026-11-30.md`.
 
 - [x] **W1** visual do Witcher no repo (`2c473f3`; prévia `A/89`).
 - [x] **W2** medalhão + `vibra` (`3c7d762`; prévias `A/90` zoom, `A/91` GIF do tremor).
-- [ ] **W3** animação com tcham: **a fazer agora** (M2 aprovada com ~3 s; faz a M2 junto, para Witcher e Pokémon).
+- [x] **W3** animação com tcham (M2 junto, para Witcher e Pokémon): entrar 3,0 s, sair 2,0 s, 30 quadros/s; roupa,
+  cabelo, olhos e Pokébola surgem por pontilhado (Bayer 8×8); tcham = clarão (sem o traço), estouro de 8 faíscas
+  e estrelinha em cada item (medalhão, boné, Pokébola). Prévias `A/96`–`A/99`. O Pedro aprova no HUD.
 - [x] **RC1 do Witcher** (`2007d04`; prévia `A/92`): mecha rosa, sombra do cabelo, mão, olho entreaberto.
 - [x] **W4** corvo e lobo branco chegando andando (`e2e43a3`; folhas provisórias, prévias `A/93`–`A/95`).
-  Falta: folhas finais do Nano Banana (pernas no andar), olhos noturnos do lobo (R11), o lobo entrando
-  chamar `CondessaAtor.vibrar`.
+  O lobo aparecendo chama `CondessaAtor.vibrar`. Falta: folhas finais do Nano Banana (pernas no andar), olhos
+  noturnos do lobo (R11).
 
 ## Pokémon (prioridade, abaixo do Witcher)
 

@@ -7,7 +7,8 @@ medalhão sai, **vão embora andando** pela mesma borda.
 
 - **corvo**: chega logo; parado, pisca de vez em quando. A gata não liga para ele.
 - **lobo**: chega ``ATRASO_LOBO`` (2–5 min, D9) depois do corvo; a gata desconfia dele na chegada (D6); só no
-  andar de baixo (D7: com ela lá em cima, ele espera deitado no pé da escada); sentado, deitado e dormindo
+  andar de baixo (D7: com ela lá em cima, ele espera deitado no pé da escada); quando ele aparece, o medalhão
+  vibra (``ator.vibrar``); sentado, deitado e dormindo
   (mais à noite) e, de vez em quando, um uivo (mais à noite). ``MAGI_LOBO_ATRASO_S`` muda o atraso (prévias).
 
 Arte de jogo: as folhas ficam **fora do repo**, em ``$MAGI_ACESSORIOS_DIR/pets/{lobo,corvo}/``
@@ -107,6 +108,14 @@ class Lobo(_PetDoJogo):
         if self._desde is None:
             self._desde, self._atraso = agora, _atraso_lobo(self.rng)
         return agora - self._desde >= self._atraso or self.visivel
+
+    def _cerebro(self, mono: float) -> None:
+        antes = self.visivel
+        super()._cerebro(mono)
+        if self.visivel and not antes:   # o medalhão sente o lobo chegando
+            vibrar = getattr(self.ator, "vibrar", None)
+            if vibrar is not None:
+                vibrar(mono)
 
     def _ocioso(self, mono: float, ms: float) -> None:
         noite, r = self._noite(), self.rng.random()

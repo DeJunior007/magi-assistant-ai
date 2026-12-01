@@ -365,7 +365,19 @@ def criar(arquivo: Path | None = None):
         out = trocar(_np(img), bolas)
         return img if out is None else _qimage(out, img.format())
 
+    def pontos(img: QImage) -> list[tuple[int, int]]:
+        """(M2) Onde a Pokébola fica no quadro (o meio da caixa do Pochita, o botão dela), para a estrelinha
+        do tcham; [] sem o sprite ou sem o Pochita à vista."""
+        if not bolas or img.isNull():
+            return []
+        achado = achar_pochita(_np(img))
+        if achado is None:
+            return []
+        x0, y0, x1, y1 = achado[1]
+        return [((x0 + x1) // 2, (y0 + y1) // 2)]
+
     pokebola.arquivo = arquivo   # para log e testes
+    pokebola.pontos = pontos
     return pokebola
 
 

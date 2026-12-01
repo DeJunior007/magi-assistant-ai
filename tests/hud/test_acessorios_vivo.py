@@ -146,5 +146,6 @@ def test_ator_vibra_espera_a_magia(tmp_path):
     v.proximo = 0.2                                                  # chegaria a hora no meio da magia
     at.tick(0.5)
     assert not v.ativo(0.5)
-    at.tick(1.1)                                                     # a magia acabou: agora sim
-    assert at.magia is None and v.ativo(1.1)
+    t = mg.ENTRAR_S + 0.1
+    at.tick(t)                                                       # a magia acabou: agora sim
+    assert at.magia is None and v.ativo(t)

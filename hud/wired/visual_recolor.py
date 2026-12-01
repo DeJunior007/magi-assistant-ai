@@ -508,6 +508,12 @@ def compor(*fns):
         for fn in fns:
             img = fn(img)
         return img
+
+    def pontos(img: QImage) -> list[tuple[int, int]]:
+        """(M2) Os pontos dos itens novos de cada fn (``fn.pontos``), no quadro sem visual."""
+        return [pt for fn in fns if hasattr(fn, "pontos") for pt in fn.pontos(img)]
+
+    composta.pontos = pontos
     return composta
 
 

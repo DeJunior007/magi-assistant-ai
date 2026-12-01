@@ -48,6 +48,10 @@ class Ator:
         self.emulacao = None
         self.diretor = None
         self.acessorio = None
+        self.vibrou: list[float] = []
+
+    def vibrar(self, mono):
+        self.vibrou.append(mono)
 
     def escala_inteira(self, s):
         return 2
@@ -95,6 +99,7 @@ def test_chegam_com_o_medalhao_o_lobo_depois_e_vao_embora(folhas, geo, monkeypat
     assert not lobo.visivel                                                      # o lobo espera (D9)
     t = rodar([lobo, corvo], t, 33.0)
     assert lobo.visivel and lobo.pose.startswith("andar")
+    assert len(ator.vibrou) == 1 and 31.0 <= ator.vibrou[0] <= 33.0      # o medalhão sente o lobo
     t = rodar([lobo, corvo], t, 80.0)
     for pet in (lobo, corvo):
         alvo = geo.pontos_do_pet(pet.NOME)[geo.casa]

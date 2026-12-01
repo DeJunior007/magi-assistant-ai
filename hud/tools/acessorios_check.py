@@ -9,10 +9,11 @@ Sem ``--jogo``: um acessório **sintético** (chapéu = retângulo por vista, co
 lenço no pescoço) gravado numa pasta temporária: nada de arte de jogo no repo. Grava
 ``scratch/condessa-acessorios/<tarefa>/prévia.png`` (fora do commit).
 
-``--magia ID [ID ...]`` (M1): em vez das poses, uma tira por id, com a Condessa parada (idle) e o
-acessório entrando com a magia (t = 0…1 s, de 0,1 em 0,1 s) e depois saindo (0…0,8 s), nas cores
-daquele id (``acessorio_magia.cores_de``). A peça é a do ``--jogo`` (ou a sintética); o id só dá as
-cores, ex.: ``--magia witcher cyberpunk rpg pokemon``. ``--gif`` grava também um GIF a 24 quadros/s.
+``--magia ID [ID ...]`` (M1/M2): em vez das poses, uma tira por id, com a Condessa parada (idle) e o
+acessório entrando com a magia (t = 0…3 s, de 0,2 em 0,2 s) e depois saindo (0…2 s), nas cores
+daquele id (``acessorio_magia.cores_de``). A peça e o visual (recolor, Pokébola; ``--sem-visual`` tira)
+são os do ``--jogo`` (ou a peça sintética); o id só dá as cores, ex.: ``--magia witcher cyberpunk rpg
+pokemon``. ``--gif`` grava também um GIF a 30 quadros/s.
 """
 from __future__ import annotations
 
@@ -80,9 +81,18 @@ def _quadro_magia(at, mono: float, rotulo: str, caixa: QRect) -> QImage:
     return img
 
 
+def _visual_do_jogo(a):
+    if not a.jogo or a.sem_visual:
+        return None
+    from wired import acessorio_hud as ah
+    v = ah.VISUAIS.get(a.jogo)
+    return v[1]() if v is not None and v[0]() else None
+
+
 def _magia(at, id_: str, a) -> Path:
     """Tiras (e GIF) da magia: entrar e sair, uma por id de cor, a Condessa parada no idle."""
     from wired import acessorio_magia as mg
+    visual = _visual_do_jogo(a)
     at.player.tocar("idle", 0.0, pos=0)
     d = at.rect_dispositivo(1.0)
     caixa = QRect(d.x() + 20, d.y() - 20, d.width() - 40, 150)   # a cabeça e o peito, com folga em cima
@@ -92,8 +102,10 @@ def _magia(at, id_: str, a) -> Path:
         linha = []
 
         def entrar(t0):
+            at._magia, at._troca_pendente = None, None
             at.definir_acessorio(None)
-            at.trocar_acessorio(id_, None, t0)
+            at.definir_visual(None)
+            at.trocar_acessorio(id_, visual, t0)
             at._magia = mg.Magia(True, cores, t0, av, semente=11)   # as cores do id da tira
 
         def sair(t0):
@@ -101,11 +113,11 @@ def _magia(at, id_: str, a) -> Path:
             at._magia = mg.Magia(False, cores, t0, av, semente=11)
 
         entrar(0.0)
-        for i in range(11):
-            linha.append(_quadro_magia(at, i * 0.1, f"{cor_id} entra {i / 10:.1f}s", caixa))
+        for i in range(16):
+            linha.append(_quadro_magia(at, i * 0.2, f"entra {i / 5:.1f}s", caixa))
         sair(10.0)
-        for i in range(9):
-            linha.append(_quadro_magia(at, 10.0 + i * 0.1, f"{cor_id} sai {i / 10:.1f}s", caixa))
+        for i in range(11):
+            linha.append(_quadro_magia(at, 10.0 + i * 0.2, f"sai {i / 5:.1f}s", caixa))
         tiras.append(linha)
         if a.gif:
             entrar(20.0)
@@ -124,7 +136,7 @@ def _magia(at, id_: str, a) -> Path:
         for i, im in enumerate(linha):
             p.drawImage(QRect(i * qw * z, j * qh * z, qw * z, qh * z), im)
     p.end()
-    saida = a.saida or RAIZ / "scratch" / "condessa-acessorios" / "m1" / f"magia-{id_}.png"
+    saida = a.saida or RAIZ / "scratch" / "condessa-acessorios" / "m2" / f"magia-{id_}.png"
     saida.parent.mkdir(parents=True, exist_ok=True)
     folha.save(str(saida))
     print(saida)
@@ -179,7 +191,7 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--tarefa", default="c1")
     ap.add_argument("--saida", type=Path)
     ap.add_argument("--magia", nargs="+", help="ids cujas cores a magia usa (tira t = 0…1 s)")
-    ap.add_argument("--gif", action="store_true", help="com --magia: também o GIF (24 quadros/s)")
+    ap.add_argument("--gif", action="store_true", help="com --magia: também o GIF (30 quadros/s)")
     ap.add_argument("--sem-visual", action="store_true", help="só a peça, sem o recolor do jogo")
     ap.add_argument("--vibra", action="store_true", help="GIF do tremor do medalhão (vivo: vibra)")
     a = ap.parse_args(argv)
