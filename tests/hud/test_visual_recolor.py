@@ -160,3 +160,37 @@ def test_olho_entreaberto_vira_dourado():
         assert cores_olho <= set(vr.VISUAIS["witcher"]["olho"]) | {vr.PUPILA["witcher"]}
         achou = True
     assert achou
+
+
+def test_pokemon_luvas_sem_dedos_nas_maos_e_so_nelas():
+    """Luvas do protótipo 74 (esquecidas até 2026-12-01): as duas mãos do idle ganham a luva cinza-escura
+    com os dedos de fora; rosto e joelhos continuam pele."""
+    a = _quadros_da_tag("idle", 1)[0]
+    out = vr.recolorir(a, vr.VISUAIS["pokemon"], "pokemon")
+    luva = {int(h, 16) for h in vr.VISUAIS["pokemon"]["luvas"]}
+    pinta = np.isin(_hex(out, np.ones(a.shape[:2], bool)).reshape(a.shape[:2]), list(luva)) & \
+        ~np.isin(_hex(a, np.ones(a.shape[:2], bool)).reshape(a.shape[:2]), list(luva))
+    maos = vr.mascara_maos(a)
+    assert len(maos) == 2
+    for m in maos:
+        assert 0.4 < (pinta & m).sum() / m.sum() < 0.85        # luva, e os dedos de fora
+    assert not (pinta & ~np.any(maos, axis=0)).any()          # só nas mãos
+    ys = np.nonzero(a[..., 3])[0]
+    assert (out[:ys.min() + 100] == vr.recolorir(a, {k: v for k, v in vr.VISUAIS["pokemon"].items()
+                                                     if k != "luvas"})[:ys.min() + 100]).all()   # rosto igual
+    joelho = np.zeros(a.shape[:2], bool)
+    joelho[184:200] = True
+    assert not (pinta & joelho).any()
+
+
+def test_maos_sem_bordado_orelha_nem_barra_da_saia():
+    """A máscara das mãos não pega pele que não é mão: o bordado claro do casaco, o traço rosado da barra
+    da saia e do cabelo de costas, a orelha na sombra. No máximo as duas mãos, cada uma clara e tocando o
+    fundo ou grande."""
+    for tag in ("costas2:digitando", "escada:chegar-topo", "comer:comer-mastigar", "comer:cha-segurar",
+                "terreno:parapeito", "thinking"):
+        for a in _quadros_da_tag(tag, 4):
+            maos = vr.mascara_maos(a)
+            assert len(maos) <= 2, tag
+            for m in maos:
+                assert (a[m][:, :3].max(-1) >= vr.MAO_CLARA[0] * 255).mean() >= vr.MAO_CLARA[1], tag

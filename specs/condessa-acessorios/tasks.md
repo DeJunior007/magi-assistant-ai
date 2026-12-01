@@ -120,8 +120,16 @@ V1 vagas (lobo, torre, poleiros) ─────────────── P
 - [ ] **RC1 — Correção de cores dos quadros dela (prioridade do Pedro).** Roupa coerente em todas as
   animações: bota × meia-calça, bordado do vestido que some. Relatório por material contra o idle, depois a
   correção na arte (fora do repo) e a folha nova.
-- [ ] **RQ1 — Quadros que perdem acessório ou textura.** A perna na escada; a âncora `null` em
+- [~] **RQ1 — Quadros que perdem acessório ou textura.** A perna na escada; a âncora `null` em
   `escada:chegar-topo` e `escada:descer-escada` (30 quadros: o boné some); o boné na vista `deitada`.
+  - **Feito (2026-12-01, Pokémon):** nenhum quadro sem âncora — `condessa_ancora.completar`: moldes em
+    escalas 0,8–1,25 nos temas, o topo da escada por marcos do rosto (`ESCADA_TOPO`), interpolação entre
+    vizinhos (anda com o rosto) e, no fim, o giro do vizinho; a âncora ganha `inclina` e a camada gira a peça
+    em volta do pivô (`deitada` sem arte usa a `virada` girada). Pokébola no máximo do tamanho do idle
+    (`LADO_MAX` 18). O Pochita desbotado do comer/chá/pétala (tons de pele) vira bola (`achar_palido`).
+    **Luvas sem dedos** do protótipo 74 (esquecidas): `mascara_maos` + `luvas` no recolor do Pokémon.
+  - **Falta:** a perna que some na escada (arte, junto com o RC1 dos quadros base); luvas nas poses em que
+    a mão some na sombra (sentada na fogueira, segurando a escada).
 
 - [ ] **V1 — Vagas novas.** *Depende de:* `VAGAS.md` aprovado (Q1).
   - **Escreve:** `specs/santuario/VAGAS.md` (seção dos acessórios), `hud/wired/santuario_pontos.py`

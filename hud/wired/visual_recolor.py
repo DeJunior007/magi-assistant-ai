@@ -60,7 +60,7 @@ IRIS_VERMELHA = ("b3262e", "b43c53", "d2566f")   # a íris entreaberta (sem as s
 OLHO_BRANCO = ("e8e8cc", "fbf7ee")    # o branco do olho
 OLHO_MAX = 60                         # px: o olho entreaberto é pequeno
 ZONAS = ("gema", "emblema", "acabamento")
-RAMPAS = (*FONTE, *ZONAS, "olho_detalhe")
+RAMPAS = (*FONTE, *ZONAS, "olho_detalhe", "luvas")
 PUPILA = {"rebecca": "2a0016", "witcher": "1a0c00"}
 ANEL = "dff8ff"                       # mira cibernética clara da Rebecca
 
@@ -70,6 +70,8 @@ VISUAIS: dict[str, dict[str, list[str]]] = {
     "pokemon": {
         "casaco": ["0d1d5c", "142a7a", "1d3a9a", "2f55c0"],
         "contorno": ["06102e"],
+        # luvas sem dedos cinza-escuras (protótipo 74, aprovado 2026-11-29; esquecidas até 2026-12-01)
+        "luvas": ["17161c", "222129", "2e2d37", "3c3b47", "4d4c5a"],
     },
     # bruxo (aprovado 2026-11-29, prévias 62–66): couro marrom escuro, cabelo branco/prata (o contorno
     # fica escuro para não sumir no fundo claro), íris dourada de bruxo com pupila vertical
@@ -409,6 +411,108 @@ def mascara_casaco(a: np.ndarray, idx: np.ndarray | None = None, cores=None) -> 
     return m & (tam[np.maximum(lab, 0)] >= VERDE_MIN)
 
 
+# luvas (Pokémon): as mãos são a pele longe do rosto, sem ser o joelho
+MAO_MIN, MAO_MAX = 12, 260            # px de um pedaço de pele que é mão
+DEDOS = 0.34                          # a fração da mão do lado de fora (os dedos) fica pele: sem dedos
+JOELHO_MEIA, JOELHO_SAIA = 16, 8      # joelho: a meia até 16 linhas abaixo (em ≥ 40 % das colunas; entre
+                                      # eles a sombra e o traço) e a saia até 8 acima
+ROSTO_LONGE = 10                      # px: pele a menos disto do rosto é orelha/pescoço, não mão
+MAOS_ALTURA = (0.25, 0.8)             # as mãos ficam entre 25 % e 80 % da altura da figura
+MEIA_MIN = 150                        # px: escuro neutro na metade de baixo, em pedaço grande, é a meia-calça
+BORDADO_MAX = 40                      # px: pele pequena que não toca o fundo é bordado/broche, não mão
+MAO_BAIXA_MIN = 30                    # px: abaixo de 65 % da figura, pele menor que isto é a barra da saia
+MAO_CLARA = (0.72, 0.51)              # mão: > 50 % da pele com valor ≥ 0,72 (o traço rosado e a sombra bege
+                                      # sozinhos são a barra da saia, o cabelo de costas, a orelha na sombra)
+
+
+def _pele(a: np.ndarray) -> np.ndarray:
+    idx, cores = _indice_cores(a)
+    return _onde(idx, [familia(c) in ("pele", "rubor") for c in cores])
+
+
+def _meia(a: np.ndarray) -> np.ndarray:
+    rgb = a[..., :3].astype(int)
+    al = a[..., 3] > 0
+    ys = np.nonzero(al)[0]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    m = al & (mx < 120) & (mx - mn < 45) & (mx > 25)
+    m[:(ys.min() + ys.max()) // 2] = False
+    if not m.any():
+        return m
+    lab = _rotulos(m)
+    tam = np.bincount(lab[m])
+    return m & (tam[np.maximum(lab, 0)] >= MEIA_MIN)
+
+
+def mascara_maos(a: np.ndarray) -> list[np.ndarray]:
+    """As mãos: pedaços de pele (``MAO_MIN``…``MAO_MAX`` px) que não são o rosto (o maior), não encostam
+    nele (orelha, pescoço) e não são o joelho (pele com a meia logo abaixo e a saia logo acima)."""
+    pm = _pele(a)
+    if not pm.any():
+        return []
+    meia = _meia(a)
+    saia = (a[..., 3] > 0) & (a[..., :3].min(-1) > 150)
+    lab = _rotulos(pm)
+    tam = np.bincount(lab[pm])
+    rosto = int(np.argmax(tam))
+    perto_rosto = _dilatar(lab == rosto, ROSTO_LONGE)             # orelha, bochecha, pescoço
+    fy = np.nonzero(a[..., 3] > 0)[0]
+    alt = fy.max() - fy.min()
+    base_fig = fy.min() + 0.65 * alt
+    faixa_maos = (fy.min() + MAOS_ALTURA[0] * alt, fy.min() + MAOS_ALTURA[1] * alt)
+    clara = a[..., :3].max(-1) >= MAO_CLARA[0] * 255
+    vazio = a[..., 3] == 0
+    out = []
+    for k in np.flatnonzero((tam >= MAO_MIN) & (tam <= MAO_MAX)):
+        if k == rosto:
+            continue
+        m = lab == k
+        if (m & clara).sum() < MAO_CLARA[1] * tam[k]:
+            continue
+        ys, xs = np.nonzero(m)
+        if not faixa_maos[0] <= ys.mean() <= faixa_maos[1]:   # orelha/pescoço em cima, pernas embaixo
+            continue
+        x0, x1 = xs.min(), xs.max() + 1
+        fundo = np.array([ys[xs == x].max() for x in range(x0, x1) if (xs == x).any()])
+        cols = [x for x in range(x0, x1) if (xs == x).any()]
+        abaixo = np.mean([meia[f + 1:f + 1 + JOELHO_MEIA, x].any() for f, x in zip(fundo, cols)])
+        acima = saia[max(0, ys.min() - JOELHO_SAIA):ys.min(), x0:x1].sum()
+        h, w = ys.max() - ys.min() + 1, x1 - x0
+        tira = h <= 6 and w >= 2.2 * h and ys.mean() > base_fig     # a pele entre a saia e a meia
+        tira |= ys.mean() > base_fig and tam[k] < MAO_BAIXA_MIN          # pontinho na barra da saia
+        anel = _dilatar(m, 2) & ~m & (a[..., 3] > 0)
+        no_vestido = (anel & saia).sum() / max(1, anel.sum()) > 0.5        # mancha da barra da saia
+        bordado = tam[k] < BORDADO_MAX and not (_dilatar(m, 2) & vazio).any()   # pequena e dentro da roupa
+        if (abaixo >= 0.4 and acima >= 2) or tira or no_vestido or bordado or (m & perto_rosto).any():
+            continue
+        out.append(m)
+    return out
+
+
+def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str]) -> np.ndarray:
+    """Pinta as luvas sem dedos em ``out`` (a partir das mãos de ``a``): da manga até ``1 − DEDOS`` da mão;
+    os dedos (o lado que dá para fora: fundo transparente ou saia clara) ficam pele."""
+    fora = (a[..., 3] == 0) | (a[..., :3].min(-1) > 150)
+    pm = _pele(a)
+    from .visual_pokebola import achar_palido   # o Pochita desbotado (comer, chá) é pele no vestido, não mão
+    palido = achar_palido(a)
+    for m in mascara_maos(a):
+        if palido is not None and (m & palido[0]).any():
+            continue
+        ys, xs = np.nonzero(m)
+        borda = _dilatar(m, 2) & ~m
+        fy, fx = np.nonzero(borda & fora)
+        my, mx = np.nonzero(borda & ~fora & ~pm)
+        d = np.array([fy.mean() - my.mean(), fx.mean() - mx.mean()]) if len(fy) and len(my) else np.zeros(2)
+        n = float(np.hypot(*d))
+        d = d / n if n >= 0.3 else np.array([1.0, 0.0])
+        proj = (ys - ys.mean()) * d[0] + (xs - xs.mean()) * d[1]
+        luva = proj <= proj.min() + (1 - DEDOS) * (proj.max() - proj.min())
+        for y, x in zip(ys[luva], xs[luva]):
+            out[y, x, :3] = _h(_por_claridade(tuple(int(v) for v in a[y, x, :3]), rampa))
+    return out
+
+
 def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarray:
     """``a`` RGBA (H, W, 4) → cópia com as rampas do ``visual`` aplicadas por material e por zona (mesma
     ordem do script de referência: zonas do casaco, olho, rampas por família; ausente = fica como está).
@@ -474,6 +578,8 @@ def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarra
         out[sel, :3] = _h(v[rampa][na_rampa(c, FONTE[rampa])])
     if v.get("olho_detalhe") and nome in PUPILA:
         _detalhe_olho(out, m["olho"], v["olho_detalhe"], nome)
+    if "luvas" in v:
+        luvas(a, out, v["luvas"])
     return out
 
 

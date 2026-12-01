@@ -72,8 +72,16 @@ def test_todo_quadro_tem_ancora_ou_null_justificado(ancora):
             for p in ("cabeca", "pescoco"):
                 x, y = a[p]
                 assert 0 <= x < w and 0 <= y < h, (nome, i, p)
-            assert a["inclina"] % 15 == 0
-            assert a["inclina"] == 0 or a["vista"] == "deitada"
+            # a cabeça inclinada (escada, deitar) gira a peça; de 45° para lá é a vista deitada
+            assert isinstance(a["inclina"], int) and -90 <= a["inclina"] <= 90, (nome, i)
+            assert abs(a["inclina"]) < 45 or a["vista"] == "deitada", (nome, i, a)
+
+
+def test_nenhum_quadro_fica_sem_ancora(ancora):
+    """RQ1: o boné não some em quadro nenhum — o completar (escalas, escada, interpolação, giro) não
+    deixa ``null``."""
+    for nome, _, qs in _todas(ancora):
+        assert [i for i, a in enumerate(qs) if a["vista"] is None] == [], nome
 
 
 def test_loops_tem_ancora_em_todo_quadro(ancora):

@@ -26,6 +26,18 @@ Como mede (plano B do design §4.1, os scripts de composição ficam fora do rep
   erro do método, impresso no fim e gravado em ``meta.erro_px``.
 - Resíduo acima do limite → ``null`` (``motivo``). A ``vista`` vem do molde, ajustada pela tag (cabeça
   virada numa pose sentada é ``sentada``).
+- **Completar os null (RQ1, 2026-12-01):** sem isso o acessório some no topo da escada, no deitar e no
+  onigiri. (1) **Escala:** o quadro null casa com os moldes reescalados (``ESCALAS``; as cabeças da escada
+  foram desenhadas maiores/menores) → ``escala`` no json (``fonte: "escala"``). (2) **Rastreio:** o que
+  sobra casa com a cabeça do vizinho já ancorado (o quadro antes ou depois, na mesma folha), girada em
+  passos de 15° (``ROTACOES``) — a âncora anda e gira junto (``inclina`` acumula; ``fonte: "rastreada"``),
+  repetindo até nada mudar. A camada gira a peça pela ``inclina``.
+  (3) **Topo da escada** (``chegar-topo``/``descer-escada``: 5 desenhos novos, nenhum molde casa):
+  ``ESCADA_TOPO`` diz a vista e a inclinação de cada desenho; o ponto sai dos marcos do rosto (o queixo e a
+  área da pele), calibrados no molde ``virada`` (``fonte: "marcos"``); os quadros repetidos copiam.
+  (4) **Interpolação:** buraco de até ``INTERP_MAX`` quadros entre dois ancorados da mesma tag (o deitar,
+  o acordar, o onigiri): o ponto anda com o rosto (o centro da pele maior) e a inclinação vai em linha
+  reta de um lado ao outro (``fonte: "interpolada"``).
 
 Não mexe nas folhas nem nos json existentes (só leitura). Precisa de numpy, scipy e Pillow.
 """
@@ -79,7 +91,10 @@ MOLDES = (
     Molde("costas", "costas2", 11, "costas", (27, 25, 120, 92), (73, 25), (74, 99), 0, False),
     Molde("frente-comer", "comer", 0, "frente", (20, 10, 125, 92), (72, 10), (68, 106)),
     Molde("sentada-dormindo", "fogueira", 49, "sentada", (69, 122, 165, 190), (110, 124), (108, 196)),
-    Molde("deitada", "fogueira", 100, "deitada", (21, 165, 120, 240), (67, 166), (86, 205), -75),
+    # deitada (RQ1, 2026-12-01): a cabeça deita ~45° para a esquerda; cabeca = o cocuruto (em cima à esquerda),
+    # pescoco embaixo à direita, a 73 px como no molde virada (era (67, 166)/(86, 205) com -75: o topo do
+    # cabelo e não o cocuruto, e o boné girado saía em pé sobre o rosto)
+    Molde("deitada", "fogueira", 100, "deitada", (21, 165, 120, 240), (50, 185), (102, 237), -45),
     # derivados (a cabeça desenhada de novo ou em outra escala; os pontos vêm do molde ``de`` casado ali)
     Molde("frente-dormindo", "main", 140, "frente", (0, 0, 0, 0), (0, 0), (0, 0), de="frente"),
     Molde("frente-mastigar", "comer", 46, "frente", (0, 0, 0, 0), (0, 0), (0, 0), de="frente-comer"),
@@ -226,6 +241,289 @@ def medir(quadro: np.ndarray, tag: str, moldes, tema: bool = True) -> dict:
             "residuo": round(r, 4), "fonte": "medida"}
 
 
+ESCALAS = (0.8, 0.85, 0.9, 0.95, 1.05, 1.1, 1.15, 1.2, 1.25)
+ROTACOES = (-30, -15, 0, 15, 30)
+LIMITE_RASTRO = 0.030    # rastreio de vizinho: mais exigente (a cabeça do vizinho é quase a mesma)
+CABECA_LARG = 0.65       # meia largura da caixa da cabeça, em alturas (alto da cabeça → pescoço)
+
+
+def _escalar(t: np.ndarray, m: np.ndarray, s: float) -> tuple[np.ndarray, np.ndarray]:
+    h, w = m.shape
+    H, W = max(2, round(h * s)), max(2, round(w * s))
+    iy = np.minimum((np.arange(H) / s).astype(int), h - 1)
+    ix = np.minimum((np.arange(W) / s).astype(int), w - 1)
+    return t[iy][:, ix].copy(), m[iy][:, ix].copy()
+
+
+def moldes_escalados(moldes) -> list:
+    """[(molde, espelho, escala, t, m)] — guardados vivos (o cache de FFT usa o id do molde)."""
+    return [(mo, esp, s, *_escalar(t, m, s)) for mo, esp, t, m in moldes for s in ESCALAS]
+
+
+def medir_escalas(quadro: np.ndarray, tag: str, escalados) -> dict | None:
+    cas = Casador(quadro)
+    perm = PERMITIDAS.get(tag, {"frente", "virada"})
+    melhor = None
+    for mo, esp, sc, t, m in escalados:
+        if mo.vista not in perm:
+            continue
+        r, dx, dy = cas.ssd(t, m)
+        if melhor is None or r < melhor[0]:
+            melhor = (r, mo, esp, sc, dx, dy)
+    if melhor is None or melhor[0] > LIMITE:
+        return None
+    r, mo, esp, sc, dx, dy = melhor
+
+    def pt(p):
+        x0, y0, x1, _ = mo.caixa
+        rx, ry = p[0] - x0, p[1] - y0
+        if esp:
+            rx = (x1 - x0 - 1) - rx
+        return [dx + round(rx * sc), dy + round(ry * sc)]
+    return {"tag": tag, "vista": vista_da_tag(tag, mo.vista), "cabeca": pt(mo.cabeca), "pescoco": pt(mo.pescoco),
+            "inclina": -mo.inclina if esp else mo.inclina, "frente_da_cabeca": mo.frente_da_cabeca,
+            "molde": mo.nome + ("~" if esp else ""), "escala": sc, "residuo": round(r, 4), "fonte": "escala"}
+
+
+def _girar(p: tuple[float, float], c: tuple[float, float], graus: float) -> tuple[float, float]:
+    a = np.radians(graus)
+    dx, dy = p[0] - c[0], p[1] - c[1]
+    return c[0] + dx * np.cos(a) - dy * np.sin(a), c[1] + dx * np.sin(a) + dy * np.cos(a)
+
+
+def recorte_cabeca(quadro: np.ndarray, a: dict) -> tuple[np.ndarray, np.ndarray, tuple[int, int]]:
+    """(RGBA premult, máscara, canto) da cabeça do quadro ancorado ``a``: o retângulo do alto da cabeça ao
+    pescoço, ``CABECA_LARG`` de cada lado, girado com ela; só os pixels opacos."""
+    (hx, hy), (nx, ny) = a["cabeca"], a["pescoco"]
+    L = max(8.0, float(np.hypot(nx - hx, ny - hy)))
+    uy, ux = (ny - hy) / L, (nx - hx) / L          # para baixo da cabeça
+    vx, vy = -uy, ux                                 # de lado
+    H, W = quadro.shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W]
+    ao = (xx - hx) * ux + (yy - hy) * uy             # ao longo da cabeça
+    la = (xx - hx) * vx + (yy - hy) * vy
+    dentro = (ao >= -2) & (ao <= 0.9 * L) & (np.abs(la) <= CABECA_LARG * L) & (quadro[..., 3] > 0)
+    ys, xs = np.nonzero(dentro)
+    if len(ys) < 50:
+        return None
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    t = _premult(quadro[y0:y1, x0:x1])
+    m = dentro[y0:y1, x0:x1].astype(np.float64)
+    return t * m[..., None], m, (int(x0), int(y0))
+
+
+def _rodar_recorte(t: np.ndarray, m: np.ndarray, c: tuple[float, float], graus: float):
+    """O recorte girado ``graus`` em volta de ``c`` (coord. do recorte), vizinho mais próximo; devolve
+    (t, m, deslocamento do canto novo em relação ao antigo)."""
+    if graus == 0:
+        return t, m, (0, 0)
+    h, w = m.shape
+    cantos = [_girar(p, c, graus) for p in ((0, 0), (w, 0), (0, h), (w, h))]
+    xs, ys = [p[0] for p in cantos], [p[1] for p in cantos]
+    ox, oy = int(np.floor(min(xs))), int(np.floor(min(ys)))
+    W, H = int(np.ceil(max(xs))) - ox, int(np.ceil(max(ys))) - oy
+    yy, xx = np.mgrid[0:H, 0:W]
+    sx, sy = _girar((xx + ox + 0.5, yy + oy + 0.5), c, -graus)
+    sx, sy = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    ok = (sx >= 0) & (sx < w) & (sy >= 0) & (sy < h)
+    t2 = np.zeros((H, W, 4))
+    m2 = np.zeros((H, W))
+    t2[ok] = t[sy[ok], sx[ok]]
+    m2[ok] = m[sy[ok], sx[ok]]
+    return t2, m2, (ox, oy)
+
+
+def rastrear(alvo: np.ndarray, fonte: np.ndarray, a: dict, tag: str) -> dict | None:
+    """A âncora de ``alvo`` pela cabeça do quadro vizinho ``fonte`` (âncora ``a``), girada em ``ROTACOES``."""
+    rec = recorte_cabeca(fonte, a)
+    if rec is None:
+        return None
+    t, m, (x0, y0) = rec
+    c = (a["cabeca"][0] - x0, a["cabeca"][1] - y0)
+    cas = Casador(alvo)
+    melhor = None
+    vivos = []
+    for g in ROTACOES:
+        t2, m2, (ox, oy) = _rodar_recorte(t, m, c, g)
+        vivos.append((t2, m2))
+        r, dx, dy = cas.ssd(t2, m2)
+        if melhor is None or r < melhor[0]:
+            melhor = (r, g, dx - ox, dy - oy)
+    _NUCLEOS.clear()
+    r, g, dx, dy = melhor
+    if r > LIMITE_RASTRO:
+        return None
+    # o canto do recorte sem giro foi para (x0 + dx, y0 + dy) depois de girar em volta de c
+    cab = (a["cabeca"][0] - x0 + x0 + dx, a["cabeca"][1] - y0 + y0 + dy)
+    pes = _girar((a["pescoco"][0] - x0, a["pescoco"][1] - y0), c, g)
+    pes = (pes[0] + x0 + dx, pes[1] + y0 + dy)
+    out = {"tag": tag, "vista": a["vista"], "cabeca": [round(cab[0]), round(cab[1])],
+           "pescoco": [round(pes[0]), round(pes[1])], "inclina": int(a.get("inclina", 0) + g),
+           "frente_da_cabeca": a.get("frente_da_cabeca", True), "molde": a.get("molde"),
+           "residuo": round(r, 4), "fonte": "rastreada"}
+    if a.get("escala"):
+        out["escala"] = a["escala"]
+    if tag in DEITADA and out["vista"] in ("frente", "virada", "sentada"):
+        out["vista"] = "deitada" if abs(out["inclina"]) >= 45 else out["vista"]
+    return out
+
+
+# topo da escada: o desenho (o primeiro quadro dele) → (vista, inclina em graus); os outros quadros iguais copiam
+ESCADA_TOPO = {13: ("costas", 0), 14: ("costas", 0), 17: ("virada", 0), 20: ("virada", -20),
+               23: ("virada", -25), 26: ("virada", 0), 42: ("costas", 0)}
+# o molde virada medido no quadro 27 da folha oficial: o queixo e os dois pontos relativos a ele
+VIRADA_QUEIXO = (57, 98)
+VIRADA_AREA = 436            # px de pele do rosto
+INTERP_MAX = 12
+
+
+def _pele_rosto(q: np.ndarray):
+    from scipy import ndimage
+    rgb = q[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    pele = (q[..., 3] > 0) & (r > g) & (g > b) & (sat > 0.2) & (sat < 0.55) & (mx > 0.55)
+    lab, n = ndimage.label(pele)
+    if n == 0:
+        return None
+    tam = ndimage.sum(pele, lab, range(1, n + 1))
+    k = int(np.argmax(tam)) + 1
+    if tam[k - 1] < 40:
+        return None
+    return lab == k
+
+
+def ancora_por_marcos(q: np.ndarray, tag: str, vista: str, inclina: int) -> dict | None:
+    """Perfil: o queixo (o pixel mais baixo do rosto) + o molde virada escalado pela área da pele e girado."""
+    if vista == "costas":
+        return {**_estimar_costas(q, tag, 0.0), "fonte": "marcos"}
+    rosto = _pele_rosto(q)
+    if rosto is None:
+        return None
+    ys, xs = np.nonzero(rosto)
+    qy = int(ys.max())
+    qx = float(xs[ys == qy].mean())
+    sc = round(float(np.sqrt(len(ys) / VIRADA_AREA)) / 0.05) * 0.05
+    mo = next(m for m in MOLDES if m.nome == "virada")
+    def pt(p):
+        rx, ry = (p[0] - VIRADA_QUEIXO[0]) * sc, (p[1] - VIRADA_QUEIXO[1]) * sc
+        x, y = _girar((qx + rx, qy + ry), (qx, qy), inclina)
+        return [round(x), round(y)]
+    return {"tag": tag, "vista": vista, "cabeca": pt(mo.cabeca), "pescoco": pt(mo.pescoco), "inclina": inclina,
+            "frente_da_cabeca": True, "molde": "virada", "escala": round(sc, 2), "residuo": 0.0,
+            "fonte": "marcos"}
+
+
+def escada_topo(quadros: list, tags: list, out: list) -> int:
+    n = 0
+    feitas = {}
+    for i0, (vista, g) in ESCADA_TOPO.items():
+        a = ancora_por_marcos(quadros[i0], tags[i0], vista, g)
+        if a is not None:
+            feitas[i0] = a
+    for i, q in enumerate(quadros):
+        if tags[i] not in ("chegar-topo", "descer-escada"):
+            continue
+        for i0, a in feitas.items():
+            if np.array_equal(q, quadros[i0]) or (i == i0):
+                out[i], n = {**a, "tag": tags[i]}, n + 1
+                break
+        else:
+            # o mesmo desenho que o anterior (os desenhos se repetem em 2–3 quadros seguidos)
+            for j in range(i - 1, max(-1, i - 4), -1):
+                if np.array_equal(q, quadros[j]) and out[j].get("vista"):
+                    out[i], n = {**out[j], "tag": tags[i]}, n + 1
+                    break
+    return n
+
+
+def interpolar(quadros: list, tags: list, out: list) -> int:
+    """Buracos curtos entre dois quadros ancorados da mesma tag: o ponto acompanha o centro do rosto."""
+    n = 0
+    i = 0
+    while i < len(out):
+        if out[i].get("vista"):
+            i += 1
+            continue
+        j = i
+        while j < len(out) and not out[j].get("vista") and tags[j] == tags[i]:
+            j += 1
+        p, q = i - 1, j
+        if p < 0 or q >= len(out) or tags[p] != tags[i] or tags[q] != tags[i] or j - i > INTERP_MAX \
+                or not out[q].get("vista"):
+            i = j
+            continue
+        A, B = out[p], out[q]
+        rp, rq = _pele_rosto(quadros[p]), _pele_rosto(quadros[q])
+        cp = np.argwhere(rp).mean(0)[::-1] if rp is not None else None
+        cq = np.argwhere(rq).mean(0)[::-1] if rq is not None else None
+        for k in range(i, j):
+            f = (k - p) / (q - p)
+            g = (1 - f) * A.get("inclina", 0) + f * B.get("inclina", 0)
+            cab = [(1 - f) * A["cabeca"][e] + f * B["cabeca"][e] for e in (0, 1)]
+            pes = [(1 - f) * A["pescoco"][e] + f * B["pescoco"][e] for e in (0, 1)]
+            rk = _pele_rosto(quadros[k])
+            if cp is not None and cq is not None and rk is not None:
+                ck = np.argwhere(rk).mean(0)[::-1]
+                esperado = (1 - f) * cp + f * cq
+                d = ck - esperado
+                if np.hypot(*d) < 25:       # o rosto andou: a âncora anda junto
+                    cab = [cab[0] + d[0], cab[1] + d[1]]
+                    pes = [pes[0] + d[0], pes[1] + d[1]]
+            perto, outro = (A, B) if f < 0.5 else (B, A)
+            if perto["vista"] == "costas" and outro["vista"] != "costas" and rk is not None and rk.sum() >= 150:
+                perto = outro   # o rosto ainda (ou já) aparece: não é de costas
+            vista = perto["vista"]
+            g = int(round(g / 15) * 15)
+            if tags[k] in DEITADA:
+                vista = "deitada" if abs(g) >= 45 else ("sentada" if vista == "deitada" else vista)
+            out[k] = {"tag": tags[k], "vista": vista, "cabeca": [round(cab[0]), round(cab[1])],
+                      "pescoco": [round(pes[0]), round(pes[1])], "inclina": g,
+                      "frente_da_cabeca": perto.get("frente_da_cabeca", True), "molde": perto.get("molde"),
+                      "residuo": 0.0, "fonte": "interpolada"}
+            if perto.get("escala"):
+                out[k]["escala"] = perto["escala"]
+            n += 1
+        i = j
+    return n
+
+
+def completar(quadros: list, tags: list, out: list, escalados, tema: bool) -> int:
+    """Preenche os null de uma folha: primeiro pelos moldes escalados, depois rastreando o vizinho."""
+    n = 0
+    if tema:
+        for i, a in enumerate(out):
+            if not a.get("vista"):
+                b = medir_escalas(quadros[i], tags[i], escalados)
+                if b is not None:
+                    out[i], n = b, n + 1
+    if tema and "chegar-topo" in tags:
+        n += escada_topo(quadros, tags, out)
+    n += interpolar(quadros, tags, out)
+    mudou = True
+    while mudou:   # o que sobrar: a cabeça do vizinho, girada (só casamento bom)
+        mudou = False
+        for i, a in enumerate(out):
+            if a.get("vista"):
+                continue
+            for j in (i - 1, i + 1):
+                if 0 <= j < len(out) and out[j].get("vista") and tags[j] == tags[i]:
+                    b = rastrear(quadros[i], quadros[j], out[j], tags[i])
+                    if b is not None:
+                        out[i], n, mudou = b, n + 1, True
+                        break
+    for i, a in enumerate(out):   # o molde escalado pode passar uns px do topo: a coroa encosta no cabelo
+        if a.get("vista") in (None, "deitada") or a.get("fonte") == "roteiro":
+            continue
+        x, y = a["cabeca"]
+        col = (quadros[i][:, max(0, x - 3):x + 4, 3] > 0).any(axis=1)
+        if col.any() and y < int(np.flatnonzero(col)[0]) - 2:
+            d = int(np.flatnonzero(col)[0]) - 2 - y
+            a["cabeca"], a["pescoco"] = [x, y + d], [a["pescoco"][0], a["pescoco"][1] + d]
+    return n
+
+
 def ancoras_da_folha(nome: str, rel: str, folhas: dict, moldes, roteiro: list | None) -> tuple[list, list]:
     """(quadros da âncora, erros px nos quadros com roteiro)."""
     quadros, tags, _ = folhas[nome]
@@ -277,9 +575,13 @@ def gerar() -> dict:
     moldes = preparar_moldes(folhas)
     roteiro = json.loads((PASTA / "condessa-cabeca.json").read_text())["quadros"]
     principal, erros = ancoras_da_folha("main", "condessa-sheet.json", folhas, moldes, roteiro)
+    escalados = moldes_escalados(moldes)
+    print("completados main:", completar(folhas["main"][0], folhas["main"][1], principal, escalados, False))
     temas = {}
     for nome, rel in TEMAS.items():
         qs, _ = ancoras_da_folha(nome, rel, folhas, moldes, None)
+        print(f"completados {nome}:", completar(folhas[nome][0], folhas[nome][1], qs, escalados, True),
+              "null restantes:", sum(1 for a in qs if not a.get("vista")))
         temas[nome] = {"folha": rel, "total": len(qs), "quadros": [_limpo(a) for a in qs]}
     erros = np.array(erros)
     meta = {"erro_px": {"quadros": int(len(erros)), "medio": round(float(erros.mean()), 3),
@@ -293,7 +595,8 @@ def gerar() -> dict:
                           "franja nasce), pescoco = meio da base do pescoço, inclina em graus (passos de 15°, "
                           "+ = horário); vista null = sem acessório neste quadro (motivo). fonte 'roteiro' = "
                           "molde + dy da condessa-cabeca.json; 'medida' = casamento do molde nos pixels; "
-                          "'estimada' = topo do cabelo (escada de costas). "
+                          "'estimada' = topo do cabelo (escada de costas); 'escala' = molde reescalado; "
+                          "'rastreada' = cabeça do quadro vizinho, girada (inclina acumula). "
                           "Gerado por hud/tools/condessa_ancora.py.",
             "quadros": [_limpo(a) for a in principal], "temas": temas, "meta": meta}
 

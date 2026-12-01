@@ -131,15 +131,63 @@ def test_escala_do_onigiri(tmp_path):
     assert (x + 12, y + 12) == tuple(e["cabeca"])
 
 
-def test_some_no_quadro_null(tmp_path):
+def test_some_no_quadro_null(tmp_path, monkeypatch):
+    """Quadro sem âncora (o JSON hoje não tem nenhum — RQ1 —, mas uma folha nova pode ter): sem peça."""
     a = ator(peca(tmp_path))
-    nulo = next(j for j in range(40) if not esperado("comer", "comer-onigiri", j)["vista"])
-    tocar(a, "comer:comer-onigiri", nulo)
+    tocar(a, "comer:comer-onigiri", 3)
+    nulo = a.player.indice
+    an = a.camada_acessorio.ancoras
+    real = an.do_indice
+    monkeypatch.setattr(an, "do_indice", lambda i: None if i == nulo else real(i))
     sem, _ = pintar(a)
     a.definir_acessorio("teste")
     assert a.pecas_visiveis() == []
     com, _ = pintar(a)
     assert com == sem
+
+
+def _ancora_fixa(monkeypatch, a, **mudar):
+    """O quadro atual passa a ter a âncora real com ``mudar`` aplicado (vista, inclina...)."""
+    import dataclasses
+    an = a.camada_acessorio.ancoras
+    i = a.player.indice
+    alvo = dataclasses.replace(an.do_indice(i), **mudar)
+    real = an.do_indice
+    monkeypatch.setattr(an, "do_indice", lambda j: alvo if j == i else real(j))
+    return alvo
+
+
+def test_peca_gira_com_a_cabeca(tmp_path, monkeypatch):
+    """RQ1: a cabeça inclinada (escada, deitar) gira a peça em volta do pivô — o pivô fica na âncora."""
+    a = ator(peca(tmp_path))
+    a.definir_acessorio("teste")
+    tocar(a, "idle", 3)
+    an = _ancora_fixa(monkeypatch, a, inclina=90)
+    (im, x, y, _z), = a.pecas_visiveis()
+    assert (im.width(), im.height()) == (8, 12)      # 12×8 deitado de lado
+    # 90° horário: o pivô (6, 8) da peça vai para (0, 6) na imagem girada
+    assert (x, y) == (an.cabeca[0] - 0, an.cabeca[1] - 6)
+    assert im.pixelColor(4, 6).name() == QColor(*COR["frente"]).name()
+
+
+def test_deitada_sem_arte_usa_a_de_perfil_girada(tmp_path, monkeypatch):
+    """A arte ``deitada`` já é desenhada a −45° (INCLINA_ARTE): com ela, a cabeça a −45° não gira a peça.
+    Sem ela, a peça é a ``virada`` (RESERVA, desenhada em pé), girada os −45° inteiros."""
+    a = ator(peca(tmp_path))
+    a.definir_acessorio("teste")
+    tocar(a, "idle", 3)
+    _ancora_fixa(monkeypatch, a, vista="deitada", inclina=-45)
+    (im, _x, _y, _z), = a.pecas_visiveis()
+    assert (im.width(), im.height()) == (12, 8)
+    assert im.pixelColor(0, 0).name() == QColor(*COR["deitada"]).name()
+
+    b = ator(peca(tmp_path / "sem", vistas=("frente", "virada", "costas", "sentada")))
+    b.definir_acessorio("teste")
+    tocar(b, "idle", 3)
+    _ancora_fixa(monkeypatch, b, vista="deitada", inclina=-45)
+    (im, _x, _y, _z), = b.pecas_visiveis()
+    assert (im.width(), im.height()) == (15, 15)      # 12×8 girado 45°
+    assert im.pixelColor(im.width() // 2, im.height() // 2).name() == QColor(*COR["virada"]).name()
 
 
 def test_variante_dormindo(tmp_path):

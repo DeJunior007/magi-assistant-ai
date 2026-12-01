@@ -57,6 +57,9 @@ ESCURO_MAX = 64   # contorno e dentes da lâmina: canal mais claro < 64 (a corre
 MARGEM = 2        # lado mínimo da bola = maior lado da caixa apagada + 2 (o contorno dela por fora)
 SUBIR_MAX = 4     # a bola sobe até 4 px pela corrente (o alto do círculo é estreito para os cantos)
 ESCALAR_ATE = 8   # sem arquivo do tamanho, o maior sprite ampliado até lado mínimo + 8
+PALIDO_PX = (60, 140)      # px do Pochita desbotado do comer/chá
+PALIDO_ANEL = (0.15, 0.1)  # o contorno dele (2 px): ≥ 15 % vestido e ≥ 10 % traço escuro
+LADO_MAX = 18     # a bola do idle: nunca maior que ela (Pedro: na escada/acordar ela crescia até 22)
 _FMT = QImage.Format.Format_RGBA8888
 
 
@@ -145,11 +148,69 @@ def _fechar_buracos(m: np.ndarray) -> np.ndarray:
         alcance = novo
 
 
+def mascara_morna(a: np.ndarray) -> np.ndarray:
+    """Tons mornos apagados (matiz 0–35°, saturação 0,2–0,62, valor 0,3–0,85): a pele, o rubor e o Pochita
+    desbotado do comer e do chá."""
+    rgb = a[..., :3].astype(np.float32) / 255.0
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    d = mx - mn
+    s = np.where(mx > 0, d / np.maximum(mx, 1e-9), 0.0)
+    dd = np.maximum(d, 1e-9)
+    h = np.where(mx == r, ((g - b) / dd) % 6.0, np.where(mx == g, (b - r) / dd + 2.0, (r - g) / dd + 4.0))
+    h = np.where(d == 0, 0.0, h) * 60.0
+    return (a[..., 3] > 0) & ((h <= 35.0) | (h >= 355.0)) & (s >= 0.2) & (s < 0.62) & (mx >= 0.3) & (mx <= 0.85)
+
+
+def _saia(a: np.ndarray) -> np.ndarray:
+    """O vestido claro (cinza-bege de pouca saturação, claro ou médio)."""
+    rgb = a[..., :3].astype(np.int32)
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    return (a[..., 3] > 0) & (mx >= 90) & (mx - mn <= 0.2 * np.maximum(mx, 1))
+
+
+def achar_palido(a: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]] | None:
+    """O Pochita desbotado (comer, chá: desenhado em tons de pele dentro do vestido): um pedaço morno de
+    ``PALIDO_PX`` px, compacto (lados até 1,9:1, ≥ 55 % da caixa), cercado de traço escuro e de vestido
+    (``PALIDO_ANEL``), entre 55 % e 85 % da altura da figura e perto do meio dela na horizontal (abaixo do
+    rosto e das mãos no peito, acima dos joelhos). O de mais vestido em volta."""
+    al = a[..., 3] > 0
+    fy = np.nonzero(al)[0]
+    if not len(fy):
+        return None
+    alto, base = fy.min() + 0.55 * (fy.max() - fy.min()), fy.min() + 0.85 * (fy.max() - fy.min())
+    fx = np.nonzero(al)[1]
+    meio, larg = (fx.min() + fx.max()) / 2, fx.max() - fx.min()
+    saia = _saia(a)
+    escuro = al & (a[..., :3].max(-1) < ESCURO_MAX)
+    melhor, nota = None, 0.0
+    for c in _componentes(mascara_morna(a)):
+        if not PALIDO_PX[0] <= len(c) <= PALIDO_PX[1]:
+            continue
+        (y0, x0), (y1, x1) = c.min(0), c.max(0)
+        h, w = y1 - y0 + 1, x1 - x0 + 1
+        if max(h, w) > 1.9 * min(h, w) or len(c) < 0.55 * h * w or not alto <= (y0 + y1) / 2 <= base \
+                or abs((x0 + x1) / 2 - meio) > 0.2 * larg:   # pendurado na frente, no meio
+            continue
+        m = np.zeros(a.shape[:2], bool)
+        m[c[:, 0], c[:, 1]] = True
+        anel = _dilatar(m, 2) & ~m & al
+        n = max(1, int(anel.sum()))
+        f_saia, f_escuro = (anel & saia).sum() / n, (anel & escuro).sum() / n
+        if f_saia >= PALIDO_ANEL[0] and f_escuro >= PALIDO_ANEL[1] and f_saia > nota:
+            melhor, nota = m, f_saia
+    if melhor is None:
+        return None
+    ys, xs = np.nonzero(melhor)
+    return melhor, (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+
+
 def achar_pochita(a: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]] | None:
-    """(máscara do laranja do Pochita, caixa (x0, y0, x1, y1) inclusiva) ou None (não está à vista)."""
+    """(máscara do laranja do Pochita, caixa (x0, y0, x1, y1) inclusiva) ou None (não está à vista); sem o
+    laranja, o Pochita desbotado (``achar_palido``)."""
     comps = _componentes(mascara_laranja(a))
     if not comps:
-        return None
+        return achar_palido(a)
     maior = max(comps, key=len)
     if not PX_MIN <= len(maior) <= PX_MAX:
         return None
@@ -266,13 +327,18 @@ def _candidatas(bolas: list[np.ndarray], minimo: int) -> list[np.ndarray]:
     maior = bolas[-1]
     lados = range(max(minimo, maior.shape[0] + 1), minimo + ESCALAR_ATE + 1)
     out += [_ampliar(maior, lado) for lado in lados]
-    return out
+    teto = [b for b in out if b.shape[0] <= LADO_MAX]
+    if len(teto) < len(out) or not teto:   # nunca maior que a do idle: a de LADO_MAX fica por último
+        exata = [b for b in bolas if b.shape[0] == LADO_MAX]
+        teto.append(exata[0] if exata else _ampliar(maior, LADO_MAX))
+    return teto
 
 
 def posicionar(apagado: np.ndarray, bolas: list[np.ndarray]) -> tuple[np.ndarray, int, int]:
     """(sprite, x, y do canto) da bola que cobre ``apagado`` com a parte opaca: a menor que cobre, centrada
     na horizontal, com o topo no topo do apagado (a corrente) e subindo até ``SUBIR_MAX`` px. Nenhuma
-    cobre (não acontece nas folhas de 2026-11): a maior, centrada na caixa."""
+    cobre (o Pochita maior que a bola do idle, ``LADO_MAX``, na escada): a de ``LADO_MAX``, centrada na
+    caixa; o que ela não cobre já foi apagado com a cor do vestido em volta."""
     ys, xs = np.nonzero(apagado)
     x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
     cands = _candidatas(bolas, max(x1 - x0 + 1, y1 - y0 + 1) + MARGEM)

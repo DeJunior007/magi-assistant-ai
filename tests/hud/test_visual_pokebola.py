@@ -99,7 +99,7 @@ def test_contorno_vinho_a_2px_do_laranja_sai_junto():
 
 def test_tamanho_e_posicao_pela_corrente(tmp_path):
     """Discos 16/18/20 (pokebola.png + pokebola-<lado>.png; -v1 fica de fora): vale o menor que cobre
-    todo o apagado, centrado na horizontal, com o topo no topo do apagado e subindo pouco."""
+    o apagado, até a do idle (``LADO_MAX``), centrado na horizontal, com o topo no topo do apagado."""
     for lado in (16, 20):
         _bola(tmp_path, lado=lado, nome=f"pokebola-{lado}.png", disco=True)
     _bola(tmp_path, lado=30, nome="pokebola-v1.png", disco=True)
@@ -110,11 +110,11 @@ def test_tamanho_e_posicao_pela_corrente(tmp_path):
     m = vp.mascara_apagar(a, vp.achar_pochita(a)[0])   # x 13..28, y 11..19 (16×9)
     sprite, ox, oy = vp.posicionar(m, bolas)
     lado = sprite.shape[0]
-    assert lado >= 16 + vp.MARGEM and lado in (18, 20)
+    assert lado == vp.LADO_MAX == 18                  # 16 + MARGEM, e nunca maior que a do idle
     assert ox == (13 + 28 + 1 - lado) // 2
-    assert 11 - vp.SUBIR_MAX <= oy <= 11
     ys, xs = np.nonzero(m)
-    assert (sprite[ys - oy, xs - ox, 3] > 0).all()   # nada do apagado fora da parte opaca
+    fora = ~(sprite[np.clip(ys - oy, 0, lado - 1), np.clip(xs - ox, 0, lado - 1), 3] > 0)
+    assert fora.mean() < 0.1                          # o resto é preenchido com o vestido
 
 
 def test_sem_tamanho_que_cubra_amplia_o_maior(tmp_path):
@@ -122,8 +122,7 @@ def test_sem_tamanho_que_cubra_amplia_o_maior(tmp_path):
     a = _quadro()
     m = vp.mascara_apagar(a, vp.achar_pochita(a)[0])
     sprite, ox, oy = vp.posicionar(m, bolas)
-    ys, xs = np.nonzero(m)
-    assert sprite.shape[0] >= 18 and (sprite[ys - oy, xs - ox, 3] > 0).all()
+    assert sprite.shape[0] == vp.LADO_MAX             # o maior ampliado até a do idle, não além
 
 
 def test_na_borda_da_silhueta_vira_transparente():
@@ -163,8 +162,9 @@ def test_quadros_reais_frente_troca_costas_nao(tmp_path):
 
 
 def test_quadros_reais_nada_do_pochita_fora_da_bola(tmp_path):
-    """Discos 16/18/20/22 nos quadros de frente, sentada, levantar e escada (e o andar espelhado): todo
-    pixel apagado fica sob a parte opaca da bola e nenhum laranja sobra perto dela."""
+    """Discos 16/18/20/22 nos quadros de frente, sentada, levantar e escada (e o andar espelhado): a bola
+    nunca passa da do idle, quase todo o apagado fica sob ela (o resto vira vestido) e nenhum laranja
+    sobra perto dela."""
     for lado in (16, 20, 22):
         _bola(tmp_path, lado=lado, nome=f"pokebola-{lado}.png", disco=True)
     bolas = vp._carregar(_bola(tmp_path, lado=18, disco=True))
@@ -182,8 +182,11 @@ def test_quadros_reais_nada_do_pochita_fora_da_bola(tmp_path):
             m = vp.mascara_apagar(a, vp.achar_pochita(a)[0])
             sprite, ox, oy = vp.posicionar(m, bolas)
             ys, xs = np.nonzero(m)
-            assert (sprite[ys - oy, xs - ox, 3] > 0).all(), tag
-            assert sprite.shape[0] <= 22 and ys.min() - oy <= vp.SUBIR_MAX, tag
+            lado = sprite.shape[0]
+            dentro = (ys - oy >= 0) & (ys - oy < lado) & (xs - ox >= 0) & (xs - ox < lado)
+            coberto = np.zeros(len(ys), bool)
+            coberto[dentro] = sprite[(ys - oy)[dentro], (xs - ox)[dentro], 3] > 0
+            assert lado <= vp.LADO_MAX and coberto.mean() > 0.8, tag
             out = vp.trocar(a, bolas)
             sob = np.zeros(a.shape[:2], bool)
             h, w = sprite.shape[:2]
@@ -216,3 +219,31 @@ def test_lamina_da_serra_acima_da_cabeca_sai_e_a_corrente_fica(tmp_path):
     sem = _quadro()
     sem[2:11, 20] = (*CORRENTE, 255)
     assert ((vp._np(fn(_qimg(sem)))[..., :3] == BOLA).all(-1) == (out[..., :3] == BOLA).all(-1)).all()
+
+
+def _quadro_real(folha, tag, i):
+    base = ca.ANCORA_JSON.parent
+    d = json.loads((base / f"{folha}.json").read_text())
+    fr = d["frames"] if isinstance(d["frames"], list) else list(d["frames"].values())
+    t = next(t for t in d["meta"]["frameTags"] if t["name"] == tag)
+    f = fr[t["from"] + i]["frame"]
+    return vp._np(QImage(str(base / f"{folha}.png")))[f["y"]:f["y"] + f["h"], f["x"]:f["x"] + f["w"]].copy()
+
+
+def test_pochita_desbotado_do_cha_e_do_onigiri_vira_bola():
+    """RQ1: no comer/chá/pétala o Pochita é desenhado em tons de pele (sem laranja): ``achar_palido`` o acha
+    no vestido, entre o meio e o joelho; no idle (laranja), de frente sem ele e de costas, nada."""
+    for folha, tag, i in (("comer/comer-sheet", "cha-segurar", 5), ("comer/comer-sheet", "comer-onigiri", 20),
+                          ("terreno/terreno-sheet", "petala", 10)):
+        a = _quadro_real(folha, tag, i)
+        r = vp.achar_pochita(a)
+        assert r is not None, tag
+        m, (x0, y0, x1, y1) = r
+        ys = np.nonzero(a[..., 3] > 0)[0]
+        alt = ys.max() - ys.min()
+        assert vp.PALIDO_PX[0] <= m.sum() <= vp.PALIDO_PX[1], tag
+        assert ys.min() + 0.55 * alt <= (y0 + y1) / 2 <= ys.min() + 0.85 * alt, tag
+        assert not vp.mascara_laranja(a)[m].any(), tag
+    for folha, tag, i in (("condessa-sheet", "idle", 0), ("costas2/costas2-sheet", "costas", 0),
+                          ("condessa-sheet", "thinking", 5)):
+        assert vp.achar_palido(_quadro_real(folha, tag, i)) is None, tag

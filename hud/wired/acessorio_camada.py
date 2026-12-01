@@ -39,8 +39,8 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QImage, QTransform
 
 from .folhas import VAZIO, QuadroM, espelhar
 
@@ -52,6 +52,11 @@ REPO_DIR = Path(__file__).resolve().parents[1] / "images" / "acessorios"
 REF_VISTA = {"frente": "frente", "virada": "virada", "costas": "costas", "sentada": "sentada-dormindo",
              "deitada": "deitada"}
 PONTOS = ("cabeca", "pescoco")
+#: a inclinação (graus) em que a arte de cada vista é desenhada (a do molde de referência dela); a peça gira
+#: ``inclina do quadro − esta``
+INCLINA_ARTE = {"deitada": -45}
+#: vista sem arte → a que a substitui, girada (RQ1: o boné deitada; o medalhão já some dormindo)
+RESERVA = {"deitada": "virada"}
 Z = ("atras", "frente")
 
 
@@ -78,6 +83,7 @@ class Ancora:
     tag: str
     escala: float = 1.0
     espelho: bool = False
+    inclina: int = 0          # graus, + = horário (a cabeça girada; a peça gira junto)
 
     def ponto(self, nome: str) -> tuple[int, int]:
         return self.pescoco if nome == "pescoco" else self.cabeca
@@ -136,7 +142,7 @@ class Ancoras:
                     continue
                 esc = a.get("escala") or _escala_molde(moldes, a.get("molde"), a["vista"])
                 ancs.append(Ancora(a["vista"], tuple(a["cabeca"]), tuple(a["pescoco"]), a.get("tag", ""),
-                                   float(esc)))
+                                   float(esc), False, int(a.get("inclina") or 0)))
             for chave, an in zip(chaves, ancs, strict=True):
                 self._por_recorte.setdefault(chave, an)
             base = self._base(chaves)
@@ -174,7 +180,7 @@ class Ancoras:
                 return None
             dx, dy = q.ref[0] - src.ref[0], q.ref[1] - src.ref[1]
             return Ancora(an.vista, (an.cabeca[0] + dx, an.cabeca[1] + dy),
-                          (an.pescoco[0] + dx, an.pescoco[1] + dy), an.tag, an.escala, an.espelho)
+                          (an.pescoco[0] + dx, an.pescoco[1] + dy), an.tag, an.escala, an.espelho, an.inclina)
         if not q.img:
             return None
         orig = espelhar(q) if q.espelho else q
@@ -185,7 +191,7 @@ class Ancoras:
         if an is None or not q.espelho:
             return an
         return Ancora(an.vista, (q.w - an.cabeca[0], an.cabeca[1]), (q.w - an.pescoco[0], an.pescoco[1]),
-                      an.tag, an.escala, True)
+                      an.tag, an.escala, True, -an.inclina)
 
     def do_indice(self, i: int) -> Ancora | None:
         if i not in self._cache:
@@ -300,8 +306,8 @@ class CamadaAcessorio:
         self.desenhos = desenhos
         self._imgs: OrderedDict[tuple, tuple[QImage, tuple[int, int]]] = OrderedDict()
 
-    def _pronta(self, peca: Peca, espelho: bool, escala: float) -> tuple[QImage, tuple[int, int]]:
-        chave = (peca.img.cacheKey(), espelho, escala)
+    def _pronta(self, peca: Peca, espelho: bool, escala: float, giro: int = 0) -> tuple[QImage, tuple[int, int]]:
+        chave = (peca.img.cacheKey(), espelho, escala, giro)
         r = self._imgs.get(chave)
         if r is not None:
             self._imgs.move_to_end(chave)
@@ -313,6 +319,12 @@ class CamadaAcessorio:
         if espelho:
             img = img.flipped(Qt.Orientation.Horizontal)
             px = img.width() - px
+        if giro:   # a cabeça inclinada: a peça gira em volta do pivô (vizinho mais próximo, pixel art)
+            t = QTransform().rotate(giro)
+            m = QImage.trueMatrix(t, img.width(), img.height())
+            p = m.map(QPointF(px, py))
+            img = img.convertToFormat(_FMT).transformed(t, Qt.TransformationMode.FastTransformation)
+            px, py = round(p.x()), round(p.y())
         r = (img, (px, py))
         self._imgs[chave] = r
         if len(self._imgs) > self.CACHE:
@@ -331,11 +343,16 @@ class CamadaAcessorio:
             return []
         out = []
         for ponto in PONTOS:
-            par = des.pecas.get((ponto, an.vista))
+            vista = an.vista
+            par = des.pecas.get((ponto, vista))
+            if par is None and vista in RESERVA:   # deitada sem arte: a de perfil, girada com a cabeça
+                vista = RESERVA[vista]
+                par = des.pecas.get((ponto, vista))
             if par is None:
                 continue
-            peca = par[1] if par[1] is not None and _sono(an.tag) else par[0]
-            img, (px, py) = self._pronta(peca, an.espelho, an.escala)
+            peca = par[1] if par[1] is not None and _sono(an.tag) and vista == an.vista else par[0]
+            giro = an.inclina - INCLINA_ARTE.get(vista, 0)
+            img, (px, py) = self._pronta(peca, an.espelho, an.escala, giro)
             ax, ay = an.ponto(ponto)
             out.append((img, ax - px, ay - py, peca.z))
         return out
