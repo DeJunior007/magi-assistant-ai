@@ -93,3 +93,70 @@ def test_criar_e_compor_na_ordem():
     out = vr.compor(vr.criar("pokemon"), depois)(img)
     assert vistos == [list(H("2f55c0"))]                     # o recolor vem antes
     assert out.format() == img.format()
+
+
+# ---------------------------------------------------------------- RC1: cores coerentes em todas as animações
+
+
+def _quadros_da_tag(tag: str, n: int = 3) -> list[np.ndarray]:
+    from wired import condessa_ator as ca
+    at = ca.CondessaAtor(diretor=False, relogio=lambda: 0.0)
+    t = at.folha.tags[tag]
+    passo = max(1, (t.ate - t.de) // n)
+    return [vr._np(at.quadros.imagem(i)) for i in range(t.de, t.ate + 1, passo)][:n]
+
+
+def _hex(a: np.ndarray, sel: np.ndarray) -> np.ndarray:
+    c = a[..., :3].astype(np.int32)
+    return ((c[..., 0] << 16) | (c[..., 1] << 8) | c[..., 2])[sel]
+
+
+@pytest.mark.parametrize("tag", ["pulinho", "terreno:petala", "fogueira:sentada", "escada:chegar-topo",
+                                 "comer:comer-onigiri"])
+def test_witcher_sem_rosa_claro_em_nenhuma_animacao(tag):
+    """O rosa claro do cabelo (``c02d81``) não sobra em nenhum quadro, nem nas mechas soltas por cima do
+    casaco nem colado no olho; só no brilho do broche (compacto). A pele fica."""
+    for a in _quadros_da_tag(tag):
+        out = vr.recolorir(a, vr.VISUAIS["witcher"], "witcher")
+        op = out[..., 3] > 0
+        sobra = op & (out[..., :3] == vr._h("c02d81")).all(-1)
+        if sobra.any():   # só no brilho do broche (pedaço compacto de tom de cabelo)
+            idx, cores = vr._indice_cores(a)
+            tom = vr._onde(idx, [vr.familia(c) == "cabelo" for c in cores])
+            for ys, xs in vr._componentes(tom):
+                if sobra[ys, xs].any():
+                    assert vr._compacto(ys, xs), tag
+        pele = op & ((a[..., :3] == vr._h("c89c76")).all(-1) | (a[..., :3] == vr._h("d6b18d")).all(-1))
+        assert (out[pele] == a[pele]).all(), tag
+
+
+def test_witcher_traco_da_mao_nao_vira_cabelo():
+    """Na sentada, as linhas dos dedos (tom escuro do cabelo cercado de pele, longe do cabelo claro) ficam
+    no traço vinho, não viram listras prata; a sombra do cabelo sob o queixo vira cabelo."""
+    for a in _quadros_da_tag("fogueira:sentada", 1):
+        m = vr.mascaras(a)
+        idx, cores = vr._indice_cores(a)
+        pele = vr._onde(idx, [vr.familia(c) in ("pele", "rubor") for c in cores])
+        cercado = vr._erodir(vr._dilatar(pele, vr.TRACO_PELE), vr.TRACO_PELE) & ~pele
+        escuro = vr._onde(idx, ["%02x%02x%02x" % c in vr.TRACO for c in cores])
+        claro = vr._dilatar(vr._onde(idx, ["%02x%02x%02x" % c in (vr.MECHA_CLARA, vr.MECHA_MEDIA)
+                                           for c in cores]), 1)
+        livres = [(ys, xs) for ys, xs in vr._componentes(cercado & escuro) if not claro[ys, xs].any()]
+        assert livres and not any(m["cabelo"][ys, xs].any() for ys, xs in livres)
+
+
+def test_olho_entreaberto_vira_dourado():
+    """Sem as sementes da íris (olho entreaberto, ao deitar), o vermelho da íris com a bochecha embaixo
+    ainda é olho e vira o dourado do bruxo."""
+    achou = False
+    for a in _quadros_da_tag("fogueira:deitar", 8):
+        m = vr.mascaras(a)
+        idx, cores = vr._indice_cores(a)
+        sem = vr._onde(idx, ["%02x%02x%02x" % c in vr.OLHO_SEMENTES for c in cores])
+        if sem.any() or not m["olho"].any():
+            continue
+        out = vr.recolorir(a, vr.VISUAIS["witcher"], "witcher")
+        cores_olho = {"%02x%02x%02x" % tuple(c) for c in out[m["olho"]][:, :3]}
+        assert cores_olho <= set(vr.VISUAIS["witcher"]["olho"]) | {vr.PUPILA["witcher"]}
+        achou = True
+    assert achou

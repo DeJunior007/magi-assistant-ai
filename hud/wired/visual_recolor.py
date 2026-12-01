@@ -47,6 +47,18 @@ OLHO_FOLGA = (4, 2)                   # caixa do olho = sementes ± (x, y)
 CABELO_MIN = 300                      # px: componente de tom de cabelo maior que isto é o cabelo
 GEMA_MAX = 120                        # px: pedaço pequeno de tom de cabelo cercado de casaco é a gema do broche
 EMBLEMA_MAX = 90                      # px: mancha clara cercada de casaco (borboleta, caveira)
+# RC1 (2026-11-30, cores coerentes em todas as animações)
+MECHA_CLARA = "c02d81"                # o rosa mais claro: só existe no cabelo (mecha solta é cabelo)
+MECHA_MEDIA = "7c1637"                # o tom médio, quase só no cabelo: traço que encosta nele é mecha
+TRACO = ("1d0006", "26000b", "3d0116", "460f21")   # os tons escuros, que também riscam a pele
+TRACO_PELE = 2                        # px: traço cercado de pele (fechamento de raio 2) e longe do
+                                      # cabelo claro é da pele (dedos, cílio), não do cabelo
+SOMBRA_MIN = 40                       # px: pedaço solto cheio de tom de cabelo, a partir disto…
+SOMBRA_MIOLO = 0.25                   # …com ≥ 25 % de miolo (8 vizinhos do mesmo tom: não é traço)…
+SOMBRA_ALTURA = 0.7                   # …e o centro nos 70 % de cima da figura (as botas ficam) é cabelo
+IRIS_VERMELHA = ("b3262e", "b43c53", "d2566f")   # a íris entreaberta (sem as sementes) usa estes
+OLHO_BRANCO = ("e8e8cc", "fbf7ee")    # o branco do olho
+OLHO_MAX = 60                         # px: o olho entreaberto é pequeno
 ZONAS = ("gema", "emblema", "acabamento")
 RAMPAS = (*FONTE, *ZONAS, "olho_detalhe")
 PUPILA = {"rebecca": "2a0016", "witcher": "1a0c00"}
@@ -154,7 +166,15 @@ for _k in FONTE:   # escuro → claro na origem (como o script de referência)
 def _rotulos(m: np.ndarray) -> np.ndarray:
     """Rótulo de componente 8-conexo por pixel (−1 fora de ``m``): o menor índice do pedaço, por
     propagação do mínimo entre vizinhos com salto de ponteiros (poucas voltas, numpy puro: o HUD roda
-    no python do sistema, sem scipy)."""
+    no python do sistema, sem scipy). Roda só na caixa de ``m`` (as máscaras pequenas saem baratas)."""
+    ys, xs = np.nonzero(m)
+    if not len(ys):
+        return np.full(m.shape, -1, np.int64)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    if (y0, x0, y1, x1) != (0, 0, *m.shape):
+        out = np.full(m.shape, -1, np.int64)
+        out[y0:y1, x0:x1] = _rotulos(m[y0:y1, x0:x1])
+        return out
     H, W = m.shape
     grande = H * W
     lab = np.where(m, np.arange(grande).reshape(H, W), grande)
@@ -227,6 +247,57 @@ def _forma_emblema(ys: np.ndarray, xs: np.ndarray) -> bool:
     return min(h, w) >= 3 and len(ys) / (h * w) >= 0.4 and len(ys) >= 6
 
 
+def _compacto(ys: np.ndarray, xs: np.ndarray) -> bool:
+    """Redondo e cheio (o broche), não comprido (a mecha): ≥ 60 % da caixa e lados até 1:2."""
+    h, w = ys.max() - ys.min() + 1, xs.max() - xs.min() + 1
+    return len(ys) / (h * w) >= 0.6 and max(h, w) <= 2 * min(h, w)
+
+
+def _sombra_de_cabelo(ys: np.ndarray, xs: np.ndarray, tom: np.ndarray, topo: int, alto: int) -> bool:
+    """RC1: pedaço solto **cheio** de tom de cabelo (a sombra do cabelo atrás do pescoço, o cabelo por trás
+    do corpo) no alto da figura é cabelo; traço (contorno da mão, cílio), broche (compacto) e botas não."""
+    if len(ys) < SOMBRA_MIN or _compacto(ys, xs):
+        return False
+    if (ys.mean() - topo) / alto > SOMBRA_ALTURA:
+        return False
+    H, W = tom.shape
+    p = np.pad(tom, 1)
+    viz = sum(p[1 + dy + ys, 1 + dx + xs].astype(int) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+              if dy or dx)
+    return float((viz == 8).mean()) >= SOMBRA_MIOLO
+
+
+def _olho_entreaberto(onde, fam, hexes, olho: np.ndarray, tom_olho: np.ndarray) -> np.ndarray:
+    """RC1: o olho sem as sementes da íris (entreaberto, de lado): pedaço dos vermelhos da íris com a
+    bochecha logo abaixo, encostado na pele e com o branco do olho a até 3 px; o brinco (vermelho no corpo
+    branco) e o broche (pele em cima, casaco embaixo) não."""
+    H, W = olho.shape
+    pele = onde(lambda c: fam[c] in ("pele", "rubor"))
+    branco = _dilatar(onde(lambda c: hexes[c] in OLHO_BRANCO), 3)
+    iris = onde(lambda c: hexes[c] in IRIS_VERMELHA) & ~olho
+    out = np.zeros((H, W), bool)
+    for ys, xs in _componentes(_dilatar(iris, 1) & (tom_olho | iris)):
+        so = np.zeros((H, W), bool)
+        so[ys, xs] = True
+        anel = _dilatar(so, 1) & ~so
+        if not branco[ys, xs].any() or (anel & pele).sum() < 0.2 * anel.sum() or not _bochecha(pele, ys, xs):
+            continue
+        if not iris[ys, xs].any() or len(ys) > OLHO_MAX:
+            continue
+        out[ys, xs] = True
+    return out
+
+
+def _bochecha(pele: np.ndarray, ys: np.ndarray, xs: np.ndarray) -> bool:
+    """Pele nas 3 linhas logo abaixo do pedaço em ≥ metade das colunas dele."""
+    H = pele.shape[0]
+    fundo = {}
+    for y, x in zip(ys, xs):
+        fundo[x] = max(fundo.get(x, -1), y)
+    com = sum(pele[min(y + 1, H - 1):min(y + 4, H), x].any() for x, y in fundo.items())
+    return com >= 0.5 * len(fundo)
+
+
 def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
     """Zonas por posição (script de referência): olho, verde (casaco), acabamento, emblema, gema, cabelo."""
     H, W = a.shape[:2]
@@ -248,6 +319,8 @@ def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
         caixa = np.zeros((H, W), bool)
         caixa[max(y0, 0):y1 + 1, max(x0, 0):x1 + 1] = True
         olho |= caixa & tom_olho
+    olho |= _olho_entreaberto(onde, fam, hexes, olho, tom_olho)
+    olho |= _dilatar(olho, 1) & onde(lambda c: hexes[c] == MECHA_CLARA)   # o brilho rosa colado na íris
 
     # casaco: verde saturado em pedaços ≥ VERDE_MIN; acabamento e emblema: o claro que ele envolve
     verde = mascara_casaco(a, idx, cores)
@@ -272,9 +345,20 @@ def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
     for ys, xs in _componentes(resto):
         (emb if _forma_emblema(ys, xs) else acab)[ys, xs] = True
 
-    # tom de cabelo: o cabelo (pedaço grande e o que encosta nele) e a gema do broche
+    # tom de cabelo: o cabelo (pedaço grande, o que encosta nele e as mechas soltas) e a gema do broche.
+    # RC1 (2026-11-30): os tons escuros do cabelo também são o traço da pele (dedos, boca); traço
+    # cercado de pele não é cabelo, senão a mão ganha listras prata
     tom_cabelo = onde(lambda c: fam[c] == "cabelo") & ~olho
+    pele = onde(lambda c: fam[c] in ("pele", "rubor"))
+    traco_pele = _erodir(_dilatar(pele, TRACO_PELE), TRACO_PELE) & ~pele & onde(lambda c: hexes[c] in TRACO)
+    claro_cab = onde(lambda c: hexes[c] == MECHA_CLARA)
+    perto_claro = _dilatar(onde(lambda c: hexes[c] in (MECHA_CLARA, MECHA_MEDIA)), 1)
+    for ys, xs in _componentes(traco_pele):   # encostado no cabelo claro é mecha junto do rosto: fica
+        if not perto_claro[ys, xs].any():
+            tom_cabelo[ys, xs] = False
     comps = _componentes(tom_cabelo)
+    oys = np.nonzero(opaco.any(axis=1))[0]
+    topo, alto = int(oys.min()), int(oys.max() - oys.min() + 1)
     cabelo = np.zeros((H, W), bool)
     for ys, xs in comps:
         if len(ys) >= CABELO_MIN:
@@ -284,9 +368,10 @@ def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
     for ys, xs in comps:
         if len(ys) >= CABELO_MIN:
             continue
-        if len(ys) <= GEMA_MAX and perto3[ys, xs].mean() > 0.6:
+        mecha = bool(claro_cab[ys, xs].any()) and not _compacto(ys, xs)   # o broche brilha no mesmo tom
+        if len(ys) <= GEMA_MAX and perto3[ys, xs].mean() > 0.6 and not mecha:
             gema[ys, xs] = True
-        elif junto[ys, xs].any():
+        elif junto[ys, xs].any() or mecha or _sombra_de_cabelo(ys, xs, tom_cabelo, topo, alto):
             cabelo[ys, xs] = True
     return {"olho": olho, "verde": verde, "acabamento": acab, "emblema": emb, "gema": gema, "cabelo": cabelo}
 
