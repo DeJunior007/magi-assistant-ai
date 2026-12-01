@@ -13,9 +13,13 @@ referência fica fora do repo, em ``condessa-pet/pixel-art/visual_recolor.py``):
   algum pixel dela está na máscara do casaco; o contorno ``011213`` muda sempre.
 - ``criar(nome)`` → ``fn(QImage) -> QImage``.
 
-``VISUAIS`` tem hoje o ``pokemon`` (casaco azul do Ash). A Rebecca e o Witcher entram pelo mesmo caminho,
-mas pedem mais máscaras do script de referência (cabelo, olho, acabamento/emblema/gema do casaco):
-``recolorir`` recusa as rampas que ainda não sabe aplicar (``NAO_SUPORTADAS``).
+``VISUAIS``: ``pokemon`` (casaco azul do Ash), ``witcher`` (W1, prioridade SSS: roupa marrom de couro,
+cabelo branco/prata, olhos de bruxo com pupila vertical) e ``rebecca``. Para os dois últimos vieram do
+script de referência as **máscaras por posição** (``mascaras``): olho (caixa em volta das sementes da íris),
+casaco (verde e o que ele envolve: acabamento, emblema), gema do broche e o cabelo (componentes grandes de
+tom de cabelo e o que encosta neles; botas, contorno do Pochita e brinco não são cabelo). O resultado é o
+mesmo do script de referência, pixel a pixel (conferido nas 4 vistas). O medalhão do Witcher é arte e fica
+fora do repo (W2).
 """
 from __future__ import annotations
 
@@ -32,10 +36,21 @@ FONTE = {
     "casaco": ["03200f", "052717", "072c1e", "123824"],
     "dourado": ["ac946f", "b8a575", "b8b383", "d6c78f"],
     "contorno": ["011213"],   # quase-preto azul-petróleo das sombras do casaco
+    "rubi": ["b3262e", "b43c53"],                                              # brinco e brilho do broche
+    "olho": ["2a2e70", "3d0116", "460f21", "7c1637", "b43c53", "d2566f", "f29aa8"],
 }
-FAMILIA_DA_RAMPA = {"pele": "pele", "rubor": "rubor", "casaco": "verde", "dourado": "dourado"}
+FAMILIA_DA_RAMPA = {"cabelo": "cabelo", "pele": "pele", "rubor": "rubor", "casaco": "verde",
+                    "dourado": "dourado"}
 VERDE_MIN = 30                       # px: verde em pedaço menor que isto é contorno do cabelo, não casaco
-NAO_SUPORTADAS = ("cabelo", "olho", "acabamento", "emblema", "gema", "rubi")
+OLHO_SEMENTES = ("2a2e70", "f29aa8")  # só aparecem na íris
+OLHO_FOLGA = (4, 2)                   # caixa do olho = sementes ± (x, y)
+CABELO_MIN = 300                      # px: componente de tom de cabelo maior que isto é o cabelo
+GEMA_MAX = 120                        # px: pedaço pequeno de tom de cabelo cercado de casaco é a gema do broche
+EMBLEMA_MAX = 90                      # px: mancha clara cercada de casaco (borboleta, caveira)
+ZONAS = ("gema", "emblema", "acabamento")
+RAMPAS = (*FONTE, *ZONAS, "olho_detalhe")
+PUPILA = {"rebecca": "2a0016", "witcher": "1a0c00"}
+ANEL = "dff8ff"                       # mira cibernética clara da Rebecca
 
 # rampas novas (mesmo número de tons e mesma ordem); ausente = fica como está
 VISUAIS: dict[str, dict[str, list[str]]] = {
@@ -43,6 +58,30 @@ VISUAIS: dict[str, dict[str, list[str]]] = {
     "pokemon": {
         "casaco": ["0d1d5c", "142a7a", "1d3a9a", "2f55c0"],
         "contorno": ["06102e"],
+    },
+    # bruxo (aprovado 2026-11-29, prévias 62–66): couro marrom escuro, cabelo branco/prata (o contorno
+    # fica escuro para não sumir no fundo claro), íris dourada de bruxo com pupila vertical
+    "witcher": {
+        "cabelo": ["24242c", "34353f", "565a66", "7f838f", "c4c8d1", "f3f5f9"],
+        "casaco": ["1c110a", "26170d", "321f12", "4a321e"],
+        "contorno": ["120b06"],
+        "olho": ["5a2e00", "7a3f00", "9a5600", "e09a10", "f7bf2a", "ffd84a", "fff2a6"],
+        "olho_detalhe": "pupila",
+    },
+    # Rebecca (Edgerunners, aprovada 2026-11-29, prévias 57–61); o glitch fica para o A3
+    "rebecca": {
+        "cabelo": ["0c2420", "15362f", "235448", "3e7f6c", "8fd5bb", "cbffe9"],
+        "pele": ["8a90b6", "a6aed0", "b8c1df", "c6cfea", "dde4f6"],
+        "rubor": ["6c6390", "c96a98", "dda3c6"],
+        "casaco": ["0a0f30", "0f1640", "17205a", "2a3878"],
+        "dourado": ["b8336f", "d24f8a", "e86ea6", "ff9cc6"],
+        "rubi": ["e0206f", "ff4f97"],
+        "contorno": ["060a1c"],
+        "olho": ["3c0626", "5a0a30", "7a0f3e", "d01f55", "ff5a8e", "ff8fb6", "ffe2ef"],
+        "acabamento": ["4f8a1c", "7cc22e", "a6ec44", "d2ff7a"],
+        "emblema": ["a8285e", "d8407e", "f06fa4", "ffb2d2"],
+        "gema": ["1a0010", "2a0018", "7a0a3a", "a50f4c", "ff3d8b", "ffa0c8"],
+        "olho_detalhe": "anel",
     },
 }
 _FMT = QImage.Format.Format_RGBA8888
@@ -93,36 +132,191 @@ def oklab(rgb) -> np.ndarray:
     return lms @ m2.T
 
 
-def na_rampa(rgb, fonte: list[str]) -> int:
-    """Índice do tom na rampa de origem: exato, senão o mais próximo em OKLab."""
+def na_rampa(rgb, fonte: list[str], limite: float | None = None) -> int | None:
+    """Índice do tom na rampa de origem: exato, senão o mais próximo em OKLab (até ``limite``)."""
     hx = "".join(f"{int(v):02x}" for v in rgb)
     if hx in fonte:
         return fonte.index(hx)
     d = np.linalg.norm(oklab([_h(f) for f in fonte]) - oklab(rgb), axis=1)
-    return int(np.argmin(d))
+    i = int(np.argmin(d))
+    return i if limite is None or d[i] <= limite else None
+
+
+def _por_claridade(rgb, alvo: list[str], faixa=(0.35, 0.95)) -> str:
+    t = (float(oklab(rgb)[0, 0]) - faixa[0]) / (faixa[1] - faixa[0])
+    return alvo[int(np.clip(t * len(alvo), 0, len(alvo) - 1))]
+
+
+for _k in FONTE:   # escuro → claro na origem (como o script de referência)
+    FONTE[_k] = sorted(FONTE[_k], key=lambda h: float(oklab(_h(h))[0, 0]))
 
 
 def _rotulos(m: np.ndarray) -> np.ndarray:
-    """Rótulo de componente 8-conexo por pixel (−1 fora de ``m``): propagação do menor índice, em numpy."""
+    """Rótulo de componente 8-conexo por pixel (−1 fora de ``m``): o menor índice do pedaço, por
+    propagação do mínimo entre vizinhos com salto de ponteiros (poucas voltas, numpy puro: o HUD roda
+    no python do sistema, sem scipy)."""
     H, W = m.shape
     grande = H * W
     lab = np.where(m, np.arange(grande).reshape(H, W), grande)
     while True:
         p = np.pad(lab, 1, constant_values=grande)
-        viz = np.min([p[dy:dy + H, dx:dx + W] for dy in (0, 1, 2) for dx in (0, 1, 2)], axis=0)
-        novo = np.where(m, viz, grande)
+        viz = lab
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2):
+                viz = np.minimum(viz, p[dy:dy + H, dx:dx + W])
+        novo = np.where(m, viz, grande).ravel()
+        ext = np.append(novo, grande)
+        while True:   # salto de ponteiros: o rótulo do pixel do rótulo
+            pulo = ext[ext[:-1]]
+            if (pulo == ext[:-1]).all():
+                break
+            ext[:-1] = pulo
+        novo = ext[:-1].reshape(H, W)
         if (novo == lab).all():
             return np.where(m, lab, -1)
         lab = novo
 
 
-def mascara_casaco(a: np.ndarray) -> np.ndarray:
-    """Verde saturado (s > 0,3) em pedaços de ≥ ``VERDE_MIN`` px: o casaco."""
+def _indice_cores(a: np.ndarray) -> tuple[np.ndarray, list[tuple[int, int, int]]]:
+    """(mapa (H, W) com o índice da cor de cada pixel opaco ou −1, lista das cores)."""
     opaco = a[..., 3] > 0
-    m = np.zeros(a.shape[:2], bool)
-    for c in {tuple(int(v) for v in c) for c in a[opaco][:, :3]}:
-        if familia(c) == "verde" and colorsys.rgb_to_hsv(*(np.array(c) / 255))[1] > 0.3:
-            m |= (a[..., :3] == c).all(-1) & opaco
+    chave = (a[..., 0].astype(np.int32) << 16) | (a[..., 1].astype(np.int32) << 8) | a[..., 2]
+    unicas, inv = np.unique(chave[opaco], return_inverse=True)
+    idx = np.full(a.shape[:2], -1, np.int32)
+    idx[opaco] = inv
+    cores = [(int(k >> 16), int((k >> 8) & 255), int(k & 255)) for k in unicas]
+    return idx, cores
+
+
+def _onde(idx: np.ndarray, escolha: list[bool]) -> np.ndarray:
+    """Máscara dos pixels cuja cor (índice em ``idx``) está escolhida."""
+    return np.append(np.asarray(escolha, bool), False)[idx]
+
+
+def _dilatar(m: np.ndarray, r: int) -> np.ndarray:
+    """Disco de raio ``r`` (dx² + dy² ≤ r² + r), como no script de referência."""
+    out = m.copy()
+    H, W = m.shape
+    p = np.pad(m, r)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= r * r + r:
+                out |= p[r + dy:r + dy + H, r + dx:r + dx + W]
+    return out
+
+
+def _erodir(m: np.ndarray, r: int) -> np.ndarray:
+    return ~_dilatar(~m, r)
+
+
+def _componentes(m: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Pedaços 8-conexos de ``m``: [(ys, xs)]."""
+    if not m.any():
+        return []
+    lab = _rotulos(m)
+    ys, xs = np.nonzero(m)
+    ids = lab[ys, xs]
+    ordem = np.argsort(ids, kind="stable")
+    ys, xs, ids = ys[ordem], xs[ordem], ids[ordem]
+    cortes = np.nonzero(np.diff(ids))[0] + 1
+    return list(zip(np.split(ys, cortes), np.split(xs, cortes), strict=True))
+
+
+def _forma_emblema(ys: np.ndarray, xs: np.ndarray) -> bool:
+    h, w = ys.max() - ys.min() + 1, xs.max() - xs.min() + 1
+    return min(h, w) >= 3 and len(ys) / (h * w) >= 0.4 and len(ys) >= 6
+
+
+def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
+    """Zonas por posição (script de referência): olho, verde (casaco), acabamento, emblema, gema, cabelo."""
+    H, W = a.shape[:2]
+    opaco = a[..., 3] > 0
+    idx, cores = _indice_cores(a)
+    fam = {c: familia(c) for c in cores}
+    hexes = {c: "%02x%02x%02x" % c for c in cores}
+
+    def onde(pred):
+        return _onde(idx, [pred(c) for c in cores])
+
+    # olho: o tom de olho dentro da caixa em volta das sementes da íris
+    sem = onde(lambda c: hexes[c] in OLHO_SEMENTES)
+    tom_olho = onde(lambda c: fam[c] != "escuro" and na_rampa(c, FONTE["olho"], 0.03) is not None)
+    olho = np.zeros((H, W), bool)
+    for ys, xs in _componentes(_dilatar(sem, 3)):
+        y0, y1 = ys.min() + 3 - OLHO_FOLGA[1], ys.max() - 3 + OLHO_FOLGA[1]
+        x0, x1 = xs.min() + 3 - OLHO_FOLGA[0], xs.max() - 3 + OLHO_FOLGA[0]
+        caixa = np.zeros((H, W), bool)
+        caixa[max(y0, 0):y1 + 1, max(x0, 0):x1 + 1] = True
+        olho |= caixa & tom_olho
+
+    # casaco: verde saturado em pedaços ≥ VERDE_MIN; acabamento e emblema: o claro que ele envolve
+    verde = mascara_casaco(a, idx, cores)
+    escuros = onde(lambda c: fam[c] in ("escuro", "neutro_escuro", "verde", "cabelo"))
+    claro = onde(lambda c: fam[c] in ("branco", "dourado", "pele", "cinza", "rubor", "outros")) & ~olho
+    envolto = _erodir(_dilatar(verde, 4), 4) & ~verde & opaco
+    borda = claro & _dilatar(verde, 1) & ~onde(lambda c: fam[c] == "pele")
+    acab = np.zeros((H, W), bool)
+    emb = np.zeros((H, W), bool)
+    transp = ~opaco
+    perto3 = _dilatar(verde, 3)
+    for ys, xs in _componentes(claro):
+        if len(ys) > EMBLEMA_MAX:
+            continue
+        so = np.zeros((H, W), bool)
+        so[ys, xs] = True
+        anel = _dilatar(so, 1) & ~so
+        if (anel & transp).any() or not perto3[ys, xs].any() or (anel & escuros).sum() < 0.6 * anel.sum():
+            continue
+        (emb if _forma_emblema(ys, xs) else acab)[ys, xs] = True
+    resto = ((claro & envolto) | borda) & ~emb & ~acab
+    for ys, xs in _componentes(resto):
+        (emb if _forma_emblema(ys, xs) else acab)[ys, xs] = True
+
+    # tom de cabelo: o cabelo (pedaço grande e o que encosta nele) e a gema do broche
+    tom_cabelo = onde(lambda c: fam[c] == "cabelo") & ~olho
+    comps = _componentes(tom_cabelo)
+    cabelo = np.zeros((H, W), bool)
+    for ys, xs in comps:
+        if len(ys) >= CABELO_MIN:
+            cabelo[ys, xs] = True
+    junto = _dilatar(cabelo, 2)
+    gema = np.zeros((H, W), bool)
+    for ys, xs in comps:
+        if len(ys) >= CABELO_MIN:
+            continue
+        if len(ys) <= GEMA_MAX and perto3[ys, xs].mean() > 0.6:
+            gema[ys, xs] = True
+        elif junto[ys, xs].any():
+            cabelo[ys, xs] = True
+    return {"olho": olho, "verde": verde, "acabamento": acab, "emblema": emb, "gema": gema, "cabelo": cabelo}
+
+
+def _detalhe_olho(out: np.ndarray, olho: np.ndarray, modo: str, nome: str) -> None:
+    """1–2 px por olho: pupila vertical (bruxo) ou pupila com anel claro (Rebecca), no meio da íris."""
+    pup = (*_h(PUPILA[nome]), 255)
+    for ys, xs in _componentes(olho):
+        if len(ys) < 6:
+            continue
+        cx = int(round((xs.min() + xs.max()) / 2))
+        cy = int(round((ys.min() + ys.max()) / 2))
+        if modo == "pupila":
+            for y in range(cy - 2, cy + 2):
+                if olho[y, cx]:
+                    out[y, cx] = pup
+        elif modo == "anel":
+            if olho[cy, cx]:
+                out[cy, cx] = pup
+            for x in (cx - 1, cx + 1):
+                if olho[cy, x]:
+                    out[cy, x] = (*_h(ANEL), 255)
+
+
+def mascara_casaco(a: np.ndarray, idx: np.ndarray | None = None, cores=None) -> np.ndarray:
+    """Verde saturado (s > 0,3) em pedaços de ≥ ``VERDE_MIN`` px: o casaco."""
+    if idx is None:
+        idx, cores = _indice_cores(a)
+    m = _onde(idx, [familia(c) == "verde" and colorsys.rgb_to_hsv(*(np.array(c) / 255))[1] > 0.3
+                    for c in cores])
     if not m.any():
         return m
     lab = _rotulos(m)
@@ -130,27 +324,71 @@ def mascara_casaco(a: np.ndarray) -> np.ndarray:
     return m & (tam[np.maximum(lab, 0)] >= VERDE_MIN)
 
 
-def recolorir(a: np.ndarray, visual: dict[str, list[str]]) -> np.ndarray:
-    """``a`` RGBA (H, W, 4) → cópia com as rampas do ``visual`` aplicadas por material."""
-    ruins = [k for k in visual if k in NAO_SUPORTADAS or k not in FONTE]
+def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarray:
+    """``a`` RGBA (H, W, 4) → cópia com as rampas do ``visual`` aplicadas por material e por zona (mesma
+    ordem do script de referência: zonas do casaco, olho, rampas por família; ausente = fica como está).
+    ``nome`` (``witcher``, ``rebecca``) escolhe a cor da pupila do ``olho_detalhe``."""
+    ruins = [k for k in visual if k not in RAMPAS]
     if ruins:
-        raise ValueError(f"rampas ainda sem máscara no repo: {ruins}")
+        raise ValueError(f"rampas desconhecidas: {ruins}")
+    # só a caixa opaca, com margem: o fechamento do casaco (dilatar 4, erodir 4) olha até 8 px além do opaco
+    ys, xs = np.nonzero(a[..., 3] > 0)
+    if not len(ys):
+        return a.copy()
+    M = 10
+    # o canto do corte em coordenada par: a pupila usa round() (meio para o par) e não pode andar 1 px
+    y0, y1 = max(0, int(ys.min()) - M) & ~1, min(a.shape[0], int(ys.max()) + M + 1)
+    x0, x1 = max(0, int(xs.min()) - M) & ~1, min(a.shape[1], int(xs.max()) + M + 1)
+    if (y0, x0, y1, x1) != (0, 0, *a.shape[:2]):
+        out = a.copy()
+        out[y0:y1, x0:x1] = recolorir(a[y0:y1, x0:x1].copy(), visual, nome)
+        return out
+    v = visual
+    precisa = any(k in v for k in ("cabelo", "olho", *ZONAS, "olho_detalhe"))
+    idx, cores = _indice_cores(a)
+    m = mascaras(a) if precisa else {"verde": mascara_casaco(a, idx, cores) if "casaco" in v else None}
     out = a.copy()
-    opaco = a[..., 3] > 0
-    casaco = mascara_casaco(a) if "casaco" in visual else None
-    for c in {tuple(int(v) for v in c) for c in a[opaco][:, :3]}:
-        hx = "".join(f"{v:02x}" for v in c)
+    for ci, c in enumerate(cores):
+        sel = idx == ci
         f = familia(c)
+        hx = "%02x%02x%02x" % c
+        for zona in ZONAS:
+            if zona not in v:
+                continue
+            z = sel & m[zona]
+            if z.any():
+                novo = v["gema"][na_rampa(c, FONTE["cabelo"])] if zona == "gema" else _por_claridade(c, v[zona])
+                out[z, :3] = _h(novo)
+                sel = sel & ~z
+        if "olho" in v:
+            z = sel & m["olho"]
+            if z.any():
+                out[z, :3] = _h(v["olho"][na_rampa(c, FONTE["olho"])])
+                sel = sel & ~z
+        if not sel.any():
+            continue
         rampa = "contorno" if hx in FONTE["contorno"] else None
-        for nome, fa in FAMILIA_DA_RAMPA.items():
+        for r, fa in FAMILIA_DA_RAMPA.items():
             if f == fa:
-                rampa = nome
-        if rampa is None or rampa not in visual:
+                rampa = r
+        if rampa == "cabelo":
+            if "cabelo" not in m:   # visual sem máscaras (pokemon): o tom de cabelo fica
+                continue
+            fora = sel & ~m["cabelo"]        # botas, contorno do Pochita, brinco: não é cabelo
+            if fora.any() and hx in FONTE["rubi"] and "rubi" in v:
+                out[fora, :3] = _h(v["rubi"][FONTE["rubi"].index(hx)])
+            sel = sel & m["cabelo"]
+            if not sel.any():
+                continue
+        if rampa == "casaco" and not m["verde"][sel].any():
+            rampa = None
+        if rampa is None or rampa not in v:
             continue
-        sel = (a[..., :3] == c).all(-1) & opaco
-        if rampa == "casaco" and not casaco[sel].any():
+        if hx in ("2a2e70", "d2566f", "f29aa8") and rampa != "rubi":
             continue
-        out[sel, :3] = _h(visual[rampa][na_rampa(c, FONTE[rampa])])
+        out[sel, :3] = _h(v[rampa][na_rampa(c, FONTE[rampa])])
+    if v.get("olho_detalhe") and nome in PUPILA:
+        _detalhe_olho(out, m["olho"], v["olho_detalhe"], nome)
     return out
 
 
@@ -173,7 +411,7 @@ def criar(nome: str):
     def recolor(img: QImage) -> QImage:
         if img.isNull():
             return img
-        return _qimage(recolorir(_np(img), visual), img.format())
+        return _qimage(recolorir(_np(img), visual, nome), img.format())
 
     recolor.visual = nome
     return recolor
@@ -188,5 +426,5 @@ def compor(*fns):
     return composta
 
 
-__all__ = ["FONTE", "VISUAIS", "compor", "criar", "familia", "mascara_casaco", "na_rampa", "oklab",
+__all__ = ["FONTE", "VISUAIS", "compor", "criar", "familia", "mascara_casaco", "mascaras", "na_rampa", "oklab",
            "recolorir"]

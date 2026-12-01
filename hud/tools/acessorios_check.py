@@ -152,6 +152,7 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--saida", type=Path)
     ap.add_argument("--magia", nargs="+", help="ids cujas cores a magia usa (tira t = 0…1 s)")
     ap.add_argument("--gif", action="store_true", help="com --magia: também o GIF (24 quadros/s)")
+    ap.add_argument("--sem-visual", action="store_true", help="só a peça, sem o recolor do jogo")
     a = ap.parse_args(argv)
     _app = QGuiApplication.instance() or QGuiApplication([])  # noqa: F841
 
@@ -171,6 +172,11 @@ def main(argv: list[str] | None = None) -> Path:
             tmp.cleanup()
         return saida
     at.definir_acessorio(id_)
+    if a.jogo and not a.sem_visual:   # o visual do jogo (recolor, Pokébola) junto da peça
+        from wired import acessorio_hud as ah
+        v = ah.VISUAIS.get(id_)
+        if v is not None and v[0]():
+            at.definir_visual(v[1]())
     quadros = []
     for s in a.tags:
         tag, pos = _tag_pos(s)

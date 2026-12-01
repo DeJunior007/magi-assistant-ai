@@ -36,11 +36,18 @@ def _pokemon():
     return visual_recolor.compor(visual_recolor.criar("pokemon"), visual_pokebola.criar())
 
 
-# id → (disponível?, criar a fn(QImage) -> QImage). Gancho para os outros recolores aprovados (Rebecca
-# no ``cyberpunk``, Witcher no ``witcher``): entram em ``visual_recolor.VISUAIS`` quando as máscaras de
-# cabelo/olho/zonas do casaco vierem para o repo, e aqui com ``visual_recolor.criar(<nome>)``.
+# id → (disponível?, criar a fn(QImage) -> QImage). A Rebecca (``cyberpunk``) já tem as rampas em
+# ``visual_recolor.VISUAIS``; entra aqui com o glitch (A3).
+def _witcher():
+    """Bruxo (W1, prioridade SSS): couro marrom, cabelo branco/prata, olhos de bruxo; o medalhão é a peça
+    da camada (``witcher/acessorio.json``, ponto ``pescoco``, fora do repo)."""
+    from . import visual_recolor
+    return visual_recolor.criar("witcher")
+
+
 VISUAIS: dict[str, tuple[Callable[[], bool], Callable[[], Callable]]] = {
     "pokemon": (lambda: True, _pokemon),
+    "witcher": (lambda: True, _witcher),
 }
 
 
