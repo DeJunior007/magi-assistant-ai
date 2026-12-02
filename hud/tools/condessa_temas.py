@@ -210,10 +210,8 @@ def meia_da_escada(q: np.ndarray) -> np.ndarray:
 
 
 def _cor(q: np.ndarray, cores: tuple[str, ...]) -> np.ndarray:
-    m = np.zeros(q.shape[:2], bool)
-    for c in cores:
-        m |= (q[..., :3] == _h(c)).all(-1)
-    return m & (q[..., 3] > 0)
+    rgb = q[..., 0].astype(np.int32) << 16 | q[..., 1].astype(np.int32) << 8 | q[..., 2]
+    return np.isin(rgb, [int(c, 16) for c in cores]) & (q[..., 3] > 0)
 
 
 def _barra(q: np.ndarray) -> np.ndarray:
@@ -281,6 +279,325 @@ def bordado(tema: str, qs: list[np.ndarray], tags: dict[str, tuple[int, int]]) -
                 qs[i] = f(qs[i])
 
 
+# ---------------------------------------------------------------- RC1: cores coerentes com o idle
+# (Pedro, 2026-12-02, prévias A/114–116b) Só troca cor: nenhum pixel nasce, some ou muda de alfa, e tudo é
+# idempotente. Cada função recebe (``tema:tag``, índice na tag, quadro). As caixas são (x0, x1, y0, y1)
+# inclusive, no canvas do tema. A ordem e a lista estão em ``CORES``; quem aplica é ``cores``.
+
+OITO = np.ones((3, 3), bool)
+BOTA_HEX = "3c2627"
+SAIA_TECIDO = ("d3c4bd", "cac2ba", "c6b6ab", "968985", "747174", "ab9488", "806164", "65575f",
+               "ac946f", "b8a575", "a98968")
+
+
+def _canon(nome: str, k: int) -> int:
+    """O 1º quadro da tag com as mesmas pernas (a volta repete os desenhos da ida)."""
+    if nome == "fogueira:virar-dormindo":
+        return min(k, 8 - k)
+    return {9: 7, 10: 6, 12: 5}.get(k, k) if nome == "fogueira:acordar" else k
+
+
+def _caixas(q: np.ndarray, cxs: list[tuple[int, int, int, int]]) -> np.ndarray:
+    m = np.zeros(q.shape[:2], bool)
+    for x0, x1, y0, y1 in cxs:
+        m[y0:y1 + 1, x0:x1 + 1] = True
+    return m
+
+
+def saia_azul(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """A sombra azulada do vestido (fogueira) vira a do idle; a lâmina da serra do Pochita fica."""
+    from scipy import ndimage as nd
+    if not nome.startswith("fogueira:"):
+        return q
+    out, az = q.copy(), _cor(q, ("8e99aa",))
+    lar, prata, tec = _cor(q, POCHITA_LARANJA), _cor(q, ("dce3ec",)), _cor(q, SAIA_TECIDO)
+    perto = nd.binary_dilation(lar, OITO, 2) if lar.any() else lar
+    pp = nd.binary_dilation(prata, OITO, 2) if prata.any() else prata
+    lab, n = nd.label(az, OITO)
+    for j in range(1, n + 1):
+        c = lab == j
+        if (c & pp).any() or (c.sum() <= 8 and (c & perto).any()):      # a lâmina da serra
+            continue
+        if (nd.binary_dilation(c, OITO) & tec).any():
+            out[c, :3] = _h("968985")
+    return out
+
+
+CAD_CLARO = ("d6b18d", "cba079", "c89c76", "a98968", "ac946f", "b8a575", "b8b383", "d6c78f")
+CAD_MEDIO = ("ae624c", "c08877", "c9927a", "87504f", "a23e30", "bf5235")
+CAD_NOVO = ("e8e8cc", "d3c4bd", "968985")       # claro, médio, e o médio em bloco cheio (2x2): sombra
+SENTAR_D = {8: (-12, -7), 9: (-4, -2)}         # o corpo ainda chegando ao lugar da sentada
+DORME, DEITADA = (73, 108, 228, 258), (156, 178, 236, 259)
+
+
+def _botas(nome: str, k: int, q: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Onde estão as botas (a escada fica de fora: o cadarço dela é bloco grosso, Pedro 2026-12-02)."""
+    k = _canon(nome, k)
+    ch = int(np.nonzero(q[..., 3])[0].max())
+    tudo = [(0, q.shape[1], ch - 30, ch)]
+    t = nome.split(":")[-1]
+    if nome == "terreno:petala":
+        return [(140, 184, 214, 250)] if 4 <= k <= 7 else tudo
+    if nome.startswith(("terreno:parapeito", "comer:comer")):
+        return tudo
+    if nome.startswith("fogueira:"):
+        if t in ("sentada", "cochilar") or (t == "adormecer-sentada" and k <= 8) \
+                or (t == "deitar" and k <= 2) or (t == "levantar" and k <= 1) or (t == "acordar" and k >= 13):
+            return [(73, 113, 226, 258)]
+        if t == "sentar" and k >= 8:
+            dx, dy = SENTAR_D.get(k, (0, 0))
+            return [(73 + dx, 113 + dx, 226 + dy, 258 + dy)]
+        if t == "dormindo-sentada" or (t == "adormecer-sentada" and k >= 9) or (t == "acordar" and k <= 1):
+            return [DORME]
+        if t == "dormindo-deitada" or (t == "deitar" and k >= 8) or (t == "virar-dormindo" and k <= 1):
+            return [DEITADA]
+        if t == "deitar" and k in (4, 5):
+            return [(176, 200, 238, 258)]
+        if t == "levantar" and k == 2:
+            return [(60, 84, 240, 262)]
+        cx = {("sentar", 6): (84, 128, 233, 262), ("deitar", 3): (55, 103, 230, 262),
+              ("deitar", 6): (160, 192, 232, 262), ("deitar", 7): (158, 190, 234, 262),
+              ("virar-dormindo", 2): (160, 182, 234, 256), ("acordar", 2): (66, 112, 230, 260),
+              ("acordar", 3): (58, 100, 226, 250), ("acordar", 4): (58, 100, 226, 250),
+              ("acordar", 5): (68, 104, 230, 252)}.get((t, k))
+        if (t, k) == ("sentar", 7):                 # sem a mão, que encosta no chão ao lado da bota
+            return [(72, 97, 238, 262), (97, 106, 228, 262)]
+        if (t, k) in (("sentar", 5), ("levantar", 3)):
+            return tudo
+        if t == "virar-dormindo" and k >= 3:
+            cx = (154, 182, 222, 244)
+        if t == "acordar" and k == 8:
+            cx = (148, 172, 243, 262)
+        if t == "acordar" and k in (6, 7, 11):
+            cx = (68, 102, 236, 260)
+        return [cx] if cx else []
+    if (nome, k) in (("costas2:virar-costas", 6), ("costas2:virar-costas", 7), ("costas2:desvirar-costas", 1),
+                     ("costas2:desvirar-costas", 2)):
+        return tudo
+    return []
+
+
+def cadarco(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """Cadarço avermelhado, laranja ou bronze vira claro como o do idle: pedaço pequeno cercado de escuro,
+    dentro da caixa das botas."""
+    from scipy import ndimage as nd
+    out, cxs = q.copy(), _botas(nome, k, q)
+    if not cxs:
+        return out
+    z = _caixas(q, cxs)
+    claro, medio = _cor(q, CAD_CLARO), _cor(q, CAD_MEDIO)
+    fam = _cor(q, CAD_CLARO + CAD_MEDIO + CAD_NOVO + ("806164",))
+    esc = (q[..., 3] > 0) & (q[..., :3].max(-1) < 118) | (q[..., 3] == 0)
+    lab, n = nd.label(fam, OITO)
+    for j in range(1, n + 1):
+        c = lab == j
+        if c.sum() > 75 or (c & ~z).any():
+            continue
+        anel = nd.binary_dilation(c) & ~c
+        if (anel & esc).sum() < .85 * anel.sum():
+            continue
+        out[c & claro, :3] = _h(CAD_NOVO[0])
+        med = c & medio
+        out[med, :3] = _h(CAD_NOVO[1])
+        out[med & nd.binary_opening(c, np.ones((2, 2))), :3] = _h(CAD_NOVO[2])
+    return out
+
+
+def _ate(a: int, z: int) -> range:
+    return range(a, z + 1)
+
+
+CALV = [(84, 110, 218, 237)]
+DEIT = [(129, 155, 234, 246)]
+MEIA_CX = {("fogueira:sentar", 6): [(79, 99, 222, 232)], ("fogueira:sentar", 7): [(81, 105, 214, 230)],
+           ("fogueira:deitar", 3): [(93, 102, 228, 241), (79, 81, 223, 227)],
+           ("fogueira:acordar", 2): [(86, 103, 216, 227)], ("fogueira:levantar", 2): [(69, 81, 217, 241)],
+           ("fogueira:virar-dormindo", 2): [(142, 157, 236, 246)]}
+for _t, _ks, _c in (("sentada", _ate(0, 7), CALV), ("cochilar", _ate(0, 14), CALV),
+                    ("adormecer-sentada", _ate(0, 8), CALV), ("deitar", _ate(0, 2), CALV),
+                    ("levantar", _ate(0, 1), CALV), ("acordar", (13,), [(86, 109, 220, 236)]),
+                    ("acordar", (14, 15), CALV),
+                    ("deitar", (4, 5), [(161, 173, 240, 248), (150, 156, 247, 252)]),
+                    ("deitar", (8, 9), DEIT),
+                    ("dormindo-deitada", _ate(0, 40), DEIT), ("virar-dormindo", (0, 1), DEIT),
+                    ("virar-dormindo", (3, 4), [(149, 157, 228, 235)]),
+                    ("acordar", (3, 4), [(83, 96, 216, 229)]),
+                    ("acordar", (8,), [(93, 104, 245, 253), (114, 148, 247, 257)])):
+    for _k in _ks:
+        MEIA_CX["fogueira:" + _t, _k] = _c
+for _k in _ate(4, 7):
+    MEIA_CX["terreno:petala", _k] = [(130, 155, 190, 201)]
+for _t, _n in (("tomar-cha", 18), ("cha-segurar", 23)):
+    for _k in range(_n):
+        MEIA_CX["comer:" + _t, _k] = [(14, 47, 218, 235)]
+
+
+def meia_marrom(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """A meia-calça pintada com o marrom da bota (sentada, deitada, agachada) vira o tom da meia."""
+    k = _canon(nome, k)
+    out, cx = q.copy(), MEIA_CX.get((nome, k))
+    if nome == "fogueira:sentar" and k >= 8:
+        dx, dy = SENTAR_D.get(k, (0, 0))
+        cx = [(84 + dx, 110 + dx, 218 + dy, 237 + dy)]
+    if cx:
+        out[_cor(q, (BOTA_HEX,)) & _caixas(q, cx), :3] = MEIA_TOM
+    return out
+
+
+def manchas_casaco(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """O marrom e o quase-preto na capa da deitada viram verdes do casaco (a moldura da caveira fica)."""
+    from scipy import ndimage as nd
+    k = _canon(nome, k)
+    t = nome.split(":")[-1]
+    if not (nome.startswith("fogueira:") and (t == "dormindo-deitada" or (t == "deitar" and k >= 8)
+                                              or (t == "virar-dormindo" and k <= 1))):
+        return q
+    out = q.copy()
+    capa, manga = _caixas(q, [(105, 128, 205, 223)]), _caixas(q, [(98, 118, 223, 235)])
+    cav = _cor(q, ("e8e8cc", "fbf7ee", "d6c78f", "a23e30")) & _caixas(q, [(106, 118, 198, 211)])
+    anel = nd.binary_dilation(cav, OITO) if cav.any() else cav        # a moldura da caveira fica
+    out[(capa | manga) & _cor(q, (BOTA_HEX,)) & ~anel, :3] = _h("072c1e")
+    # quase-preto neutro da capa (acima da barra dourada): sombra do casaco
+    barra = _cor(q, ("b8b383", "b8a575", "7d6a45"))
+    ac = np.zeros_like(capa)
+    for x in range(106, 122):
+        ys = np.nonzero(barra[214:224, x])[0]
+        if len(ys):
+            ac[205:214 + ys.max(), x] = True
+    out[ac & _cor(q, ("1c1923",)) & ~anel, :3] = _h("052717")
+    return out
+
+
+VERDES = ("123824", "072c1e", "052717", "03200f")
+VERDE_TEMAS = ("fogueira:", "comer:", "terreno:")
+
+
+def verde_casaco(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """Onde o verde mais claro domina o casaco, os dois tons de cima descem um."""
+    from scipy import ndimage as nd
+    if not nome.startswith(VERDE_TEMAS):
+        return q
+    ms = [_cor(q, (v,)) for v in VERDES]
+    tot = sum(int(m.sum()) for m in ms)
+    if not tot or ms[0].sum() <= .25 * tot:                         # o idle tem 12 %
+        return q
+    lab, n = nd.label(ms[0] | ms[1] | ms[2] | ms[3], OITO)
+    tam = np.bincount(lab.ravel())
+    g = (lab > 0) & (tam[lab] >= 12)
+    out = q.copy()
+    for m, novo in zip(ms[:2], VERDES[1:3], strict=True):
+        out[m & g, :3] = _h(novo)
+    return out
+
+
+def coxa_dourada(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """Ciclos da escada: o debrum esticado (4 linhas ou mais) fica com 2; o resto vira a sombra do casaco."""
+    if not nome.endswith("-ciclo") and (nome, k) not in (("escada:chegar-topo", 0),
+                                                         ("escada:descer-escada", 14)):
+        return q
+    out = q.copy()
+    ou = _cor(q, ("ac946f", "b8a575", "c9927a"))
+    tec, esc = _cor(q, ("d3c4bd", "cac2ba", "c6b6ab", "65575f", "a98968")), q[..., :3].max(-1) < 60
+    meio = int(np.nonzero(q[..., 3])[0].min() + .68 * np.ptp(np.nonzero(q[..., 3])[0]))
+    for x in np.nonzero(ou.any(0))[0]:
+        y = meio
+        while y < q.shape[0] - 1:
+            if not ou[y, x]:
+                y += 1
+                continue
+            y1 = y
+            while ou[y1 + 1, x]:
+                y1 += 1
+            if y1 - y >= 3 and tec[y - 1, x] and esc[y1 + 1, x]:
+                out[y + 2:y1 + 1, x, :3] = _h("011213")
+            y = y1 + 1
+    return out
+
+
+# o Pochita, por tag: a caixa em que ele vem desbotado; nas outras tags é o laranja da folha
+POCHITA_LARANJA = ("d95f25", "bf5235", "a23e30")
+POCHITA_PALIDO = ("87504f", "ae624c", "a98968", "c9927a", "c89c76", "c08877", *POCHITA_LARANJA)
+POCHITA_CX = {"comer:comer-onigiri": (70, 86, 158, 173), "comer:comer-mastigar": (70, 86, 158, 173),
+              "comer:tomar-cha": (68, 83, 200, 211), "comer:cha-segurar": (68, 83, 200, 211),
+              "terreno:petala": (136, 156, 157, 173)}
+POCHITA_PARAPEITO = [(98, 115, 162, 176), (126, 134, 156, 168)]  # de 3/4 e de lado (cortado pela grade)
+
+
+def _pochita(nome: str, k: int, q: np.ndarray) -> np.ndarray | None:
+    """O corpo do Pochita no quadro, ou ``None``."""
+    from scipy import ndimage as nd
+    if nome == "terreno:petala" and 4 <= k <= 7:     # agachada: não está à vista
+        return None
+    cxs = [POCHITA_CX[nome]] if nome in POCHITA_CX else None
+    if nome.startswith("terreno:parapeito"):
+        cxs = POCHITA_PARAPEITO
+    m = _cor(q, POCHITA_PALIDO) & _caixas(q, cxs) if cxs else _cor(q, POCHITA_LARANJA)
+    lab, n = nd.label(m, None if nome in ("comer:comer-onigiri", "comer:comer-mastigar") else OITO)
+    if not n:
+        return None
+    maior = int(np.argmax(np.bincount(lab.ravel())[1:])) + 1
+    out = lab == maior
+    if not cxs:                                      # a perna solta, a até 2 px da caixa do maior
+        ys, xs = np.nonzero(out)
+        for j, (fy, fx) in enumerate(nd.find_objects(lab), 1):
+            if fx.stop > xs.min() - 2 and fx.start <= xs.max() + 2 and fy.stop > ys.min() - 2 \
+                    and fy.start <= ys.max() + 2:
+                out |= lab == j
+    return out
+
+
+def pochita_laranja(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """O chaveiro com o laranja do idle: claro em cima, mais escuro nas duas últimas linhas."""
+    from scipy import ndimage as nd
+    m = _pochita(nome, k, q)
+    if m is None or m.sum() < 20 or _cor(q, ("d95f25",))[m].mean() >= .5:
+        return q
+    out = q.copy()
+    if m.sum() > 120:                # chegar-topo 7-9: o desenho já tem o volume certo, só clareia
+        out[m & _cor(q, ("bf5235",)), :3] = _h("d95f25")
+        return out
+    if nome.startswith("comer:"):                  # no chá, o fio de pele embaixo não é ele
+        m = nd.binary_opening(m, np.ones((2, 2)))
+    baixo = m & ~np.roll(m, -1, 0)
+    sub = m & ~baixo & np.roll(baixo, -1, 0)
+    out[m, :3] = _h("d95f25")
+    out[sub, :3] = _h("bf5235")
+    out[baixo, :3] = _h("a23e30")
+    out[nd.binary_dilation(m, OITO) & ~m & _cor(q, ("7c1637",)), :3] = _h("460f21")
+    return out
+
+
+def meia_costas(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    """``meia_da_escada`` nos quadros de costas do costas2 (os outros encaixam na folha oficial)."""
+    t = nome.split(":")[-1]
+    if not nome.startswith("costas2:") or (t == "virar-costas" and k < 7) \
+            or (t == "desvirar-costas" and k > 1):
+        return q
+    return meia_da_escada(q)
+
+
+CORES = (saia_azul, cadarco, meia_marrom, manchas_casaco, verde_casaco, coxa_dourada,
+         pochita_laranja, meia_costas)
+
+
+def corrigir_cores(nome: str, k: int, q: np.ndarray) -> np.ndarray:
+    for f in CORES:
+        q = f(nome, k, q)
+    return q
+
+
+def cores(tema: str, qs: list[np.ndarray], tags: dict[str, tuple[int, int]]) -> None:
+    """Aplica (no lugar) ``CORES`` em todas as tags do tema. Desenho igual em duas tags tem de sair igual."""
+    visto: dict[bytes, tuple[str, int, np.ndarray]] = {}
+    for t, (a, b) in tags.items():
+        for i in range(a, b + 1):
+            cru = qs[i]
+            qs[i] = corrigir_cores(f"{tema}:{t}", i - a, cru)
+            t0, k0, q0 = visto.setdefault(cru.tobytes(), (t, i - a, qs[i]))
+            if (q0 != qs[i]).any():
+                raise ValueError(f"{tema}: {t0}@{k0} e {t}@{i - a} são o mesmo desenho e saíram diferentes")
+
+
 # ---------------------------------------------------------------- temas
 
 
@@ -293,6 +610,7 @@ def fogueira(org: Path, of, oft) -> dict:
     vir7 = of[oft["idle-virada"][0] + 7]
     dx, dy = _desloc_identico(vir7, qs[tags["sentar"][0]])
     ref = (REF_OFICIAL[0] + dx, REF_OFICIAL[1] + dy)
+    cores("fogueira", qs, tags)
     c = d["condessa"]
     ap = c["apoio"]
     fg = c["fogueira"]
@@ -333,6 +651,7 @@ def costas2(org: Path, of, oft) -> dict:
                           "costas": "1º de costas (o loop)", "digitando": "1º de digitando (o loop)"},
              "sha256": {n: _sha(org / "costas2" / n) for n in ("costas2.json", "costas2-sheet.png")}}
     bordado("costas2", qs, tags)
+    cores("costas2", qs, tags)
     _gravar("costas2", qs, [q["ms"] for q in d["quadros"]], [ref] * len(qs), tags, extra)
     return {"ref": ref}
 
@@ -373,6 +692,7 @@ def terreno(org: Path, of, oft) -> dict:
              "parapeito": par,
              "sha256": {n: _sha(org / "terreno" / n) for n in ("terreno-sheet.json", "terreno-sheet.png")}}
     bordado("terreno", qs, tags)
+    cores("terreno", qs, tags)
     _gravar("terreno", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
     return {"ref_parapeito": ref_par, "ref_petala": ref_pet}
 
@@ -393,6 +713,7 @@ def comer(org: Path, of, oft, fog: dict) -> dict:
                           "cha": "1º de tomar-cha e cha-segurar (sentada; sem par na folha oficial)"},
              "sha256": {n: _sha(org / "comer" / n) for n in ("comer-sheet.json", "comer-sheet.png")}}
     bordado("comer", qs, tags)
+    cores("comer", qs, tags)
     _gravar("comer", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
     return {"ref_onigiri": ref_oni, "ref_cha": ref_cha}
 
@@ -434,7 +755,7 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
     w, _h = d["quadro"]
     qs = _tira(src / "escada-sheet.png", w, len(d["quadros"]))
     tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
-    crus = list(qs)  # a calibração compara com o costas2, que não passa pela meia
+    crus = list(qs)  # a calibração compara com o costas2 gravado
     for t in MEIA_TAGS:
         for i in range(tags[t][0], tags[t][1] + 1):
             qs[i] = meia_da_escada(qs[i])
@@ -442,6 +763,7 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
     # o mesmo desenho em outra tag (o escalar do chegar-topo/descer-escada) leva a mesma correção
     certo = {c.tobytes(): q for c, q in zip(crus, qs, strict=True) if (c != q).any()}
     qs = [certo.get(c.tobytes(), q) for c, q in zip(crus, qs, strict=True)]
+    cores("escada", qs, tags)
     mundo = d["mundo"]
     r = int(mundo["degrau_px"])
     beirada = int(mundo["beirada_acima_do_pe_de_baixo_do_escalar1_no_chegar_topo"])
@@ -452,7 +774,8 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
     dxy = None
     for q in cf:
         try:
-            dxy = _desloc_identico(q, linha_dourada(crus[a0]))  # o costas2 gravado já tem a linha dourada
+            # o costas2 gravado já tem a linha dourada e a meia
+            dxy = _desloc_identico(q, meia_da_escada(linha_dourada(crus[a0])))
             break
         except ValueError:
             continue

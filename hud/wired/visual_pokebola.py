@@ -24,7 +24,8 @@
    apagados (``posicionar``): primeiro os arquivos do tamanho certo, depois o maior ampliado por vizinho
    mais próximo (até lado mínimo + ``ESCALAR_ATE``). Assim nada do Pochita sobra fora da bola. O
    vermelho de uma Pokébola cai na família laranja: a fn vale para os quadros originais (o cache do
-   ator), não para um quadro já trocado.
+   ator), não para um quadro já trocado. No parapeito de lado a figura é cortada numa reta (a grade passa na
+   frente): ali a bola é recortada na silhueta original (``cortado``).
 
 O sprite é arte de IP de terceiros e fica **fora do repo**: ``<$MAGI_ACESSORIOS_DIR>/pokemon/pokebola.png``
 (padrão ``~/.local/share/magi/acessorios/pokemon/``), mais os outros tamanhos ao lado como
@@ -60,6 +61,7 @@ ESCALAR_ATE = 8   # sem arquivo do tamanho, o maior sprite ampliado até lado m�
 PALIDO_PX = (60, 140)      # px do Pochita desbotado do comer/chá
 PALIDO_ANEL = (0.15, 0.1)  # o contorno dele (2 px): ≥ 15 % vestido e ≥ 10 % traço escuro
 LADO_MAX = 18     # a bola do idle: nunca maior que ela (Pedro: na escada/acordar ela crescia até 22)
+CORTE_MIN = 5     # px seguidos do laranja encostados no vazio numa coluna: desenho cortado (parapeito)
 _FMT = QImage.Format.Format_RGBA8888
 
 
@@ -378,6 +380,19 @@ def colar(a: np.ndarray, sprite: np.ndarray, ox: int, oy: int) -> np.ndarray:
     return a
 
 
+def cortado(a: np.ndarray, m: np.ndarray) -> bool:
+    """O corpo do Pochita ``m`` acaba num corte reto vertical da figura (no parapeito de lado a grade fica na
+    frente dela): ``CORTE_MIN`` px seguidos de uma coluna encostam no transparente, sem contorno."""
+    vazio = np.pad(a[..., 3] == 0, ((0, 0), (1, 1)))
+    for lado in (vazio[:, :-2], vazio[:, 2:]):
+        toca = m & lado
+        for x in np.flatnonzero(toca.sum(0) >= CORTE_MIN):
+            linhas = np.flatnonzero(~np.pad(toca[:, x], 1))
+            if np.diff(linhas).max() - 1 >= CORTE_MIN:
+                return True
+    return False
+
+
 # ---------------------------------------------------------------- QImage
 
 
@@ -401,7 +416,10 @@ def trocar(a: np.ndarray, bolas: list[np.ndarray]) -> np.ndarray | None:
         return None
     m = mascara_apagar(a, achado[0])
     sprite, ox, oy = posicionar(m, bolas)
-    return colar(apagar(a, m | mascara_serra_acima(a, achado[0], m)), sprite, ox, oy)
+    out = colar(apagar(a, m | mascara_serra_acima(a, achado[0], m)), sprite, ox, oy)
+    if cortado(a, achado[0]):   # a grade está na frente: a bola acaba no mesmo corte que o vestido
+        out[a[..., 3] == 0] = a[a[..., 3] == 0]
+    return out
 
 
 def _carregar(arquivo: Path) -> list[np.ndarray]:

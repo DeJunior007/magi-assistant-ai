@@ -81,8 +81,16 @@ SHA-256 (origem → cópia):
 
     f1000f4272dcfbcd276d1ab5955d418643fe81d70c3350886d62b053527124d9  origem escada.json
     4e429260e451dc46dd211458d80da8a77b410c8acc2da16410084a5dabffb07a  origem escada-sheet.png
-    d32c4e2750de492ac858a49b9df32ec859f7e4600cb4b2fe01e3511cf516ebef  escada/escada-sheet.json
-    6ba896da3eb2d58b8660fb8988748465db559ed4523ded5683566b1a2a6fc8e3  escada/escada-sheet.png
+    1d8cd610b4603239eda299cdc09c4a47b7e4ae6f14e188920582b5017f97bb66  escada/escada-sheet.json
+    f482cdf2ce0f31959f12a3b89a35014a8b00c4259a5948a96b537bc51ed028ce  escada/escada-sheet.png
+
+## Cores do idle (RC1, 2026-12-02)
+
+Nas folhas da onda 2 o `condessa_temas.py` troca, quadro a quadro, as cores que fugiam do idle (`CORES`: sombra
+azulada do vestido, cadarços, meia-calça marrom, manchas e verde do casaco, debrum esticado da escada, Pochita
+desbotado, meia do costas2). Só cor: alfa, refs e durações não mudam. O cadarço da escada fica como veio. Boa parte
+das regras usa caixas no canvas do tema: se a arte de origem mudar de lugar, refaça as caixas. Testes:
+`tests/hud/test_cores_rc1.py`. Depois de regravar, rode também o `condessa_frente.py`.
 
 ## Braços na frente (2026-12-02)
 

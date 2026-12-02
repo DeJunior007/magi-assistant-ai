@@ -231,11 +231,14 @@ def _quadro_real(folha, tag, i):
 
 
 def test_pochita_desbotado_do_cha_e_do_onigiri_vira_bola():
-    """RQ1: no comer/chá/pétala o Pochita é desenhado em tons de pele (sem laranja): ``achar_palido`` o acha
-    no vestido, entre o meio e o joelho; no idle (laranja), de frente sem ele e de costas, nada."""
+    """RQ1: no comer/chá/pétala o Pochita foi desenhado em tons de pele. Desde o RC1 de 2026-12-02 a folha o
+    traz laranja e ele é achado pela família; repintado como era, ``achar_palido`` ainda o acha no vestido,
+    entre o meio e o joelho. No idle (laranja), de frente sem ele e de costas, nada."""
     for folha, tag, i in (("comer/comer-sheet", "cha-segurar", 5), ("comer/comer-sheet", "comer-onigiri", 20),
                           ("terreno/terreno-sheet", "petala", 10)):
         a = _quadro_real(folha, tag, i)
+        assert vp.mascara_laranja(a)[vp.achar_pochita(a)[0]].all(), tag
+        a[vp.mascara_laranja(a), :3] = (135, 80, 79)
         r = vp.achar_pochita(a)
         assert r is not None, tag
         m, (x0, y0, x1, y1) = r
@@ -247,3 +250,27 @@ def test_pochita_desbotado_do_cha_e_do_onigiri_vira_bola():
     for folha, tag, i in (("condessa-sheet", "idle", 0), ("costas2/costas2-sheet", "costas", 0),
                           ("condessa-sheet", "thinking", 5)):
         assert vp.achar_palido(_quadro_real(folha, tag, i)) is None, tag
+
+
+def test_figura_cortada_na_reta_recorta_a_bola(tmp_path):
+    """Parapeito de lado: a grade passa na frente e o desenho acaba numa reta no meio do Pochita; a bola acaba
+    na mesma reta."""
+    a = np.zeros((60, 60, 4), np.uint8)
+    a[5:55, 30:50] = (211, 196, 189, 255)
+    a[24:33, 30:37] = (*LARANJA, 255)
+    bolas = [vp._np(QImage(str(_bola(tmp_path, lado=18))))]
+    out = vp.trocar(a, bolas)
+    assert vp.cortado(a, vp.achar_pochita(a)[0])
+    assert (out[..., 3] == a[..., 3]).all() and (out != a).any()
+    # com o contorno entre o laranja e o vazio não é corte: a bola pode passar da silhueta, como antes
+    a[23:34, 30:31] = (29, 0, 6, 255)
+    assert not vp.cortado(a, vp.achar_pochita(a)[0])
+
+
+def test_parapeito_real_so_o_de_lado_e_cortado():
+    for tag, i, corta in (("terreno:parapeito", 0, True), ("terreno:parapeito-chegar", 5, True),
+                          ("terreno:parapeito-chegar", 0, False), ("terreno:petala", 0, False)):
+        a = _quadro_real("terreno/terreno-sheet", tag.split(":")[1], i)
+        achado = vp.achar_pochita(a)
+        assert achado is not None, (tag, i)
+        assert vp.cortado(a, achado[0]) is corta, (tag, i)
