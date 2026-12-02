@@ -19,11 +19,12 @@ script de referência as **máscaras por posição** (``mascaras``): olho (caixa
 casaco (verde e o que ele envolve: acabamento, emblema), gema do broche e o cabelo (componentes grandes de
 tom de cabelo e o que encosta neles; botas, contorno do Pochita e brinco não são cabelo). O resultado é o
 mesmo do script de referência, pixel a pixel (conferido nas 4 vistas). O medalhão do Witcher é arte e fica
-fora do repo (W2).
+fora do repo (W2). A ``rebecca`` passa ainda pelo ``visual_limpeza`` (chave ``limpeza``).
 """
 from __future__ import annotations
 
 import colorsys
+from functools import lru_cache
 
 import numpy as np
 from PySide6.QtGui import QImage
@@ -60,7 +61,7 @@ IRIS_VERMELHA = ("b3262e", "b43c53", "d2566f")   # a íris entreaberta (sem as s
 OLHO_BRANCO = ("e8e8cc", "fbf7ee")    # o branco do olho
 OLHO_MAX = 60                         # px: o olho entreaberto é pequeno
 ZONAS = ("gema", "emblema", "acabamento")
-RAMPAS = (*FONTE, *ZONAS, "olho_detalhe", "luvas")
+RAMPAS = (*FONTE, *ZONAS, "olho_detalhe", "luvas", "limpeza")
 PUPILA = {"rebecca": "2a0016", "witcher": "1a0c00"}
 ANEL = "dff8ff"                       # mira cibernética clara da Rebecca
 
@@ -96,6 +97,7 @@ VISUAIS: dict[str, dict[str, list[str]]] = {
         "emblema": ["a8285e", "d8407e", "f06fa4", "ffb2d2"],
         "gema": ["1a0010", "2a0018", "7a0a3a", "a50f4c", "ff3d8b", "ffa0c8"],
         "olho_detalhe": "anel",
+        "limpeza": True,               # as manchas (barra, broche, xícara…): ``visual_limpeza``
     },
 }
 _FMT = QImage.Format.Format_RGBA8888
@@ -106,7 +108,8 @@ def _h(s: str) -> tuple[int, int, int]:
     return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def familia(rgb) -> str:
+@lru_cache(maxsize=4096)
+def familia(rgb: tuple[int, int, int]) -> str:
     """A família de material de uma cor (regra da paleta do sprite da Condessa)."""
     h, s, v = colorsys.rgb_to_hsv(*(np.asarray(rgb, float) / 255))
     h *= 360
@@ -165,38 +168,58 @@ for _k in FONTE:   # escuro → claro na origem (como o script de referência)
     FONTE[_k] = sorted(FONTE[_k], key=lambda h: float(oklab(_h(h))[0, 0]))
 
 
-def _rotulos(m: np.ndarray) -> np.ndarray:
-    """Rótulo de componente 8-conexo por pixel (−1 fora de ``m``): o menor índice do pedaço, por
-    propagação do mínimo entre vizinhos com salto de ponteiros (poucas voltas, numpy puro: o HUD roda
-    no python do sistema, sem scipy). Roda só na caixa de ``m`` (as máscaras pequenas saem baratas)."""
-    ys, xs = np.nonzero(m)
-    if not len(ys):
-        return np.full(m.shape, -1, np.int64)
-    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-    if (y0, x0, y1, x1) != (0, 0, *m.shape):
-        out = np.full(m.shape, -1, np.int64)
-        out[y0:y1, x0:x1] = _rotulos(m[y0:y1, x0:x1])
-        return out
+def _trechos(m: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Os trechos horizontais de ``m`` na ordem de leitura: (y, x inicial, x final exclusivo, rótulo), com o
+    rótulo = índice do primeiro trecho do pedaço 8-conexo. Liga os trechos de linhas vizinhas que se tocam e
+    propaga o menor índice com salto de ponteiros (numpy puro: o HUD roda no python do sistema, sem scipy)."""
     H, W = m.shape
-    grande = H * W
-    lab = np.where(m, np.arange(grande).reshape(H, W), grande)
+    p = np.zeros((H, W + 2), np.int8)
+    p[:, 1:-1] = m
+    d = np.diff(p, axis=1)
+    y, x0 = np.nonzero(d == 1)
+    x1 = np.nonzero(d == -1)[1]
+    n = len(y)
+    lab = np.arange(n)
+    if n < 2:
+        return y, x0, x1, lab
+    K = W + 2
+    lo = np.searchsorted(y * K + x1, (y + 1) * K + x0, "left")   # os de baixo que tocam (8 vizinhos)
+    hi = np.searchsorted(y * K + x0, (y + 1) * K + x1, "right")
+    q = np.maximum(hi - lo, 0)
+    a = np.repeat(np.arange(n), q)
+    b = np.arange(len(a)) - np.repeat(np.cumsum(q) - q, q) + np.repeat(lo, q)
     while True:
-        p = np.pad(lab, 1, constant_values=grande)
-        viz = lab
-        for dy in (0, 1, 2):
-            for dx in (0, 1, 2):
-                viz = np.minimum(viz, p[dy:dy + H, dx:dx + W])
-        novo = np.where(m, viz, grande).ravel()
-        ext = np.append(novo, grande)
-        while True:   # salto de ponteiros: o rótulo do pixel do rótulo
-            pulo = ext[ext[:-1]]
-            if (pulo == ext[:-1]).all():
+        la, lb = lab[a], lab[b]
+        dif = la != lb
+        if not dif.any():
+            return y, x0, x1, lab
+        a, b, la, lb = a[dif], b[dif], la[dif], lb[dif]
+        np.minimum.at(lab, np.maximum(la, lb), np.minimum(la, lb))
+        while True:   # salto de ponteiros: o rótulo do trecho do rótulo
+            pulo = lab[lab]
+            if (pulo == lab).all():
                 break
-            ext[:-1] = pulo
-        novo = ext[:-1].reshape(H, W)
-        if (novo == lab).all():
-            return np.where(m, lab, -1)
-        lab = novo
+            lab = pulo
+
+
+def _pixels(y: np.ndarray, x0: np.ndarray, x1: np.ndarray, lab: np.ndarray
+            ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(ys, xs, rótulo) de cada pixel dos trechos, na ordem de leitura."""
+    t = x1 - x0
+    ids = np.repeat(lab, t)
+    xs = np.arange(len(ids)) - np.repeat(np.cumsum(t) - t, t) + np.repeat(x0, t)
+    return np.repeat(y, t), xs, ids
+
+
+def _rotulos(m: np.ndarray) -> np.ndarray:
+    """Rótulo de componente 8-conexo por pixel (−1 fora): o menor índice do pedaço na caixa de ``m``."""
+    out = np.full(m.shape, -1, np.int64)
+    y, x0, x1, lab = _trechos(m)
+    if len(y):
+        ini = (y - y[0]) * (x1.max() - x0.min()) + x0 - x0.min()
+        ys, xs, ids = _pixels(y, x0, x1, lab)
+        out[ys, xs] = ini[ids]
+    return out
 
 
 def _indice_cores(a: np.ndarray) -> tuple[np.ndarray, list[tuple[int, int, int]]]:
@@ -235,9 +258,7 @@ def _componentes(m: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
     """Pedaços 8-conexos de ``m``: [(ys, xs)]."""
     if not m.any():
         return []
-    lab = _rotulos(m)
-    ys, xs = np.nonzero(m)
-    ids = lab[ys, xs]
+    ys, xs, ids = _pixels(*_trechos(m))
     ordem = np.argsort(ids, kind="stable")
     ys, xs, ids = ys[ordem], xs[ordem], ids[ordem]
     cortes = np.nonzero(np.diff(ids))[0] + 1
@@ -580,6 +601,9 @@ def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarra
         _detalhe_olho(out, m["olho"], v["olho_detalhe"], nome)
     if "luvas" in v:
         luvas(a, out, v["luvas"])
+    if v.get("limpeza"):
+        from . import visual_limpeza
+        visual_limpeza.limpar(a, out, idx, cores, m, v)
     return out
 
 
