@@ -82,3 +82,9 @@ Aprovadas por perguntas, pelo orquestrador:
 
 **Não perguntadas (seguimos a recomendação; ele pode mudar):** D8, D9, D12, D14, D15, D16, D25, D26 e D27. A D13 ficou
 coberta pela D24 (três céus). O padrão continua o quarto de hoje até ele ver a pilha nova no monitor (D15).
+
+## Prévias 03 e 04 (2026-12-02, noite)
+
+- **Luz por hora (S/04):** aprovada.
+- **Troca de tema (S/03):** o começo, "comendo em pixel", ficou excelente e não muda. O **final** pode ser mais criativo:
+  três opções (S/05 a S/07) ainda vão para ele aprovar.

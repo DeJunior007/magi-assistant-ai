@@ -57,3 +57,11 @@ ou acordasse talvez". Entre as três regras propostas, escolheu **"Só acorda à
 
 Na prévia V/27 ele escolheu a **C (grade nativa + EPX)**. Linhas e dedos que ela deforma são retocados copiando da célula
 aprovada. Nada instalado: o retoque e o GIF no quarto (V/28 e V/29) ainda vão para ele aprovar.
+
+## Sentada e mão no rosto (2026-12-02, noite)
+
+- **Sentada (V/28 e V/29):** figura **aprovada**. Antes de instalar: cabelo acertado com a cor dela em pé e, quando a
+  cota do AI Studio voltar, os desenhos do meio (em pé → sentada, espreguiçar).
+- **Mão no rosto (A/127):** aprovada; pode trocar na folha oficial, com cópia de segurança.
+- **Braço na frente do cachecol e do lenço, com as pontas animadas (A/128):** aprovado. Para depois: lenço ao virar
+  dormindo e medalhão do Witcher flutuando ao sentar, levantar e deitar.
