@@ -3,6 +3,7 @@
 Uso::
 
     .venv/bin/python hud/tools/condessa_ancora.py            # grava hud/images/condessa/condessa-ancora.json
+    .venv/bin/python hud/tools/condessa_ancora.py --so-chave # só os quadros-chave, sobre o json gravado (segundos)
     .venv/bin/python hud/tools/condessa_ancora.py --previa   # + folha de contato em scratch/condessa-acessorios/k1/
 
 Para cada quadro da folha oficial (``condessa-sheet.json``) e dos temas (``comer``, ``costas2``,
@@ -38,6 +39,8 @@ Como mede (plano B do design §4.1, os scripts de composição ficam fora do rep
   (4) **Interpolação:** buraco de até ``INTERP_MAX`` quadros entre dois ancorados da mesma tag (o deitar,
   o acordar, o onigiri): o ponto anda com o rosto (o centro da pele maior) e a inclinação vai em linha
   reta de um lado ao outro (``fonte: "interpolada"``).
+  (5) **Quadros-chave:** as transições em que o resto erra vão medidas à mão em ``QUADROS_CHAVE`` e
+  gravam por cima (``fonte: "chave"``); o teste confere todas pelas presilhas pretas do cabelo.
 
 Não mexe nas folhas nem nos json existentes (só leitura). Precisa de numpy, scipy e Pillow.
 """
@@ -489,6 +492,56 @@ def interpolar(quadros: list, tags: list, out: list) -> int:
     return n
 
 
+# quadros-chave medidos à mão (RQ1, 2026-12-02): transições em que nenhum molde casa e a interpolação erra
+# (a cabeça anda em arco e gira num quadro só). Marcos, nesta ordem: o contorno do alto do cabelo (a linha do
+# topo e o meio dele 3 e 12 linhas abaixo), as duas presilhas pretas (detector no teste) e os olhos; onde os dois
+# primeiros não concordam (a cabeça do desenho não é a do molde girada) o ponto fica entre eles.
+# tema → [(quadros iguais ou de mesma cabeça, vista, molde, cabeca, inclina, escala[, pescoco])]; sem o
+# pescoço, vale o do molde (no chão o corpo dobra e ele não acompanha a cabeça: vai medido)
+QUADROS_CHAVE = {
+    "fogueira": [
+        ((90,), "sentada", "virada", (125, 106), 0, 1.0),            # deitar 0–1: ainda sentada, abraçada às pernas
+        ((91,), "sentada", "virada", (125, 107), 0, 1.0),
+        ((92, 93), "frente", "frente", (148, 117), 0, 1.0, (132, 187)),          # 2–3: a mesma cabeça, de três quartos
+        ((94,), "sentada", "virada", (80, 132), -8, 1.0),            # 4–5: de gatinhas, a cabeça baixa
+        ((95,), "sentada", "virada", (77, 136), -8, 1.0),
+        ((96,), "deitada", "deitada", (50, 161), -37, 1.0, (94, 211)),          # 6: baixando (os olhos a uns -28°)
+        ((97,), "deitada", "deitada", (45, 187), -45, 1.0, (97, 226)),          # 7: já deitada
+        ((143, 147), "deitada", "deitada", (48, 199), -45, 1.0, (91, 235)),     # virar-dormindo 2 e 6
+        ((144, 146), "sentada", "virada", (65, 173), -15, 1.0, (80, 240)),      # 3–5: de bruços, quase reta
+        ((145,), "sentada", "virada", (65, 174), -15, 1.0, (80, 241)),
+        ((152,), "sentada", "sentada-dormindo", (105, 128), 0, 1.0),  # acordar 2
+    ],
+    "escada": [
+        ((17, 18, 19, 36, 37, 38), "virada", "virada", (108, 78), 0, 1.05),     # chegar-topo 4–6, descer-escada 8–10
+        ((23, 24, 25, 30, 31, 32), "virada", "virada", (66, 107), -25, 1.15),   # chegar-topo 10–12, descer-escada 2–4
+        ((26, 27, 28, 29), "virada", "virada", (95, 59), 0, 1.1),               # chegar-topo 13–14, descer-escada 0–1
+    ],
+    "costas2": [
+        ((6, 49), "virada", "virada", (74, 32), 0, 1.0),             # virar-costas 6, desvirar-costas 2
+        ((7, 48), "costas", "costas", (74, 26), 0, 1.1),             # virar-costas 7, desvirar-costas 1 (cabeça maior)
+    ],
+}
+
+
+def quadros_chave(tema: str, tags: list, out: list) -> int:
+    """Grava ``QUADROS_CHAVE[tema]`` por cima da medida; sem o pescoço medido, é o do molde, escalado
+    e girado."""
+    n = 0
+    for quadros, vista, molde, cab, inclina, escala, *pes in QUADROS_CHAVE.get(tema, ()):
+        mo = next(m for m in MOLDES if m.nome == molde)
+        d = [(mo.pescoco[e] - mo.cabeca[e]) * escala for e in (0, 1)]
+        x, y = _girar((cab[0] + d[0], cab[1] + d[1]), cab, inclina - mo.inclina)
+        if pes:
+            x, y = pes[0]
+        for i in quadros:
+            out[i] = {"tag": tags[i], "vista": vista, "cabeca": list(cab), "pescoco": [round(x), round(y)],
+                      "inclina": inclina, "frente_da_cabeca": mo.frente_da_cabeca, "molde": molde,
+                      "escala": escala, "residuo": 0.0, "fonte": "chave"}
+            n += 1
+    return n
+
+
 def completar(quadros: list, tags: list, out: list, escalados, tema: bool) -> int:
     """Preenche os null de uma folha: primeiro pelos moldes escalados, depois rastreando o vizinho."""
     n = 0
@@ -581,7 +634,8 @@ def gerar() -> dict:
     for nome, rel in TEMAS.items():
         qs, _ = ancoras_da_folha(nome, rel, folhas, moldes, None)
         print(f"completados {nome}:", completar(folhas[nome][0], folhas[nome][1], qs, escalados, True),
-              "null restantes:", sum(1 for a in qs if not a.get("vista")))
+              "null restantes:", sum(1 for a in qs if not a.get("vista")),
+              "quadros-chave:", quadros_chave(nome, folhas[nome][1], qs))
         temas[nome] = {"folha": rel, "total": len(qs), "quadros": [_limpo(a) for a in qs]}
     erros = np.array(erros)
     meta = {"erro_px": {"quadros": int(len(erros)), "medio": round(float(erros.mean()), 3),
@@ -596,7 +650,7 @@ def gerar() -> dict:
                           "+ = horário); vista null = sem acessório neste quadro (motivo). fonte 'roteiro' = "
                           "molde + dy da condessa-cabeca.json; 'medida' = casamento do molde nos pixels; "
                           "'estimada' = topo do cabelo (escada de costas); 'escala' = molde reescalado; "
-                          "'rastreada' = cabeça do quadro vizinho, girada (inclina acumula). "
+                          "'rastreada' = cabeça do quadro vizinho, girada (inclina acumula); 'chave' = medida à mão. "
                           "Gerado por hud/tools/condessa_ancora.py.",
             "quadros": [_limpo(a) for a in principal], "temas": temas, "meta": meta}
 
@@ -678,8 +732,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--previa", action="store_true")
     ap.add_argument("--so-previa", action="store_true", help="não regera; usa o json gravado")
+    ap.add_argument("--so-chave", action="store_true", help="não mede: reaplica QUADROS_CHAVE sobre o json gravado")
     args = ap.parse_args()
-    if args.so_previa:
+    if args.so_chave:
+        dados = json.loads(SAIDA.read_text())
+        for nome, t in dados["temas"].items():
+            print(nome, quadros_chave(nome, [a["tag"] for a in t["quadros"]], t["quadros"]))
+        gravar(dados)
+    elif args.so_previa:
         dados = json.loads(SAIDA.read_text())
     else:
         dados = gerar()

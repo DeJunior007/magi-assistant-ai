@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
+from scipy import ndimage
 
 PASTA = Path(__file__).resolve().parents[2] / "hud" / "images" / "condessa"
 VISTAS = {"frente", "virada", "costas", "sentada", "deitada"}
@@ -141,3 +142,85 @@ def test_roteiro_bate_com_a_condessa_cabeca(ancora):
             assert a["vista"] == c["cabeca"] and a["fonte"] == "roteiro"
     e = ancora["meta"]["erro_px"]
     assert e["quadros"] > 100 and e["max"] <= 2
+
+
+# ---------------------------------------------------------------- as presilhas pretas (RQ1, 2026-12-02)
+# onde o meio das duas presilhas cai em relação à âncora, no quadro de referência de cada molde (px, sem giro
+# além do do molde); é o mesmo desenho de cabeça, então vale para todo quadro daquele molde
+PRESILHA_DO_MOLDE = {
+    "frente": (18.5, 33.7), "frente-dormindo": (18.5, 33.7), "virada": (4.3, 31.8),
+    "frente-comer": (21.5, 40.4), "frente-mastigar": (21.5, 40.4),
+    "sentada-dormindo": (9.3, 25.8), "deitada": (32.0, 1.8),
+}
+INCLINA_DO_MOLDE = {"deitada": -45}
+# as duas presilhas juntas têm uns 14 × 11 px: até 6 px (meia presilha) uma peça do tamanho da de brinquedo
+# (22 × 20 px) ainda as cobre e o boné ainda assenta; os erros que o Pedro viu passavam disso (8 a 60 px)
+PRESILHA_MAX = 6.0
+# quadros em que o detector não as acha, com o meio delas lido a olho no quadro ampliado 5× (o limite vale igual)
+PRESILHA_A_OLHO = {
+    **{("costas2", i): (79.5, 67.0) for i in (6, 49)},                       # giro para as costas: o cinza é pouco
+    **{("escada", i): (112.5, 113.0) for i in (17, 18, 19, 36, 37, 38)},     # topo da escada: só uma, meio apagada
+    **{("expr2", i): (92.5, 59.7) for i in (4, 5, 6)},                       # surpresa: a gota de suor ao lado
+}
+
+
+def _presilhas(q: np.ndarray):
+    """O meio do maior grupo cinza cercado de cabelo (``None`` se não há): independe da âncora."""
+    rgb = q[..., :3].astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    opaco = q[..., 3] > 0
+    cinza = opaco & (mx - mn <= 26) & (mx >= 60) & (mx <= 135)
+    cabelo = opaco & (r > g + 45) & (b > g + 4) & (r > b)
+    grupos, n = ndimage.label(ndimage.binary_dilation(cinza, iterations=4))
+    melhor = None
+    for k in range(1, n + 1):
+        m = (grupos == k) & cinza
+        area = int(m.sum())
+        if area < 7 or (melhor and area <= melhor[0]):
+            continue
+        anel = ndimage.binary_dilation(m, iterations=7) & ~ndimage.binary_dilation(m, iterations=2)
+        if (anel & cabelo).sum() >= 0.6 * anel.sum():
+            ys, xs = np.nonzero(m)
+            melhor = (area, float(xs.mean()), float(ys.mean()))
+    return melhor and melhor[1:]
+
+
+def _presilha_esperada(a: dict) -> tuple[float, float]:
+    x, y = (v * (a.get("escala") or 1.0) for v in PRESILHA_DO_MOLDE[a["molde"]])
+    t = np.radians(a["inclina"] - INCLINA_DO_MOLDE.get(a["molde"], 0))
+    return a["cabeca"][0] + x * np.cos(t) - y * np.sin(t), a["cabeca"][1] + x * np.sin(t) + y * np.cos(t)
+
+
+def test_presilhas_pretas_caem_onde_a_ancora_diz(ancora):
+    a_olho, ruins, medidos = set(), {}, 0
+    for nome, rel, qs in _todas(ancora):
+        quadros, _ = _folha(rel)
+        for i, a in enumerate(qs):
+            if a["vista"] == "costas":
+                continue
+            p = _presilhas(quadros[i])
+            if p is None:
+                a_olho.add((nome, i))
+                p = PRESILHA_A_OLHO[nome, i]
+            medidos += 1
+            e = _presilha_esperada(a)
+            d = float(np.hypot(p[0] - e[0], p[1] - e[1]))
+            if d > PRESILHA_MAX:
+                ruins[nome, i, a["tag"]] = round(d, 1)
+    assert not ruins
+    assert a_olho == set(PRESILHA_A_OLHO)
+    assert medidos > 900
+
+
+def test_quadros_chave_estao_no_json(ancora):
+    """O json gravado é o que o gerador dá: reaplicar ``QUADROS_CHAVE`` não muda nada."""
+    import sys
+    sys.path.insert(0, str(PASTA.parents[1] / "tools"))
+    import condessa_ancora as gerador
+    assert set(gerador.QUADROS_CHAVE) <= set(ancora["temas"])
+    for nome, t in ancora["temas"].items():
+        novo = [dict(a) for a in t["quadros"]]
+        n = gerador.quadros_chave(nome, [a["tag"] for a in novo], novo)
+        assert novo == t["quadros"], nome
+        assert n == sum(a["fonte"] == "chave" for a in t["quadros"]), nome
