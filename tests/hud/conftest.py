@@ -12,6 +12,8 @@ os.environ["MAGI_NO_VOLUME"] = "1"  # sem a thread do wpctl real (R2.D)
 os.environ["MAGI_PIKACHU_DIR"] = "/nonexistent/magi-pikachu"  # sem a arte do Pikachu do PC (fora do repo)
 os.environ["MAGI_NO_EMULADOR"] = "1"  # sem ler os emuladores abertos no PC
 os.environ["MAGI_HUD_TELA"] = "pixel"  # T3: a tela antiga nos testes antigos (sem ler o config.toml real)
+os.environ["MAGI_SANTUARIO_TEMA"] = "base"  # santuário no tema padrão (sem os temas do config.toml real)
+os.environ["MAGI_SANTUARIO_ESCOLHA"] = "/nonexistent/santuario-temas.json"  # sem a escolha real do menu
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud"))
 
 # QApplication (não só QGuiApplication): o gamerhud.HUD é um QWidget. Criada aqui, antes de

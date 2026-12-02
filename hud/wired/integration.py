@@ -227,6 +227,8 @@ class WiredUI:
         self.tela = tela or tela_santuario.escolher_tela()
         santo = self.tela == "santuario"
         self.main = tela_santuario.TelaSantuario(self.mascot) if santo else MainScreen(self.mascot)
+        if santo:
+            self.main.ligar_temas()  # os temas do config.toml (fundo, cenário, gráficos) e a vigia dele
         # a Condessa em pixel art no palco (condessa_ator; o diretor dela, ``diretor.py``, recebe os
         # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga. A
         # geometria (pisos, pontos, troca de piso, bordas dos pets) é a do palco desta tela: o antigo

@@ -1,9 +1,12 @@
 # Tarefas — Santuário em peças
 
-> **Status (2026-12-02): PROPOSTA, não aprovada; código parado** ([pedido](APROVACAO-2026-12-02.md)). Se o Pedro
-> aprovar, A1, A2, R1 e R2 saem e entram a G1 e a G2. As D8–D17 estão abertas.
-> A R3 tem um rascunho sem commit na árvore (`santuario.py`, `santuario_troca.py`, `santuario_pecas.py`,
-> `tela_santuario.py`, `integration.py`), sem testes próprios e sem prévia. A T1 não foi começada.
+> **Status (2026-12-02, noite): aprovado em parte, código retomado** ([APROVACAO](APROVACAO-2026-12-02.md)). A1, A2, R1 e
+> R2 saem; no lugar entram a G1 (a ficha é a [FICHA-ruina-pecas.md](FICHA-ruina-pecas.md)) e a G2.
+>
+> - **R3 e T1: código e testes prontos, sem commit, sem ver no monitor** (`santuario_luz.py`, `santuario_troca.py`,
+>   `santuario_pecas_tema.py`, `test_santuario_camadas_tema.py` e as mudanças nos que já existiam).
+> - **Falta:** a arte (G1), a G2, o pedido à Condessa no magi-core (design §12.6), a máscara emissiva (telas e neon), a
+>   luz nova do braseiro e o plano vivo entre o céu e o cenário (chuva, astros, nuvens).
 
 Cada tarefa:
 
@@ -66,11 +69,11 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
 
 ## Fase 1 — artes da base (A*, com o Pedro no Chrome)
 
-- [-] **(a cancelar, PROPOSTA de 2026-12-02) A1 — Máscaras das peças.** Uma conversa por peça, ou por grupo de peças vizinhas que não se
+- [-] **(cancelada em 2026-12-02) A1 — Máscaras das peças.** Uma conversa por peça, ou por grupo de peças vizinhas que não se
   tocam, com o recorte (caixa + 48 px, 2×) e o pedido "tudo menos <a peça> em #00FF00". Dá umas 20 conversas.
   As das aberturas (lanternas de cima, estandarte, correntes, grades) só se o alfa não bastar. As
   trepadeiras ficam para a A5 (D7).
-- [-] **(a cancelar, PROPOSTA de 2026-12-02) A2 — Fundos limpos.** Para as peças com fundo sólido (design §7: a lanterna da parede, as partes
+- [-] **(cancelada em 2026-12-02) A2 — Fundos limpos.** Para as peças com fundo sólido (design §7: a lanterna da parede, as partes
   das de poste sobre a coluna, os vasos, os vasinhos, o quiosque, a sakura, as flores), o pedido é "remova
   <a peça> e repinte o que está atrás". Quando a peça encosta numa abertura, vai também a máscara verde do
   céu e da cidade. Dá uns 12 recortes.
@@ -78,7 +81,7 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
 A1 e A2 cabem numa sessão de Chrome, assim que as D* forem aprovadas. A A3 também pode ir na mesma sessão:
 ela só precisa dos recortes do quarto, não das peças prontas.
 
-## Fase 1b — peças geradas inteiras (PROPOSTA de 2026-12-02, no lugar de A1, A2, R1 e R2)
+## Fase 1b — peças geradas inteiras (2026-12-02, no lugar de A1, A2, R1 e R2)
 
 - [ ] **G1 — Gerar as peças, uma a uma** (outra instância do Chrome; outro agente). A referência é o quarto
   atual. Cada peça vem inteira, com alfa, na caixa dela, em
@@ -89,7 +92,7 @@ ela só precisa dos recortes do quarto, não das peças prontas.
 
 ## Fase 2 — a base em peças
 
-- [-] **(a cancelar, PROPOSTA de 2026-12-02) R1 — Rótulos e peças base.** O `santuario_pecas_preparar.py` faz:
+- [-] **(cancelada em 2026-12-02) R1 — Rótulos e peças base.** O `santuario_pecas_preparar.py` faz:
   - máscaras da A1 → `rotulos.png` (a da frente ganha a disputa, o resto fica com a estrutura);
   - `rotulos.png` → `pecas/<peça>.png` + `pecas.json`;
   - recorta a `placa` e o `musgo` das molduras.
@@ -100,7 +103,7 @@ ela só precisa dos recortes do quarto, não das peças prontas.
     - todo pixel tem um rótulo só.
   - **Prévia:** `r1/rotulos.png`, com cada peça numa cor chapada (o Pedro olha os cortes, design §6.5).
   - **Depende de:** A1, E1.
-- [-] **(a cancelar, PROPOSTA de 2026-12-02) R2 — Fundos limpos nas peças de trás.** Os remendos da A2, realinhados, vão para as peças de trás
+- [-] **(cancelada em 2026-12-02) R2 — Fundos limpos nas peças de trás.** Os remendos da A2, realinhados, vão para as peças de trás
   por propagação de rótulo (design §7).
   - **Teste:** a base continua igual (S1); onde a peça da frente é translúcida, o remendo é alfa 0; a
     pilha sem cada peça não tem pixel transparente fora das aberturas.

@@ -257,3 +257,13 @@ proton_avisa_abaixo = "gold"
 # Se as camadas do santuário (hud/images/santuario/) faltarem, o HUD abre na "pixel" e avisa no log.
 # A variável MAGI_HUD_TELA sobrepõe esta chave.
 tela = "santuario"
+# Temas do santuário, um por camada (padrão "base": o quarto de sempre), lidos ao abrir o HUD. O que for
+# escolhido no menu da bandeja (Santuário) vale por cima, e troca na hora, com a magia dela. Um tema mora em ~/.local/share/magi/santuario/temas/<tema>/ ou em
+# hud/images/santuario/temas/<tema>/ e é feito por hud/tools/santuario_pecas_tema.py.
+# santuario_fundo = "base"       # o céu e a cidade
+# santuario_cenario = "base"     # a varanda, em peças; faltando peça, fica o quarto de sempre
+# santuario_graficos = "base"    # as molduras dos cards, a placa e o musgo
+# santuario_tema = "base"        # atalho: vale para a camada que não tiver a chave dela
+# MAGI_SANTUARIO_TEMA sobrepõe as quatro.
+# [hud.santuario_pecas]          # troca só uma peça ou um grupo, por cima do tema do cenário
+# lanternas = "futurista"

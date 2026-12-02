@@ -99,6 +99,38 @@ class ControleSurda:
         self.tray.setToolTip("MAGI: Condessa surda (não te ouve)" if surda else "MAGI: Condessa ouvindo")
 
 
+CAMADAS = (("fundo", "Fundo"), ("cenario", "Cenário"), ("graficos", "Gráficos"))
+
+
+def menu_santuario(pai, pecas=None):
+    """O submenu "Santuário": uma entrada por camada com os temas instalados. Escolher só grava; quem troca
+    é o HUD
+    aberto, com a animação (``santuario_pecas.gravar_escolha``). Montado ao abrir: os temas podem ter
+    mudado."""
+    from PySide6.QtGui import QAction, QActionGroup
+
+    if pecas is None:
+        from wired import santuario_pecas as pecas
+    raiz = pai.addMenu("Santuário")
+
+    def encher(sub, camada: str) -> None:
+        sub.clear()
+        atual = pecas.ler_config().da_camada(camada)
+        grupo = QActionGroup(sub)
+        for tema in pecas.temas_da_camada(camada):
+            a = QAction("o de sempre" if tema == pecas.BASE else tema, sub, checkable=True)
+            a.setChecked(tema == atual)
+            a.triggered.connect(lambda _=False, t=tema: pecas.gravar_escolha(camada, t))
+            grupo.addAction(a)
+            sub.addAction(a)
+
+    for camada, nome in CAMADAS:
+        sub = raiz.addMenu(nome)
+        sub.addAction("…")  # o menu vazio não abre em algumas bandejas
+        sub.aboutToShow.connect(lambda s=sub, c=camada: encher(s, c))
+    return raiz
+
+
 def main() -> int:
     from PySide6.QtCore import QTimer
     from PySide6.QtGui import QAction, QGuiApplication, QIcon
@@ -162,6 +194,8 @@ def main() -> int:
     a_sair.triggered.connect(sair)
     for a in (a_hud, a_view, None, a_overlay, a_surda, a_rgb, None, a_sair):
         menu.addSeparator() if a is None else menu.addAction(a)
+    santuario = menu_santuario(menu)
+    menu.insertMenu(a_rgb, santuario)
     menu.aboutToShow.connect(atualizar)
     tray.setContextMenu(menu)
 

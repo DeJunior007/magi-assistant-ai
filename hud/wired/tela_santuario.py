@@ -27,6 +27,20 @@ Grupos de repintura: ``scene`` (o ator e os elementos), um por caixa do ``santua
 (``cx:<nome>``, chave = os valores pintados nela), ``talk`` (o balão, no lugar de agora e no anterior),
 ``lm_summary`` e ``pairing``. Parada, só o relógio (1/s) e o quadro da Condessa repintam.
 
+Temas (SDD ``santuario-pecas``): ``ligar_temas()`` (o HUD chama ao abrir) põe os temas escolhidos e passa a
+vigiar a
+escolha gravada (``santuario_pecas.gravar_escolha``: o menu da bandeja, o pedido à Condessa);
+``trocar_tema(cfg)``
+troca com a tela aberta, como magia dela (``santuario_troca``).
+
+Hora: o fundo em cache **não** depende dela no tema padrão (a luz está pintada; antes ele era refeito igual
+57 vezes por
+dia). Num tema que traz a luz, ``santuario_luz.hora_em`` manda: cada degrau é montado noutra thread e entra
+de uma
+vez; um salto grande (o HUD ficou parado) vem com a magia. Aí ela e os pets são pintados numa camada à
+parte, que
+recebe o véu e a luz das lanternas (``_pintar_iluminado``).
+
 A escolha da tela (``escolher_tela``) vem de ``[hud] tela`` no ``config.toml`` (``"santuario"`` |
 ``"pixel"``, padrão ``"santuario"``) ou de ``MAGI_HUD_TELA``; sem as camadas cai na ``"pixel"``.
 """
@@ -42,12 +56,22 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPixmap, QTransform
+from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QTransform
 
-from . import fonts, palco, placa_momento, santuario, santuario_particulas, vivo_tecnica
-from . import santuario_camera as camera
+from . import (
+    fonts,
+    palco,
+    placa_momento,
+    santuario,
+    santuario_luz,
+    santuario_particulas,
+    santuario_troca,
+    vivo_tecnica,
+)
 from . import main_screen as ms
+from . import santuario_camera as camera
 from . import santuario_layout as L
+from . import santuario_pecas as PC
 from . import santuario_pontos as SP
 from . import santuario_textos as ST
 from .main_screen import F, H, MainScreen, Snapshot, W, dev_rect, mq
@@ -175,6 +199,7 @@ def quebrar(txt: str, fm: QFontMetrics, larg: int) -> list[str]:
 
 
 PLANOS = ("ambiente", "molduras")
+VIGIA_S = 2.0  # de quanto em quanto a escolha gravada é olhada (só um ``stat``)
 
 
 def plano(e) -> str:
@@ -201,6 +226,168 @@ class TelaSantuario(MainScreen):
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
+
+        self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
+        self._proxima: PC.ConfigPecas | None = None  # pedida com outra em andamento
+        self._cfg_temas = PC.ConfigPecas()
+        self._vigia: tuple[Path, int | None] | None = None  # (a escolha gravada, mtime); None = não vigia
+        self._agora_luz: santuario_luz.Hora | None = None  # a luz da hora, pela última ``set_time``
+        self._minuto: tuple[int, int] | None = None
+        self._chamas_de = ""  # a cor das lâmpadas com que as chamas foram criadas
+        self._vigia_em = 0.0
+        self._caminho_cfg: Path | None = None
+        self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
+
+    # ---------------------------------------------------------------- temas (santuario-pecas)
+
+    def ligar_temas(self, caminho: Path | None = None) -> None:
+        """Põe os temas escolhidos (sem animação: a tela ainda não apareceu) e passa a vigiar a escolha."""
+        escolha = PC.escolha_path()
+        self._caminho_cfg = caminho or config_path()
+        self._vigia = (escolha, self._mtime(escolha))
+        self._cfg_temas = PC.ler_config(self._caminho_cfg)
+        self.definir_montagem(PC.resolver(self._cfg_temas))
+
+    def definir_montagem(self, m: PC.Montagem) -> None:
+        """Passa a pintar ``m`` já, sem animação (abrir o HUD, prévias)."""
+        santuario.definir_montagem(m)
+        self._static = None
+        self._por_chamas()
+
+    def _por_chamas(self) -> None:
+        cor = santuario.montagem().luz
+        if cor == self._chamas_de:
+            return
+        self._chamas_de = cor
+        pc = self.palco
+        pc.elementos = [e for e in pc.elementos if not isinstance(e, santuario_luz.Chama)]
+        if cor:
+            pc.elementos += [santuario_luz.Chama(i, n, cor, santuario.hora)
+                             for i, n in enumerate(SP.LANTERNAS)]
+
+    @staticmethod
+    def _mtime(caminho: Path) -> int | None:
+        try:
+            return caminho.stat().st_mtime_ns
+        except OSError:
+            return None
+
+    def trocar_tema(self, cfg: PC.ConfigPecas, size: QSize | None = None, pastas: list[Path] | None = None,
+                    sincrona: bool = False) -> None:
+        """Troca os temas com a tela aberta: carrega em outra thread e anima nos próximos ``scene_tick``.
+        Com uma
+        troca em andamento, esta começa quando ela acabar (só a última pedida). ``sincrona``: carrega já
+        (testes)."""
+        if self.troca is not None:
+            self._proxima = cfg
+            return
+        self._cfg_temas = cfg
+        size = size or QSize(self._larg, round(self._larg * H / W))
+        self.troca = santuario_troca.Troca(cfg, size, self._frentes_de, pastas, sincrona, self._origem(size),
+                                           self._agora_luz)
+
+    def _origem(self, size: QSize) -> tuple[float, float]:
+        """De onde a magia sai: o peito dela (fração da tela)."""
+        r = self.MASCOT_RECT
+        x, y = min(W, max(0.0, r.center().x())) / W, min(H, max(0.0, r.y() + r.height() * .4)) / H
+        return x, y
+
+    def _hora_tick(self, size: QSize) -> None:
+        """A luz mudou de degrau (só tema com luz): monta noutra thread. Um salto grande vira magia."""
+        h, m = self._agora_luz, santuario.montagem()
+        if h is None or not m.usa_hora or self._static is None or h == santuario.hora():
+            return
+        self.troca = santuario_troca.Troca(None, size, self._frentes_de, origem=self._origem(size), hora=h,
+                                           suave=not santuario_luz.salto(santuario.hora(), h))
+
+    def _vigiar(self, mono: float) -> None:
+        if self._vigia is None or mono < self._vigia_em:
+            return
+        self._vigia_em = mono + VIGIA_S
+        caminho, visto = self._vigia
+        agora = self._mtime(caminho)
+        if agora == visto or agora is None:
+            return
+        self._vigia = (caminho, agora)
+        cfg = PC.ler_config(self._caminho_cfg)
+        if cfg != (self._proxima or self._cfg_temas):
+            self.trocar_tema(cfg)
+
+    def _troca_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
+        self._vigiar(mono)
+        if self.troca is None:
+            self._hora_tick(size)
+        t = self.troca
+        if t is None:
+            return [], float("inf")
+        rects = t.avancar(mono)
+        if t.passo >= 0 and size != t.tam and not t.fim and t.para is not None:
+            # a tela mudou de tamanho no meio: vai para o fim
+            t._terminar()
+            rects = [QRect(0, 0, size.width(), size.height())]
+        if rects:
+            self._refazer_static(rects, size)
+        if t.fim:
+            self.troca = None
+            self._por_chamas()
+            if self._proxima is not None:
+                cfg, self._proxima = self._proxima, None
+                self.trocar_tema(cfg, size)
+        return rects, t.prazo(mono)
+
+    def _refazer_static(self, rects: list[QRect], size: QSize) -> None:
+        """Repinta só ``rects`` no fundo em cache (o resto dele não mudou)."""
+        if self._static is None:
+            return
+        s = self.scale(size)
+        for pm in self._static[1].values():
+            p = QPainter(pm)
+            for r in rects:
+                p.save()
+                p.setClipRect(r)
+                p.scale(s, s)
+                self.draw_static(p, s)
+                p.restore()
+            p.end()
+
+    def _frente_keys(self) -> dict[str, object]:
+        from . import condessa_pontos as cp
+        from . import geometria
+
+        fr = [*geometria.SANTUARIO.frentes.values(), *(f for f in cp._imagens_braseiro() or () if f)]
+        return {Path(f.imagem).name: f for f in fr}
+
+    def _frentes_de(self, m: PC.Montagem, size: QSize, h: santuario_luz.Hora | None = None) -> dict:
+        """Todos os recortes que cobrem a Condessa na montagem ``m``: os do tema e, no resto, os arquivos."""
+        from . import condessa_pontos as cp
+
+        out = dict(santuario.frentes(m, size, h=h))
+        s = self.scale(size)
+        for nome, fr in self._frente_keys().items():
+            if nome not in out:
+                cp._FRENTES.pop((fr, size.width(), size.height()), None)
+                fd = cp.frente_no_dispositivo(fr, s)
+                if fd is not None:
+                    out[nome] = fd
+        return out
+
+    def _por_frentes(self, size: QSize) -> None:
+        """Põe os recortes do tema no cache do ``condessa_pontos`` (é de lá que o ator e os pets os tiram). No
+        padrão não há nada para pôr: valem os arquivos, como sempre."""
+        t = self.troca
+        obra = t.frentes if t is not None else None
+        fr = obra if obra is not None else santuario.frentes(santuario.montagem(), size)
+        if not fr and not self._postas:
+            return
+        from . import condessa_pontos as cp
+
+        for nome, chave in self._frente_keys().items():
+            k = (chave, size.width(), size.height())
+            if nome in fr:
+                cp._FRENTES[k] = fr[nome]
+            elif nome in self._postas:
+                cp._FRENTES.pop(k, None)
+        self._postas = set(fr)
 
     # ---------------------------------------------------------------- planos (parallax, V0)
 
@@ -352,6 +539,8 @@ class TelaSantuario(MainScreen):
         rects, nxt = super().scene_tick(mono, size)
         size = size or QSize(round(W), round(H))
         s = self.scale(size)
+        tema, prazo = self._troca_tick(mono, size)
+        nxt = min(nxt, prazo)
         if self._camera_tick(mono, size):  # um passo da câmera: a tela inteira, uma vez
             return [QRect(0, 0, size.width(), size.height())], min(nxt, self.camera.prazo(mono))
         nxt = min(nxt, self.camera.prazo(mono))
@@ -366,7 +555,7 @@ class TelaSantuario(MainScreen):
             b = self.balao_area()
             if self._balao_pintado is not None and b != self._balao_pintado:
                 rects += [dev_rect(self._balao_pintado, s), dev_rect(b, s)]
-        return rects, nxt
+        return rects + tema, nxt
 
     # ---------------------------------------------------------------- câmera (V1)
 
@@ -428,6 +617,10 @@ class TelaSantuario(MainScreen):
             pl = plano(e)
             return any(self.no_plano(r, pl, s).intersects(janela) for r in e.rects())
 
+        if santuario.montagem().luz:
+            self._pintar_iluminado(p, mono, s, toca, no, t0)
+            p.restore()
+            return
         for camada in ("fundo", "frente"):
             for e in pc.elementos:
                 if e.camada == camada and toca(e):
@@ -442,7 +635,87 @@ class TelaSantuario(MainScreen):
                 e.paint(p, mono, pc.sky)
         p.restore()
 
+    @staticmethod
+    def _tem_luz_propria(e) -> bool:
+        from . import condessa_pontos as cp
+
+        return (isinstance(e, cp.Fogueira | cp.LuzNela)
+                or type(e).__module__.endswith((".santuario_particulas", ".santuario_luz")))
+
+    def _pintar_iluminado(self, p: QPainter, mono: float, s: float, toca, no, t0: QTransform) -> None:
+        """A cena num tema com luz: quem não brilha (ela, os pets, os itens) vai numa camada, que recebe o
+        véu e a
+        luz das lanternas só onde há alguém; o fogo, as pétalas e os vagalumes pintam direto."""
+        pc, a = self.palco, self.palco.ator
+        ordem = [e for c in ("fundo", "frente") for e in pc.elementos if e.camada == c]
+        ordem += ([a] if a is not None else []) + [e for e in pc.elementos if e.camada == "cima"]
+        janela = t0.mapRect(p.clipBoundingRect()).toAlignedRect()
+        dx, dy = santuario.deslocamento()
+        tam = santuario.tamanho_dispositivo(s)
+        frente = santuario.frentes(santuario.montagem(), tam).get("frente-cima.png")
+        if self.troca is not None and self.troca.frentes is not None:
+            frente = self.troca.frentes.get("frente-cima.png", frente)
+        grupo: list = []
+
+        def descarregar() -> None:
+            rects = [self.no_plano(r, "ambiente", s) for e in grupo for r in e.rects()]
+            r = QRect()
+            for q in rects:
+                r = r.united(dev_rect(q, s).translated(round(t0.dx()), round(t0.dy())))
+            r = r.adjusted(-2, -2, 2, 2).intersected(janela)
+            if r.isEmpty():
+                grupo.clear()
+                return
+            img = QImage(r.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            q = QPainter(img)
+            q.setWorldTransform(QTransform(s, 0, 0, s, t0.dx() + dx - r.x(), t0.dy() + dy - r.y()))
+            for e in grupo:
+                if e is a:
+                    e.paint(q, mono)
+                else:
+                    e.paint(q, mono, pc.sky)
+            q.end()
+            o = (t0.dx() + dx - r.x(), t0.dy() + dy - r.y())
+            santuario_luz.iluminar(img, santuario.hora(), santuario.montagem().luz, s * SP.BASE_K, o)
+            p.save()
+            p.resetTransform()
+            p.drawImage(r.topLeft(), img)
+            if frente is not None:  # a frente de cima já vem com a luz da hora: repõe por cima da camada
+                fi, fr = frente
+                alvo = fr.translated(round(t0.dx()) + dx, round(t0.dy()) + dy)
+                area = alvo.intersected(r)
+                if not area.isEmpty():
+                    p.drawImage(area.topLeft(), fi, area.translated(-alvo.topLeft()))
+            p.restore()
+            grupo.clear()
+
+        for e in ordem:
+            if e is a:
+                if any(self.no_plano(r, "ambiente", s).intersects(p.clipBoundingRect()) for r in a.rects()):
+                    grupo.append(e)
+            elif toca(e):
+                if plano(e) == "ambiente" and not self._tem_luz_propria(e):
+                    grupo.append(e)
+                    continue
+                descarregar()
+                no(plano(e))
+                e.paint(p, mono, pc.sky)
+                no("molduras")
+        descarregar()
+
     # ---------------------------------------------------------------- estático e grupos
+
+    def static_hora(self) -> tuple:
+        return ()  # quem manda na luz do fundo é a troca (``_hora_tick``); no padrão, a hora não muda nada
+
+    def set_time(self, now: datetime) -> None:
+        super().set_time(now)
+        minuto = (now.hour, now.minute)
+        if minuto != self._minuto:  # chamado a cada pintura
+            self._minuto, self._agora_luz = minuto, santuario_luz.hora_em(now)
+        if self._static is None and santuario.montagem().usa_hora:  # a primeira pintura: já na hora certa
+            santuario.definir_hora(self._agora_luz)
 
     def draw_static(self, p: QPainter, s: float) -> None:
         santuario.paint_fundo(p, s)
@@ -483,7 +756,7 @@ class TelaSantuario(MainScreen):
             r = self.balao_rect()
             return (r.x(), r.y(), *super().group_key("talk", snap, now))
         if name == "scene":
-            return ()
+            return self.sky.key  # os vivos têm o tom da hora: só eles repintam
         return super().group_key(name, snap, now)
 
     # ---------------------------------------------------------------- pintura
@@ -505,6 +778,9 @@ class TelaSantuario(MainScreen):
         p.save()
         p.setClipRect(dev)
         p.drawPixmap(dev, fundo, dev)
+        if self.troca is not None:
+            self.troca.brilho(p, ("fundo", "cenario"), dev)
+        self._por_frentes(size)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.scale(s, s)
         if toca["scene"]:
@@ -514,6 +790,9 @@ class TelaSantuario(MainScreen):
             p.save()
             p.resetTransform()
             p.drawPixmap(dev, mold, dev)
+            if self.troca is not None:
+                self.troca.brilho(p, ("graficos",), dev)
+                self.troca.estrelas(p, dev)
             p.restore()
         caixas = [n[3:] for n in grupos if n.startswith("cx:") and toca[n]]
         if caixas:

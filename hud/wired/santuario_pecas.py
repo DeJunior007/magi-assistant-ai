@@ -12,8 +12,15 @@
 - **Cadeia** de uma peça: a troca por peça → a troca do grupo → o tema → ``herda`` → … → ``base``. Uma peça
   de um tema só entra se a conferência dele a aprovou (``ok``/``aviso``), com a caixa da base e o hash do
   arquivo iguais aos gravados; sem ``conferencia.json`` o tema não entra (cai no próximo da cadeia).
-- **Config**: ``[hud] santuario_tema`` (ou ``MAGI_SANTUARIO_TEMA``) e ``[hud.santuario_pecas]``
-  (``peça ou grupo = "tema"``). Ligar no HUD é a R3.
+- **Três camadas** (2026-12-02, design §12), cada uma com o seu tema: ``fundo`` (``ceu``), ``cenario`` (as 27
+  peças, ou a ``estrutura-inteira`` no lugar de paredes, madeira, piso e viga) e ``graficos``
+  (``molduras-inteira``, ``placa``, ``musgo``). ``resolver(cfg)`` diz que arquivos montam a tela; o que ficar
+  ``None`` é o ``.webp`` de hoje, e uma pilha incompleta vale ``None`` (o ``ambiente.webp`` inteiro).
+- **Config**: ``[hud] santuario_fundo``, ``santuario_cenario``, ``santuario_graficos``; ``santuario_tema``
+  é o atalho
+  das três. A escolha do menu da bandeja (``gravar_escolha``, D11) vale por cima delas, e
+  ``MAGI_SANTUARIO_TEMA`` por
+  cima de tudo. ``[hud.santuario_pecas]``: ``peça ou grupo = "tema"``.
 """
 
 from __future__ import annotations
@@ -39,13 +46,15 @@ PASTA_BASE = PASTA_IMAGENS / "pecas"
 PASTA_TEMAS_REPO = PASTA_IMAGENS / "temas"
 ENV_TEMA = "MAGI_SANTUARIO_TEMA"
 ENV_DIR = "MAGI_SANTUARIO_DIR"
-PLANOS = ("atras", "frente", "molduras")
+ENV_ESCOLHA = "MAGI_SANTUARIO_ESCOLHA"
+PLANOS = ("fundo", "atras", "frente", "molduras")
 MODOS = ("travada", "livre", "mista")
 #: peça livre (D3): cabe na caixa + ``FOLGA`` px, IoU ≥ ``IOU`` com a base, âncoras ± ``ANCORA`` px
 LIVRE = {"folga": 4, "iou": 0.85, "ancora": 2}
 #: luz (aviso, não falha): a luminância média dentro de ± 30% da base
 LUZ_AVISO = 0.30
 APROVADO = ("ok", "aviso")
+_COR_OK = re.compile(r"^#[0-9a-fA-F]{6}$")
 _NOME_OK = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 
 
@@ -318,7 +327,34 @@ PECAS_MOLDURAS: tuple[Peca, ...] = (
     Peca("placa", 1, "molduras", "molduras", "travada", sp.PLACA, (Ancora("placa", "caixa", sp.PLACA),)),
     Peca("musgo", 2, "molduras", "molduras", "livre", _uniao(*sp.MUSGO), partes=sp.MUSGO),
 )
-POR_NOME: dict[str, Peca] = {p.nome: p for p in PECAS + PECAS_MOLDURAS}
+#: peças de tela inteira (2026-12-02): o céu, as molduras e a varanda vazia numa peça só
+CEU, ESTRUTURA, MOLDURAS = "ceu", "estrutura-inteira", "molduras-inteira"
+CEUS_LUZ = ("ceu-dia", "ceu-tarde")  # com o ``ceu`` (a noite), os três do tema; os dois ou nenhum
+PECAS_INTEIRAS: tuple[Peca, ...] = (
+    Peca(CEU, 0, "fundo", None, "travada", (0, 0, *TELA)),
+    *(Peca(n, 0, "fundo", None, "travada", (0, 0, *TELA)) for n in CEUS_LUZ),
+    Peca(ESTRUTURA, 0, "atras", None, "livre", (0, 0, *TELA)),
+    Peca(MOLDURAS, 0, "molduras", None, "livre", (0, 0, *TELA)),
+)
+#: a lanterna acesa (só o vidro dela é usado), na caixa da apagada
+PECAS_ACESAS: tuple[Peca, ...] = tuple(
+    Peca(f"{p.nome}-acesa", 0, "atras", None, "livre", p.caixa) for p in PECAS if p.grupo == "lanternas")
+#: o que a ``estrutura-inteira`` já traz pintado
+ESTRUTURA_COBRE = ("paredes", "madeira", "piso-baixo", "viga-cima")
+#: sem elas a pilha não fica com buraco (as heras são da D7; a escada lateral fica atrás do card da rádio)
+OPCIONAIS = ("trepadeiras", "escada-lateral")
+#: nome do arquivo na pasta da arte → peça (``estrutura`` e ``molduras`` são nomes de grupo)
+APELIDOS = {"estrutura": ESTRUTURA, "molduras": MOLDURAS}
+CAMADAS = ("fundo", "cenario", "graficos")
+POR_NOME: dict[str, Peca] = {p.nome: p for p in PECAS + PECAS_MOLDURAS + PECAS_INTEIRAS + PECAS_ACESAS}
+
+
+def camada_da(peca: str) -> str:
+    """A camada (``CAMADAS``) da peça: cada uma tem o seu tema."""
+    plano = POR_NOME[peca].plano
+    return {"fundo": "fundo", "molduras": "graficos"}.get(plano, "cenario")
+
+
 GRUPOS: dict[str, tuple[str, ...]] = {}
 for _p in PECAS + PECAS_MOLDURAS:
     if _p.grupo:
@@ -341,6 +377,7 @@ class Tema:
     herda: str | None = BASE
     descricao: str = ""
     origem: str = ""
+    luz: str = ""  # a cor das lâmpadas ("#rrggbb"): as peças vêm apagadas e o HUD acende
     conferencia: dict[str, dict] | None = None  # peça → {"resultado", "sha256", "caixa"}; None = sem
 
 
@@ -393,6 +430,7 @@ def carregar_tema(nome: str, pastas: list[Path] | None = None) -> Tema | None:
             herda,
             str(bruto.get("descricao", "")),
             str(bruto.get("origem", "")),
+            luz if _COR_OK.match(luz := str(bruto.get("luz", ""))) else "",
             ler_conferencia(pasta),
         )
     return None
@@ -416,18 +454,39 @@ def _sha256(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()
 
 
-def peca_aprovada(tema: Tema, peca: str, conferir_hash: bool = True) -> Path | None:
+def tamanho_png(caminho: Path) -> tuple[int, int] | None:
+    """(largura, altura) pelo cabeçalho do PNG, sem decodificar; None se não é PNG."""
+    try:
+        with caminho.open("rb") as f:
+            cab = f.read(24)
+    except OSError:
+        return None
+    if len(cab) < 24 or cab[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return int.from_bytes(cab[16:20], "big"), int.from_bytes(cab[20:24], "big")
+
+
+def peca_aprovada(
+    tema: Tema, peca: str, conferir_hash: bool = True, conferir_tamanho: bool = False
+) -> Path | None:
     """O PNG da ``peca`` no ``tema`` se a conferência aprovou, com a mesma caixa e o mesmo hash; senão None.
     A base não tem conferência: vale o arquivo de ``pecas/``."""
     caminho = tema.pasta / f"{peca}.png"
+    caixa = POR_NOME[peca].caixa
     if tema.nome == BASE:
         return caminho
-    if tema.conferencia is None or not caminho.is_file():
+    if not caminho.is_file():
         return None
-    conf = tema.conferencia.get(peca)
+    if conferir_tamanho and tamanho_png(caminho) != caixa[2:]:
+        log.warning("tema %s: %s.png tem %s, a caixa é %s: recusada", tema.nome, peca, tamanho_png(caminho),
+                    caixa[2:])
+        return None
+    conf = (tema.conferencia or {}).get(peca)
     if not conf or conf.get("resultado") not in APROVADO:
+        log.warning("tema %s: %s.png sem conferência aprovada: fica de fora", tema.nome, peca)
         return None
-    if tuple(conf.get("caixa") or ()) != POR_NOME[peca].caixa:
+    if tuple(conf.get("caixa") or ()) != caixa:
+        log.warning("tema %s: %s.png conferida com outra caixa: fica de fora", tema.nome, peca)
         return None
     if conferir_hash and conf.get("sha256") != _sha256(caminho):
         log.warning("peça %s do tema %s mudou depois da conferência: cai na base", peca, tema.nome)
@@ -446,13 +505,20 @@ class Escolha:
 class ConfigPecas:
     tema: str = BASE
     trocas: dict[str, str] = field(default_factory=dict)  # peça ou grupo → tema
+    fundo: str | None = None  # o tema da camada; None = o ``tema``
+    cenario: str | None = None
+    graficos: str | None = None
+
+    def da_camada(self, camada: str) -> str:
+        return getattr(self, camada) or self.tema
 
 
 def cadeia_peca(peca: str, cfg: ConfigPecas, pastas: list[Path] | None = None) -> list[str]:
     """Os temas a tentar para a ``peca``: troca da peça → troca do grupo → tema → herda → … → base."""
     p = POR_NOME[peca]
     out: list[str] = []
-    for nome in (cfg.trocas.get(peca), cfg.trocas.get(p.grupo) if p.grupo else None, cfg.tema):
+    for nome in (cfg.trocas.get(peca), cfg.trocas.get(p.grupo) if p.grupo else None,
+                 cfg.da_camada(camada_da(peca))):
         if not nome:
             continue
         if nome == BASE:  # trocar para a base corta a cadeia ali
@@ -462,7 +528,8 @@ def cadeia_peca(peca: str, cfg: ConfigPecas, pastas: list[Path] | None = None) -
 
 
 def escolher(
-    peca: str, cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: bool = True
+    peca: str, cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: bool = True,
+    conferir_tamanho: bool = False,
 ) -> Escolha:
     """De onde vem a ``peca``: o 1º tema da cadeia que a tem aprovada; no fim, a base."""
     cache: dict[str, Tema | None] = {}
@@ -470,7 +537,7 @@ def escolher(
         if nome not in cache:
             cache[nome] = carregar_tema(nome, pastas)
         t = cache[nome]
-        caminho = peca_aprovada(t, peca, conferir_hash) if t is not None else None
+        caminho = peca_aprovada(t, peca, conferir_hash, conferir_tamanho) if t is not None else None
         if caminho is not None:
             return Escolha(peca, nome, caminho)
     return Escolha(peca, BASE, PASTA_BASE / f"{peca}.png")
@@ -481,6 +548,118 @@ def montar(
 ) -> dict[str, Escolha]:
     """A escolha de todas as peças (ambiente e molduras) para a config."""
     return {p.nome: escolher(p.nome, cfg, pastas, conferir_hash) for p in PECAS + PECAS_MOLDURAS}
+
+
+@dataclass(frozen=True)
+class Arte:
+    """Um arquivo da montagem: a peça, onde está e onde cola (px QHD). O ``mtime`` distingue a arte
+    refeita."""
+
+    peca: str
+    caminho: Path
+    caixa: tuple[int, int, int, int]
+    mtime: int
+
+
+@dataclass(frozen=True)
+class Montagem:
+    """O que monta a tela. ``None`` (ou vazio) = o arquivo de hoje."""
+
+    ceu: Arte | None = None
+    pilha: tuple[Arte, ...] | None = None
+    molduras: Arte | None = None
+    enfeites: tuple[Arte, ...] = ()
+    braseiro: Arte | None = None
+    ceus: tuple[Arte, ...] = ()  # dia e entardecer (o ``ceu`` é a noite)
+    luz: str = ""  # a cor das lâmpadas; vazio = a luz está pintada na arte
+    acesas: tuple[Arte, ...] = ()
+
+    @property
+    def usa_hora(self) -> bool:
+        return bool(self.ceus or self.luz)
+
+    def da_camada(self, camada: str) -> tuple:
+        return {"fundo": (self.ceu, self.ceus),
+                "cenario": (self.pilha, self.braseiro, self.luz, self.acesas),
+                "graficos": (self.molduras, self.enfeites)}[camada]
+
+
+PADRAO = Montagem()
+
+
+def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: bool = True) -> Montagem:
+    """A ``Montagem`` da config. Lê o hash dos arquivos dos temas (a troca com o HUD aberto chama fora da
+    linha
+    do desenho). Sem tema e sem trocas, devolve ``PADRAO`` sem ler nada."""
+    if all(cfg.da_camada(c) == BASE for c in CAMADAS) and all(v == BASE for v in cfg.trocas.values()):
+        return PADRAO
+
+    def arte(nome: str) -> tuple[Arte | None, str]:
+        e = escolher(nome, cfg, pastas, conferir_hash, conferir_tamanho=True)
+        caixa = POR_NOME[nome].caixa
+        if e.tema == BASE and tamanho_png(e.caminho) != caixa[2:]:
+            return None, BASE
+        return Arte(nome, e.caminho, caixa, e.caminho.stat().st_mtime_ns), e.tema
+
+    def de_tema(nome: str) -> Arte | None:  # só conta se vem de um tema: a base destas é o arquivo de hoje
+        a, tema = arte(nome)
+        return a if tema != BASE else None
+
+    pilha: tuple[Arte, ...] | None = None
+    quer = cfg.da_camada("cenario") != BASE or any(
+        v != BASE and any(camada_da(p) == "cenario" and p != "braseiro" for p in GRUPOS.get(k, (k,)))
+        for k, v in cfg.trocas.items())
+    if quer:
+        est, est_tema = arte(ESTRUTURA)
+        itens, faltam = ([est] if est else []), []
+        for p in PECAS:
+            if p.elemento:
+                continue
+            a, tema = arte(p.nome)
+            if est is not None and p.nome in ESTRUTURA_COBRE:  # solta só se vem antes (ou junto) da inteira
+                cadeia = cadeia_peca(p.nome, cfg, pastas)
+                if a is not None and cadeia.index(tema) <= (
+                        cadeia.index(est_tema) if est_tema in cadeia else len(cadeia)):
+                    itens.append(a)
+            elif a is not None:
+                itens.append(a)
+            elif p.nome not in OPCIONAIS:
+                faltam.append(p.nome)
+        if faltam:
+            log.warning("cenário %r incompleto (faltam %s): usando o ambiente.webp",
+                        cfg.da_camada("cenario"), ", ".join(faltam))
+        else:
+            pilha = tuple(itens)
+    molduras = de_tema(MOLDURAS)
+    placa, musgo = de_tema("placa"), de_tema("musgo")
+    if musgo is not None and molduras is None:
+        log.warning("musgo do tema sem as molduras dele: ignorado (o antigo apareceria por baixo)")
+        musgo = None
+    ceu, ceu_tema = arte(CEU)
+    ceu = ceu if ceu_tema != BASE else None
+    luzes = [arte(n) for n in CEUS_LUZ] if ceu is not None else []
+    ceus = tuple(a for a, t in luzes if a is not None and t == ceu_tema)
+    if len(ceus) != len(CEUS_LUZ):
+        ceus = ()
+    tema = carregar_tema(cfg.da_camada("cenario"), pastas) if pilha is not None else None
+    luz = tema.luz if tema is not None else ""
+    acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz else ()
+    return Montagem(ceu, pilha, molduras, tuple(a for a in (placa, musgo) if a), de_tema("braseiro"),
+                    ceus, luz, acesas)
+
+
+def temas_da_camada(camada: str, pastas: list[Path] | None = None) -> list[str]:
+    """Os temas que podem entrar na ``camada`` (o menu da bandeja): a base e os que montam alguma coisa
+    nela."""
+    nomes = {p.parent.name for raiz in (pastas if pastas is not None else pastas_temas())
+             for p in raiz.glob("*/tema.toml")}
+    out = [BASE]
+    for n in sorted(nomes):
+        if nome_valido(n) and n != BASE:
+            m = resolver(ConfigPecas(**{camada: n}), pastas, conferir_hash=False)
+            if any(m.da_camada(camada)):
+                out.append(n)
+    return out
 
 
 # ---------------------------------------------------------------- config
@@ -494,6 +673,34 @@ def config_path() -> Path:
     return Path(base) / "magi" / "config.toml"
 
 
+def escolha_path() -> Path:
+    """Onde fica a escolha feita no menu ou pedida à Condessa (``MAGI_SANTUARIO_ESCOLHA``): o HUD vigia."""
+    env = os.environ.get(ENV_ESCOLHA)
+    return Path(env).expanduser() if env else Path.home() / ".local/state/magi/santuario-temas.json"
+
+
+def ler_escolha() -> dict[str, str]:
+    """camada → tema, só os nomes válidos; ausente ou ilegível → {}."""
+    try:
+        bruto = json.loads(escolha_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {c: bruto[c] for c in CAMADAS if nome_valido(bruto.get(c))} if isinstance(bruto, dict) else {}
+
+
+def gravar_escolha(camada: str, tema: str) -> None:
+    """Grava o ``tema`` da ``camada``; o HUD aberto troca sozinho, com a animação. É a porta de entrada do
+    menu da
+    bandeja e do pedido à Condessa."""
+    if camada not in CAMADAS or not nome_valido(tema):
+        raise ValueError(f"camada ou tema inválido: {camada!r}, {tema!r}")
+    caminho = escolha_path()
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    tmp = caminho.with_name(f"{caminho.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({**ler_escolha(), camada: tema}) + "\n", encoding="utf-8")
+    os.replace(tmp, caminho)  # o HUD nunca lê pela metade
+
+
 def ler_config(caminho: Path | None = None) -> ConfigPecas:
     """``[hud] santuario_tema`` (``MAGI_SANTUARIO_TEMA`` por cima) e ``[hud.santuario_pecas]``. Nomes
     inválidos e chaves que não são peça nem grupo ficam de fora (com aviso); ausente → a base."""
@@ -505,10 +712,22 @@ def ler_config(caminho: Path | None = None) -> ConfigPecas:
         log.warning("config.toml ilegível (%s): santuário na base", e)
         bruto = {}
     hud = bruto.get("hud") if isinstance(bruto.get("hud"), dict) else {}
-    tema = os.environ.get(ENV_TEMA) or hud.get("santuario_tema", BASE)
+    env = os.environ.get(ENV_TEMA)
+    tema = env or hud.get("santuario_tema", BASE)
     if not nome_valido(tema):
         log.warning("santuario_tema = %r inválido: usando a base", tema)
         tema = BASE
+    camadas: dict[str, str] = {}
+    for c in () if env else CAMADAS:
+        v = hud.get(f"santuario_{c}")
+        if v is None:
+            continue
+        if not nome_valido(v):
+            log.warning("santuario_%s = %r inválido: usando a base", c, v)
+            v = BASE
+        camadas[c] = v
+    if not env:
+        camadas.update(ler_escolha())  # o que ele escolheu no menu vale por cima do arquivo
     trocas: dict[str, str] = {}
     brutas = hud.get("santuario_pecas", {})
     for chave, valor in brutas.items() if isinstance(brutas, dict) else ():
@@ -518,4 +737,4 @@ def ler_config(caminho: Path | None = None) -> ConfigPecas:
             log.warning("[hud.santuario_pecas] %s = %r inválido: ignorado", chave, valor)
         else:
             trocas[chave] = valor
-    return ConfigPecas(tema, trocas)
+    return ConfigPecas(tema, trocas, **camadas)

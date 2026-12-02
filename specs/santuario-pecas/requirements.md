@@ -1,9 +1,8 @@
 # Requisitos — Santuário em peças: o mesmo quarto, em camadas trocáveis
 
-> **Status (2026-12-02): PROPOSTA, não aprovada.** O Pedro quer aprovar as ideias do cenário antes do código, que
-> está **parado**. Ele pediu três camadas separadas com as mesmas dimensões
-> ([2026-12-02](APROVACAO-2026-12-02.md)); o resto do que mudou nesta data é proposta nossa. As D1–D7 foram
-> aprovadas em 2026-11-29; a mudança na D5 e as D8–D17 estão **abertas**.
+> **Status (2026-12-02, noite):** o Pedro aprovou as três camadas (D5), a magia (D10), o menu e o pedido a ela (D11), a
+> luz (D24) e a ordem (D28): [APROVACAO](APROVACAO-2026-12-02.md). D8, D9, D12, D14, D15 e D16 **não foram perguntadas**:
+> seguem a recomendação. A tela padrão não muda até ele ver a pilha nova no monitor.
 >
 > Arquitetura em [design.md](design.md), tarefas em [tasks.md](tasks.md). Origem: pedido do Pedro em
 > 2026-11-29, segurando as animações do SDD [`specs/santuario-vivo`](../santuario-vivo/requirements.md):
@@ -47,7 +46,7 @@ que ficam na frente dela.
 
 O primeiro tema alternativo ("futurista") é a prova de que a troca funciona sem mexer na Condessa.
 
-## As três camadas (PROPOSTA de 2026-12-02, não aprovada)
+## As três camadas (2026-12-02; D5 aprovada)
 
 | camada | o que é | arquivos do tema | tamanho | de onde vem hoje |
 |---|---|---|---|---|
@@ -204,37 +203,37 @@ Fora da lista:
   delas é a maior área de parede a repintar, e espalhada. Até lá elas ficam dentro de `paredes` e
   `madeira`, e um tema de paredes as retexturiza junto (no futurista, viram cabos).
 
-## Decisões novas — PROPOSTAS e ABERTAS (2026-12-02), a recomendação primeiro
+## Decisões novas (2026-12-02), a recomendação primeiro
 
-- **D8 — Tema incompleto do cenário. ABERTA.** **Recomendo que ele só entre sobre uma pilha completa** (o tema
+- **D8 — Tema incompleto do cenário. NÃO PERGUNTADA: segue a recomendação.** **Recomendo que ele só entre sobre uma pilha completa** (o tema
   diz `herda = "<tema completo>"`); sem ela, vale o `ambiente.webp` inteiro. *(Alternativa: colar a peça nova por
   cima do `ambiente.webp`; a peça antiga aparece nas beiradas, o mesmo defeito dos recortes.)*
-- **D9 — Config. ABERTA.** **Recomendo uma chave por camada** (`santuario_fundo`, `santuario_cenario`,
+- **D9 — Config. NÃO PERGUNTADA: segue a recomendação.** **Recomendo uma chave por camada** (`santuario_fundo`, `santuario_cenario`,
   `santuario_graficos`) e o `santuario_tema` como atalho das três. *(Alternativa: só as três chaves.)*
-- **D10 — Animação da troca. ABERTA.** **Recomendo uma varredura de blocos da esquerda para a direita** (≈ 1,5 s)
+- **D10 — Animação da troca. DECIDIDA: a partir da Condessa, como magia dela.** **Recomendo uma varredura de blocos da esquerda para a direita** (≈ 1,5 s)
   com a frente acesa e o "tcham" no fim: um brilho curto e estrelas de pixel. *(Alternativas: de cima para baixo,
   ou a partir da Condessa, como se fosse magia dela.)*
-- **D11 — Troca em tempo real. ABERTA.** **Recomendo salvar o `config.toml` e o HUD trocar sozinho**, com a
+- **D11 — Troca em tempo real. DECIDIDA: menu na bandeja e pedir à Condessa.** **Recomendo salvar o `config.toml` e o HUD trocar sozinho**, com a
   animação. *(Alternativas: um item na bandeja; um comando de voz da Condessa.)*
-- **D12 — Gráficos: folha inteira ou card a card. ABERTA.** **Recomendo a `molduras` inteira** (2560×1440), com
+- **D12 — Gráficos: folha inteira ou card a card. NÃO PERGUNTADA: segue a recomendação.** **Recomendo a `molduras` inteira** (2560×1440), com
   a `placa` e o `musgo` separados e opcionais. Os textos e as caixas já casam com essa folha. *(Alternativa: cada
   card uma peça; dá mais troca e mais costura.)*
-- **D13 — Fundo × céu por hora do santuário-vivo. ABERTA.** **Recomendo um `ceu` parado por tema agora**, e a C1 do
+- **D13 — Fundo × céu por hora do santuário-vivo. DECIDIDA pela D24: três céus.** **Recomendo um `ceu` parado por tema agora**, e a C1 do
   vivo gradua o céu do tema quando voltar. *(Alternativa: cada tema traz quatro céus: manhã, tarde, noite e
   madrugada.)*
-- **D14 — De onde vem a silhueta de referência. ABERTA.** **Recomendo que a primeira pilha seja conferida pelos
+- **D14 — De onde vem a silhueta de referência. NÃO PERGUNTADA: segue a recomendação.** **Recomendo que a primeira pilha seja conferida pelos
   números do contrato e pelo alfa do `ambiente.webp`** (aberturas e partes sólidas, com folga de 4 px). Depois de
   aprovada, ela vira a referência de silhueta dos outros temas. *(Alternativa: cada tema só pelos números, com
   mais liberdade e mais risco.)*
-- **D15 — Quando a pilha nova vira o padrão. ABERTA.** **Recomendo só depois de ele ver no monitor**; o
+- **D15 — Quando a pilha nova vira o padrão. NÃO PERGUNTADA: segue a recomendação.** **Recomendo só depois de ele ver no monitor**; o
   `ambiente.webp` fica no repo como reserva. *(Alternativa: o `ambiente.webp` fica padrão para sempre e a pilha é
   só mais um tema.)*
 
-- **D16 — A estrutura numa peça só. ABERTA.** **Recomendo uma peça inteira para a varanda vazia** (paredes,
+- **D16 — A estrutura numa peça só. NÃO PERGUNTADA: segue a recomendação.** **Recomendo uma peça inteira para a varanda vazia** (paredes,
   madeira, piso e viga juntos), com os objetos separados por cima: menos costura. *(Alternativa: paredes, madeira,
   piso e viga cada um na sua peça; dá para trocar só o piso, com mais emenda.)* A escada lateral, quase toda atrás
   do card da rádio, seria opcional.
-- **D17 — Os primeiros temas. ABERTA.** **Recomendo o quarto de hoje refeito em peças e depois o "futurista"**
+- **D17 — Os primeiros temas. DECIDIDA: ver APROVACAO.** **Recomendo o quarto de hoje refeito em peças e depois o "futurista"**
   (metal escovado escuro, neon ciano e magenta, vidro fosco), que já estava na D4. *(Alternativas: só o quarto de hoje
   por enquanto; ou outro tema no lugar do futurista, à escolha do Pedro.)*
 

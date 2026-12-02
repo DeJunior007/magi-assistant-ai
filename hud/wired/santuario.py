@@ -25,6 +25,14 @@ liso, e se existir ``papel.png`` + ``papel.json`` (``x, y, w, h`` em ``REF``) em
 (padrão ``~/.local/share/magi/santuario/``) ele é colado por cima (o tool grava os dois com
 ``--papel-saida``). Sem eles a moldura sai como está.
 
+TEMAS (SDD ``santuario-pecas``, design §12): cada camada pode vir de um tema (``definir_montagem``, uma
+``santuario_pecas.Montagem``): o ``ceu`` do tema, a pilha de peças no lugar do ``ambiente.webp`` e as molduras
+com a placa e o musgo. O que for ``None`` é o ``.webp`` de hoje. Com uma pilha, o recorte da frente de cima
+sai
+dela (``frentes``). A troca com a tela aberta é animada (``santuario_troca``): enquanto ela corre,
+``_EM_TROCA`` tem as camadas em obras. Se o tema traz a luz (três céus, peças apagadas), a ``hora`` entra na
+montagem e no cache (``santuario_luz``); no padrão ela não muda um pixel.
+
 Cada camada é reamostrada uma vez para o tamanho do dispositivo e guardada por tamanho (vizinho mais
 próximo quando a escala é inteira, suave quando não é), e colada 1:1. O painter vem na base 1920
 escalado (como no ``palco``); ``s`` é a escala para o dispositivo.
@@ -33,6 +41,7 @@ escalado (como no ``palco``); ``s`` é a escala para o dispositivo.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -40,7 +49,12 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
+from . import santuario_luz as luz
+from . import santuario_pecas as pecas
+from . import santuario_pontos as sp
 from .santuario_pontos import FOLGA_AMBIENTE_BORDA
+
+log = logging.getLogger(__name__)
 
 IMAGES = Path(__file__).resolve().parent.parent / "images"
 SANTUARIO_DIR = IMAGES / "santuario"
@@ -79,11 +93,190 @@ def papel_dir() -> Path:
 
 _ORIGINAL: dict[str, QImage | None] = {}
 _NO_DISP: dict[tuple, QPixmap] = {}
+_montagem = pecas.PADRAO
+_hora = luz.Hora()  # só conta quando a montagem traz a luz (``usa_hora``)
+#: durante a troca animada: camada ("ceu", "ambiente" já com a borda, "molduras") → pixmap em obras
+_EM_TROCA: dict[str, QPixmap] = {}
+_FRENTES: dict[tuple, dict[str, tuple[QImage, QRect]]] = {}
 
 
 def limpar_cache() -> None:
     _ORIGINAL.clear()
     _NO_DISP.clear()
+    _EM_TROCA.clear()
+    _FRENTES.clear()
+
+
+def montagem() -> pecas.Montagem:
+    return _montagem
+
+
+def definir_montagem(m: pecas.Montagem) -> None:
+    """Passa a pintar ``m``, sem animação (para abrir o HUD, e o fim da troca). Chame ``santuario_troca`` para
+    trocar com a tela aberta."""
+    global _montagem
+    _montagem = m
+    _EM_TROCA.clear()
+
+
+def hora() -> luz.Hora:
+    return _hora
+
+
+def definir_hora(h: luz.Hora) -> None:
+    global _hora
+    _hora = h
+
+
+def _artes(nome: str, m: pecas.Montagem) -> tuple | None:
+    """Os arquivos do tema na camada ``nome``; ``None`` = o arquivo de hoje."""
+    if nome == "ceu":
+        return (m.ceu,) if m.ceu else None
+    if nome == "ambiente":
+        return m.pilha
+    return (m.molduras, *m.enfeites) if m.molduras or m.enfeites else None
+
+
+def chave_tema(nome: str, m: pecas.Montagem, h: luz.Hora) -> tuple | None:
+    """O que distingue a camada no cache: os arquivos e, se o tema traz a luz, a hora. ``None`` no padrão."""
+    artes = _artes(nome, m)
+    if nome == "ceu" and m.ceus:
+        return (artes, m.ceus, h.ceu)
+    if nome == "ambiente" and m.luz:
+        return (artes, m.luz, m.acesas, h.cena)
+    return artes
+
+
+def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
+    """A camada em px QHD (``REF``), do tema ou do arquivo de hoje. Só ``QImage``: serve fora da linha do
+    desenho. Uma peça ilegível derruba a camada para o arquivo de hoje."""
+    artes = _artes(nome, m)
+    argb = QImage.Format.Format_ARGB32_Premultiplied
+    if artes is None:
+        img = QImage(str(caminhos()[nome]))
+        return None if img.isNull() else img.convertToFormat(argb)
+
+    class Ruim(Exception):
+        pass
+
+    def abrir(a: pecas.Arte) -> QImage:
+        img = QImage(str(a.caminho))
+        if img.size() != QSize(*a.caixa[2:]):
+            raise Ruim(a.caminho)
+        return img.convertToFormat(argb)
+
+    try:
+        if nome == "ceu":
+            ceus = (*m.ceus, m.ceu) if m.ceus else (m.ceu,) * 3
+            de, para, t = h.ceu
+            out = abrir(ceus[de])
+            if m.ceus and t:
+                outro = abrir(ceus[para])
+                q = QPainter(out)
+                q.setOpacity(t / 16)
+                q.drawImage(0, 0, outro)
+                q.end()
+            return out
+        lanternas, caixas = {}, {}
+        imgs = [(a, abrir(a)) for a in artes if a is not None]
+        acesas = {a.peca.removeprefix("lanterna-").removesuffix("-acesa"): abrir(a) for a in m.acesas}
+    except Ruim as e:
+        log.warning("santuário: %s ilegível ou com outro tamanho: %s volta ao de hoje", e, nome)
+        return _compor(nome, pecas.PADRAO, h)
+    out = QImage(*REF, argb)
+    out.fill(Qt.GlobalColor.transparent)
+    q = QPainter(out)
+    if artes[0] is None:  # a placa do tema por cima das molduras de hoje
+        q.drawImage(0, 0, QImage(str(caminhos()[nome])).convertToFormat(argb))
+    for a, img in imgs:
+        q.drawImage(a.caixa[0], a.caixa[1], img)
+        if a.peca.startswith("lanterna-"):
+            n = a.peca.removeprefix("lanterna-")
+            lanternas[n], caixas[n] = img, a.caixa
+    q.end()
+    if nome == "ambiente" and m.luz:
+        luz.aplicar(out, h, m.luz, lanternas, acesas, caixas)
+    return out
+
+
+def _escalar(img: QImage, tamanho: QSize) -> QImage:
+    """``img`` no tamanho do dispositivo: vizinho mais próximo se a escala é inteira, suave se não é."""
+    if img.size() == tamanho:
+        return img
+    fator = tamanho.width() / img.width()
+    inteiro = fator >= 1 and fator.is_integer() and tamanho.height() == img.height() * fator
+    tm = Qt.TransformationMode
+    modo = tm.FastTransformation if inteiro else tm.SmoothTransformation
+    return img.scaled(tamanho, Qt.AspectRatioMode.IgnoreAspectRatio, modo)
+
+
+def imagens(nomes: tuple[str, ...], m: pecas.Montagem, tamanho: QSize, h: luz.Hora | None = None
+            ) -> dict[str, QImage]:
+    """As camadas ``nomes`` de ``m`` no dispositivo, sem tocar nos caches: a troca chama fora da linha do
+    desenho. O ambiente vem com a borda estendida; as molduras, com o papel de fora."""
+    out = {}
+    for nome in nomes:
+        img = _compor(nome, m, h or _hora)
+        if img is None:
+            continue
+        chave = _papel_chave() if nome == "molduras" else None
+        papel = _papel(chave) if chave else None
+        img = _escalar(_com_papel(img, papel) if papel else img, tamanho)
+        out[nome] = _com_borda(img, borda_ambiente(tamanho.width())) if nome == "ambiente" else img
+    return out
+
+
+def _recorte(img: QImage, x: int, y: int, tamanho: QSize) -> tuple[QImage, QRect]:
+    """``img`` (px QHD, canto em ``x, y``) no dispositivo, reamostrada como as camadas."""
+    if tamanho == QSize(*REF):
+        return img, QRect(x, y, img.width(), img.height())
+    tela = QImage(*REF, QImage.Format.Format_ARGB32_Premultiplied)
+    tela.fill(Qt.GlobalColor.transparent)
+    q = QPainter(tela)
+    q.drawImage(x, y, img)
+    q.end()
+    r = _no_disp_rect(x, y, img.width(), img.height(), tamanho)
+    return _escalar(tela, tamanho).copy(r), r
+
+
+def _no_disp_rect(x: int, y: int, w: int, h: int, tamanho: QSize) -> QRect:
+    f = tamanho.width() / REF[0]
+    x0, y0 = math.floor(x * f), math.floor(y * f)
+    r = QRect(x0, y0, math.ceil((x + w) * f) - x0, math.ceil((y + h) * f) - y0)
+    return r.intersected(QRect(0, 0, tamanho.width(), tamanho.height()))
+
+
+def frentes(m: pecas.Montagem, tamanho: QSize, ambiente: QImage | None = None, h: luz.Hora | None = None
+            ) -> dict[str, tuple[QImage, QRect]]:
+    """Os recortes do tema que cobrem a Condessa, pelo arquivo que substituem (``frente-cima.png``,
+    ``braseiro.png``, ``braseiro-frente.png``): (imagem, retângulo no dispositivo). Vazio no padrão.
+    ``ambiente``: a camada já pronta (com a borda), para não montar de novo."""
+    if m.pilha is None and m.braseiro is None:
+        return {}
+    h = h or _hora
+    key = (chave_tema("ambiente", m, h), m.braseiro, tamanho.width(), tamanho.height())
+    if key in _FRENTES:
+        return _FRENTES[key]
+    out = {}
+    if m.pilha is not None:
+        ambiente = ambiente or imagens(("ambiente",), m, tamanho, h).get("ambiente")
+        if ambiente is not None:
+            r = _no_disp_rect(*sp.FRENTE_CIMA_XY, *sp.FRENTE_CIMA_TAM, tamanho)
+            out["frente-cima.png"] = (ambiente.copy(r.translated(borda_ambiente(tamanho.width()), 0)), r)
+    if m.braseiro is not None:
+        img = QImage(str(m.braseiro.caminho)).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        x, y, w, alt = m.braseiro.caixa
+        if img.size() == QSize(w, alt):
+            if m.luz and h.veu[3]:
+                luz.escurecer(img, h.veu)
+            out["braseiro.png"] = _recorte(img, x, y, tamanho)
+            dy = sp.BRASEIRO_BORDA_Y - y
+            faixa = pecas.tamanho_png(SANTUARIO_DIR / "braseiro-frente.png")  # a mesma altura da de hoje
+            if faixa is not None:
+                out["braseiro-frente.png"] = _recorte(img.copy(0, dy, w, faixa[1]), x, y + dy, tamanho)
+    _FRENTES.clear()  # só a atual
+    _FRENTES[key] = out
+    return out
 
 
 def _original(path: Path) -> QImage | None:
@@ -164,22 +357,20 @@ def _com_borda(img: QImage, b: int) -> QImage:
 def no_dispositivo(nome: str, tamanho: QSize) -> QPixmap | None:
     """A camada ``nome`` ("ceu", "ambiente", "molduras") reamostrada para ``tamanho`` (pixels do
     dispositivo). Memorizada por nome e tamanho (e, nas molduras, pelo papel de fora)."""
-    base = _original(caminhos()[nome])
-    if base is None:
-        return None
+    obra = _EM_TROCA.get(nome) if nome != "ambiente" else None
+    if obra is not None and obra.size() == tamanho:
+        return obra
     chave = _papel_chave() if nome == "molduras" else None
-    key = (nome, tamanho.width(), tamanho.height(), chave)
+    tema = chave_tema(nome, _montagem, _hora)
+    key = (nome, tamanho.width(), tamanho.height(), chave, tema)
     pm = _NO_DISP.get(key)
     if pm is None:
+        base = _original(caminhos()[nome]) if tema is None else _compor(nome, _montagem, _hora)
+        if base is None:
+            return None
         papel = _papel(chave) if chave else None
         img = _com_papel(base, papel) if papel else base
-        if img.size() != tamanho:
-            fator = tamanho.width() / img.width()
-            inteiro = fator >= 1 and fator.is_integer() and tamanho.height() == img.height() * fator
-            tm = Qt.TransformationMode
-            modo = tm.FastTransformation if inteiro else tm.SmoothTransformation
-            img = img.scaled(tamanho, Qt.AspectRatioMode.IgnoreAspectRatio, modo)
-        pm = QPixmap.fromImage(img)
+        pm = QPixmap.fromImage(_escalar(img, tamanho))
         for k in [k for k in _NO_DISP if k[0] == nome]:  # uma por camada: só o tamanho atual
             del _NO_DISP[k]
         _NO_DISP[key] = pm
@@ -190,7 +381,10 @@ def ambiente_estendido(tamanho: QSize) -> tuple[QPixmap | None, int]:
     """O ambiente no dispositivo com a borda estendida das laterais: (pixmap ``2·b`` px mais largo, ``b``).
     Só ele fica em cache (o ambiente sem borda sai do cache depois de usado)."""
     b = borda_ambiente(tamanho.width())
-    key = ("ambiente+borda", tamanho.width(), tamanho.height(), b)
+    obra = _EM_TROCA.get("ambiente")
+    if obra is not None and obra.size() == QSize(tamanho.width() + 2 * b, tamanho.height()):
+        return obra, b
+    key = ("ambiente+borda", tamanho.width(), tamanho.height(), b, chave_tema("ambiente", _montagem, _hora))
     pm = _NO_DISP.get(key)
     if pm is None:
         sem = no_dispositivo("ambiente", tamanho)

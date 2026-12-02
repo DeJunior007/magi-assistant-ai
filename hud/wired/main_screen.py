@@ -734,6 +734,10 @@ class Screen:
         """Variante da camada estática (as duas ficam em cache: alternar não refaz o fundo)."""
         return ()
 
+    def static_hora(self) -> tuple:
+        """O que, na hora do dia, muda a camada estática (a chave dela)."""
+        return self.sky.key
+
     def set_time(self, now: datetime) -> None:
         """Dia e noite: paleta do céu para ``now`` (o fundo em cache muda junto, a cada 5 min).
         Chamado a cada pintura: só recalcula quando muda o degrau de ``sky.STEP_MIN`` minutos."""
@@ -758,7 +762,7 @@ class Screen:
         self.mascot.set_level(snap.mouth_level)
 
     def static_pixmap(self, size: QSize) -> QPixmap:
-        key = (size.width(), size.height(), self.sky.key)
+        key = (size.width(), size.height(), self.static_hora())
         if self._static is None or self._static[0] != key:
             self._static = (key, {})
             self._keys.clear()
@@ -815,7 +819,7 @@ class Screen:
         size = size or QSize(round(W), round(H))
         s = self.scale(size)
         self.set_time(now)
-        if self._static is None or self._static[0] != (size.width(), size.height(), self.sky.key):
+        if self._static is None or self._static[0] != (size.width(), size.height(), self.static_hora()):
             return [QRect(0, 0, size.width(), size.height())]
         out = []
         for name, rects in self.groups().items():

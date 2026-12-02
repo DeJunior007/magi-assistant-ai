@@ -1,7 +1,7 @@
 # Design — Santuário em peças
 
-Implementa [requirements.md](requirements.md). **PROPOSTA de 2026-12-02, não aprovada**
-([pedido](APROVACAO-2026-12-02.md)): se o Pedro aprovar, o §12 vale por cima do resto e os §6 e §7 (recortes e
+Implementa [requirements.md](requirements.md). **Mudado em 2026-12-02**
+([pedido e aprovações](APROVACAO-2026-12-02.md)): o §12 vale por cima do resto e os §6 e §7 (recortes e
 remendos) ficam só como registro. Coordenadas em **px QHD** (2560×1440, o DP-1). Números com ≈ são da prévia de
 2026-11-29 e são medidos na **E0**. O ambiente **não tem grade de célula**: os traços têm 2–3 px e as
 bordas só são coerentes em 1 px QHD, então tudo aqui é 1:1 em QHD, como o `frente-cima.png` e o braseiro.
@@ -283,7 +283,7 @@ commit e sem uso** (nada o importa) até a C1 voltar. Quando voltar, a C1 troca 
 - **Trabalho de AI Studio.** São umas 20 máscaras (A1) e uns 12 fundos (A2), e cada uma é uma conversa. Dá
   para agrupar as peças vizinhas que não se tocam num recorte só, e as das aberturas quase não pedem nada.
 
-## 12. Três camadas, peças geradas e troca animada (PROPOSTA de 2026-12-02, não aprovada)
+## 12. Três camadas, peças geradas e troca animada (D5, D10, D11 e D24 aprovadas em 2026-12-02)
 
 ### 12.1 Camadas e arquivos
 
@@ -318,10 +318,36 @@ conferência relativa do §4 (silhueta travada ou IoU, âncoras, cobertura, luz)
 ### 12.4 Troca animada
 
 1. Um `threading.Thread` lê e monta as imagens do tema novo no tamanho da tela (`QImage`).
-2. A linha do desenho só converte em `QPixmap` e troca **blocos** de 40 px QHD, em colunas da esquerda para a
-   direita com um sorteio fixo na borda. Só as camadas que mudaram trocam. A frente de cima troca junto.
-3. Os blocos recém-trocados ficam acesos por alguns passos. No fim vem o "tcham": um brilho curto e estrelas de
-   pixel.
-4. Cada passo repinta só a faixa que mudou.
+2. A linha do desenho só converte em `QPixmap` e troca **blocos** de 40 px QHD, em anéis a partir do peito dela (a
+   `origem`), com um sorteio fixo na borda. Só as camadas que mudaram trocam. A frente de cima troca junto.
+3. Começa com estrelas em volta dela. Os blocos recém-trocados ficam acesos por alguns passos. No fim vem o "tcham": um
+   clarão curto e estrelas de pixel.
+4. Cada passo repinta só o quadrado que mudou. Medido em QHD, com o tema sintético (45 passos de 50 ms): pior quadro
+   ≈ 30 a 38 ms, média ≈ 14 ms; a carga (≈ 0,25 s) é em outra thread e prende o desenho no máximo 0,1 ms. A tela inteira
+   parada custa 10–12 ms.
 
-O gatilho é o `config.toml` salvo (D11) ou `TelaSantuario.trocar_tema(cfg)`.
+O gatilho é a escolha gravada: `santuario_pecas.gravar_escolha(camada, tema)` escreve
+`~/.local/state/magi/santuario-temas.json` (`{"fundo": …, "cenario": …, "graficos": …}`) e o HUD aberto olha o arquivo a cada
+2 s. Ordem de quem vale: `MAGI_SANTUARIO_TEMA` → escolha gravada → `config.toml` → `base`.
+
+### 12.5 Luz e hora (`santuario_luz.py`)
+
+- Só para tema que traz a luz: os três céus no fundo (`ceu-dia`, `ceu-tarde`, `ceu`) e `luz = "#rrggbb"` no `tema.toml` do
+  cenário. No tema padrão nada muda, e o fundo em cache deixou de depender da hora (eram 57 repinturas inúteis por dia;
+  agora só os vivos repintam).
+- `hora_em(now)`: mistura de dois céus em 16 avos, véu do cenário, véu dela e 6 níveis de lanterna (0–8), uma a uma.
+- O véu e as lanternas formam um mapa de luz que **multiplica** o cenário, recortado pelo alfa (não vaza para o vão); um
+  brilho fraco por cima. A chama treme em 3 degraus, 4/s, só na caixa do vidro.
+- Ela, os pets e os itens são pintados numa camada que recebe o mesmo mapa, com o véu dela. O fogo, as pétalas e os
+  vagalumes pintam direto.
+- Um degrau de hora é montado em outra thread e entra de uma vez (≈ 20 ms). Um salto grande vem com a magia.
+
+### 12.6 Pedir à Condessa (só especificado; magi-core não foi tocado)
+
+- **Entrada:** uma ferramenta nova em `magi/agent/tools/` (como `tv.py`), `santuario_tema(camada, tema)`, com `camada` em `fundo|cenario|graficos`. Ela
+  grava o mesmo `santuario-temas.json` (troca atômica: arquivo temporário + `os.replace`, mantendo as outras camadas). O HUD
+  faz o resto, com a magia. Não precisa de socket nem de evento.
+- **Quais temas existem:** as pastas com `tema.toml` em `~/.local/share/magi/santuario/temas/` e em
+  `hud/images/santuario/temas/`, mais `base` ("o de sempre"). Nome que não existe: ela diz os que há.
+- **Com o HUD fechado** a escolha fica gravada, e a fala dela diz que vale quando abrir.
+- **Para o turno dela:** a fala antes de gravar; a magia começa até 2 s depois.
