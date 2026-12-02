@@ -47,3 +47,22 @@ Vale só para os **temas**. Animação da troca, chaves de config e as outras D*
 - **Gráficos:** metal com neon, madeira e latão, vidro fosco, "muito bem pensado".
 - **Objetos:** pode mudar tudo, **menos o que prejudica as animações da Condessa**, para não refazê-las.
 - **Vida:** todo cenário "muito bem animado"; hoje as luzes estão "por fora" e dia e noite "não está tendo".
+
+## Enfeites por jogo e luz (2026-12-02, noite)
+
+Regra dele para todos: usar **elementos que existem de verdade em cada jogo**, não só o tema.
+
+- **Pokémon:** 6 bandeiras da equipe, Snorlax, Gimmighoul, Torre Prisma e Tera Raid. O líder no corrimão **ainda não
+  está aprovado**: ele pediu um exemplo para ver antes. Ler o save, só leitura: sim. Desenhos: direto da PokeAPI, só os da
+  equipe, uma vez cada (D20).
+- **The Witcher 3:** quadro de avisos, Carpeado, Naglfar, troféus, Gwent e Lugar de Poder.
+- **Red Dead Redemption 2:** cartaz, trem e balão, varal e Bisão Branco. **Sem** o Homem Estranho.
+- **Sonserina:** Lula Gigante, Demiguise, ampulheta e Chama de Flu.
+- **LEGO:** estandarte, Gonk, moedinhas e minikits, True Jedi e Bloco Vermelho.
+- **Cyberpunk 2077:** netrunner, braindance, AV do Trauma Team, bar Afterlife, Nibbles, Delamain e bandeira ou pôster da
+  Samurai.
+- **Surpresas (momentos raros):** sim, depois dos enfeites.
+- **Luz:** peças geradas apagadas, com a luz presa a cada lâmpada, em todos os temas; três céus; a Condessa escurece de
+  leve à noite.
+- **Troca de tema:** magia saindo da Condessa, com tcham. Pelo menu da bandeja e pedindo a ela.
+- **Ordem:** ruína, bandeiras, temas.
