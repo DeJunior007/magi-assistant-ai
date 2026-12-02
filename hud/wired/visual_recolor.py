@@ -19,7 +19,7 @@ script de referência as **máscaras por posição** (``mascaras``): olho (caixa
 casaco (verde e o que ele envolve: acabamento, emblema), gema do broche e o cabelo (componentes grandes de
 tom de cabelo e o que encosta neles; botas, contorno do Pochita e brinco não são cabelo). O resultado é o
 mesmo do script de referência, pixel a pixel (conferido nas 4 vistas). O medalhão do Witcher é arte e fica
-fora do repo (W2). A ``rebecca`` passa ainda pelo ``visual_limpeza`` (chave ``limpeza``).
+fora do repo (W2). A ``rebecca`` passa ainda pelo ``visual_olho`` e pelo ``visual_limpeza``.
 """
 from __future__ import annotations
 
@@ -61,9 +61,8 @@ IRIS_VERMELHA = ("b3262e", "b43c53", "d2566f")   # a íris entreaberta (sem as s
 OLHO_BRANCO = ("e8e8cc", "fbf7ee")    # o branco do olho
 OLHO_MAX = 60                         # px: o olho entreaberto é pequeno
 ZONAS = ("gema", "emblema", "acabamento")
-RAMPAS = (*FONTE, *ZONAS, "olho_detalhe", "luvas", "limpeza")
-PUPILA = {"rebecca": "2a0016", "witcher": "1a0c00"}
-ANEL = "dff8ff"                       # mira cibernética clara da Rebecca
+RAMPAS = (*FONTE, *ZONAS, "olho_detalhe", "olho_disco", "olho_pupila", "luvas", "limpeza")
+PUPILA = {"witcher": "1a0c00"}
 
 # rampas novas (mesmo número de tons e mesma ordem); ausente = fica como está
 VISUAIS: dict[str, dict[str, list[str]]] = {
@@ -92,11 +91,13 @@ VISUAIS: dict[str, dict[str, list[str]]] = {
         "dourado": ["b8336f", "d24f8a", "e86ea6", "ff9cc6"],
         "rubi": ["e0206f", "ff4f97"],
         "contorno": ["060a1c"],
-        "olho": ["3c0626", "5a0a30", "7a0f3e", "d01f55", "ff5a8e", "ff8fb6", "ffe2ef"],
+        # olho D da P/142 (2026-12-02): íris vermelha, disco dourado e pupila (``visual_olho``)
+        "olho": ["52202c", "360a12", "4a0e16", "8c2224", "c2423a", "dc6850", "ffc09c"],
+        "olho_disco": ["74381e", "4e1a10", "5e2212", "a8581e", "d8923a", "eebc62", "ffe4ac"],
+        "olho_pupila": ["2c060c", "26040a", "2c060c", "4a1010", "6c2412", "a85424", "ffc09c"],
         "acabamento": ["4f8a1c", "7cc22e", "a6ec44", "d2ff7a"],
         "emblema": ["a8285e", "d8407e", "f06fa4", "ffb2d2"],
         "gema": ["1a0010", "2a0018", "7a0a3a", "a50f4c", "ff3d8b", "ffa0c8"],
-        "olho_detalhe": "anel",
         "limpeza": True,               # as manchas (barra, broche, xícara…): ``visual_limpeza``
     },
 }
@@ -400,7 +401,7 @@ def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
 
 
 def _detalhe_olho(out: np.ndarray, olho: np.ndarray, modo: str, nome: str) -> None:
-    """1–2 px por olho: pupila vertical (bruxo) ou pupila com anel claro (Rebecca), no meio da íris."""
+    """A pupila vertical do bruxo, no meio da íris."""
     pup = (*_h(PUPILA[nome]), 255)
     for ys, xs in _componentes(olho):
         if len(ys) < 6:
@@ -411,12 +412,6 @@ def _detalhe_olho(out: np.ndarray, olho: np.ndarray, modo: str, nome: str) -> No
             for y in range(cy - 2, cy + 2):
                 if olho[y, cx]:
                     out[y, cx] = pup
-        elif modo == "anel":
-            if olho[cy, cx]:
-                out[cy, cx] = pup
-            for x in (cx - 1, cx + 1):
-                if olho[cy, x]:
-                    out[cy, x] = (*_h(ANEL), 255)
 
 
 def mascara_casaco(a: np.ndarray, idx: np.ndarray | None = None, cores=None) -> np.ndarray:
@@ -537,7 +532,7 @@ def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str]) -> np.ndarray:
 def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarray:
     """``a`` RGBA (H, W, 4) → cópia com as rampas do ``visual`` aplicadas por material e por zona (mesma
     ordem do script de referência: zonas do casaco, olho, rampas por família; ausente = fica como está).
-    ``nome`` (``witcher``, ``rebecca``) escolhe a cor da pupila do ``olho_detalhe``."""
+    ``nome`` (``witcher``) escolhe a cor da pupila do ``olho_detalhe``."""
     ruins = [k for k in visual if k not in RAMPAS]
     if ruins:
         raise ValueError(f"rampas desconhecidas: {ruins}")
@@ -599,6 +594,9 @@ def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarra
         out[sel, :3] = _h(v[rampa][na_rampa(c, FONTE[rampa])])
     if v.get("olho_detalhe") and nome in PUPILA:
         _detalhe_olho(out, m["olho"], v["olho_detalhe"], nome)
+    if "olho_disco" in v:
+        from . import visual_olho
+        visual_olho.pintar(a, out, idx, cores, m, v)
     if "luvas" in v:
         luvas(a, out, v["luvas"])
     if v.get("limpeza"):
