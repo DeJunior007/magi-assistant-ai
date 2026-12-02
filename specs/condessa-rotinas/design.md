@@ -1,6 +1,7 @@
 # Design — Rotinas da Condessa
 
-Implementa [requirements.md](requirements.md) pelas recomendações das D*; onde a aprovação divergir, vale ela.
+Implementa [requirements.md](requirements.md) com as decisões de [APROVACAO-2026-12-02.md](APROVACAO-2026-12-02.md),
+que vale sobre este arquivo onde divergir.
 Coordenadas em **px QHD** (2560×1440), salvo indicação. As linhas citadas são as do commit `a8f2c32`.
 "Medido" quer dizer conferido para este SDD; "estimado" é conta.
 
@@ -62,8 +63,8 @@ cenário (quiosque) → pets e assento "atras" → ela (corpo, mãos) → assent
 - A mão sobre o teclado sai de graça: ela é pintada depois do quiosque. **Não é preciso recortar o quiosque.**
   Com o `santuario-pecas` nada muda: a peça 23 (`quiosque`) também fica atrás dela.
 - A L2 pinta a tela na camada "frente" (antes dela). O brilho lilás não passa por cima do cabelo.
-- A pose (b) tem uma perna entre o banco e a coluna. Ela faz parte do corpo, então o assento fica todo atrás; só
-  um encosto vai no "frente".
+- A pose (b) tem uma perna entre o banco e a coluna. Ela faz parte do corpo, então o tampo e os pés do assento ficam
+  atrás; o **encosto de gato** (D1) vai no "frente", por cima do cabelo e das peças de costas dos acessórios.
 - A caneca no PC: na mão, faz parte do quadro. Pousada na mesa, é um elemento pequeno que surge com a magia
   antes da ação e some depois dela.
 
@@ -103,8 +104,8 @@ piso se confundem. Por isso a vassoura é em 1470, e não na casa (1450).
 | lanternas | acendem entre 18h15 e 19h15 (L1 do `santuario-vivo`, não feita) e ela dorme às 20h | janela 18h15–19h15; depende da L1 |
 | pétalas varridas | pousam por sorteio, fora das vagas ocupadas (P1, feita) | a vassoura só dissolve as que já estão na faixa dela |
 
-**Fato que fica:** com a noite de 20h às 6h (`condessa_estado.NOITE`), as ações só aparecem de 6h a 20h. Quem joga
-à noite continua vendo a fogueira. É a decisão do Pedro; fica anotado para ele não estranhar.
+**A noite:** ela dorme das 20h às 6h (`condessa_estado.NOITE`). Com jogo aberto, acorda às vezes (§3.8). Sem jogo,
+quem olha à noite vê a fogueira, como hoje.
 
 ## 3. O motor
 
@@ -127,7 +128,7 @@ hud/tools/rotinas_check.py             prévias: GIF por ação no quarto, conta
 @dataclass(frozen=True)
 class Acao:
     nome: str            # "teclar", "cafe"…
-    poses: frozenset     # em quais poses ela existe (a tabela do §4)
+    poses: frozenset     # em quais poses ela existe (no PC, as três: D3)
     peso: Callable       # (humor, hora) → peso (D7)
     passos: Callable     # (rng, pose) → passos que saem do repouso da pose e voltam a ele
 ```
@@ -136,7 +137,7 @@ Uma visita ao PC é: `ir teclado` → entrar na pose → 2 a 4 ações sem repet
 casa`. A primeira é sempre `teclar`. Cada começo de ação reinicia o relógio de 60–180 s (R1); se a ação for mais
 curta, ela espera no repouso da pose, respirando e olhando a tela.
 
-`ROTINA_S` passa a (60, 180) e conta do **começo**. Depois de uma conversa, `VOLTAR_S` (20–45 s) continua. Os
+No santuário vale `RITMO_S` (60, 180), contado do **começo**; a tela `"pixel"` fica com `ROTINA_S` (R15). Depois de uma conversa, `VOLTAR_S` (20–45 s) continua. Os
 gestos ociosos (`GESTO_ROTINAS_S`) só saem em casa.
 
 **Digitar (I3)** não tem loop longo: `teclar` é uma lista de rajadas sorteadas, em que cada rajada é um número de
@@ -150,7 +151,7 @@ Ela chega andando para a direita e o `parar~` termina no idle de frente. Daí:
 ```
 idle 7 → frente, olhos fechados → [espelho] virada fechada → virada → PERFIL ─┬→ repouso (c)
                                                                               └→ 3/4 DE COSTAS → repouso (a)
-repouso (a) → banco surge (≈ 1 s) → sentar → repouso (b)
+repouso (a) → banco surge (2–3 s) → sentar → repouso (b)
 ```
 
 São os quadros do `virar-costas` (`costas2`, 0 a 7) **espelhados**, com a troca de lado atrás dos olhos fechados,
@@ -181,7 +182,8 @@ $MAGI_ACESSORIOS_DIR/<id>/assento/{…}                                         
 `assento.json`: `pivo` (centro do tampo), `altura` e `apoio_dos_pes`. **Contrato:** tampo a **65 px** do chão e
 ≈ 59 px de largura (medido no quadrante 3). Todo assento é desenhado para essa altura, e assim a pose sentada é
 uma só. O assento não pode estar no quadro do corpo: o recolor trocaria a madeira e o couro, que têm tons da
-pele e da bota. A magia é a `acessorio_magia`, com a entrada encurtada.
+pele e da bota. A magia é a `acessorio_magia`, com a
+entrada de 2 a 3 s e o "tcham" (D2); o encosto surge junto, antes de ela sentar, e some depois de ela levantar.
 
 ### 3.6 Tela do quiosque (L2 do `santuario-vivo`)
 
@@ -212,43 +214,56 @@ as reações da I4. A L2 pode ser feita antes: com a folha antiga, `costas2:digi
 - **Pochita / Pokébola** (`visual_pokebola.py`): ele aparece no perfil (c); no grid saiu como um borrão dourado.
   O corpo vem do `perfil()`, que já o tem certo.
 
+### 3.8 A noite com jogo aberto (R3)
+
+- **Quem decide:** `rotinas_vida.Vigilia` (sem Qt; rng e relógio injetados), dentro do diretor. Conta 25–45 min de
+  sono com jogo aberto, acorda, sorteia a duração (4–8 min) e uma ou duas ações, e manda dormir.
+- **Acordar e dormir** são a saída e a entrada da `_rotina_noite`: `noite_dormir` fica falso na vigília. O
+  `fogueira:acordar` já tem o espreguiçar, e por isso **com jogo aberto ela dorme sentada**. Se o jogo abrir com ela
+  deitada, ela se ergue e boceja em pé. A volta usa a rotina da noite com as esperas curtas.
+- **Sinal de jogo:** `WiredUI.set_jogo` (o dos acessórios) → `acessorio_regra.jogos_do_estado`, com o `Debounce`
+  deles (5 s para entrar, 2,5 s para sair). O diretor só lê `diretor.jogo()`.
+- **Estado comum:** na vigília o `condessa_estado` publica `acordada`; o overlay e o Modo Discreto acompanham.
+- **Placa:** com o estado em sono e ela ainda acordada no palco (digitando, andando, sentando), a tela recebe
+  `acordada`. DORMINDO só com o loop de sono.
+- **Jogo fechado** ou **6h** com ela acordada: no primeiro caso a ação acaba no repouso e ela volta; no segundo, o dia
+  começa.
+
 ## 4. Arte e quadros
 
-### 4.1 Onda 1: 24 poses de origem em 6 folhas 2×2 (2K)
+### 4.1 Onda 1: 40 poses de origem em 10 folhas 2×2 (2K)
+
+Todas as ações nas três poses (D3). Cada pose usa três folhas iguais em conteúdo; a décima cobre o que sobra.
 
 | folha | pose | as quatro células | vira |
 |---|---|---|---|
-| F1 | (a) | mão 1 no teclado · mão 2 · Enter (braço alto) · inclinada para a tela | teclar, Enter, ler |
-| F2 | (a) | coça a cabeça · punho a meio · punho no alto · relaxada, mão na mesa | coçar, comemorar, repouso |
-| F3 | (c) | mão na borda · teclando · Enter · mão no queixo | repouso, teclar, pensar |
-| F4 | (c) | pega a caneca · gole · ombros sobem · bufa | café, bufar |
-| F5 | (b) | agachando · sentando · sentada, repouso · teclando | sentar e levantar, repouso, teclar |
-| F6 | (b) | queixo na mão · espreguiça a meio · braços no alto · largada, bufando | pensar, espreguiçar, bufar |
+| F1 · F4 · F7 | (a) · (c) · (b) | mão 1 no teclado (repouso) · mão 2 · Enter (braço alto) · inclinada para a tela | repouso, teclar, Enter, ler |
+| F2 · F5 · F8 | (a) · (c) · (b) | mão no queixo · coça a cabeça · braços a meio · punho no alto | pensar, coçar, comemorar |
+| F3 · F6 · F9 | (a) · (c) · (b) | espreguiça, braços no alto · bufa · pega a caneca · gole | espreguiçar, bufar, café |
+| F10 | (b), (a), (c) | agachando · sentando · ombros sobem em (a) · ombros sobem em (c) | sentar e levantar, meio do bufar |
 
-As F5 e F6 são pedidas **com um banco liso**, na altura do contrato, que é apagado na limpeza. Conte ≈ 2 tentativas
-por folha: 12 gerações.
-
-| ação (onda 1) | (a) em pé 3/4 | (b) sentada | (c) perfil |
-|---|---|---|---|
-| teclar e Enter | sim | sim | sim |
-| ler, pensar | inclina, coça a cabeça | queixo na mão | mão no queixo |
-| comemorar / bufar | comemora | bufa, largada | bufa |
-| espreguiçar / café | — | espreguiça | café |
+A célula "braços a meio" serve ao comemorar e ao espreguiçar. As da pose (b) são pedidas **com um banco liso**, na
+altura do contrato, que é apagado na limpeza. Conte ≈ 2 tentativas por folha: 20 gerações. Em (a) o rosto mal
+aparece: queixo, gole e bufar se leem pelo ombro, pelo cotovelo e pela cabeça, e é ali que a folha mais pode falhar.
 
 Quadros estimados (total / distintos), pela média das folhas de hoje:
 
-| parte | (a) `pc34` | (b) `pcsentada` | (c) `pcperfil` |
+| parte | (a) `pc34` | (c) `pcperfil` | (b) `pcsentada` |
 |---|---|---|---|
-| entrar / sair da pose | 8/8 + 8/4 | 12/10 + 10/3 | 7/5 + 7/3 |
-| repouso (3 s, respira; o perfil pisca) | 8/7 | 8/7 | 12/10 |
-| teclar (começar, loop, parar) | 26/12 | 26/11 | 26/12 |
+| entrar e sair da pose | 16/12 | 14/8 | 22/13 |
+| repouso (3 s, respira; o perfil pisca) | 8/7 | 12/10 | 8/7 |
+| teclar (começar, loop, parar) | 26/12 | 26/12 | 26/11 |
 | Enter | 8/5 | 8/4 | 8/4 |
-| ler, pensar | 34/19 (duas ações) | 18/9 | 18/9 |
-| comemorar / bufar | 16/10 | 14/8 | 16/9 |
-| espreguiçar / café | — | 22/12 | 28/15 |
-| **total** | **108 / 65** | **118 / 64** | **122 / 67** |
+| ler, inclinada | 18/10 | 18/10 | 18/10 |
+| mão no queixo | 18/9 | 18/9 | 18/9 |
+| coçar a cabeça | 16/9 | 16/9 | 16/9 |
+| comemorar | 16/10 | 16/10 | 16/10 |
+| bufar | 16/9 | 16/9 | 14/8 |
+| espreguiçar | 22/12 | 22/12 | 22/12 |
+| café | 28/15 | 28/15 | 28/15 |
+| **total** | **192 / 110** | **194 / 108** | **196 / 108** |
 
-**Onda 1: ≈ 348 quadros, ≈ 196 distintos.**
+**Onda 1: ≈ 582 quadros, ≈ 326 distintos** (a proposta de 24 poses dava 348 e 196).
 
 ### 4.2 Onda 2: 20 poses de origem em 5 folhas
 
@@ -272,9 +287,9 @@ Medido hoje: 1635 quadros montados, **814 distintos**, 9,9 MB comprimidos na mem
 | | distintos | memória | carga do HUD | repo (PNG) |
 |---|---|---|---|---|
 | hoje | 814 | 9,9 MB | 1,7 s | ≈ 2,5 MB |
-| + onda 1 | ≈ 196 | + 2,4 MB | + 0,4 s | + 0,7 MB |
+| + onda 1 | ≈ 326 | + 4,0 MB | + 0,7 s | + 1,1 MB |
 | + onda 2 | ≈ 149 | + 1,8 MB | + 0,3 s | + 0,5 MB |
-| **as duas** | **≈ 1160** | **≈ 14 MB** | **≈ 2,4 s** | **≈ 3,7 MB** |
+| **as duas** | **≈ 1290** | **≈ 16 MB** | **≈ 2,7 s** | **≈ 4,1 MB** |
 
 - **Quadros decodificados:** o teto continua `CACHE_QUADROS` = 48 (≈ 8 MB). Uma ação usa até 20 distintos.
 - **Pintura:** teclar repinta ≈ 10×/s, só o retângulo dela, como o `digitando` de hoje. No repouso, ≈ 3×/s.
@@ -295,7 +310,7 @@ Medido hoje: 1635 quadros montados, **814 distintos**, 9,9 MB comprimidos na mem
 
 ## 6. Testes
 
-- **Sem Qt:** 8 h de dia com rng fixo: intervalos da R1, nenhuma repetição (R2), nada de dia à noite (R3), fim no
+- **Sem Qt:** 8 h de dia com rng fixo: intervalos da R1, nenhuma repetição (R2); noites com e sem jogo (R3); fim no
   cochilo (R7), sorteio que encolhe sem folha ou sem pet (R13, R14).
 - **Encaixe:** cada ação começa e termina no quadro do repouso, pixel a pixel.
 - **Interrupção:** em cada quadro de cada ação, um pedido de fala leva ao idle em ≤ 3,0 s (R6).
