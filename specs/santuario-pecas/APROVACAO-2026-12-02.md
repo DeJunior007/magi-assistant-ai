@@ -52,8 +52,9 @@ Vale só para os **temas**. Animação da troca, chaves de config e as outras D*
 
 Regra dele para todos: usar **elementos que existem de verdade em cada jogo**, não só o tema.
 
-- **Pokémon:** 6 bandeiras da equipe, Snorlax, Gimmighoul, Torre Prisma e Tera Raid. O líder no corrimão **ainda não
-  está aprovado**: ele pediu um exemplo para ver antes. Ler o save, só leitura: sim. Desenhos: direto da PokeAPI, só os da
+- **Pokémon:** 6 bandeiras da equipe, Snorlax, Gimmighoul, Torre Prisma e Tera Raid. O líder no corrimão foi
+  **aprovado** depois de ele ver o exemplo: **pixel animado**; depois da geração 5, o 3D animado e, sem animação, o
+  parado em 3D. Sai da bola com clarão e pulinho; na troca, o antigo volta para a bola. Ler o save, só leitura: sim. Desenhos: direto da PokeAPI, só os da
   equipe, uma vez cada (D20).
 - **The Witcher 3:** quadro de avisos, Carpeado, Naglfar, troféus, Gwent e Lugar de Poder.
 - **Red Dead Redemption 2:** cartaz, trem e balão, varal e Bisão Branco. **Sem** o Homem Estranho.
@@ -66,3 +67,18 @@ Regra dele para todos: usar **elementos que existem de verdade em cada jogo**, n
   leve à noite.
 - **Troca de tema:** magia saindo da Condessa, com tcham. Pelo menu da bandeja e pedindo a ela.
 - **Ordem:** ruína, bandeiras, temas.
+
+## Código das três camadas: retomado (2026-12-02, noite)
+
+Aprovadas por perguntas, pelo orquestrador:
+
+- **D5:** as três camadas têm tema próprio.
+- **D10:** a troca é a magia da Condessa: sai dela, espalha-se em blocos de pixel e termina com tcham.
+- **D11:** menu na bandeja (uma entrada por camada) e pedir à Condessa. Ele **não** marcou o arquivo de configuração: a
+  escolha só fica gravada.
+- **D24:** sim, em todos, inclusive a ruína: peças apagadas, luz presa a cada lâmpada, três céus por fundo, ela
+  escurecendo de leve à noite.
+- **D28:** ruína em peças com luz de verdade → bandeiras do Pokémon → futurista e os outros.
+
+**Não perguntadas (seguimos a recomendação; ele pode mudar):** D8, D9, D12, D14, D15, D16, D25, D26 e D27. A D13 ficou
+coberta pela D24 (três céus). O padrão continua o quarto de hoje até ele ver a pilha nova no monitor (D15).

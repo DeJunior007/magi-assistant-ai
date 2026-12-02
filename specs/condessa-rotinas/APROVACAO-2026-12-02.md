@@ -52,3 +52,8 @@ ou acordasse talvez". Entre as três regras propostas, escolheu **"Só acorda à
 - **Sentada v2 (`V/24` a `V/26`):** ainda "terrivelmente longe das refs". Em teste: redução fiel (`V/27`).
 - **Lobo:** o andar de 8 fases (`pets/34`) é o caminho; corrigir a fase 7, pôr o balanço do corpo e fazer a gata
   pelo mesmo método.
+
+## Sentada: redução escolhida (2026-12-02, noite)
+
+Na prévia V/27 ele escolheu a **C (grade nativa + EPX)**. Linhas e dedos que ela deforma são retocados copiando da célula
+aprovada. Nada instalado: o retoque e o GIF no quarto (V/28 e V/29) ainda vão para ele aprovar.
