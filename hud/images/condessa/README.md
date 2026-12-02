@@ -19,7 +19,7 @@ copiada em 2026-11-09 para o HUD não depender de um caminho fora do repositóri
 
 SHA-256 das cópias:
 
-    228936a8947d4a944fbfef613fbcb470cc3ba7cecee32636dc575a7867b8fcd7  condessa-sheet.png
+    7c788c40f93b382e5a05a1cd411046b3aa31b128597c13c664bed3f7d7a23165  condessa-sheet.png
     9b4582e695f5e9ea9eb1f833e666ad2214082e081781b9cd30ae58f64b6b04b7  condessa-sheet.json
     f900e683dc9d96b92c9b480b45fe64224b9a9abb0193391788602a66f7243c0c  condessa-bocas.json
     e43b62e0857070c632987011ef5ab4a4c714f253ad46120fc82ff94c5b5276d3  condessa-bocas.png

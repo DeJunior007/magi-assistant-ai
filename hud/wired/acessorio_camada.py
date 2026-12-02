@@ -22,6 +22,11 @@
   ou sem tocar na peça, a imagem é a mesma de antes. O brinco de papel (``ofuda``) fica na frente das peças do
   pescoço; os punhos erguidos (``maos``) na frente das da cabeça; os ``simbolos`` (pontinhos, "z") na frente de
   todas.
+- **Corte do braço** (``cortar``): em volta do braço a peça ganha contorno escuro de 1 px e 1 px de sombra (o desenho
+  do braço não muda). O pedaço que o braço separou do resto, o fiapo e a sobra pequena somem. As ``pontas`` do
+  cachecol (polígonos na vista) somem **inteiras** quando o braço cobre ``PONTA_MAX`` delas em algum quadro do
+  ``trecho`` (quadros seguidos da folha com braço na frente, mesma vista), no trecho todo: nada pisca nem sobra em
+  tiras.
 - **Sono:** nas tags ``dormindo*`` vale a variante ``dormindo``; com ``"transicoes": true`` nela (ou ``alto``), vale
   também em ``Ancora.sono``: no ``virar-dormindo`` e nas pontas de olhos fechados do ``adormecer*`` e do
   ``acordar``. Com ``"alto": [dx, dy]`` nela, a peça **desce**
@@ -39,7 +44,8 @@
      "pescoco": {"frente": {"pivo": [..], "z": "frente"}}}             # segunda peça (lenço), opcional
 
 Cada vista: ``png`` (padrão ``<vista>.png``; na segunda peça, ``<ponto>-<vista>.png``),
-``img`` = [x, y, w, h] opcional (recorte do png), ``pivo`` = o ponto da peça que cai na âncora (px da
+``img`` = [x, y, w, h] opcional (recorte do png), ``pontas`` = [{"poligono": [[x, y], ...], "max": 0.35}] opcional
+(px da peça; o que some inteiro atrás do braço), ``pivo`` = o ponto da peça que cai na âncora (px da
 peça), ``z`` = ``frente`` (padrão) ou ``atras``, ``dormindo`` = a variante dos quadros de sono (D5).
 Uma vista sem peça esconde o acessório nela (o D4 pede ``costas`` em todos, mas a falta não quebra).
 """
@@ -54,10 +60,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QImage, QPainter, QTransform
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPolygon, QTransform
 
 from .folhas import VAZIO, QuadroM, espelhar
+from .visual_recolor import _trechos
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +80,20 @@ INCLINA_ARTE = {"deitada": -45}
 #: vista sem arte → a que a substitui, girada (RQ1: o boné deitada; o medalhão já some dormindo)
 RESERVA = {"deitada": "virada"}
 Z = ("atras", "frente")
+#: o corte do braço (``cortar``)
+CONTORNO = (10, 8, 14)
+SOMBRA = 0.62
+# as pontas que se guardam e voltam (2026-12-02): frações do caminho, um passo por quadro
+PONTA_PASSO_S = 0.05
+GUARDA = (0.25, 0.6, 0.9, 1.0)
+SOLTA = (0.35, 0.8, 1.0)
+BALANCO = (2, 1, -1, -1, 1)                  # px da barra, depois de descer
+PONTA_MAX = 0.35        # fração da ponta coberta a partir da qual ela some inteira (``max`` na ponta vence)
+RESTO_MIN = 0.3         # a peça com menos que isto à vista some inteira
+PARTE_MIN = 0.12        # o que o braço separou fica se for uma parte grande (a volta do cachecol atrás do cabelo)
+ACIMA_MIN = 70          # px da sobra acima do braço que fica (a volta do pescoço entre o queixo e a mão)
+FIO_MIN = 0.85          # o mesmo, para a corrente do medalhão
+PEDACO_MIN = 0.7        # o pedaço solto da arte (nó do lenço, medalhão) com menos que isto some
 
 
 def pastas_padrao() -> list[Path]:
@@ -120,6 +141,7 @@ class Ancora:
     maos: tuple[int, int, int] | None = None     # os punhos na frente das peças da cabeça
     simbolos: tuple[int, int, int] | None = None  # pontinhos, "z" e brilhos: na frente de todas
     sono: bool = False        # dormindo, transições inclusive (``_sonos``)
+    trecho: int = -1          # quadros seguidos com braço na frente (``Ancoras.trechos``)
 
     def mascaras(self, ponto: str) -> list[tuple[int, int, int]]:
         do_ponto = (self.frente, self.ofuda) if ponto == "pescoco" else (self.maos,)
@@ -216,6 +238,7 @@ class Ancoras:
         # da folha dividem o recorte, mas a vista vem da tag: o índice resolve)
         self._por_quadro: dict[QuadroM, Ancora | None] = {}
         self._por_recorte: dict[tuple, Ancora | None] = {}
+        self.trechos: list[list[Ancora]] = []
         for rel, lista in folhas:
             p = ancora_json.parent / rel
             if not p.exists():
@@ -237,6 +260,7 @@ class Ancoras:
                 ancs.append(Ancora(a["vista"], tuple(a["cabeca"]), tuple(a["pescoco"]), a.get("tag", ""),
                                    float(esc), False, int(a.get("inclina") or 0), sono=sonos[i],
                                    **{c: m[i] for c, m in masc.items()}))
+            self._trechos(ancs)
             for chave, an in zip(chaves, ancs, strict=True):
                 self._por_recorte.setdefault(chave, an)
             base = self._base(chaves)
@@ -245,6 +269,18 @@ class Ancoras:
             for j, an in enumerate(ancs):
                 self._cache[base + j] = an
                 self._por_quadro.setdefault(quadros[base + j], an)
+
+    def _trechos(self, ancs: list[Ancora | None]) -> None:
+        """Numera (``trecho``) as sequências de quadros com braço na frente e guarda as âncoras de cada uma."""
+        ant = None
+        for i, an in enumerate(ancs):
+            if an is None or an.frente is None:
+                ant = None
+                continue
+            if ant is None or ant.vista != an.vista:
+                self.trechos.append([])
+            ant = ancs[i] = replace(an, trecho=len(self.trechos) - 1)
+            self.trechos[-1].append(ant)
 
     def _base(self, chaves: list[tuple]) -> int | None:
         """Onde a folha começa na montagem (o primeiro quadro dela, sem espelho, com os recortes em ordem)."""
@@ -307,6 +343,8 @@ class Peca:
     transicoes: bool = False  # (só na variante de sono) vale também em ``Ancora.sono``
     esconde: bool = False     # o corpo acima da peça some (a cabeça dentro da copa)
     alto: tuple[int, int] | None = None    # (só na variante de sono) o deslocamento da peça ainda em cima
+    pontas: tuple[Peca, ...] = ()          # cada ponta (a mesma imagem só com ela): some inteira atrás do braço
+    max: float = PONTA_MAX                 # (só na ponta) a fração coberta a partir da qual ela some
 
 
 @dataclass(frozen=True)
@@ -331,9 +369,25 @@ def _peca(pasta: Path, e: dict, png_padrao: str) -> Peca:
         raise ValueError(f"z {z!r}")
     piv = e.get("pivo") or (img.width() // 2, img.height())
     alto = e.get("alto")
-    return Peca(img.convertToFormat(_FMT), (int(piv[0]), int(piv[1])), z,
-                bool(e.get("transicoes") or alto), bool(e.get("esconde")),
-                None if not alto else (int(alto[0]), int(alto[1])))
+    img, pivo = img.convertToFormat(_FMT), (int(piv[0]), int(piv[1]))
+    pontas = tuple(Peca(_so_poligono(img, p["poligono"]), pivo, z, max=float(p.get("max", PONTA_MAX)))
+                   for p in e.get("pontas") or ())
+    return Peca(img, pivo, z, bool(e.get("transicoes") or alto), bool(e.get("esconde")),
+                None if not alto else (int(alto[0]), int(alto[1])), pontas)
+
+
+def _so_poligono(img: QImage, pts: list) -> QImage:
+    """A imagem só dentro do polígono (borda inclusive)."""
+    m = QImage(img.size(), _FMT)
+    m.fill(0)
+    p = QPainter(m)
+    p.setPen(QColor(255, 255, 255))
+    p.setBrush(QColor(255, 255, 255))
+    p.drawPolygon(QPolygon([QPoint(int(x), int(y)) for x, y in pts]))
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    p.drawImage(0, 0, img)
+    p.end()
+    return m
 
 
 def carregar_desenho(pasta: Path) -> Desenho:
@@ -406,6 +460,165 @@ def _alfa(img: QImage) -> np.ndarray:
     return a[:, :im.width() * 4].reshape(im.height(), im.width(), 4)[..., 3].copy()
 
 
+def _pixels(img: QImage) -> np.ndarray:
+    """Cópia (h, w, 4) dos bytes da imagem ``_FMT`` (b, g, r, a)."""
+    a = np.frombuffer(img.constBits(), np.uint8, count=img.sizeInBytes()).reshape(img.height(), img.bytesPerLine())
+    return a[:, :img.width() * 4].reshape(img.height(), img.width(), 4).copy()
+
+
+# A morfologia que o corte usa, em numpy puro: o HUD roda no python do sistema, sem scipy. Mesma origem (blocos pares
+# inclusive) e mesma borda (fora da imagem = vazio) do ``scipy.ndimage``; ``test_morfologia_igual_ao_scipy`` confere.
+
+
+def _varre(m: np.ndarray, eixo: int, de: int, ate: int, junta) -> np.ndarray:
+    """``junta`` (ou/e) de ``m`` deslocado de ``de`` a ``ate`` no ``eixo``, com vazio fora da imagem."""
+    n = m.shape[eixo]
+    a, b = max(0, -de), max(0, ate)
+    folga = [(0, 0), (0, 0)]
+    folga[eixo] = (a, b)
+    p = np.pad(m, folga)
+    r = None
+    for o in range(de, ate + 1):
+        f = p[a + o:a + o + n] if eixo == 0 else p[:, a + o:a + o + n]
+        r = f.copy() if r is None else junta(r, f, out=r)
+    return r
+
+
+def _dilatar(m: np.ndarray, alt: int, larg: int) -> np.ndarray:
+    """``binary_dilation`` com um bloco ``alt`` × ``larg`` (o 3 × 3 em n voltas é um bloco de 2n + 1)."""
+    for eixo, n in ((0, alt), (1, larg)):
+        if n > 1:
+            m = _varre(m, eixo, -((n - 1) // 2), n // 2, np.logical_or)
+    return m
+
+
+def _erodir(m: np.ndarray, alt: int, larg: int) -> np.ndarray:
+    """``binary_erosion`` com um bloco ``alt`` × ``larg``."""
+    for eixo, n in ((0, alt), (1, larg)):
+        if n > 1:
+            m = _varre(m, eixo, -(n // 2), (n - 1) // 2, np.logical_and)
+    return m
+
+
+def _cruz(m: np.ndarray) -> np.ndarray:
+    """``binary_dilation`` padrão: o pixel e os 4 vizinhos."""
+    return _dilatar(m, 3, 1) | _dilatar(m, 1, 3)
+
+
+def _rotulos(m: np.ndarray) -> tuple[np.ndarray, int]:
+    """``label`` em 8 vizinhos: (0 no vazio e 1 a n em cada pedaço, n)."""
+    lab = np.zeros(m.shape, np.intp)
+    y, x0, x1, raiz = _trechos(m)
+    if not len(y):
+        return lab, 0
+    raizes, k = np.unique(raiz, return_inverse=True)
+    lab[m] = np.repeat(k + 1, x1 - x0)          # os trechos vêm na ordem de leitura, a mesma de ``lab[m]``
+    return lab, len(raizes)
+
+
+def _abre(m: np.ndarray, lado: int = 2) -> np.ndarray:
+    """O que sobra de ``m`` sem o que tem menos de ``lado`` px de largura (a borda da imagem não conta como vazio)."""
+    p = np.pad(m, lado, mode="edge")
+    return _dilatar(_erodir(p, lado, lado), lado, lado)[lado:-lado, lado:-lado] & m
+
+
+def sobras(era: np.ndarray, fica: np.ndarray, braco: np.ndarray, lado: int = 2) -> np.ndarray:
+    """O que fica de bom da peça ``era`` depois do corte (``fica`` = o que o braço deixou à vista): sem pedaço órfão,
+    sem fiapo (menos de ``lado`` px) junto do braço. O que aparece **acima** do braço, no pescoço, fica."""
+    fiapo = fica & ~_abre(fica, lado) & _abre(era, lado) & _dilatar(braco, 7, 7)
+    acima = ~np.logical_or.accumulate(braco, 0)
+    lab, n = _rotulos(era)
+    out = np.zeros_like(fica)
+    for k in range(1, n + 1):
+        inteiro = lab == k
+        total = int(inteiro.sum())
+        resto = fica & inteiro & ~(fiapo & (total >= 150))        # o medalhão e a corrente são finos mesmo
+        if np.array_equal(resto, inteiro):
+            out |= resto
+            continue
+        pl, pn = _rotulos(resto)
+        if not pn:
+            continue
+        z = np.bincount(pl.ravel(), minlength=pn + 1)[1:]
+        minimo = (FIO_MIN if total < 30 else PEDACO_MIN if total < 150 else PARTE_MIN) * total
+        topo = np.bincount(pl[acima], minlength=pn + 1)[1:]
+        out |= np.isin(pl, [j + 1 for j in range(pn) if z[j] >= minimo
+                            or (lado == 2 and total >= 150 and z[j] >= ACIMA_MIN and topo[j] >= 0.8 * z[j])])
+    return out if out.sum() >= RESTO_MIN * era.sum() else np.zeros_like(out)
+
+
+def cortar(px: np.ndarray, braco: np.ndarray, oculta: np.ndarray, lado: int = 2) -> np.ndarray:
+    """A peça (bytes ``_FMT``) atrás do ``braco``, sem as pontas ``oculta``, com contorno e sombra em volta dele."""
+    era = (px[..., 3] > 0) & ~oculta
+    fica = sobras(era, era & ~braco, braco, lado)
+    px = px.copy()
+    px[~fica] = 0
+    cruz = _cruz(braco)
+    sombra = fica & ~cruz & _dilatar(braco, 5, 5)
+    px[sombra, :3] = (px[sombra, :3] * SOMBRA).astype(np.uint8)
+    # a borda nova (do braço e de onde a ponta foi tirada) em traço escuro
+    linha = fica & (cruz | _cruz(oculta))
+    px[linha] = (*CONTORNO[::-1], 255)
+    return px
+
+
+class Pontas:
+    """As pontas da peça (cachecol, lenço) que o braço manda guardar: em vez de sumir de um quadro para o outro, cada
+    uma sobe para dentro da volta da gola (``GUARDA``) e, quando o braço sai, desce e balança (``SOLTA``, ``BALANCO``).
+    É só a linha do tempo (relógio injetado): o gesto dela não ganha nenhum ms. ``alvo`` a cada tick; interrompida,
+    continua de onde está; a primeira vez assenta sem animar."""
+
+    def __init__(self, alvo: tuple[bool, ...]) -> None:
+        self._p = [(float(v), float(v), -math.inf) for v in alvo]     # (de, para, início) de cada ponta
+
+    def alvo(self, alvo: tuple[bool, ...], mono: float) -> None:
+        agora = self.valor(mono)
+        for j, v in enumerate(alvo):
+            if float(v) != self._p[j][1]:
+                self._p[j] = (agora[j][0], float(v), mono)
+
+    def valor(self, mono: float) -> tuple[tuple[float, int], ...]:
+        """(quanto está guardada, 0 a 1; o balanço, px para o lado na barra) de cada ponta."""
+        out = []
+        for de, para, ini in self._p:
+            curva = GUARDA if para else SOLTA
+            n = max(0, int((mono - ini) / PONTA_PASSO_S + 1e-6)) if mono - ini < 10 else 99
+            f = curva[n] if n < len(curva) else 1.0
+            k = n - len(curva)
+            dx = BALANCO[k] if not para and 0 <= k < len(BALANCO) else 0
+            out.append((round((de + (para - de) * f) * 16) / 16, dx))
+        return tuple(out)
+
+    def ativo(self, mono: float) -> bool:
+        return any(mono - ini < PONTA_PASSO_S * (len(GUARDA) if para else len(SOLTA) + len(BALANCO))
+                   for _de, para, ini in self._p)
+
+    def prazo(self, mono: float) -> float:
+        return mono + PONTA_PASSO_S / 2 if self.ativo(mono) else math.inf
+
+
+def mover_ponta(px: np.ndarray, m: np.ndarray, f: float, dx: int) -> np.ndarray:
+    """A ponta (``m``) da peça subida ``f`` (0 a 1) para trás da volta dela, com a barra ``dx`` px para o lado."""
+    out = px.copy()
+    out[m] = 0
+    ys, xs = np.nonzero(m)
+    if not len(ys) or f >= 1:
+        return out
+    y0, alt = int(ys.min()), int(ys.max() - ys.min() + 1)
+    topo = np.where(m.any(0), m.argmax(0), px.shape[0])
+    d = round(f * alt)
+    nx = xs + np.rint(dx * (ys - y0) / alt).astype(int)
+    vale = (ys - d >= topo[xs]) & (nx >= 0) & (nx < px.shape[1])
+    ys, xs, nx = ys[vale], xs[vale], nx[vale]
+    livre = out[ys - d, nx, 3] == 0
+    out[ys[livre] - d, nx[livre]] = px[ys[livre], xs[livre]]
+    if dx:            # o vão de 1 ou 2 px que o balanço abre no meio do pano
+        cheio = out[..., 3] > 0
+        vao = m & ~cheio & _erodir(_dilatar(np.pad(cheio, 3), 1, 5), 1, 5)[3:-3, 3:-3]
+        out[vao] = px[vao]
+    return out
+
+
 def _colar(base: np.ndarray, m: np.ndarray, x: int, y: int) -> None:
     """``base |= m`` com o canto de ``m`` em (x, y), cortado na borda."""
     h, w = base.shape
@@ -431,6 +644,8 @@ class CamadaAcessorio:
         self._imgs: OrderedDict[tuple, tuple[QImage, tuple[int, int]]] = OrderedDict()
         self._furadas: OrderedDict[tuple, QImage] = OrderedDict()
         self._escondidos: OrderedDict[tuple, QImage] = OrderedDict()
+        self._cortadas: OrderedDict[tuple, QImage] = OrderedDict()
+        self._sem_ponta: dict[tuple, tuple[Peca, ...]] = {}
 
     def escondido(self, i: int, id_: str | None, queda: float | None = None) -> QImage | None:
         """O que o chapéu esconde do corpo no quadro ``i`` (px do canvas, opaco = some), ou ``None``: em cada coluna,
@@ -463,6 +678,65 @@ class CamadaAcessorio:
                 self._escondidos.popitem(last=False)
         else:
             self._escondidos.move_to_end(chave)
+        return r
+
+    def _ocultas(self, peca: Peca, an: Ancora, giro: int, ponto: str) -> tuple[Peca, ...]:
+        """As pontas da peça que o braço cobre demais em algum quadro do trecho."""
+        if not peca.pontas or an.trecho < 0:
+            return ()
+        chave = (peca.img.cacheKey(), an.trecho)
+        r = self._sem_ponta.get(chave)
+        if r is None:
+            r = []
+            for ponta in peca.pontas:
+                pior = 0.0
+                for o in self.ancoras.trechos[an.trecho]:
+                    g = o.inclina - (an.inclina - giro)
+                    img, (px, py) = self._pronta(ponta, o.espelho, o.escala, g)
+                    m = _alfa(img) > 0
+                    b = np.zeros_like(m)
+                    k, mx, my = o.frente
+                    ax, ay = o.ponto(ponto)
+                    _colar(b, _alfa(self.ancoras.frente.mascara(k, o.espelho)) > 0, mx - ax + px, my - ay + py)
+                    pior = max(pior, float((b & m).sum()) / max(1, int(m.sum())))
+                if pior >= ponta.max:
+                    r.append(ponta)
+            r = self._sem_ponta[chave] = tuple(r)
+        return r
+
+    def _atras_do_braco(self, img: QImage, x: int, y: int, an: Ancora, peca: Peca, giro: int,
+                        pontas: tuple | None = None) -> QImage:
+        """A peça do pescoço em (x, y) cortada pelo braço (``cortar``); a própria ``img`` se não se tocam.
+        ``pontas``: onde cada ponta está na animação (``Pontas.valor``)."""
+        k, mx, my = an.frente or (-1, 0, 0)
+        dx, dy = mx - x, my - y
+        if pontas is None:
+            fora = self._ocultas(peca, an, giro, "pescoco")
+        else:
+            fora = tuple(p for p, (f, _b) in zip(peca.pontas, pontas, strict=True) if f >= 1)
+        chave = (img.cacheKey(), k, an.espelho, dx, dy, len(fora) and tuple(p.img.cacheKey() for p in fora), pontas)
+        r = self._cortadas.get(chave)
+        if r is not None:
+            self._cortadas.move_to_end(chave)
+            return r
+        px = np.pad(_pixels(img), ((1, 1), (1, 1), (0, 0)))     # 1 px em volta: o braço encostado na borda da imagem
+        for p, (f, b) in zip(peca.pontas, pontas or (), strict=False):
+            if 0 < f < 1 or b:
+                px = mover_ponta(px, np.pad(_alfa(self._pronta(p, an.espelho, an.escala, giro)[0]) > 0, 1), f, b)
+        braco = np.zeros(px.shape[:2], bool)
+        if an.frente is not None:
+            _colar(braco, _alfa(self.ancoras.frente.mascara(k, an.espelho)) > 0, dx + 1, dy + 1)
+        r = img
+        if fora or pontas or (_cruz(braco) & (px[..., 3] > 0)).any():
+            oculta = np.zeros_like(braco)
+            for p in fora:
+                oculta[1:-1, 1:-1] |= _alfa(self._pronta(p, an.espelho, an.escala, giro)[0]) > 0
+            a = cortar(px, braco, oculta, 2 if an.escala <= 1.0 else 5)     # no desenho maior o fiapo é mais grosso
+            a = np.ascontiguousarray(a[1:-1, 1:-1])
+            r = QImage(a.tobytes(), img.width(), img.height(), img.width() * 4, _FMT).copy()
+        self._cortadas[chave] = r
+        if len(self._cortadas) > self.CACHE_FRENTE:
+            self._cortadas.popitem(last=False)
         return r
 
     def _furar(self, img: QImage, x: int, y: int, an: Ancora, masc: tuple[int, int, int] | None = None) -> QImage:
@@ -514,6 +788,19 @@ class CamadaAcessorio:
             self._imgs.popitem(last=False)
         return r
 
+    def pontas(self, i: int, id_: str | None) -> tuple[str, tuple[bool, ...]] | None:
+        """(a vista, se cada ponta está guardada) no quadro ``i`` com a peça parada; ``None`` se ela não tem pontas
+        nesta vista: aí nada se anima."""
+        an = self.ancoras.do_indice(i) if id_ else None
+        des = self.desenhos.get(id_) if an is not None else None
+        par = None if des is None else des.pecas.get(("pescoco", an.vista))
+        peca = None if par is None else _do_quadro(*par, an)
+        if peca is None or not peca.pontas or peca.z != "frente":
+            return None
+        fora = () if an.frente is None else self._ocultas(peca, an, an.inclina - INCLINA_ARTE.get(an.vista, 0),
+                                                          "pescoco")
+        return an.vista, tuple(p in fora for p in peca.pontas)
+
     def desce(self, i: int, id_: str | None) -> bool | None:
         """O chapéu do acessório está (``True``) ou não (``False``) embaixo no quadro ``i``; ``None`` se a peça não
         desce nesta vista (sem âncora, sem arte ou sem ``alto``): aí nada se anima."""
@@ -522,9 +809,11 @@ class CamadaAcessorio:
         par = None if des is None else des.pecas.get(("cabeca", an.vista))
         return an.sono if par is not None and par[1] is not None and par[1].alto is not None else None
 
-    def pecas(self, i: int, id_: str | None, queda: float | None = None) -> list[tuple[QImage, int, int, str]]:
+    def pecas(self, i: int, id_: str | None, queda: float | None = None,
+              pontas: tuple | None = None) -> list[tuple[QImage, int, int, str]]:
         """[(imagem, x, y no canvas do quadro ``i``, z)] do acessório ``id_``; vazia sem âncora/arte/vista.
-        ``queda``: a fração do caminho do chapéu (padrão: parado no lugar do quadro)."""
+        ``queda``: a fração do caminho do chapéu (padrão: parado no lugar do quadro); ``pontas``: ``Pontas.valor``
+        (padrão: cada ponta parada, à mostra ou guardada)."""
         if not id_:
             return []
         an = self.ancoras.do_indice(i)
@@ -553,11 +842,21 @@ class CamadaAcessorio:
                 x += round(sono.alto[0] * f) * (-1 if an.espelho else 1)
                 y += round(sono.alto[1] * f)
             if peca.z == "frente":
+                if ponto == "pescoco":
+                    pt = pontas if pontas is not None and len(pontas) == len(peca.pontas) else None
+                    if pt is not None:     # parada no lugar do quadro: o mesmo desenho (e cache) de sempre
+                        fora = () if an.frente is None else self._ocultas(peca, an, giro, ponto)
+                        if pt == tuple((float(p in fora), 0) for p in peca.pontas):
+                            pt = None
+                    if an.frente is not None or pt is not None:
+                        img = self._atras_do_braco(img, x, y, an, peca, giro, pt)
                 for m in an.mascaras(ponto):
+                    if ponto == "pescoco" and m == an.frente:
+                        continue
                     img = self._furar(img, x, y, an, m)
             out.append((img, x, y, peca.z))
         return out
 
 
-__all__ = ["Ancora", "Ancoras", "CamadaAcessorio", "Desenho", "Desenhos", "Frente", "Peca",
+__all__ = ["Ancora", "Ancoras", "CamadaAcessorio", "Desenho", "Desenhos", "Frente", "Peca", "Pontas",
            "REF_VISTA", "carregar_desenho", "pastas_padrao"]

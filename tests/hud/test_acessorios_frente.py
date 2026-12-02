@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -146,7 +147,7 @@ def test_pescoco_furado_e_espelhado(tmp_path, tag, pos):
     m = mascara(an, "pescoco", (q.h + 80, q.w + 80))
     al = alfa(im)
     sub = m[y:y + al.shape[0], x:x + al.shape[1]]
-    assert sub.any() and np.array_equal(al == 0, sub)
+    assert sub.any() and not al[sub].any() and al.any()
     assert c.pecas(i, "teste")[0][0].cacheKey() == im.cacheKey()      # cache
     # o espelhado: a mesma peça virada no canvas
     e = c.ancoras.ancora(espelhar(q))
@@ -155,8 +156,10 @@ def test_pescoco_furado_e_espelhado(tmp_path, tag, pos):
     base = c.desenhos.get("teste").pecas[("pescoco", an.vista)][0]
     img, (px, py) = c._pronta(base, True, e.escala, -an.inclina)
     ex, ey = e.pescoco[0] - px, e.pescoco[1] - py
+    img = c._atras_do_braco(img, ex, ey, e, base, -an.inclina)
     for m in e.mascaras("pescoco"):
-        img = c._furar(img, ex, ey, e, m)
+        if m != e.frente:
+            img = c._furar(img, ex, ey, e, m)
     assert np.array_equal(alfa(img), al[:, ::-1])
 
 
@@ -265,3 +268,241 @@ def test_sono_por_quadro():
     assert all(s[46:90]) and not any(s[:46]) and all(s[141:153]) and not any(s[153:])
     m = ac._sonos(anc["quadros"])
     assert m[116:165].count(True) == 49 and not any(m[:116]) and not any(m[165:])
+
+
+# ---------------------------------------------------------------- o corte do braço (2026-12-02)
+
+GOLA = (12, 8, 58, 34)                       # x0, y0, x1, y1 (px da peça)
+PONTAS = [(2, 35, 22, 68), (34, 35, 60, 68)]
+
+
+def cachecol(base, id_="cachecol"):
+    """Um cachecol sintético (gola e duas pontas marcadas em ``pontas``) nas vistas de frente e de perfil."""
+    (base / id_).mkdir(parents=True)
+    a = np.zeros((70, 70, 4), np.uint8)
+    for x0, y0, x1, y1 in (GOLA, *PONTAS):
+        a[y0:y1 + 1, x0:x1 + 1] = (40, 200, 90, 255)
+    meta = {}
+    for v in ("frente", "virada"):
+        Image.fromarray(a).save(base / id_ / f"{v}.png")
+        meta[v] = {"pivo": [27, 13], "pontas": [{"poligono": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}
+                                                for x0, y0, x1, y1 in PONTAS]}
+    (base / id_ / "acessorio.json").write_text(json.dumps({"id": id_, "ponto": "pescoco", "vistas": meta}))
+
+
+def defeitos(c, id_, i) -> list[str]:
+    """Os defeitos do corte no quadro ``i``: peça sobre o braço, borda sem contorno, pedaço órfão."""
+    from scipy import ndimage as nd
+    an, q = c.ancoras.do_indice(i), c.ancoras.quadros[i]
+    k, mx, my = an.frente
+    m = np.zeros((q.h + 200, q.w + 200), bool)
+    ac._colar(m, ac._alfa(c.ancoras.frente.mascara(k, an.espelho)) > 0, mx + 100, my + 100)
+    des = c.desenhos.get(id_).pecas[("pescoco", an.vista)]
+    peca = ac._do_quadro(*des, an)
+    inteira, piv = c._pronta(peca, an.espelho, an.escala, an.inclina - ac.INCLINA_ARTE.get(an.vista, 0))
+    x, y = an.pescoco[0] - piv[0], an.pescoco[1] - piv[1]
+    img = c._atras_do_braco(inteira, x, y, an, peca, an.inclina - ac.INCLINA_ARTE.get(an.vista, 0))
+    px = np.zeros((*m.shape, 4), np.uint8)
+    h, w = img.height(), img.width()
+    px[y + 100:y + 100 + h, x + 100:x + 100 + w] = magia._np(img)
+    al, out = px[..., 3] > 0, []
+    if (al & m).any():
+        out.append("peça sobre o braço")
+    borda = al & nd.binary_dilation(m)
+    if (px[borda][:, :3] != ac.CONTORNO).any():
+        out.append("borda sem contorno")
+    era, n = nd.label(ac._alfa(inteira) > 0, np.ones((3, 3)))
+    tam = nd.sum(era > 0, era, range(1, n + 1))
+    lab, n = nd.label(ac._alfa(img) > 0, np.ones((3, 3)))
+    acima = ~np.logical_or.accumulate(m, 0)[y + 100:y + 100 + h, x + 100:x + 100 + w]
+    for j in range(1, n + 1):
+        p = lab == j
+        dono = int(era[p][0])
+        no_pescoco = p.sum() >= ac.ACIMA_MIN and (p & acima).sum() >= 0.8 * p.sum()
+        if p.sum() < 0.08 * tam[dono - 1] and not no_pescoco:
+            out.append(f"pedaço órfão de {int(p.sum())} px")
+    return out
+
+
+def com_braco(c, id_):
+    for i in range(len(c.ancoras.quadros)):
+        an = c.ancoras.do_indice(i)
+        if an is not None and an.frente and ("pescoco", an.vista) in c.desenhos.get(id_).pecas:
+            yield i, an
+
+
+def test_corte_do_braco_em_todos_os_quadros(tmp_path):
+    """Nenhum quadro com braço tem peça sobre ele, borda sem contorno ou pedaço solto."""
+    cachecol(tmp_path)
+    c = ator(tmp_path).camada_acessorio
+    ruins = {(i, an.tag): d for i, an in com_braco(c, "cachecol") if (d := defeitos(c, "cachecol", i))}
+    assert not ruins
+
+
+def test_ponta_some_inteira_e_nao_pisca(tmp_path):
+    """Cada ponta, no trecho todo: ou nenhum pixel dela, ou ela atrás do braço (nunca uma tira)."""
+    cachecol(tmp_path)
+    c = ator(tmp_path).camada_acessorio
+    peca = c.desenhos.get("cachecol").pecas[("pescoco", "frente")][0]
+    trechos: dict[int, set] = {}
+    for i, an in com_braco(c, "cachecol"):
+        if an.vista != "frente" or an.espelho or an.escala != 1 or an.inclina:
+            continue
+        [(img, *_r)] = c.pecas(i, "cachecol")
+        a = ac._alfa(img) > 0
+        vis = tuple(bool(a[y0 + 1:y1 + 1, x0:x1 + 1].any()) for x0, y0, x1, y1 in PONTAS)
+        trechos.setdefault(an.trecho, set()).add((an.tag, vis))
+    estados = {t: v for s in trechos.values() for t, v in s}
+    assert all(len({v for _t, v in s}) == 1 for s in trechos.values())
+    assert estados["emburrada"] == (False, False) and estados["alert"] == (False, True)
+    assert len(peca.pontas) == 2 and peca.pontas[0].max == ac.PONTA_MAX
+
+
+def test_morfologia_igual_ao_scipy():
+    """O corte é numpy puro (o python do sistema não tem scipy) e bate com o ``scipy.ndimage``, bordas inclusive."""
+    nd = pytest.importorskip("scipy.ndimage")
+    rnd, oito = np.random.default_rng(127), np.ones((3, 3), bool)
+    for k in range(120):
+        m = rnd.random(rnd.integers(1, 28, 2)) < (0.08, 0.3, 0.6, 0.9, 1.0, 0.0)[k % 6]
+        assert np.array_equal(ac._cruz(m), nd.binary_dilation(m))
+        for n in (2, 3):
+            assert np.array_equal(ac._dilatar(m, 2 * n + 1, 2 * n + 1), nd.binary_dilation(m, oito, n))
+        for bloco in ((2, 2), (5, 5), (1, 5)):
+            b = np.ones(bloco)
+            assert np.array_equal(ac._dilatar(m, *bloco), nd.binary_dilation(m, b))
+            assert np.array_equal(ac._erodir(m, *bloco), nd.binary_erosion(m, b))
+            assert np.array_equal(ac._dilatar(ac._erodir(m, *bloco), *bloco), nd.binary_opening(m, b))
+            assert np.array_equal(ac._erodir(ac._dilatar(m, *bloco), *bloco), nd.binary_closing(m, b))
+        (lab, n), (lab2, n2) = ac._rotulos(m), nd.label(m, oito)
+        assert n == n2 and np.array_equal(lab, lab2)
+
+
+def test_pontas_linha_do_tempo():
+    """Guarda em 0,2 s, volta em 0,15 s e balança; interrompida, continua de onde está; nova, já nasce no lugar."""
+    p = ac.Pontas((False, True))
+    assert p.valor(0.0) == ((0.0, 0), (1.0, 0)) and not p.ativo(0.0) and p.prazo(0.0) == math.inf
+    p.alvo((True, True), 10.0)
+    fs = [p.valor(10.0 + k * ac.PONTA_PASSO_S)[0][0] for k in range(len(ac.GUARDA) + 1)]
+    assert fs == sorted(fs) and 0 < fs[0] < fs[1] < fs[2] < 1 and fs[-1] == 1.0
+    assert p.valor(10.0)[1] == (1.0, 0) and p.ativo(10.1) and 10.1 < p.prazo(10.1) < 10.2
+    meio = p.valor(10.05)[0][0]
+    p.alvo((False, True), 10.05)                 # o braço saiu no meio do caminho
+    assert 0 < p.valor(10.05)[0][0] < meio
+    fim = 10.05 + ac.PONTA_PASSO_S * len(ac.SOLTA)
+    dxs = [p.valor(fim + k * ac.PONTA_PASSO_S)[0] for k in range(len(ac.BALANCO) + 1)]
+    assert dxs == [(0.0, b) for b in (*ac.BALANCO, 0)]
+    assert not p.ativo(fim + ac.PONTA_PASSO_S * len(ac.BALANCO) + 0.01)
+
+
+def test_mover_ponta():
+    """A ponta sobe para trás da volta (que não muda), nunca passa do alto dela, e o balanço não abre furo."""
+    px = np.zeros((40, 30, 4), np.uint8)
+    px[0:10, :] = (1, 2, 3, 255)
+    m = np.zeros((40, 30), bool)
+    m[10:34, 8:20] = True
+    px[m] = (9, 9, 9, 255)
+    px[33, 8:20] = (200, 0, 0, 255)
+    r = ac.mover_ponta(px, m, 0.5, 0)
+    assert np.array_equal(r[:10], px[:10]) and (r[21, 8:20, 2] == 0).all() and not r[22:].any()
+    assert (r[21, 8:20, 0] == 200).all() and r[10:22, 8:20, 3].all()
+    assert not ac.mover_ponta(px, m, 1.0, 0)[10:].any()
+    b = ac.mover_ponta(px, m, 0.0, 2)
+    assert b[33, 21, 3] and not b[33, 8, 3] and b[10, 8, 3]
+    assert np.array_equal(ac.mover_ponta(px, m, 0.0, 0), px)
+
+
+def test_pontas_animadas_no_quadro(tmp_path):
+    """No ``emburrada`` as duas pontas se guardam: parada, o desenho é o de sempre; no meio, aparece menos
+    delas, a peça continua sem passar por cima do braço, e nem o tamanho nem o lugar mudam (o ``rect`` sujo
+    não cresce)."""
+    cachecol(tmp_path)
+    a = ator(tmp_path)
+    c = a.camada_acessorio
+    t = a.folha.tags
+    parado, braco = t["idle"].de, next(i for i, an in com_braco(c, "cachecol") if an.tag == "emburrada")
+    assert c.pontas(parado, "cachecol") == ("frente", (False, False))
+    assert c.pontas(braco, "cachecol") == ("frente", (True, True))
+    assert c.pontas(braco, None) is None and c.pontas(braco, "nao-existe") is None
+    for i, alvo in ((parado, 0.0), (braco, 1.0)):
+        [(de_sempre, x, y, z)] = c.pecas(i, "cachecol")
+        [(igual, *_r)] = c.pecas(i, "cachecol", None, ((alvo, 0), (alvo, 0)))
+        assert igual.cacheKey() == de_sempre.cacheKey()
+        [(meio, *r)] = c.pecas(i, "cachecol", None, ((0.5, 0), (0.5, 0)))
+        assert meio.size() == de_sempre.size() and tuple(r) == (x, y, z)
+        assert meio.cacheKey() == c.pecas(i, "cachecol", None, ((0.5, 0), (0.5, 0)))[0][0].cacheKey()
+        n0, n1 = (int((ac._alfa(im) > 0).sum()) for im in (de_sempre, meio))
+        assert n1 < n0 if alvo == 0 else n1 >= n0
+    k, mx, my = c.ancoras.do_indice(braco).frente
+    m = np.zeros((meio.height(), meio.width()), bool)
+    ac._colar(m, ac._alfa(c.ancoras.frente.mascara(k, False)) > 0, mx - x, my - y)
+    assert not ((ac._alfa(meio) > 0) & m).any()
+
+
+def test_peca_sem_pontas_nao_anima(tmp_path):
+    """As peças de hoje (sem ``pontas`` no json) saem iguais, com ou sem o relógio das pontas."""
+    cachecol(tmp_path)
+    j = tmp_path / "cachecol" / "acessorio.json"
+    d = json.loads(j.read_text())
+    for v in d["vistas"].values():
+        v.pop("pontas")
+    j.write_text(json.dumps(d))
+    c = ator(tmp_path).camada_acessorio
+    for i, _an in list(com_braco(c, "cachecol"))[::40]:
+        assert c.pontas(i, "cachecol") is None
+        [(com, *_r)], [(sem, *_s)] = c.pecas(i, "cachecol", None, ((0.5, 0),)), c.pecas(i, "cachecol")
+        assert com.cacheKey() == sem.cacheKey()
+
+
+@pytest.mark.skipif(not hasattr(ca.CondessaAtor, "_pontas_tick"), reason="o ator ainda não anima as pontas")
+def test_ator_guarda_e_solta_as_pontas(tmp_path):
+    """No ator: o gesto não muda de duração, a ponta passa pelo meio do caminho, e ele acorda a tempo dela."""
+    cachecol(tmp_path)
+    a = ator(tmp_path)
+    a.definir_acessorio("cachecol")
+    b = ca.CondessaAtor(diretor=False, relogio=lambda: 0.0, desenhos=ac.Desenhos([tmp_path]))
+    visto, mono = [], 0.0
+    tocar(a, "idle")
+    tocar(b, "idle")
+    while mono < 4.0:
+        if tag := {0.4: "emburrada", 2.6: "idle"}.get(mono):
+            tocar(a, tag)
+            tocar(b, tag)
+        _m, prazo = a.tick(mono)
+        b.tick(mono)
+        assert a.player.indice == b.player.indice
+        pt = a._pontas and a._pontas[2]
+        if pt and pt.ativo(mono):
+            assert prazo <= mono + ac.PONTA_PASSO_S
+        visto.append(a._pontas and pt.valor(mono)[0])
+        mono = round(mono + 0.02, 6)
+    fs = [v[0] for v in visto if v]
+    assert visto[0] == (0.0, 0) and 1.0 in fs and any(0 < f < 1 for f in fs[:fs.index(1.0)])
+    assert any(v and v[1] for v in visto) and visto[-1] == (0.0, 0)
+
+
+def test_cortar_sintetico():
+    """Contorno e sombra em volta do braço; a tira de baixo some, o nó solto quase todo coberto some."""
+    px = np.zeros((60, 60, 4), np.uint8)
+    px[5:50, 5:40] = (90, 200, 40, 255)
+    px[5:15, 48:56] = (90, 200, 40, 255)
+    braco = np.zeros((60, 60), bool)
+    braco[40:47, :45] = True
+    braco[5:12, 48:] = True
+    r = ac.cortar(px, braco, np.zeros_like(braco))
+    assert not r[40:].any() and not r[:, 45:].any()
+    assert (r[39, 5:40, :3] == ac.CONTORNO[::-1]).all() and (r[38, 5:40, 1] == int(200 * ac.SOMBRA)).all()
+    assert np.array_equal(r[5:38, 5:40], px[5:38, 5:40])
+
+
+def test_folha_com_mascara_propria(tmp_path, frente, monkeypatch):
+    """``<folha>-frente.png``: a máscara vem dela, recortada como a folha (o comer novo)."""
+    monkeypatch.setattr(frente, "PASTA", tmp_path)
+    a = np.zeros((10, 20, 4), np.uint8)
+    Image.fromarray(a).save(tmp_path / "x.png")
+    quadros = [{"frame": {"x": x, "y": 0, "w": 10, "h": 10}} for x in (0, 10)]
+    (tmp_path / "x.json").write_text(json.dumps({"frames": quadros, "meta": {"image": "x.png"}}))
+    assert frente.mascara_da_folha("x.json") is None
+    a[2:5, 12:16] = 255
+    Image.fromarray(a).save(tmp_path / "x-frente.png")
+    m = frente.mascara_da_folha("x.json")
+    assert not m[0].any() and m[1][2:5, 2:6].all() and m[1].sum() == 12

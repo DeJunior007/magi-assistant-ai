@@ -102,7 +102,7 @@ from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import palco
 from . import rotinas_vida as rv
-from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos
+from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
 from .geometria import Geometria, TrocaBastidor, TrocaEscada, balao_rect
@@ -548,6 +548,7 @@ class CondessaAtor:
         self._vivo: tuple[str, vivo.Vibra] | None = None
         self._vivo_mono = 0.0
         self._queda: tuple[str, vivo.Queda] | None = None   # o chapéu que desce no sono
+        self._pontas: tuple[str, str, Pontas] | None = None  # (acessório, vista) as do cachecol, que o braço guarda
         self._sob_chapeu: OrderedDict[tuple, QImage] = OrderedDict()
         self._brilho: OrderedDict = OrderedDict()
         # (A3) o glitch do Cyberpunk: o curto, com o visual vestido, e os últimos quadros compostos
@@ -1247,6 +1248,17 @@ class CondessaAtor:
             self._queda = (self._acessorio, vivo.Queda())
         self._queda[1].alvo(dorme, mono)
 
+    def _pontas_tick(self, mono: float) -> None:
+        """As pontas do cachecol que sobem quando o braço passa na frente e voltam depois (``Pontas``)."""
+        c = self.camada_acessorio if self._acessorio and self._ancora_json is not None else None
+        r = None if c is None else c.pontas(self.player.indice, self._acessorio)
+        if r is None:          # outra vista ou outro acessório: da próxima vez elas já aparecem no lugar
+            self._pontas = None
+            return
+        if self._pontas is None or self._pontas[:2] != (self._acessorio, r[0]):
+            self._pontas = (self._acessorio, r[0], Pontas(r[1]))
+        self._pontas[2].alvo(r[1], mono)
+
     def _dentro_do_chapeu(self, img: QImage) -> QImage:
         """O corpo sem o cabelo que sobraria acima da aba do chapéu (``CamadaAcessorio.escondido``)."""
         c = self.camada_acessorio if self._acessorio and self._ancora_json is not None else None
@@ -1394,7 +1406,8 @@ class CondessaAtor:
         if c is None:
             return []
         q = None if self._queda is None else self._queda[1].valor(self._vivo_mono)
-        return c.pecas(self.player.indice, self._acessorio, q)
+        return c.pecas(self.player.indice, self._acessorio, q,
+                       None if self._pontas is None else self._pontas[2].valor(self._vivo_mono))
 
     def _pecas_dispositivo(self, dst: QRect, k: int, mono: float | None = None
                            ) -> list[tuple[QImage, QRect, str]]:
@@ -1487,6 +1500,7 @@ class CondessaAtor:
         self._magia_tick(mono)
         self._vivo_tick(mono)
         self._queda_tick(mono)
+        self._pontas_tick(mono)
         self._pulso_tick(mono)
         visto = self._desenho()
         mudou = visto != self._visto
@@ -1502,6 +1516,8 @@ class CondessaAtor:
             prazo = min(prazo, self._pulso.prazo(mono))
         if self._queda is not None:
             prazo = min(prazo, self._queda[1].prazo(mono))
+        if self._pontas is not None:
+            prazo = min(prazo, self._pontas[2].prazo(mono))
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
