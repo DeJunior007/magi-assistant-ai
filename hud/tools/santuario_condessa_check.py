@@ -35,6 +35,11 @@ Grava, em 2560×1440 (o monitor DP-1):
   e no parapeito). Confere que os pets somem inteiros atrás dos painéis na borda (nenhum pixel deles muda
   a tela ali).
 
+- ``--licenca [ARQUIVO.gif]`` (condessa-rotinas, M2; padrão ``scratch/santuario-vagas/licenca.gif``): ela vai de
+  casa ao ``teclado`` pedindo licença (``condessa_pontos.Licenca``); a gata levanta e anda de 1562 a 1791, à
+  direita do quiosque, e só então ela parte. Recorte do quarto em 2×, com a faixa dela no ponto em rosa. As
+  poses do PC ainda não têm folha: ela chega e fica no idle.
+
 E confere (sai com 1 se algo falha): o pé do quadro dela no piso (``ref`` do quadro × k no y do piso);
 o retângulo dela e o da gata dentro do quarto (x entre ``BORDA_ESQ`` e a parede da direita); e, no andar
 de cima, que a frente pintada pelo ator e pela gata dá o mesmo que colar ``frente-cima.png`` inteira por
@@ -547,6 +552,7 @@ SAIDA_VAGAS = RAIZ / "scratch" / "santuario-vagas"
 #: braço passa por cima dos pets, que estão atrás dela no mesmo piso)
 POSES_ELA = {"*": ("idle",), "parapeito": ("terreno:parapeito",),
              "terminal": ("costas2:digitando", "costas2:costas"),
+             "teclado": ("idle",),  # (M2) provisório: as poses do PC ainda não têm folha (trocar com elas)
              "braseiro": ("fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada")}
 POSES_GATA = ("gato:sentado", "gato:deitado", "gato:dormindo")
 POSES_PK = ("pk:em-pe", "pk:sentado", "pk:deitado", "pk:dormindo")
@@ -686,6 +692,68 @@ def vagas(out: Path) -> list[str]:
     return erros
 
 
+RECORTE_LICENCA = QRect(1370, 700, 500, 320)  # da casa ao vaso da direita, px QHD
+LICENCA_MS = 80
+
+
+def main_licenca(arq: Path) -> int:
+    from PIL import Image
+
+    erros: list[str] = []
+    c = Cena()
+    a, g, s = c.ator, c.gata, TAM.width() / 1920
+    a._escala, a._origem = s, (0.0, 0.0)
+    g.rng = random.Random(4)
+    lic = a.licenca
+    if lic.pets != [e for e in c.elementos if hasattr(e, "pedir_licenca")]:
+        erros.append("ator.licenca não tem os pets da cena")
+    c.pk = None
+    lo, hi = (round(v * s) for v in c.geo.faixa("ela", c.geo.pontos["teclado"][0], "teclado"))
+    quadros: list[Image.Image] = []
+    tags: list[str] = []
+    pediu = livre_em = chegou = None
+    i = 0
+    while i * 0.02 < 30 and (chegou is None or i * 0.02 < chegou + 2.5):
+        t = i * 0.02
+        if t >= 1.0 and livre_em is None:
+            livre = lic.pedir("teclado") if pediu is None else lic.livre("teclado")
+            pediu = t if pediu is None else pediu
+            if livre:
+                livre_em = t
+                if not a.ir("teclado"):
+                    erros.append("ela não partiu")
+        a.tick(t)
+        g.tick(t, None)
+        if not tags or tags[-1] != g.player.tag:
+            tags.append(g.player.tag)
+        if a.lugar == "teclado":
+            chegou = t if chegou is None else chegou
+            if not g.andando and c.geo.conflita("gata", g.x, g.piso, "teclado"):
+                erros.append(f"t={t:.2f}: a gata parada embaixo dela")
+        if i % (LICENCA_MS // 20) == 0:
+            img = c.pintar()
+            p = QPainter(img)
+            p.fillRect(QRect(lo, 1002, hi - lo, 3), QColor(CORES_VAGAS["ela"]))
+            p.end()
+            z = zoom(img.copy(RECORTE_LICENCA), 2).convertToFormat(QImage.Format.Format_RGB888)
+            quadros.append(Image.frombytes("RGB", (z.width(), z.height()), bytes(z.constBits()), "raw", "RGB",
+                                           z.bytesPerLine()))
+        i += 1
+    if not quadros or chegou is None or (g.x, g.piso) != c.geo.gata_pontos["teclado"]:
+        erros.append(f"não terminou: ela {a.posicao}, a gata {(g.x, g.piso)}")
+    print("gata:", " → ".join(tags))
+    if livre_em is not None and chegou is not None:
+        print(f"licença pedida em {pediu:.2f} s, livre em {livre_em:.2f} s, ela no teclado em {chegou:.2f} s")
+    # uma paleta só (a do quadro do meio), sem pontilhado: o fundo não cintila
+    pal = quadros[len(quadros) // 2].quantize(256, method=Image.Quantize.MEDIANCUT)
+    qs = [q.quantize(palette=pal, dither=Image.Dither.NONE) for q in quadros]
+    qs[0].save(arq, save_all=True, append_images=qs[1:], duration=LICENCA_MS, loop=0, optimize=False)
+    print("prévia em", arq, f"({len(qs)} quadros)")
+    for e in erros:
+        print("ERRO:", e)
+    return 1 if erros else 0
+
+
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if "--braseiro" in sys.argv:
@@ -693,6 +761,11 @@ def main() -> int:
         out.mkdir(parents=True, exist_ok=True)
         _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
         return main_braseiro(out)
+    if "--licenca" in sys.argv:
+        arq = Path(args[0]) if args else SAIDA_VAGAS / "licenca.gif"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+        return main_licenca(arq)
     if "--vagas" in sys.argv:
         out = Path(args[0]) if args else SAIDA_VAGAS
         out.mkdir(parents=True, exist_ok=True)

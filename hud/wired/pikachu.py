@@ -12,7 +12,10 @@ Comportamento (um ``palco.Elemento``, como a gata):
 - **ficar**: em pé, sentado, deitado ou dormindo (mais à noite), trocando por dissolve curto; de vez em
   quando um pulo ou uma faísca;
 - **seguir**: ela parada num ponto novo há ``SEGUE_S``: ele anda até lá (no outro piso, passa por trás
-  dos cards como ela);
+  dos cards como ela). No santuário (geometria com vagas) só depois de ``SEGUE_LONGE_S``, para não andar a
+  cada ação curta dela; ``SEGUE_S`` fica para quando ela parou em cima dele;
+- **dar licença** (``condessa_pontos.Licenca``, santuário): ela vai para onde ele está: levanta pose por pose
+  e anda para a vaga dele no ponto, antes de ela chegar;
 - **ir embora**: o emulador fechou: ele levanta e volta andando para trás do card do rádio.
 
 No santuário (borda ``"esquerda"``, D9, C5) ele entra pela esquerda do andar de baixo ou aparece no andar de
@@ -50,6 +53,10 @@ PIKACHU_JSON = PIKACHU_DIR / "pikachu-sheet.json"
 PIKACHU_PONTOS: dict[str, tuple[float, str]] = dict(cp.GEO.pikachu_pontos)
 VEL = 80.0  # base 1920 por segundo andando
 SEGUE_S = 4.0  # ela parada no ponto novo esse tempo: ele vai atrás
+#: (condessa-rotinas, M2) com vagas na geometria: só vai atrás com ela lá há esse tempo, se não estiver no caminho
+SEGUE_LONGE_S = 20.0
+LEVANTA = {"dormindo": "deitado", "deitado": "sentado", "sentado": "em-pe"}  # (M2) para dar licença
+LEVANTA_S = 0.35  # cada passo do levantar (o dissolve e um respiro)
 #: (borda "esquerda") chance de entrar no andar em que ela está; senão, no outro (e vai até ela pela borda)
 PIKACHU_MESMO_ANDAR = 0.7
 ESPIA = 110.0  # (borda "esquerda", no outro andar) quanto ele anda para dentro do limite antes de ir até ela
@@ -83,7 +90,7 @@ def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
     return m.folha()
 
 
-class Pikachu:
+class Pikachu(cp.ComLicenca):
     """O Pikachu: terceiro ator do palco (um ``palco.Elemento``). Ver o docstring do módulo.
 
     É também a base dos outros pets de chão (``pets_witcher``): ``NOME`` (a chave na geometria: borda,
@@ -120,6 +127,7 @@ class Pikachu:
         self._saindo = False
         self._chegou_cb = False
         self._prox = 0.0
+        self._levanta_em = 0.0  # (licença) quando dá para o próximo passo do levantar
         self._t = None  # último mono do tick
         self._ponto_dela: tuple | None = None
         self._ponto_desde = 0.0
@@ -180,17 +188,21 @@ class Pikachu:
         piso = outros[0] if len(outros) == 1 else self.rng.choice(outros)
         return piso, [self._livre(self.geo.limites[piso][0] + ESPIA, piso)]
 
-    def _livre(self, x: float, piso: str) -> tuple[float, str]:
-        """(vagas, Q3) onde ele para: ``x`` ou a borda livre mais perto, fora dos itens do piso e de quem já
-        está parado ali (ela; a gata, se estiver sentada no piso e à vista)."""
-        geo, outros = self.geo, []
-        x_dela, piso_dela = self.ator.posicao
-        if piso_dela == piso:
-            outros.append(geo.faixa("ela", x_dela, self.ator.lugar))
-        g = self.gata
-        if (g is not None and getattr(g, "piso", None) == piso and not getattr(g, "andando", False)
-                and getattr(g, "estado", "") != "gato:fora"):
-            outros.append(geo.faixa("gata", g.x))
+    def aqui(self) -> tuple[float, str] | None:
+        return (self.x, self.piso) if self.visivel else None
+
+    def parada(self) -> tuple[float, str] | None:
+        if not self.visivel or self._saindo:
+            return None
+        return self._rota[-1] if self._rota else (self.x, self.piso)
+
+    def _livre(self, x: float, piso: str, ponto: str | None = None) -> tuple[float, str]:
+        """(vagas, Q3) onde ele para: ``x`` ou a borda livre mais perto, fora dos itens do piso e de quem está
+        ou vai parar ali (ela, com a licença também no ``ponto`` para onde vai; a gata à vista)."""
+        geo, outros = self.geo, self._faixas_dela(piso, ponto)
+        g = getattr(self.gata, "parada", lambda: None)()
+        if g is not None and g[1] == piso:
+            outros.append(geo.faixa("gata", g[0]))
         outros.extend(self._outros(piso))
         return geo.vaga_livre(self.NOME, x, piso, tuple(outros)), piso
 
@@ -261,6 +273,25 @@ class Pikachu:
         pp, casa = self._pontos(), self.geo.casa
         return self._livre(*pp.get(self.ator.lugar or casa, pp[casa]))
 
+    def _ceder(self, ponto: str) -> tuple[float, str] | None:
+        """A vaga dele com ela no ``ponto``; ``None`` se não é melhor do que onde ele está (ou vai parar)."""
+        pp = self._pontos()
+        if ponto not in pp:
+            return None
+        alvo, atual = self._livre(*pp[ponto], ponto), self.parada()
+        return None if atual[1] == alvo[1] and abs(atual[0] - alvo[0]) < 0.5 else alvo
+
+    def _levantar(self, mono: float, ms: float) -> bool:
+        """Levanta uma pose por vez; ``True`` de pé (pode andar)."""
+        if mono < self._levanta_em:
+            return False
+        acima = LEVANTA.get(self.pose)
+        if acima is None:
+            return True
+        self._para(acima, ms)
+        self._levanta_em = mono + LEVANTA_S
+        return False
+
     def _cerebro(self, mono: float) -> None:
         ms = mono * 1000.0
         ativo = self._ativo()
@@ -277,16 +308,32 @@ class Pikachu:
             self._saindo = True
             self._andar([(self.borda.x, self.piso)], ms)
             return
-        if self._saindo or self._rota or self.player.ocupado():
+        lic = self._licenca(mono)
+        if self._saindo or self.player.ocupado():
             return
-        # seguir a Condessa: ela parada num ponto novo há SEGUE_S
+        if self._rota:
+            if self._no_caminho(lic):  # ia parar onde ela vai ficar: muda o destino
+                alvo = self._ceder(lic)
+                if alvo is not None:
+                    self._andar(self._rota_ate(alvo), ms)
+            return
+        # seguir a Condessa: ela parada num ponto novo há SEGUE_S (com vagas: SEGUE_LONGE_S)
         lugar = self.ator.lugar
         x_dela, piso_dela = self.ator.posicao
         chave = (lugar, round(x_dela), piso_dela)
         if chave != self._ponto_dela:
             self._ponto_dela, self._ponto_desde = chave, mono
+        ha = mono - self._ponto_desde if lugar is not None else 0.0
+        cede = lic or (lugar if ha >= SEGUE_S else None)  # ela vai para cima dele (licença) ou já está
+        if self._no_caminho(cede):
+            alvo = self._ceder(cede)
+            if alvo is not None:
+                if self._levantar(mono, ms):
+                    self._andar(self._rota_ate(alvo), ms)
+                return
         alvo = self._alvo()
-        if lugar is not None and mono - self._ponto_desde >= SEGUE_S and (
+        segue = SEGUE_LONGE_S if self.NOME in self.geo.larguras else SEGUE_S
+        if lic is None and lugar is not None and ha >= segue and (
                 abs(alvo[0] - self.x) > 0.5 or alvo[1] != self.piso):
             self._andar(self._rota_ate(alvo), ms)
             return

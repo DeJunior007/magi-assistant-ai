@@ -81,6 +81,10 @@ GATA_LONGE_S = 45.0  # a Condessa parada longe dela esse tempo: a gata sai e rea
 GATA_SURGE_S = 6.0  # a Condessa parada no ponto novo esse tempo: a gata aparece
 GATA_TROCA_S = 3.0  # (borda "esquerda") a Condessa parada no outro andar esse tempo: a gata sai pela borda
 GATA_VEL = 45.0  # base 1920 por segundo andando (o ciclo ``gato-andar``: 4 quadros de 160 ms)
+GATA_CEDE_S = 3.0  # (R12) a Condessa parada em cima dela esse tempo, sem licença pedida: ela cede sozinha
+GATA_VOLTA_S = 300.0  # (D8) em casa esse tempo sem sair: a gata volta da vaga ``geo.gata_fica``
+LICENCA_ESPERA_S = 8.0  # o quanto o diretor espera o caminho livre antes de desistir da ação
+LICENCA_VALE_S = 45.0  # a licença pedida e não usada (ela não chegou ao ponto) caduca
 FOGO_PASSOS = 4
 FOGO_PASSO_S = 0.4
 
@@ -575,6 +579,12 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None) -> tuple[Folha,
     m.add_tag("gato:andar-d", [espelhar(q) for q in andar])
     m.add_tag("gato:partir", ponte(em_pe_l, comecar[0], 2, 80) + comecar)
     m.add_tag("gato:chegar-d", [espelhar(q) for q in parar] + ponte(espelhar(parar[-1]), em_pe, 2, 80))
+    # (condessa-rotinas, M2) de um x a outro no mesmo piso: partir para a direita, parar vindo da direita e dar
+    # meia-volta no caminho. Sem regra de propósito (``_andar``/``_mover`` tocam direto): ``caminho`` não muda
+    m.add_tag("gato:partir-d", ponte(em_pe_l, espelhar(comecar[0]), 2, 80) + [espelhar(q) for q in comecar])
+    m.add_tag("gato:chegar", parar + ponte(parar[-1], em_pe, 2, 80))
+    m.add_tag("gato:virar", ponte(espelhar(andar[0]), andar[0], 2, 80))
+    m.add_tag("gato:virar-d", ponte(andar[0], espelhar(andar[0]), 2, 80))
     regras = {
         "gato:sentar": Regra(de={"gato:em-pe": "gato:sentado"}, quadro_entrada=0, quadro_saida=0),
         "gato:levantar": Regra(de={"gato:sentado": "gato:em-pe-l"}, quadro_entrada=0, quadro_saida=0),
@@ -603,8 +613,116 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None) -> tuple[Folha,
     return m.folha(), regras, loops
 
 
-class Gata:
-    """A gata Ayanami: segundo ator do palco (um ``palco.Elemento``). Ver o docstring do módulo."""
+class ComLicenca:
+    """(condessa-rotinas, M2, R12) O que os pets de chão têm em comum para **dar licença**: o ponto para onde
+    ela vai (``pedir_licenca``) e se o pet está ou vai parar em cima dele. Quem usa é a ``Licenca``; aqui só
+    ficam o pedido e as contas: o ``_cerebro`` de cada pet levanta e anda.
+
+    O pet diz ``NOME`` (a chave na geometria), ``aqui()`` e ``parada()``. A licença vale até ela chegar ao
+    ponto, até ``cancelar_licenca`` ou por ``LICENCA_VALE_S``; enquanto vale, ele não a segue nem volta."""
+
+    NOME = ""
+    _lic_ponto: str | None = None
+    _lic_ate: float | None = None
+
+    def aqui(self) -> tuple[float, str] | None:
+        """(x, piso) de agora; ``None`` fora de cena."""
+        raise NotImplementedError
+
+    def parada(self) -> tuple[float, str] | None:
+        """(x, piso) onde ele está parado ou vai parar; ``None`` fora de cena ou saindo pela borda."""
+        raise NotImplementedError
+
+    def pedir_licenca(self, ponto: str) -> None:
+        if ponto in self.geo.pontos and self.NOME in self.geo.larguras:
+            self._lic_ponto, self._lic_ate = ponto, None
+
+    def cancelar_licenca(self) -> None:
+        self._lic_ponto = self._lic_ate = None
+
+    def licenca_livre(self, ponto: str) -> bool:
+        """Nem está nem vai parar em cima dela no ``ponto`` (passar andando por trás dela pode)."""
+        return not any(v is not None and self.geo.conflita(self.NOME, *v, ponto)
+                       for v in (self.aqui(), self.parada()))
+
+    def _licenca(self, mono: float) -> str | None:
+        """O ponto da licença que ainda vale."""
+        if self._lic_ponto is None:
+            return None
+        if self._lic_ate is None:
+            self._lic_ate = mono + LICENCA_VALE_S
+        if self.ator.lugar == self._lic_ponto or mono >= self._lic_ate:
+            self.cancelar_licenca()
+        return self._lic_ponto
+
+    def _no_caminho(self, ponto: str | None) -> bool:
+        """Ele está parado (ou vai parar) em cima dela no ``ponto``."""
+        v = self.parada()
+        return ponto is not None and v is not None and self.geo.conflita(self.NOME, *v, ponto)
+
+    def _faixas_dela(self, piso: str, ponto: str | None = None) -> list[tuple[float, float]]:
+        """As faixas dela no ``piso`` que uma vaga tem de evitar: onde ela está e, com a licença, o ``ponto``
+        para onde ela vai (fora das exceções declaradas com este pet)."""
+        x, piso_dela = self.ator.posicao
+        lugar, ok, out = self.ator.lugar, self.geo.sobreposicoes_ok, []
+        if piso_dela == piso and (lugar, "ela", self.NOME) not in ok:
+            out.append(self.geo.faixa("ela", x, lugar))
+        if ponto is not None and ponto != lugar and (ponto, "ela", self.NOME) not in ok:
+            xp, pp = self.geo.pontos[ponto]
+            if pp == piso:
+                out.append(self.geo.faixa("ela", xp, ponto))
+        return out
+
+
+class Licenca:
+    """(condessa-rotinas, M2, R12) **Dar licença**: antes de ela ir para um ponto, o pet que está em cima dele
+    levanta e anda para a vaga dele naquele ponto. ``criar`` a deixa em ``ator.licenca`` (com a gata, o Pikachu,
+    o corvo e o lobo que existirem); quem chama é o passo ``("licenca", ponto)`` do diretor (M4).
+
+    Uso, com ela ainda parada onde está::
+
+        lic = getattr(ator, "licenca", None)     # None: ``ator.elementos()`` ainda não rodou (nada a esperar)
+        livre = lic is None or lic.pedir(ponto)  # 1º tick do passo: pede; True = pode ir já
+        livre = lic.livre(ponto)                 # ticks seguintes: só pergunta (não muda nada)
+        # livre → ("ir", ponto). Passaram ``lic.ESPERA_S`` (8 s) sem livrar → lic.cancelar() e sorteia outra
+
+    - ``pedir(ponto) -> bool``: todos os pets passam a deixar o ``ponto`` livre (quem não está no caminho nem se
+      mexe) e devolve ``livre(ponto)``. Pode repetir: renova a validade. Um pedido novo substitui o anterior.
+    - ``livre(ponto) -> bool``: nenhum pet está, nem vai parar, em cima dela no ``ponto``. Um pet que só vai
+      passar andando por trás dela não segura a saída.
+    - ``cancelar()``: desistiu de ir. Quem já estava andando termina o caminho; depois vale a regra de sempre.
+
+    O pedido acaba sozinho quando ela chega ao ponto, ou em ``LICENCA_VALE_S`` (45 s). Chame também na volta
+    para casa: é o mesmo caso. Não recebe relógio (os pets usam o ``mono`` do próprio ``tick``) e só age no
+    próximo tick deles. Ponto desconhecido, exceção declarada ``(ponto, "ela", pet)`` em ``sobreposicoes_ok`` e
+    o palco antigo (geometria sem ``larguras``): sempre livre, ninguém sai do lugar."""
+
+    ESPERA_S = LICENCA_ESPERA_S
+
+    def __init__(self, pets) -> None:
+        self.pets: list[ComLicenca] = list(pets)
+
+    def pedir(self, ponto: str) -> bool:
+        for pet in self.pets:
+            pet.pedir_licenca(ponto)
+        return self.livre(ponto)
+
+    def livre(self, ponto: str) -> bool:
+        return all(pet.licenca_livre(ponto) for pet in self.pets)
+
+    def cancelar(self) -> None:
+        for pet in self.pets:
+            pet.cancelar_licenca()
+
+
+class Gata(ComLicenca):
+    """A gata Ayanami: segundo ator do palco (um ``palco.Elemento``). Ver o docstring do módulo.
+
+    No santuário ela também anda de um x a outro no mesmo piso (``_andar_ate``: levanta, parte, anda, para e
+    senta): para **dar licença** (``Licenca``; sem pedido, cede sozinha após ``GATA_CEDE_S``) e para voltar da
+    vaga do ``geo.gata_fica`` (D8), onde fica até a Condessa completar ``GATA_VOLTA_S`` em casa."""
+
+    NOME = "gata"
 
     def __init__(self, ator, json_path: Path = GATO_JSON, rng: random.Random | None = None,
                  geo: Geometria = GEO) -> None:
@@ -619,6 +737,8 @@ class Gata:
         #: por onde ela sai e entra (palco antigo: o dissolve; santuário: a borda esquerda, C5)
         self.borda = geo.bordas.get("gata", Borda("dissolve"))
         self._alvo_x: float | None = None  # andando até aqui (no piso em que está)
+        self._andar_ate: float | None = None  # levantando para andar até aqui (no mesmo piso)
+        self._chegou_em = float("-inf")  # quando parou de andar pela última vez (o prazo da volta, D8)
         self._pela_borda = False  # levantando para sair pela borda (troca de andar)
         self._fora_pela_borda = False  # saiu pela borda: volta entrando por ela
         self._t_mono: float | None = None
@@ -643,10 +763,22 @@ class Gata:
     def estado(self) -> str:
         return self.player.loop_final
 
-    def _ir(self, loop: str) -> None:
+    def _ir(self, loop: str, pressa: bool = False) -> None:
         p = self.player
         for t in p.caminho(p.loop_final, loop) or []:
-            p.pedir(t)
+            p.pedir(t, pressa)
+
+    def aqui(self) -> tuple[float, str] | None:
+        p = self.player
+        return None if p.loop_final == "gato:fora" and not p.ocupado() else (self.x, self.piso)
+
+    def parada(self) -> tuple[float, str] | None:
+        if self.estado == "gato:fora" or self._pela_borda or self._saindo_pela_borda:
+            return None
+        for x in (self._alvo_x, self._andar_ate):
+            if x is not None:
+                return x, self.piso
+        return self.x, self.piso
 
     def _noite(self) -> bool:
         d = getattr(self.ator, "diretor", None)
@@ -670,6 +802,41 @@ class Gata:
     def andando(self) -> bool:
         return self._alvo_x is not None
 
+    @property
+    def _saindo_pela_borda(self) -> bool:
+        return self._esquerda and self._alvo_x == self.borda.x
+
+    def _partir(self, alvo: float, ms: float) -> None:
+        """De pé (``em-pe-l``): começa a andar até ``alvo``, no piso em que está, para o lado certo."""
+        self._alvo_x = alvo
+        d = "-d" if alvo > self.x else ""
+        self.player.tocar(f"gato:partir{d}", ms, loop=False, destino=f"gato:andar{d}")
+
+    def _ceder(self, ponto: str, ms: float) -> bool:
+        """Sai de cima dela no ``ponto``: anda para a vaga da gata nele (parada, levanta antes; andando, muda o
+        destino e dá meia-volta se precisar). ``False`` se não há vaga melhor que a de agora."""
+        gp = self.geo.gata_pontos
+        if ponto not in gp or not self._esquerda:
+            return False
+        x, piso = self._livre(gp[ponto], ponto)
+        if piso != self.piso:
+            if self._alvo_x is not None:
+                return False  # andando: primeiro chega
+            self._pela_borda = True
+        elif abs(x - (self.x if self._alvo_x is None else self._alvo_x)) < 0.5:
+            return False
+        elif self._alvo_x is not None:
+            self._alvo_x = x
+            loop = "gato:andar-d" if x > self.x else "gato:andar"
+            if loop != self.estado:
+                self.player.tocar(loop.replace("andar", "virar"), ms, loop=False, destino=loop)
+            return True
+        else:
+            self._andar_ate = x
+        self._longe_desde = None
+        self._ir("gato:em-pe-l", pressa=True)  # (acorda, ergue,) levanta
+        return True
+
     def _mover(self, mono: float, dt: float) -> None:
         """Anda até ``_alvo_x``: na borda some (atrás dos painéis); no lugar dela para e fica em pé."""
         p = self.player
@@ -679,26 +846,31 @@ class Gata:
         if abs(alvo - self.x) > passo:
             self.x += passo if alvo > self.x else -passo
             return
-        self.x, self._alvo_x = alvo, None
+        self.x, self._alvo_x, self._chegou_em = alvo, None, mono
         ms = mono * 1000.0
-        if p.loop_final == "gato:andar-d":  # entrou: para, fica em pé (e o cérebro senta)
-            p.tocar("gato:chegar-d", ms, loop=False, destino="gato:em-pe")
+        if p.loop_final == "gato:andar-d" or alvo != self.borda.x:  # para, fica em pé (e o cérebro senta)
+            tag = "gato:chegar-d" if p.loop_final == "gato:andar-d" else "gato:chegar"
+            p.tocar(tag, ms, loop=False, destino="gato:em-pe")
             self._prox = mono
         else:  # na borda: atrás dos painéis
             p.tocar("gato:fora", ms, loop=True)
             self._fora_pela_borda = True
 
-    def _livre(self, alvo: tuple[float, str]) -> tuple[float, str]:
+    def _livre(self, alvo: tuple[float, str], ponto: str | None = None) -> tuple[float, str]:
         """(vagas, Q3) onde ela para: o ``alvo`` ou a borda livre mais perto, fora dos itens do piso e da
-        Condessa (se estiver no mesmo piso). Nos pontos da tabela (``Geometria.validar``) é o próprio alvo."""
+        Condessa (se estiver no mesmo piso; com a licença, também de onde ela vai ficar no ``ponto``). Nos
+        pontos da tabela (``Geometria.validar``) é o próprio alvo."""
         x, piso = alvo
-        x_dela, piso_dela = self.ator.posicao
-        outros = (self.geo.faixa("ela", x_dela, self.ator.lugar),) if piso_dela == piso else ()
-        return self.geo.vaga_livre("gata", x, piso, outros), piso
+        return self.geo.vaga_livre("gata", x, piso, tuple(self._faixas_dela(piso, ponto))), piso
 
     def _cerebro(self, mono: float) -> None:
         p = self.player
-        if p.ocupado() or self._alvo_x is not None:
+        lic = self._licenca(mono)
+        if p.ocupado():
+            return
+        if self._alvo_x is not None:
+            if self._no_caminho(lic):  # ia parar onde a Condessa vai ficar: muda o destino
+                self._ceder(lic, mono * 1000.0)
             return
         x_dela, piso_dela = self.ator.posicao
         lugar = self.ator.lugar
@@ -711,7 +883,7 @@ class Gata:
         gp = self.geo.gata_pontos
         ms = mono * 1000.0
         if estado == "gato:fora":  # some e reaparece no lugar (dissolve), ou entra pela borda esquerda
-            if lugar in gp and parada_ha >= GATA_SURGE_S:
+            if lugar in gp and parada_ha >= GATA_SURGE_S and lic is None:
                 alvo = self._livre(gp[lugar])
                 if self._esquerda and (self._fora_pela_borda or alvo[1] != self.piso):
                     self.x, self.piso, self._alvo_x = self.borda.x, alvo[1], alvo[0]
@@ -730,6 +902,30 @@ class Gata:
             else:
                 self._ir("gato:em-pe-l")
             return
+        if self._andar_ate is not None:  # (M2) de pé: começa a andar até lá, no mesmo piso
+            if estado == "gato:em-pe-l":
+                alvo_x, self._andar_ate = self._andar_ate, None
+                self._partir(alvo_x, ms)
+            else:
+                self._ir("gato:em-pe-l", pressa=True)
+            return
+        # (M2, R12) a Condessa vai para cima dela (licença) ou já está em cima dela: sai andando
+        cede = lic or (lugar if parada_ha >= GATA_CEDE_S else None)
+        if self._no_caminho(cede) and self._ceder(cede, ms):
+            return
+        # (D8) na vaga do ``gata_fica``, com a Condessa em casa, ela não vai e vem: só volta bem depois
+        fica = gp.get(self.geo.gata_fica or "")
+        if lugar == self.geo.casa and fica is not None and fica == (self.x, self.piso) and lic is None:
+            if min(parada_ha, mono - self._chegou_em) < GATA_VOLTA_S:
+                self._longe_desde = None
+            elif self._ceder(lugar, ms):
+                return
+            self._ocio(mono, estado)
+            return
+        if lic is not None:  # ela está de saída: a gata não a segue
+            self._longe_desde = None
+            self._ocio(mono, estado)
+            return
         if (self._esquerda and lugar in gp and gp[lugar][1] != self.piso and piso_dela != self.piso
                 and parada_ha >= GATA_TROCA_S):
             # ela trocou de andar (pela escada): a gata sai pela esquerda e entra pela esquerda do outro
@@ -746,6 +942,10 @@ class Gata:
                 return
         else:
             self._longe_desde = None
+        self._ocio(mono, estado)
+
+    def _ocio(self, mono: float, estado: str) -> None:
+        """Parada, na hora de mudar: senta, deita, dorme, acorda."""
         if mono < self._prox:
             return
         noite, r = self._noite(), self.rng.random()
@@ -883,11 +1083,12 @@ def criar(ator, geo: Geometria | None = None) -> list:
 
     for i, pet in enumerate(pets_witcher.criar(ator, gata, geo=geo)):
         out.insert((1 if gata is not None else 0) + (pk is not None) + i, pet)
+    ator.licenca = Licenca(e for e in out if isinstance(e, ComLicenca))  # (M2) o diretor pede antes de ela ir
     if fogueira is not None and not isinstance(fogueira, Braseiro):  # o braseiro já pinta a luz depois dela
         out.append(LuzNela(ator, fogueira))
     return out
 
 
-__all__ = ["ARTE_K", "BASTIDOR", "B_PES", "Braseiro", "CEL", "Fogueira", "GATA_PONTOS", "GEO", "Gata",
-           "Itens", "LuzNela", "PISOS", "PONTOS", "Peca", "arte_base", "base_arte", "cel_x", "cel_y",
-           "celula_do_ponto", "criar", "disp", "frente_no_dispositivo", "pintar_frente", "rect_base"]
+__all__ = ["ARTE_K", "BASTIDOR", "B_PES", "Braseiro", "CEL", "ComLicenca", "Fogueira", "GATA_PONTOS", "GEO",
+           "Gata", "Itens", "Licenca", "LuzNela", "PISOS", "PONTOS", "Peca", "arte_base", "base_arte", "cel_x",
+           "cel_y", "celula_do_ponto", "criar", "disp", "frente_no_dispositivo", "pintar_frente", "rect_base"]

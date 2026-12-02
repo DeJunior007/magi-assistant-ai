@@ -60,6 +60,9 @@ ESCADA_DEGRAU = 50  # passo vertical dos degraus (≈)
 PONTOS = {
     "casa": (1450, "baixo"),
     "terminal": (1690, "baixo"),  # quiosque x 1630–1745, base em ~984; ela digita de costas para nós
+    #: (condessa-rotinas, M2) à esquerda do quiosque, para as poses novas do PC (R4: a mão cai no teclado, x
+    #: 1622–1717 × y 834–860). O ``terminal`` continua em uso até a folha nova existir (R14)
+    "teclado": (1596, "baixo"),
     "parapeito": (930, "baixo"),  # ponta esquerda do guarda-corpo de baixo (poste com vaso em ~870)
     "escada-pe": (ESCADA_X, "baixo"),
     "escada-topo": (ESCADA_X, "cima"),
@@ -72,6 +75,7 @@ PONTOS = {
 GATA_PONTOS = {
     "casa": (1562, "baixo"),
     "terminal": (1560, "baixo"),
+    "teclado": (1791, "baixo"),  # (D8) à direita do quiosque: em 1562 ela ficaria embaixo da Condessa
     "parapeito": (890, "baixo"),
     "escada-pe": (1791, "baixo"),
     "escada-topo": (1760, "cima"),

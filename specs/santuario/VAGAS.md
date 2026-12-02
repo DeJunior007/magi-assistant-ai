@@ -134,6 +134,12 @@ As prévias estão em:
   `ocupados`, e o `validar()` pega o conflito antes da prévia. Exemplos: um vaso que balança, ou um
   lampião de chão.
 
+## Ponto `teclado` (2026-12-02, `condessa-rotinas` M2)
+
+`teclado`: ela **1596** (1516–1666, larguras provisórias 80/70), gata **1791**, Pikachu 1450, lobo 1430, corvo 1050;
+ela × quiosque de propósito. O `terminal` continua em uso até a folha nova. Antes de ela ir a um ponto, o pet que
+está em cima dele dá licença (`condessa_pontos.Licenca`); a gata só volta de 1791 com ela há 5 min em casa.
+
 ## Aprovação (2026-11-29)
 
 O Pedro aprovou V1–V4 pela recomendação ("o resto perfeito, aprovado"): casa em 1450, gata à esquerda

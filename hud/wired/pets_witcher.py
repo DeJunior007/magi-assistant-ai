@@ -5,6 +5,9 @@ vista na Condessa (``ator.acessorio``), eles **chegam andando** pela borda dos p
 todos chegam andando, como o Pikachu), ficam no lugar deles (``Geometria.pontos_do_pet``) e, quando o
 medalhão sai, **vão embora andando** pela mesma borda.
 
+No santuário os dois também **dão licença** e só a seguem depois de ``pikachu.SEGUE_LONGE_S``, como o Pikachu
+(``condessa_pontos.Licenca``; condessa-rotinas, M2).
+
 - **corvo**: chega logo; parado, pisca de vez em quando. A gata não liga para ele.
 - **lobo**: chega ``ATRASO_LOBO`` (3–6 s, D9: logo atrás do corvo) depois dele; a gata desconfia dele na chegada (D6); só no
   andar de baixo (D7: com ela lá em cima, ele espera deitado no pé da escada); quando ele aparece, o medalhão

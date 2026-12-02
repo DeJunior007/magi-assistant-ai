@@ -63,7 +63,7 @@ def test_santuario_valida_com_as_vagas():
     assert SANT.validar() == []
     assert set(SANT.ocupados) == {"braseiro", "quiosque", "escada"}
     assert SANT.folga == pytest.approx(sp.base(8))
-    assert ("terminal", "ela", "quiosque") in SANT.sobreposicoes_ok
+    assert {("terminal", "ela", "quiosque"), ("teclado", "ela", "quiosque")} <= SANT.sobreposicoes_ok
     # a tabela aprovada (V1–V3, px QHD; os pets acertados à folga das poses deitadas)
     assert SANT.pontos["casa"] == (sp.base(1450), "baixo")
     assert SANT.pontos["parapeito"] == (sp.base(1000), "baixo")
@@ -155,7 +155,8 @@ def test_pikachu_e_gata_nunca_param_num_item(folha_pk, v, semente):
             ruins.extend(f"gata {i}" for i in _em_item(SANT, "gata", g.x, g.piso))
 
     t = 0.0
-    for ponto in ("casa", "braseiro", "parapeito", "terminal", "escada-pe", "varanda", "escada-topo", "casa"):
+    for ponto in ("casa", "braseiro", "parapeito", "terminal", "teclado", "escada-pe", "varanda",
+                  "escada-topo", "casa"):
         ator.ir(ponto)
         t = _rodar(pk, t, t + 25.0, cada=lambda _t: (g.tick(_t, None), vigiar(_t)))
     assert ruins == []

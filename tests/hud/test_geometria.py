@@ -216,8 +216,8 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
 
     assert SANT.validar() == []
     assert set(SANT.pisos) == {"baixo", "cima"} and SANT.pisos["baixo"] == sp.base(sp.PISO_BAIXO)
-    assert set(SANT.pontos) == {"casa", "terminal", "parapeito", "varanda", "braseiro", "escada-pe",
-                                "escada-topo"}
+    assert set(SANT.pontos) == {"casa", "terminal", "teclado", "parapeito", "varanda", "braseiro",
+                                "escada-pe", "escada-topo"}
     assert SANT.casa == "casa" and SANT.piso_casa == "baixo"
     assert SANT.pontos["casa"] == (sp.base(1450), "baixo") and SANT.pontos["varanda"][1] == "cima"
     assert SANT.troca == TrocaEscada("escada-pe", "escada-topo", frente="cima", degrau=sp.base(50),
@@ -259,7 +259,8 @@ def test_santuario_braseiro_troca_num_lugar_so(monkeypatch):
 
 def test_santuario_sem_a_folha_da_escada_o_andar_de_cima_fica_fora_de_alcance():
     a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT, temas=("costas2",))
-    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "parapeito", "braseiro", "escada-pe"}
+    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "teclado", "parapeito", "braseiro",
+                                                  "escada-pe"}
     assert not a.ir("varanda")
     b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)  # com a escada (C4): tudo
     assert b.alcanca() == set(SANT.pontos) and b.ir("varanda")

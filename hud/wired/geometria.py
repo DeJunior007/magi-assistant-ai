@@ -141,9 +141,12 @@ class Geometria:
       pontos sem entrada (e é a largura do pet parado fora dos pontos). Vazio = sem conferir vagas;
     - ``ocupados``: item fixo no chão → (x esquerdo, x direito, pisos): a faixa dele, onde nenhum pet para;
     - ``sobreposicoes_ok``: as exceções declaradas (ponto, ocupante, item), como ela digitando no quiosque;
+      o par também pode ser ela e um pet, ``(ponto, "ela", pet)`` (o carinho: o pet não dá licença ali);
     - ``folga``: o vão mínimo entre dois ocupantes (e itens) no mesmo ponto (V4);
     - ``pets_pontos``: pet do jogo (``"lobo"``, ``"corvo"``, W4) → {ponto dela: (x, piso) dele}; sem a
-      tabela, o pet usa a do Pikachu (``pontos_do_pet``)."""
+      tabela, o pet usa a do Pikachu (``pontos_do_pet``);
+    - ``gata_fica`` (condessa-rotinas, D8): o ponto cuja vaga a gata não larga logo que a Condessa volta para
+      casa (``condessa_pontos.GATA_VOLTA_S``); ``None`` = nenhum."""
 
     pisos: Mapping[str, float]
     limites: Mapping[str, tuple[float, float]]
@@ -166,6 +169,7 @@ class Geometria:
     sobreposicoes_ok: frozenset[tuple[str, str, str]] = frozenset()
     folga: float = 0.0
     pets_pontos: Mapping[str, Mapping[str, Ponto]] = field(default_factory=dict)
+    gata_fica: str | None = None
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",
@@ -230,6 +234,21 @@ class Geometria:
         esq, dir_ = lg.get(ponto or "*", lg.get("*", (0.0, 0.0)))
         return x - esq, x + dir_
 
+    def conflita(self, pet: str, x: float, piso: str, ponto: str) -> bool:
+        """(condessa-rotinas, R12) O ``pet`` parado em (``x``, ``piso``) fica em cima dela no ``ponto``: as
+        faixas se sobrepõem de verdade (a ``folga`` é só para escolher a vaga; por poucos px ninguém levanta).
+        Sempre falso sem ``larguras`` (o palco antigo) e nas exceções declaradas ``(ponto, "ela", pet)``."""
+        if pet not in self.larguras or ponto not in self.pontos:
+            return False
+        if (ponto, "ela", pet) in self.sobreposicoes_ok:
+            return False
+        x_dela, piso_dela = self.pontos[ponto]
+        if piso != piso_dela:
+            return False
+        a0, a1 = self.faixa("ela", x_dela, ponto)
+        b0, b1 = self.faixa(pet, x)
+        return max(b0 - a1, a0 - b1) < -1e-6
+
     def faixas_ocupadas(self, piso: str) -> list[tuple[str, float, float]]:
         """Os itens fixos do ``piso``: (nome, x esquerdo, x direito)."""
         return [(n, lo, hi) for n, (lo, hi, ps) in self.ocupados.items() if piso in ps]
@@ -281,9 +300,11 @@ class Geometria:
                     vao = max(b0 - a1, a0 - b1)
                     if vao < self.folga - 1e-6:
                         erros.append(f"vaga {ponto}: {n1} × {n2} (vão {vao:.1f} < folga {self.folga:.1f})")
+        pets = {"gata", "pikachu", *self.pets_pontos} & set(self.larguras)
         for ok in self.sobreposicoes_ok:
-            if ok[0] not in self.pontos or ok[2] not in self.ocupados:
-                erros.append(f"sobreposição ok {ok}: ponto ou item")
+            item_ou_pet = ok[2] in self.ocupados or (ok[1] == "ela" and ok[2] in pets)
+            if ok[0] not in self.pontos or not item_ou_pet:
+                erros.append(f"sobreposição ok {ok}: ponto, item ou pet")
         for n, (lo, hi, ps) in self.ocupados.items():
             if lo >= hi or any(p not in self.pisos for p in ps):
                 erros.append(f"ocupado {n}: faixa {lo:.1f}..{hi:.1f} ou pisos {ps}")
@@ -312,6 +333,8 @@ class Geometria:
                 erros.append(f"item {it}: ponto {p!r}")
         if set(self.limites) != set(self.pisos):
             erros.append(f"limites {sorted(self.limites)} ≠ pisos {sorted(self.pisos)}")
+        if self.gata_fica is not None and self.gata_fica not in self.gata_pontos:
+            erros.append(f"gata_fica: ponto {self.gata_fica!r}")
         t = self.troca
         if isinstance(t, TrocaEscada):
             pe, topo = self.pontos.get(t.pe), self.pontos.get(t.topo)
@@ -425,6 +448,7 @@ def _santuario() -> Geometria:
         sobreposicoes_ok=SOBREPOSICOES_OK_SANTUARIO,
         folga=b(FOLGA_VAGAS),
         pets_pontos={pet: {n: ponto(v) for n, v in tab.items()} for pet, tab in PETS_SANTUARIO.items()},
+        gata_fica="teclado",
     )
 
 
@@ -458,8 +482,8 @@ BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["br
 #: parapeito à direita do braseiro; no pé da escada antes do quiosque (entre ele e a escada não cabem dois).
 #: Na casa 1315 (não 1330) e no terminal 1450: deitado ele vai 57 px à direita e precisa dos 8 px de folga
 PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
-    "casa": (1315, "baixo"), "terminal": (1450, "baixo"), "parapeito": (1290, "baixo"),
-    "escada-pe": (1560, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
+    "casa": (1315, "baixo"), "terminal": (1450, "baixo"), "teclado": (1450, "baixo"),
+    "parapeito": (1290, "baixo"), "escada-pe": (1560, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
     "braseiro": (1000, "baixo")})  # (C3) do outro lado do fogo: à direita ficam ela e a gata
 
 #: (vagas, Q1) quanto o sprite opaco vai para a esquerda e para a direita do x de cada um (px QHD), na pose
@@ -468,7 +492,8 @@ PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
 #: ``hud/tools/santuario_condessa_check.py --vagas`` (ela: as rotinas do ponto e o idle; a gata sentada,
 #: deitada e dormindo; o Pikachu nas quatro poses paradas)
 LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingProxyType({
-    "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 82)},
+    "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 82),
+            "teclado": (80, 70)},  # (M2) provisória, até as folhas das poses do PC: refazer com o ``--vagas``
     "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
     "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)
     # (W4) os pets do Witcher, folhas provisórias dos protótipos: o lobo andando (deitado: 30/60), o corvo
@@ -480,11 +505,13 @@ LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingPro
 #: (pousado perto do fogo) e sobe com ela, longe da gata; no parapeito (ela entre a gata e o braseiro) ele espera
 #: lá em cima. Nunca no palco junto com o Pikachu
 PETS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, str]]] = MappingProxyType({
-    "lobo": {"casa": (1270, "baixo"), "terminal": (1430, "baixo"), "parapeito": (1290, "baixo"),
-             "escada-pe": (1530, "baixo"), "escada-topo": (1530, "baixo"), "varanda": (1530, "baixo"),
+    "lobo": {"casa": (1270, "baixo"), "terminal": (1430, "baixo"), "teclado": (1430, "baixo"),
+             "parapeito": (1290, "baixo"), "escada-pe": (1530, "baixo"), "escada-topo": (1530, "baixo"),
+             "varanda": (1530, "baixo"),
              "braseiro": (990, "baixo")},
-    "corvo": {"casa": (1050, "baixo"), "terminal": (1050, "baixo"), "parapeito": (990, "cima"),
-              "escada-pe": (1050, "baixo"), "escada-topo": (1500, "cima"), "varanda": (990, "cima"),
+    "corvo": {"casa": (1050, "baixo"), "terminal": (1050, "baixo"), "teclado": (1050, "baixo"),
+              "parapeito": (990, "cima"), "escada-pe": (1050, "baixo"), "escada-topo": (1500, "cima"),
+              "varanda": (990, "cima"),
               "braseiro": (910, "baixo")},
 })
 #: (vagas, Q1) os itens fixos no chão (px QHD): x esquerdo, x direito e pisos. Nenhum pet para ali
@@ -495,7 +522,7 @@ OCUPADOS_SANTUARIO: Mapping[str, tuple[float, float, tuple[str, ...]]] = Mapping
 })
 #: (vagas) as sobreposições de propósito: ela digitando no quiosque, sentada junto do braseiro, na escada
 SOBREPOSICOES_OK_SANTUARIO = frozenset({
-    ("terminal", "ela", "quiosque"), ("braseiro", "ela", "braseiro"),
+    ("terminal", "ela", "quiosque"), ("teclado", "ela", "quiosque"), ("braseiro", "ela", "braseiro"),
     ("escada-pe", "ela", "escada"), ("escada-topo", "ela", "escada")})
 #: (V4) o vão mínimo entre dois ocupantes do mesmo ponto (px QHD)
 FOLGA_VAGAS = 8
