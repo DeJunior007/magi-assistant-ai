@@ -15,6 +15,7 @@ Uso::
     uv run magi-satellite                      # microfone padrão
     uv run magi-satellite --wav frase.wav      # áudio de arquivo, em tempo real (sem microfone)
     uv run magi-satellite --download-models    # baixa os modelos (openWakeWord, Silero VAD) e sai
+    uv run magi-satellite --surda alternar     # ela para/volta a ouvir (on, off, alternar, estado) e sai
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import argparse
 import asyncio
 import contextlib
 import logging
+import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
@@ -42,6 +44,7 @@ from magi.common.contracts import (
     WakeSource,
 )
 from magi.common.events import EventDecodeError, from_event, to_event
+from magi.satellite import surda as modo_surda
 from magi.satellite.capture import AudioSource, MicSource, WavSource
 from magi.satellite.discord import DiscordCallMonitor, DiscordPttMuter
 from magi.satellite.ducking import Ducker
@@ -150,6 +153,19 @@ class CoreClient:
         return True
 
 
+async def _recusar_escutas(
+    client: CoreClient, listens: asyncio.Queue[ListenRequest], vad: SpeechDetector, vs: VadSettings
+) -> None:
+    """Surda: responde aos ``magi-listen`` com início + fim CANCELLED, sem áudio nenhum, para o
+    núcleo voltar a dormir na hora em vez de esperar o prazo."""
+    while not listens.empty():
+        req = listens.get_nowait()
+    log.info("escuta pedida pelo núcleo recusada: surda (%s)", req.reason)
+    vazia = UtteranceStream(client.send_event, vs.listen_endpointer(vad, req))
+    if await vazia.start():
+        await vazia.finish(AudioEndReason.CANCELLED)
+
+
 async def wake_loop(
     source: AudioSource,
     spotter: WakeSpotter,
@@ -161,6 +177,7 @@ async def wake_loop(
     ptt: PushToTalk | None = None,
     player: Player | None = None,
     vad_settings: VadSettings | None = None,
+    surda: Callable[[], bool] | None = None,
 ) -> None:
     """Loop do satélite. Ocioso: wake word em cada bloco de 80 ms (único custo ocioso, §5).
 
@@ -170,12 +187,27 @@ async def wake_loop(
     (``ptt_release``), interrompendo outra gravação em curso (R1.3, R1.4).
     Com ``player``, wake word ou atalho durante a fala da Magui cortam o som na hora (R12.5).
     ``vad_settings``: fim de fala e pré-rolo de ``[satellite]`` (1.26); ``None`` = padrões.
+    ``surda``: consultada a cada bloco; enquanto for ``True`` nenhum bloco é ouvido, guardado ou
+    enviado, a não ser com o atalho segurado (pedido explícito, sem pré-rolo).
     """
     vs = vad_settings or VadSettings()
     preroll = PreRoll.from_ms(vs.preroll_ms)
     stream: UtteranceStream | None = None
     ptt_held = False  # gravação do atalho em curso (ou já encerrada pelo teto de 15 s)
+    stream_ptt = False  # a gravação em ``stream`` é a do atalho
+    estava_surda = False
     async for block in source.blocks():
+        esta_surda = surda is not None and surda()
+        # o bloco da virada também é descartado: parte dele é de quando ela estava surda
+        descartar = esta_surda or estava_surda
+        if esta_surda != estava_surda:
+            estava_surda = esta_surda
+            log.info("%s", modo_surda.descrever(esta_surda))
+            preroll.take()
+            spotter.reset()
+            if esta_surda and stream is not None and not stream_ptt:
+                await stream.finish(AudioEndReason.CANCELLED)
+                stream = None
         if ptt is not None and ptt.pressed != ptt_held:
             ptt_held = ptt.pressed
             if not ptt_held:
@@ -192,18 +224,26 @@ async def wake_loop(
                 log.warning("atalho descartado: sem conexão com o núcleo")
                 continue
             stream = UtteranceStream(client.send_event, ptt_endpointer(vad), preroll=preroll.take())
+            stream_ptt = True
             if not await stream.start():
                 stream = None
+                continue
+            if descartar:  # este bloco é de antes do aperto
                 continue
         if stream is not None:
             if await stream.feed(block) is not None:
                 stream = None
+            continue
+        if descartar:
+            if esta_surda and vad is not None and listens is not None and not listens.empty():
+                await _recusar_escutas(client, listens, vad, vs)
             continue
         if vad is not None and listens is not None and not listens.empty():
             req = listens.get_nowait()
             log.info("escuta pedida pelo núcleo (%s, %d ms)", req.reason, req.timeout_ms)
             # sem pré-rolo: antes do pedido o microfone pode ter ouvido a própria Magui (caixa de som)
             stream = UtteranceStream(client.send_event, vs.listen_endpointer(vad, req))
+            stream_ptt = False
             preroll.take()
             if await stream.start() and await stream.feed(block) is None:
                 continue
@@ -223,6 +263,7 @@ async def wake_loop(
             continue
         if vad is not None:
             stream = UtteranceStream(client.send_event, vs.endpointer(vad), preroll=preroll.take())
+            stream_ptt = False
             if not await stream.start():
                 stream = None
 
@@ -373,7 +414,8 @@ async def run(
         log.info("fim de fala: %d ms de silêncio, fala mínima %d ms, pré-rolo %d ms",
                  vad_settings.end_silence_ms, vad_settings.min_speech_ms, vad_settings.preroll_ms)
         await wake_loop(source, spotter, client, settings.satellite, vad=vad, listens=listens, ptt=ptt,
-                        player=player, vad_settings=vad_settings)
+                        player=player, vad_settings=vad_settings,
+                        surda=None if args.wav else modo_surda.ligada)  # --wav não usa o microfone
         if args.wav:
             await asyncio.sleep(0.5)  # deixa o último evento sair
     finally:
@@ -408,6 +450,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--threshold", type=float, help="limiar do wake word, 0..1 (fixa; ignora recarga)")
     p.add_argument("--wav", type=Path, help="usa um WAV em tempo real no lugar do microfone")
     p.add_argument("--download-models", action="store_true", help="baixa os modelos e sai")
+    p.add_argument("--surda", nargs="?", const="alternar", choices=modo_surda.ACOES,
+                   help="ela para/volta a ouvir, sem tocar no microfone do sistema (padrão: alternar), e sai")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -416,6 +460,12 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if args.surda:
+        try:
+            print(modo_surda.descrever(modo_surda.aplicar(args.surda)))
+        except OSError as e:
+            sys.exit(f"não consegui mudar o estado em {modo_surda.caminho()}: {e}")
+        return
     if args.download_models:
         settings, _ = load_settings(args.config)
         names = (args.model or settings.model,)

@@ -2,9 +2,10 @@
 """Ícone do MAGI na bandeja do sistema (como o da Steam): o HUD e o overlay ficam fora da barra de
 tarefas (regras do KWin em ``install.sh``) e o controle visual mora aqui.
 
-Clique: abre/fecha o MAGI Gamer. Menu: HUD, tela de ociosidade, overlay da Condessa, RGB Sync e
-Sair (fecha HUD, overlay e o próprio ícone; os serviços de voz seguem no systemd). As ações usam
-os mesmos comandos dos atalhos (``alternar.py``), soltos em segundo plano para não travar o menu."""
+Clique: abre/fecha o MAGI Gamer. Clique do meio: Condessa surda (mudo só para ela; o ícone vira um
+microfone cortado). Menu: HUD, tela de ociosidade, overlay da Condessa, surda, RGB Sync e Sair
+(fecha HUD, overlay e o próprio ícone; os serviços de voz seguem no systemd). As ações usam os
+mesmos comandos dos atalhos (``alternar.py``), soltos em segundo plano para não travar o menu."""
 from __future__ import annotations
 
 import fcntl
@@ -20,6 +21,8 @@ import alternar  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 LOCK = Path.home() / ".cache/gamerhud/tray.lock"
+ICONES_SURDA = ("microphone-sensitivity-muted", "audio-input-microphone-muted", "audio-volume-muted")
+CONFERIR_SURDA_MS = 1000  # o atalho do KDE também muda o estado: um stat por segundo
 
 
 def _soltar(cmd: Sequence[str]) -> int:
@@ -51,7 +54,53 @@ def travar(caminho: Path = LOCK):
     return f
 
 
+def caminho_surda(env: dict[str, str] | None = None) -> Path:
+    """`$XDG_RUNTIME_DIR/magi/surda`, igual a ``magi.satellite.surda`` (a bandeja roda no python3 do
+    sistema, sem o pacote ``magi``)."""
+    env = os.environ if env is None else env
+    base = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return Path(base) / "magi" / "surda"
+
+
+class ControleSurda:
+    """Item do menu, ícone e dica da bandeja para a Condessa surda. Quem manda é o arquivo: a tela
+    sempre mostra o que está nele, mesmo se a escrita falhar."""
+
+    def __init__(self, tray, acao, normal, mudo, caminho: Path | None = None) -> None:
+        self.tray, self.acao = tray, acao
+        self.normal, self.mudo = normal, mudo
+        self.caminho = caminho or caminho_surda()
+        self._mostrada: bool | None = None
+        acao.triggered.connect(self.definir)
+        self.atualizar()
+
+    def definir(self, surda: bool) -> None:
+        try:
+            if surda:
+                self.caminho.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                self.caminho.touch(mode=0o600)
+            else:
+                self.caminho.unlink(missing_ok=True)
+        except OSError as e:
+            print(f"magi-tray: não consegui mudar {self.caminho}: {e}", file=sys.stderr)
+            self.tray.showMessage("MAGI", "Não consegui mudar se a Condessa ouve ou não.")
+        self.atualizar()
+
+    def alternar(self) -> None:
+        self.definir(not self.caminho.exists())
+
+    def atualizar(self) -> None:
+        surda = self.caminho.exists()
+        self.acao.setChecked(surda)
+        if surda == self._mostrada:
+            return
+        self._mostrada = surda
+        self.tray.setIcon(self.mudo if surda else self.normal)
+        self.tray.setToolTip("MAGI: Condessa surda (não te ouve)" if surda else "MAGI: Condessa ouvindo")
+
+
 def main() -> int:
+    from PySide6.QtCore import QTimer
     from PySide6.QtGui import QAction, QGuiApplication, QIcon
     from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -68,12 +117,14 @@ def main() -> int:
     if icone.isNull():
         icone = QIcon.fromTheme("applications-games")
     tray = QSystemTrayIcon(icone)
-    tray.setToolTip("MAGI")
+    mudo = next((i for i in map(QIcon.fromTheme, ICONES_SURDA) if not i.isNull()), icone)
 
     menu = QMenu()
     a_hud = QAction(menu)
     a_view = QAction("Alternar tela de ociosidade", menu)
     a_overlay = QAction("Condessa (overlay)", menu, checkable=True)
+    a_surda = QAction("Condessa surda (não me ouve)", menu, checkable=True)
+    surda = ControleSurda(tray, a_surda, icone, mudo)
     a_rgb = QAction("RGB Sync", menu, checkable=True)
     a_sair = QAction("Sair", menu)
 
@@ -88,6 +139,7 @@ def main() -> int:
         a_hud.setText("Fechar MAGI Gamer" if hud else "Abrir MAGI Gamer")
         a_view.setEnabled(hud)
         a_overlay.setChecked(overlay_vivo())
+        surda.atualizar()
         a_rgb.setChecked(rgb_ligado())
 
     def alternar_hud() -> None:
@@ -108,7 +160,7 @@ def main() -> int:
     a_overlay.triggered.connect(alternar_overlay)
     a_rgb.triggered.connect(lambda: _soltar(["python3", str(HERE / "gamerhud.py"), "--toggle-rgb"]))
     a_sair.triggered.connect(sair)
-    for a in (a_hud, a_view, None, a_overlay, a_rgb, None, a_sair):
+    for a in (a_hud, a_view, None, a_overlay, a_surda, a_rgb, None, a_sair):
         menu.addSeparator() if a is None else menu.addAction(a)
     menu.aboutToShow.connect(atualizar)
     tray.setContextMenu(menu)
@@ -116,8 +168,13 @@ def main() -> int:
     def clicou(motivo) -> None:
         if motivo == QSystemTrayIcon.ActivationReason.Trigger:
             alternar_hud()
+        elif motivo == QSystemTrayIcon.ActivationReason.MiddleClick:
+            surda.alternar()
 
     tray.activated.connect(clicou)
+    relogio = QTimer()
+    relogio.timeout.connect(surda.atualizar)
+    relogio.start(CONFERIR_SURDA_MS)
     tray.show()
     return app.exec()
 

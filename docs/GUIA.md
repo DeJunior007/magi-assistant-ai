@@ -37,6 +37,25 @@ Guia de uso direto ao ponto. Instalação no [`README.md`](../README.md); o que 
 - A fala termina com 1 s de silêncio (`end_silence_ms`); máximo de 15 s por gravação.
 - Em **call no Discord** a palavra "Condessa" fica desligada: só o atalho (Pause/PS+Share) funciona.
 
+### Condessa surda (mudo só para ela)
+
+Para ela parar de te ouvir sem mexer no microfone: jogo, Discord e navegador continuam ouvindo.
+
+| Jeito | Como |
+| --- | --- |
+| Bandeja | Clique do **meio** no ícone do MAGI, ou menu → **Condessa surda (não me ouve)**. |
+| Terminal | `uv run magi-satellite --surda` alterna; também aceita `on`, `off` e `estado`. |
+| Tecla | Configurações do Sistema → Atalhos → Adicionar novo → **Comando ou script**, com `/caminho/do/repo/.venv/bin/magi-satellite --surda alternar` (caminho completo), e escolhe a tecla. |
+
+- Surda, o ícone da bandeja vira um **microfone cortado** e a dica diz "Condessa surda". Mudança
+  feita pela tecla aparece na bandeja em até 1 s.
+- "Condessa" não acorda, a conversa contínua não abre, o clique no mascote não grava e uma gravação
+  em curso é cancelada na hora. O que você disse nesse tempo não é guardado.
+- **Pause** e **PS + Share** continuam valendo: ela ouve só enquanto você segura. O que pede
+  confirmação por voz (desligar, reiniciar, fechar jogo) sai cancelado; volta a ouvir antes de pedir.
+- Ela continua falando (avisos e respostas). O estado some ao reiniciar o PC, mas não ao reiniciar
+  o satélite.
+
 ## 2. Conversa contínua e dispensa
 
 Depois que ela responde, fica **3 s ouvindo sem precisar do "Condessa"** e sem bip (rosto

@@ -131,6 +131,15 @@ class WakeSpotter:
         self.cooldown_ms = settings.cooldown_ms
         self.gate_dbfs = settings.gate_dbfs
 
+    def reset(self) -> None:
+        """Esquece todo o áudio acumulado (portão, sequência e janela do modelo)."""
+        self._preroll.clear()
+        self._open_until = -1.0
+        self.last_score = 0.0
+        self._streak = 0
+        self._streak_max = 0.0
+        self.detector.reset()
+
     def feed(self, block: bytes | np.ndarray, now: float | None = None) -> Detection | None:
         """Processa um bloco de 80 ms. ``now`` em segundos (monotônico) para testes."""
         if not self.enabled:
