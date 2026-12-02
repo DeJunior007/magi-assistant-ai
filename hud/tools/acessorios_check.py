@@ -14,6 +14,9 @@ acessório entrando com a magia (t = 0…3 s, de 0,2 em 0,2 s) e depois saindo (
 daquele id (``acessorio_magia.cores_de``). A peça e o visual (recolor, Pokébola; ``--sem-visual`` tira)
 são os do ``--jogo`` (ou a peça sintética); o id só dá as cores, ex.: ``--magia witcher cyberpunk rpg
 pokemon``. ``--gif`` grava também um GIF a 30 quadros/s.
+
+``--jogo cyberpunk --glitch`` (A3): a magia em glitch de corpo inteiro: a tira da entrada e da saída em
+``--saida`` (.png) e, com ``--gif``, o GIF (entrar, o glitch curto, sair) com o mesmo nome.
 """
 from __future__ import annotations
 
@@ -155,6 +158,63 @@ def _magia(at, id_: str, a) -> Path:
     return saida
 
 
+def _pil(im: QImage, zoom: int):
+    from PIL import Image
+    b = im.convertToFormat(QImage.Format.Format_RGBA8888)
+    pil = Image.frombuffer("RGBA", (b.width(), b.height()), bytes(b.constBits()), "raw", "RGBA",
+                           b.bytesPerLine(), 1)
+    return pil.convert("RGB").resize((b.width() * zoom, b.height() * zoom), Image.NEAREST)
+
+
+def _glitch(at, id_: str, a) -> Path:
+    """(A3) A tira (entrada em cima, saída embaixo) e o GIF do glitch, de corpo inteiro no idle."""
+    from PIL import Image
+    from wired import acessorio_glitch as gl
+    from wired import acessorio_magia as mg
+    visual = _visual_do_jogo(a)
+    at.player.tocar("idle", 0.0, pos=0)
+    at.definir_acessorio(None)
+    at.definir_visual(None)
+    d = at.rect_dispositivo(1.0)
+    e, c, dr, b = gl.MARGEM
+    caixa = d.adjusted(-e, -c, dr, b)
+
+    def trocar(novo, t0):
+        at.trocar_acessorio(novo, visual if novo else None, t0)
+        at._magia = gl.MagiaGlitch(novo is not None, gl.CORES, t0, semente=11)
+
+    def corre(t0, dura, rotulo):
+        return [_quadro_magia(at, t0 + i * mg.QUADROS_S, f"{rotulo} {i * mg.QUADROS_S:.2f}s", caixa)
+                for i in range(round(dura / mg.QUADROS_S) + 1)]
+
+    trocar(id_, 10.0)
+    entra = corre(10.0, mg.ENTRAR_S, "entra")
+    parada = corre(13.1, 0.7, "vestida")
+    at.glitchar(20.0)
+    curto = corre(20.0, 0.9, "glitch curto")
+    trocar(None, 30.0)
+    sai = corre(30.0, mg.SAIR_S, "sai")
+    fim = corre(32.1, 0.5, "normal")
+    saida = a.saida or RAIZ / "scratch" / "condessa-acessorios" / "a3" / f"glitch-{id_}.png"
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    tiras = [[entra[i] for i in (0, 6, 15, 21, 27, 33, 39, 48, 57, 63, 68, 72, 78, 90)],
+             [sai[i] for i in (0, 4, 9, 13, 18, 22, 27, 31, 36, 42, 48, 53, 57, 60)]]
+    w, h = caixa.width() * a.zoom, (caixa.height() + 18) * a.zoom
+    folha = Image.new("RGB", (w * len(tiras[0]), h * len(tiras)))
+    for j, linha in enumerate(tiras):
+        for i, im in enumerate(linha):
+            folha.paste(_pil(im, a.zoom), (i * w, j * h))
+    folha.save(saida)
+    print(saida)
+    if a.gif:
+        quadros = [_pil(im, a.zoom) for im in entra + parada + curto + sai + fim]
+        g = saida.with_suffix(".gif")
+        quadros[0].save(g, save_all=True, append_images=quadros[1:], duration=round(mg.QUADROS_S * 1000),
+                        loop=0)
+        print(g)
+    return saida
+
+
 def _vibra(at, id_: str, a) -> Path:
     """GIF do ``vivo: vibra`` (W2): o peito no idle, 0,4 s parado, o tremor (0,6 s), 0,6 s parado."""
     from PIL import Image
@@ -194,6 +254,7 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--gif", action="store_true", help="com --magia: também o GIF (30 quadros/s)")
     ap.add_argument("--sem-visual", action="store_true", help="só a peça, sem o recolor do jogo")
     ap.add_argument("--vibra", action="store_true", help="GIF do tremor do medalhão (vivo: vibra)")
+    ap.add_argument("--glitch", action="store_true", help="a magia em glitch do cyberpunk (A3)")
     a = ap.parse_args(argv)
     _app = QGuiApplication.instance() or QGuiApplication([])  # noqa: F841
 
@@ -212,6 +273,8 @@ def main(argv: list[str] | None = None) -> Path:
         if tmp is not None:
             tmp.cleanup()
         return saida
+    if a.glitch:
+        return _glitch(at, id_, a)
     at.definir_acessorio(id_)
     if a.jogo and not a.sem_visual:   # o visual do jogo (recolor, Pokébola) junto da peça
         from wired import acessorio_hud as ah

@@ -95,6 +95,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import acessorio_glitch as glitch
 from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
@@ -515,6 +516,9 @@ class CondessaAtor:
         self._vivo: tuple[str, vivo.Vibra] | None = None
         self._vivo_mono = 0.0
         self._brilho: OrderedDict = OrderedDict()
+        # (A3) o glitch do Cyberpunk: o curto, com o visual vestido, e os últimos quadros compostos
+        self._pulso: glitch.Pulso | None = None
+        self._glitch_cache: OrderedDict = OrderedDict()
 
     # ---------------------------------------------------------------- o que existe
 
@@ -982,7 +986,13 @@ class CondessaAtor:
         bruto = self.quadros.imagem(i)
         img = self._recolor(i, bruto)
         m = self._magia
-        if mono is None or m is None or self._magia_com is self._magia_base or self._visual is not self._magia_com:
+        if mono is not None:
+            g = self._corpo_glitch(mono, boca=False)
+            if g is not None:   # (A3) só o canvas do quadro (a pintura usa a margem também)
+                return g.copy(glitch.MARGEM[0], glitch.MARGEM[1], img.width(), img.height())
+        if mono is None or m is None or isinstance(m, glitch.MagiaGlitch):
+            return img
+        if self._magia_com is self._magia_base or self._visual is not self._magia_com:
             return img
         nivel, clarao = m.nivel_roupa(mono), m.clarao(mono)
         if nivel >= magia.NIVEIS and not clarao:
@@ -1010,6 +1020,76 @@ class CondessaAtor:
             if len(c) > CACHE_QUADROS:
                 c.popitem(last=False)
         return r
+
+    # ---------------------------------------------------------------- (A3) o glitch do Cyberpunk
+
+    def _glitch_ativo(self, mono: float) -> bool:
+        if self._magia is not None:
+            return isinstance(self._magia, glitch.MagiaGlitch)
+        return self._pulso is not None and self._pulso.ativo(mono)
+
+    def _corpo_glitch(self, mono: float, boca: bool = True) -> QImage | None:
+        """O corpo (com a boca da fala) no glitch, com ``glitch.MARGEM`` em volta do canvas; None = normal."""
+        if not self._glitch_ativo(mono):
+            return None
+        m = self._magia
+        fonte = self._pulso if m is None else m
+        e = fonte.estado(mono)
+        if e is None or e.parado:
+            return None
+        i = self.player.indice
+        b = self.boca_visivel() if boca else None
+        chave = (m is None, fonte.semente, None if m is None else (m.t0, m.entrando), e, i, id(self._visual),
+                 None if b is None else (b[0].cacheKey(), b[1], b[2]))
+        c = self._glitch_cache
+        r = c.get(chave)
+        if r is not None:
+            return r
+        bruto = self.quadros.imagem(i)
+        antes = depois = self._recolor(i, bruto)
+        troca = m is not None and self._visual is self._magia_com and self._magia_com is not self._magia_base
+        if troca:
+            antes = self._visual_base(i, bruto)
+        if b is not None:
+            depois = self._com_boca(depois, b, self._recolor(("boca", b[0].cacheKey()), b[0]))
+            antes = depois if not troca else self._com_boca(
+                antes, b, b[0] if self._magia_base is None else self._magia_base(b[0]))
+        r = c[chave] = glitch.compor(antes, depois, e, fonte.semente, None if m is None else m.limiar)
+        if len(c) > 4:
+            c.popitem(last=False)
+        return r
+
+    @staticmethod
+    def _com_boca(img: QImage, b: tuple[QImage, int, int], boca: QImage) -> QImage:
+        out = img.copy()
+        p = QPainter(out)
+        p.drawImage(b[1], b[2], boca)
+        p.end()
+        return out
+
+    @staticmethod
+    def _rect_glitch(dst: QRect, k: int) -> QRect:
+        e, c, d, b = glitch.MARGEM
+        return dst.adjusted(-e * k, -c * k, d * k, b * k)
+
+    def _pulso_tick(self, mono: float) -> None:
+        """O glitch curto de vez em quando, só com o visual vestido e fora da magia."""
+        id_ = self._acessorio
+        if id_ not in glitch.IDS or self._visual is None or self._ancora_json is None:
+            self._pulso = None
+            return
+        if self._pulso is None:
+            self._pulso = glitch.Pulso(mono, semente=hash((id_, round(mono))) & 0xffff)
+        if self._magia is None:
+            self._pulso.tick(mono)
+
+    def glitchar(self, mono: float) -> bool:
+        """Dispara o glitch curto já; False sem o visual do Cyberpunk."""
+        self._pulso_tick(mono)
+        if self._pulso is None:
+            return False
+        self._pulso.disparar(mono)
+        return True
 
     # ---------------------------------------------------------------- acessório e visual (C1)
 
@@ -1051,8 +1131,7 @@ class CondessaAtor:
             self.definir_visual(visual)
             return
         if velho is not None:
-            cores, av = magia.cores_de(velho)
-            self._magia = magia.Magia(False, cores, mono, av, semente=hash((velho, round(mono))) & 0xffff)
+            self._magia = self._nova_magia(False, velho, mono)
             self._magia_base, self._magia_com = None, self._visual   # o visual dele se desfaz junto
             self._troca_pendente = (id_, visual)
         else:
@@ -1065,9 +1144,17 @@ class CondessaAtor:
         if id_ is None:
             self._magia = None
             return
-        cores, av = magia.cores_de(id_)
-        self._magia = magia.Magia(True, cores, mono, av, semente=hash((id_, round(mono))) & 0xffff)
+        self._magia = self._nova_magia(True, id_, mono)
         self._magia_base, self._magia_com = antes, visual
+
+    @staticmethod
+    def _nova_magia(entrando: bool, id_: str, mono: float) -> magia.Magia:
+        """A magia do acessório: o glitch no Cyberpunk (A3), o pontilhado com faíscas nos outros."""
+        semente = hash((id_, round(mono))) & 0xffff
+        if id_ in glitch.IDS:
+            return glitch.MagiaGlitch(entrando, glitch.CORES, mono, semente=semente)
+        cores, av = magia.cores_de(id_)
+        return magia.Magia(entrando, cores, mono, av, semente=semente)
 
     @property
     def magia(self) -> magia.Magia | None:
@@ -1262,6 +1349,8 @@ class CondessaAtor:
                 topo = ys.min()
                 linha = xs[ys == topo]
                 r.append((x + int(linha[len(linha) // 2]), y + int(topo) - 1))
+        if isinstance(self._magia, glitch.MagiaGlitch) and self._visual is not None:
+            r += glitch.itens(self._recolor(i, self.quadros.imagem(i)))
         pontos = getattr(self._magia_com, "pontos", None)
         if pontos is not None:
             try:
@@ -1288,6 +1377,7 @@ class CondessaAtor:
             self._agora_ms = None
         self._magia_tick(mono)
         self._vivo_tick(mono)
+        self._pulso_tick(mono)
         visto = self._desenho()
         mudou = visto != self._visto
         self._visto = visto
@@ -1298,6 +1388,8 @@ class CondessaAtor:
         v = self._vibra()
         if v is not None and self._magia is None:
             prazo = min(prazo, v.prazo(mono))
+        if self._pulso is not None and self._magia is None:
+            prazo = min(prazo, self._pulso.prazo(mono))
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
@@ -1317,10 +1409,12 @@ class CondessaAtor:
         """O que está na tela: o quadro, a boca por cima e o lugar (o ``tick`` compara para repintar)."""
         b = self.boca_visivel()
         acc = tuple((im.cacheKey(), x, y, z) for im, x, y, z in self.pecas_visiveis())
+        p = None if self._magia is not None else self._pulso
+        pulso = None if p is None else p.estado(self._vivo_mono)
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
                 round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual),
                 None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
-                self._vivo_estado(self._vivo_mono))
+                self._vivo_estado(self._vivo_mono), pulso)
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -1340,6 +1434,8 @@ class CondessaAtor:
             x0, y0, x1, y1 = self._magia.caixa(cc[0], cc[1])
             y0 = min(y0, cc[2][1] - 8)
             r = r.united(QRect(d.x() + x0 * k, d.y() + y0 * k, (x1 - x0 + 1) * k, (y1 - y0 + 1) * k))
+        if self._glitch_ativo(self._vivo_mono):   # (A3) as lascas e as fatias passam do quadro
+            r = r.united(self._rect_glitch(d, k))
         return pontos.rect_base(r, s, o)
 
     def rects(self) -> list[QRectF]:
@@ -1350,21 +1446,23 @@ class CondessaAtor:
         s = t.m11() or 1.0
         self._escala, self._origem = s, (t.dx(), t.dy())
         dst = self.rect_dispositivo(s, self._origem)
-        img = self.imagem_atual(mono)
+        corpo_g = self._corpo_glitch(mono)
+        img = self.imagem_atual(mono) if corpo_g is None else corpo_g
         p.save()
         p.resetTransform()  # o recorte (palco menos os cards) continua valendo
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        k = dst.width() // max(1, img.width())
+        k = dst.width() // max(1, self.folha.quadros[self.player.indice].w)
         pecas = self._pecas_dispositivo(dst, k, mono)
         for im, r, z in pecas:  # (C1) o que fica atrás do corpo: a aba do chapéu de costas, o cachecol
             if z == "atras":
                 p.drawImage(r, im)
+        area = dst if corpo_g is None else self._rect_glitch(dst, k)
         if k == 1:
-            p.drawImage(dst.topLeft(), img)
+            p.drawImage(area.topLeft(), img)
         else:
-            p.drawImage(dst, img)
-        b = self.boca_visivel()
+            p.drawImage(area, img)
+        b = self.boca_visivel() if corpo_g is None else None   # no glitch a boca já vai no corpo
         if b is not None:  # a boca da fala por cima, na mesma escala inteira
             bi, bx, by = b
             bi = self._recolor(("boca", bi.cacheKey()), bi)
@@ -1375,7 +1473,7 @@ class CondessaAtor:
         if self._magia is not None:   # (M1) a magia por cima do corpo e das peças
             self._pintar_magia(p, dst, k, mono)
         # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela
-        pontos.pintar_frente(p, self.geo, self.piso_frente, dst, s, self._origem)
+        pontos.pintar_frente(p, self.geo, self.piso_frente, area, s, self._origem)
         p.restore()
         self.pinturas += 1
 

@@ -107,7 +107,8 @@ def test_magi_acessorio_fixa_desde_ja(monkeypatch):
 def test_pokemon_tem_arte_pelo_casaco_azul_mesmo_sem_pokebola():
     acc = ah.Acessorios(AtorFalso())             # VISUAIS de verdade, MAGI_ACESSORIOS_DIR vazio
     assert not vp.disponivel()
-    assert acc.tem_arte("pokemon") and not acc.tem_arte("cyberpunk")
+    assert acc.tem_arte("pokemon") and not acc.tem_arte("rdr2")
+    assert acc.tem_arte("cyberpunk")             # A3: as cores da Rebecca, só código
     assert acc.tem_arte("witcher")               # W1: o visual do bruxo é só código (o medalhão é de fora)
 
 

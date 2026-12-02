@@ -16,7 +16,8 @@ ficam para os P*: o Pikachu do emulador já tem o caminho próprio, ``set_emulac
 - A loja da Steam (``acessorio_loja.Loja``, cache em disco + rede) só é montada no primeiro appid.
 - **Magia (M1):** a troca vai por ``ator.trocar_acessorio(id, visual, mono)`` (``acessorio_magia``,
   design §5): a peça antiga se desfaz, a nova surge com brilho e faíscas nas cores do acessório
-  (``pokemon``: vermelho, branco e às vezes o amarelo de choque). Na partida (``MAGI_ACESSORIO``) e num
+  (``pokemon``: vermelho, branco e às vezes o amarelo de choque); no ``cyberpunk`` a magia é o glitch
+  (``acessorio_glitch``, A3). Na partida (``MAGI_ACESSORIO``) e num
   ator sem ``trocar_acessorio``, a troca é seca.
 """
 from __future__ import annotations
@@ -36,8 +37,6 @@ def _pokemon():
     return visual_recolor.compor(visual_recolor.criar("pokemon"), visual_pokebola.criar())
 
 
-# id → (disponível?, criar a fn(QImage) -> QImage). A Rebecca (``cyberpunk``) já tem as rampas em
-# ``visual_recolor.VISUAIS``; entra aqui com o glitch (A3).
 def _witcher():
     """Bruxo (W1, prioridade SSS): couro marrom, cabelo branco/prata, olhos de bruxo; o medalhão é a peça
     da camada (``witcher/acessorio.json``, ponto ``pescoco``, fora do repo)."""
@@ -45,9 +44,17 @@ def _witcher():
     return visual_recolor.criar("witcher")
 
 
+def _cyberpunk():
+    """Cyberpunk 2077 (A3): as cores da Rebecca; a troca é em glitch (``acessorio_glitch``), sem peça."""
+    from . import visual_recolor
+    return visual_recolor.criar("rebecca")
+
+
+# id → (disponível?, criar a fn(QImage) -> QImage)
 VISUAIS: dict[str, tuple[Callable[[], bool], Callable[[], Callable]]] = {
     "pokemon": (lambda: True, _pokemon),
     "witcher": (lambda: True, _witcher),
+    "cyberpunk": (lambda: True, _cyberpunk),
 }
 
 
