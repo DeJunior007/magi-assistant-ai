@@ -4,18 +4,24 @@ Respostas por pergunta. Onde divergir de [requirements.md](requirements.md) ou [
 
 | tema | decisão |
 |---|---|
-| Poses do PC | "1, 3 e 4 variando", sem ficar torta nem afastada; banco "algo que ela usaria e mutável por jogo" |
+| Poses do PC | **só a sentada** (folhas `V/16`, `V/17` e `V/18`, 12 desenhos). Ver "Folhas do PC" abaixo |
 | D1 — banco padrão | **cadeira gamer com encosto de gato** (quadrante 4 de `V/02-assentos-dela.jpg`), não o pufe. O encosto passa na frente do cabelo: usa a camada `frente` do assento |
 | Assentos por jogo | os seis de `V/03-assentos-por-jogo.jpg` aprovados como desenho (barril, cubo, sela, malão, pufe Pokébola, blocos). Vieram em isométrico: a versão no ângulo do quarto e na altura do contrato volta para ele ver |
 | D2 — como aparece | com magia, **animação de 2 a 3 s** (não ≈ 1 s), com o "tcham"; some animado depois que ela levanta |
-| D3 — ações por pose | **tudo em todas**: os quatro grupos nas três poses (≈ 40 poses de origem, 10 folhas) |
+| D3 — ações por pose | todos os grupos, agora só na pose sentada |
 | D4 — presilha e brinco virada para a direita | manter à vista (espelhados) |
-| D5 — visita ao PC | 2 a 4 ações, 3 a 6 min, uma pose por visita, sem repetir a última |
+| D5 — visita ao PC | 2 a 4 ações, 3 a 6 min, sem repetir a última ação |
 | D6 — rotinas desligadas | **as quatro, inclusive o onigiri**, ligadas só **depois** de ele ver a prévia do dissolve |
 | D7 — comemorar ou bufar | sorteio pelo humor dela, sem depender do jogo do Pedro (junto da D5) |
 | D8 — gata | 1791, à direita do quiosque, sem vaivém; sai antes de a Condessa chegar |
 | Ritmo | uma ação nova a cada 1 a 3 min |
 | Fora do PC | ler e desenhar; portátil; cuidar do santuário; brincar com os pets |
+
+## Folhas do PC (muda "1, 3 e 4 variando")
+
+Depois de ver as folhas das três poses: em pé, "tão muito à esquerda"; perfil, "cancela isso"; "só aprovada sentada
+[…] só vale a pena manter essa". As folhas `V/10` a `V/15` estão reprovadas e ficam só como registro. O x dela no PC
+volta a ser aberto: a posição sentada vai para ele escolher no santuário.
 
 ## Noite (muda a R3)
 
