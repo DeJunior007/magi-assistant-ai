@@ -313,3 +313,13 @@ def test_inserir_depois_dos_pets_e_antes_do_braseiro(ator, padrao):
 
 def test_sem_o_ponto_nao_ha_assento(ator):
     assert mod.criar(ator, ponto="nao-existe") is None
+
+
+def test_o_padrao_do_repo_cumpre_o_contrato():
+    """A cadeira de gato (B2): abre, tem o encosto na frente e só pixel duro, sem um em cima do outro."""
+    arte = mod.carregar(mod.PADRAO_DIR)
+    assert arte is not None and arte.frente is not None and arte.apoio is not None
+    alfas = {(arte.atras.pixelColor(x, y).alpha(), arte.frente.pixelColor(x, y).alpha())
+             for x in range(arte.atras.width()) for y in range(arte.atras.height())}
+    assert alfas == {(0, 0), (255, 0), (0, 255)}
+    assert arte.opaco[3] <= mod.ALTURA_TAMPO + 30   # os pés da cadeira ficam nas tábuas, antes da beira
