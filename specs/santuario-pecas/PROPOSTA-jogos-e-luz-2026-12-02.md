@@ -4,6 +4,9 @@
 > camada já foram escolhidos pelo Pedro ([APROVACAO-2026-12-02.md](APROVACAO-2026-12-02.md)). O que está aqui é como
 > os jogos entram por cima deles e como a luz passa a funcionar. Decisões novas: D18–D28 (§5).
 >
+> **Respostas do Pedro em 2026-12-02**, repassadas pelo orquestrador e anotadas no §5: D10, D11, D18 (em parte), D19,
+> D21, D24 e D28. O resto continua em aberto, inclusive a D20 e as ideias detalhadas do §2.2.
+>
 > Coordenadas em **px QHD** (2560×1440), caixas em (x, y, largura, altura). Os `arquivo:linha` são de hoje e os
 > arquivos ficam em `hud/wired/`; `santuario.py`, `santuario_ceu.py` e `tela_santuario.py` são os da árvore, ainda sem
 > commit. "≈" = lido na prévia; medir antes da arte.
@@ -81,66 +84,316 @@ A regra do Pedro: "só não mudamos o que prejudica as animações da Condessa, 
 
 Com ela falando embaixo, o balão (por cima de tudo) cobre parte de E1 ou E2 por alguns segundos.
 
-### 2.2 Ideias por jogo
+### 2.2 Ideias por jogo, com o que existe em cada um
 
-Três tipos de dado:
+Revisto em 2026-12-02, a pedido do Pedro: "sempre tentar pegar elementos que realmente existem no jogo, não só os
+temas".
 
-- **já temos:** o jogo aberto, o tempo da sessão (`gamerhud.session_minutes`), a hora real e o humor dela;
-- **Steam local:** horas e conquistas lidas do disco, sem rede. O leitor já existe (`magi/core/steam_local.py`),
-  mas hoje serve ao núcleo; o HUD teria de usá-lo. Não conferi jogo a jogo se há dados;
-- **save do jogo:** **viabilidade não verificada** em nenhum jogo fora Pokémon. Nenhum save deles foi aberto.
+**Como ler:**
 
-**Pokémon** (detalhe no §3)
+- **Nomes:** conferidos em buscas genéricas sobre os jogos (fontes no §2.5). Um **[nc]** marca o que não consegui
+  confirmar; confere-se na referência antes de desenhar. Os nomes em português são tradução minha, salvo Carpeado.
+- **Tamanho:** **G** = enfeite grande, **P** = pequeno. Só um de cada por vez (§2.4).
+- **Entrada e saída**, quando a ideia não diz outra coisa: entra pela magia dela (≈ 3 s, com "tcham") e sai desfeito em
+  ≈ 2 s. Nada aparece nem some seco.
+- **Reação:** só gestos e expressões **que já existem**. "Olha a cidade" = `virar` → `idle-virada` → `desvirar`. As
+  reações sentada no PC dependem da folha `pcsentada`, ainda em produção; sem ela, vale a reação em pé.
+- **Dado:** hora, sessão (`gamerhud.session_minutes`) e conquistas (Steam local, `magi/core/steam_local.py`, que o HUD
+  ainda não usa e que não conferi jogo a jogo). **Save, só no Pokémon.**
+- **Custo** (estimado, a medir; % de um núcleo):
+  - **c1** quase parado: ≤ 2 repinturas/s, < 0,1%;
+  - **c2** animação pequena contínua: ≤ 5/s, < 0,3%;
+  - **c3** evento no céu: 10/s por ≤ 20 s, 1–2% só enquanto passa. Todo c3 depende do plano entre o céu e o cenário
+    (§4.3).
+- **Arte:** personagens, marcas e letreiros são de terceiros. Ficam **sempre fora do repo** e são feitos **a partir de
+  referência do jogo, nunca inventados**. Sem referência, a ideia espera.
 
-| ideia | onde | dado | como anima | de onde vem |
-|---|---|---|---|---|
-| **P1. As 6 bandeiras da equipe**: o Pokémon, o nível e a ponta na cor da bola em que ele está | E1 | equipe, ordem, nível, forma, brilhante, bola | desenrolam uma a uma; balançam com o vento; trocou a equipe, a bandeira velha sobe e a nova desce | save |
-| **P2. O líder passeia**: às vezes uma Pokébola abre no corrimão e o primeiro da equipe espia a cidade | E8 | o 1º da equipe | bola quica, luz branca, ele olha e volta para a bola, a cada 15–30 min | save |
-| **P3. Céu do líder**: partículas leves do tipo dele (brasas, bolhas, folhas, faíscas) | E6, E7 | tipo do 1º | poucas partículas, no lugar das pétalas | save + tabela de tipos |
+#### Pokémon
 
-**The Witcher 3**
+- **P1. As 6 bandeiras da equipe** (G, E1) — **escolhida**. Detalhe no §3.
+  - Anima: desenrolam uma a uma; balançam com o vento; a trocada sobe e a nova desce; "tcham" quando sobe de nível.
+  - Reação: ela faz `orgulhosa` quando alguém sobe de nível; o Pikachu dá o `pulo`.
+  - Dado: save. Custo: c2.
+- **P2. O líder sai da Poké Bola** (P, E8): o primeiro da equipe espia a cidade por ≈ 20 s, a cada 15–30 min.
+  - Anima: a bola quica e abre em luz branca; ele respira e olha; volta em luz vermelha e a bola rola para fora.
+  - Reação: ela faz `acenar`; o Pikachu solta `faisca`; a gata faz `desconfiar`.
+  - Dado: save (o 1º da equipe). Custo: c1, com c2 durante a visita.
+- **P3. Torre Prisma e Z-A Royale** (G, E6; Legends: Z-A): a torre de Lumiose ao longe. À noite, a luz de uma zona de
+  batalha sobe entre os prédios.
+  - Anima: a torre acende de baixo para cima ao anoitecer; pisca devagar; "tcham" no topo; apaga de cima para baixo.
+  - Reação: ela olha a cidade quando a torre acende.
+  - Dado: hora. Custo: c1, com c3 ao acender.
+- **P4. Cristal de Tera Raid** (G, E6; Scarlet/Violet): o facho de luz que sobe do cristal no horizonte, na cor do tipo
+  do líder.
+  - Anima: o cristal brota e o facho sobe; brilha por ≈ 15 s; estilhaça em "tcham" e os cacos viram partículas.
+  - Reação: `expr2: surpresa`; o Pikachu dá o `pulo`.
+  - Dado: sessão (a cada hora) e save (tipo). Custo: c3.
+- **P5. Gimmighoul no baú** (P, E8; Scarlet/Violet): o baú pousado no corrimão. A Forma Errante foge e larga moedas.
+  - Anima: o baú cai e assenta; a tampa abre uma fresta e fecha a cada 2–5 min; uma moeda a cada 30 min de jogo; sai
+    correndo.
+  - Reação: ela faz `expr2: piscadinha`; a gata faz `desconfiar` quando a tampa abre.
+  - Dado: sessão. Custo: c1.
+- **P6. Snorlax dormindo na ponte da Rota 12** (G, E6, abertura de baixo; Let's Go).
+  - Anima: desce devagar e deita; a barriga sobe e desce; com 2 h de jogo toca a Poké Flauta, ele acorda ("tcham"), se
+    espreguiça e vai embora.
+  - Reação: ela faz `expr2: bocejo` olhando para ele, e `rindo` quando ele acorda; a gata dorme.
+  - Dado: sessão. Custo: c2.
 
-| ideia | onde | dado | como anima | de onde vem |
-|---|---|---|---|---|
-| **W1. Quadro de contratos**: um papel novo pregado a cada 30 min de jogo | E3 | tempo da sessão | a adaga crava, o papel treme; com vento, as pontas levantam | já temos |
-| **W2. A Caçada Selvagem**: raro, de madrugada, cavaleiros espectrais cruzam o céu com geada na borda da abertura | E6 | hora real | ≈ 8 s, uma vez por noite; o medalhão vibra junto | já temos |
-| **W3. Troféus na viga**: um troféu por conquista recente | E2 | últimas conquistas | balança na corrente; o novo cai e assenta com o "tcham" | Steam local (qual contrato: save, não verificado) |
+#### The Witcher 3
 
-**Red Dead Redemption 2**
+- **W1. Quadro de avisos com contratos de bruxo** (P, E3): um papel novo a cada 30 min.
+  - Anima: a adaga crava e o papel treme; as pontas levantam com o vento; "tcham" = selo de cera no contrato cumprido; os
+    papéis voam na saída.
+  - Reação: ela faz `thinking` ao entrar papel novo; o medalhão vibra se o contrato é de monstro.
+  - Dado: sessão; selo por conquista. Custo: c1.
+- **W2. O Naglfar no céu** (G, E6): o navio da Caçada Selvagem e de Eredin, com a geada do Frio Branco na borda da
+  abertura. Uma vez por noite, entre 0h e 4h.
+  - Anima: a geada cresce na borda; o navio sai da névoa, cruza em ≈ 15 s e some nela; "tcham" = a geada quebra.
+  - Reação: o medalhão vibra, o lobo faz `uivar`, a gata faz `desconfiar`, ela olha a cidade.
+  - Dado: hora. Custo: c3.
+- **W3. Troféus de monstro** (P, E2): os que o jogo tem, como grifo, katakan, forktail, fiend e chort. Um por conquista
+  nova, no máximo 3.
+  - Anima: o novo cai preso na corrente, quica e assenta ("tcham"); balançam; sobem na saída.
+  - Reação: ela faz `orgulhosa`; o corvo pousa perto.
+  - Dado: conquistas (qual monstro caiu exigiria save: fica por ordem fixa). Custo: c1.
+- **W4. Partida de Gwent no quiosque** (P, E5): as fileiras de cartas e o placar em miniatura.
+  - Anima: as cartas viram uma a uma; uma jogada a cada 20–40 s; "tcham" na rodada ganha; recolhem.
+  - Reação: sentada, `pensar` e depois `comemorar` ou `bufar`; em pé, `expr2: pensando`.
+  - Dado: nenhum do jogo; o resultado é sorteio. Custo: c1.
+- **W5. Lugar de Poder** (P, E7): o glifo de um Sinal (Igni, Quen) aceso no piso; não ocupa vaga.
+  - Anima: o risco corre como brasa até fechar o desenho; pulsa por 1 min; "tcham" = anel de luz raso; apaga em cinza.
+  - Reação: o medalhão vibra quando ela passa por cima; os olhos do lobo brilham, se for noite.
+  - Dado: sessão (a cada 2 h, um Sinal diferente). Custo: c2 enquanto aceso.
+- **W6. Carpeado no lugar impossível** (P, E8): a égua do Geralt em cima do corrimão, como no bug que virou carta de
+  Gwent. Raro (§2.3).
+  - Anima: cai do alto já em pé; mastiga, parada; "tcham" = entorta de um jeito errado por um quadro e conserta; some
+    quando ninguém está olhando, com a poeira de quem correu.
+  - Reação: ela faz `confused` e depois `rindo`; o lobo levanta a cabeça, se a pose dele permitir.
+  - Dado: sorteio. Custo: c1.
 
-| ideia | onde | dado | como anima | de onde vem |
-|---|---|---|---|---|
-| **R1. Cartaz de procurada da Condessa**: a recompensa sobe enquanto ele joga | E3 | tempo da sessão | os números viram como placa de estação; um furo de bala novo por hora | já temos |
-| **R2. O trem no horizonte** ao entardecer, com fumaça e janelas acesas | E6, abertura de baixo | hora real | cruza em ≈ 20 s, uma vez por hora cheia; apito só visual (vapor) | já temos |
-| **R3. Varal do acampamento**: lenço, ferradura, caneca; um item novo por capítulo ou conquista | E1 | conquistas; o capítulo exige o save | ao vento; a ferradura gira | Steam local; capítulo: não verificado |
+#### Red Dead Redemption 2
 
-**Hogwarts Legacy (Sonserina)**
+- **R1. Cartaz de procurada da Condessa** (P, E3): a recompensa sobe enquanto ele joga, como no sistema de procurado.
+  - Anima: é pregado a marteladas; os números viram como placa de estação; um furo de bala por hora ("tcham"); é
+    arrancado na saída.
+  - Reação: `emburrada` no primeiro valor, baixo demais; `orgulhosa` quando passa de mil dólares.
+  - Dado: sessão. Custo: c1.
+- **R2. O trem do Leviticus Cornwall** (G, E6, abertura de baixo): ao entardecer, uma vez por hora cheia.
+  - Anima: a fumaça chega antes; cruza em ≈ 20 s com as janelas acesas; "tcham" = jato de vapor; some no túnel.
+  - Reação: ela olha a cidade; o Pikachu solta `faisca`.
+  - Dado: hora. Custo: c3.
+- **R3. Acampamento de Horseshoe Overlook** (G, E1): varal com lenço, ferradura e caneca, e o caldeirão do Pearson.
+  - Anima: a corda estica e cada item é pendurado; balançam; o guisado fica pronto ao meio-dia ("tcham" de vapor), como
+    no jogo; a corda recolhe.
+  - Reação: ela faz `happy` quando o guisado fica pronto; a gata senta e olha.
+  - Dado: hora; um item por conquista. Custo: c2.
+- **R4. O balão do Arturo Bullard** (G, E6): da missão "Icarus and Friends", só de dia.
+  - Anima: sobe atrás dos prédios, cruza em ≈ 20 s, com a chama acendendo 2 vezes ("tcham"); desce ao longe.
+  - Reação: ela faz `acenar`.
+  - Dado: hora e sessão (1 por dia). Custo: c3.
+- **R5. O Bisão Branco lendário** (G, E6, abertura de baixo): no horizonte, ao amanhecer, com neblina.
+  - Anima: a neblina abre; ele para, bufa vapor ("tcham"), encara e sai andando.
+  - Reação: ela faz `expr2: surpresa` e olha a cidade; a gata faz `desconfiar`.
+  - Dado: hora e conquistas (troca por urso Bharati, cervo ou alce lendário). Custo: c3.
+- **R6. O retrato do Homem Estranho** (P, E3): da cabana de Bayall Edge. O quadro ganha um pedaço a cada dia em que ele
+  joga, e só termina no 7º.
+  - Anima: pinceladas surgem sozinhas; parado; "tcham" no último dia: por 1 s, a silhueta aparece refletida; o pano
+    cobre o quadro na saída.
+  - Reação: `expr2: pensando` nos primeiros dias, `alert` no último; a gata chia.
+  - Dado: dias jogados, guardados pelo HUD (novo). Custo: c1.
 
-| ideia | onde | dado | como anima | de onde vem |
-|---|---|---|---|---|
-| **S1. Ampulheta das esmeraldas** da casa | E3 | tempo da sessão, com um punhado extra por conquista | caem uma a uma; numa conquista cai um monte e brilha | já temos + Steam local |
-| **S2. Velas flutuantes** no vão de cima | E6, na frente do céu | hora real | acendem uma a uma ao anoitecer, sobem e descem 2–3 px; a luz quente segue a chama | já temos |
-| **S3. Um patrono passa pela janela** de madrugada | E6 | hora real (a forma do patrono no save: não verificado) | animal de luz prateada, ≈ 6 s, rastro que some; clareia o corrimão | já temos |
+#### Hogwarts Legacy (Sonserina)
 
-**Cyberpunk 2077**
+Não foi marcada na pergunta. Entra porque ele pediu criatividade "para cada um dos jogos"; falta ele escolher.
 
-| ideia | onde | dado | como anima | de onde vem |
-|---|---|---|---|---|
-| **C1. Letreiro de neon** na viga com uma frase que muda | E2 | tempo da sessão ou hora | liga com falha, um tubo pisca de vez em quando, reflexo no chão | já temos |
-| **C2. Trânsito aéreo e propaganda holográfica** atrás da varanda | E6 | hora real | carros voadores com faróis; o holograma troca com o glitch dela | já temos |
-| **C3. Ficha de mercenária no quiosque**: nível, reputação e origem | E5 | dados do personagem | linhas digitadas, varredura, glitch na troca | save: não verificado |
+- **S1. Ampulheta das esmeraldas** (P, E3): a dos pontos da Sonserina. No jogo ela é só decoração; aqui, conta.
+  - Anima: monta de baixo para cima; uma esmeralda a cada 10 min; numa conquista cai um monte ("tcham"); esvazia.
+  - Reação: ela faz `orgulhosa` na conquista.
+  - Dado: sessão e conquistas. Custo: c1.
+- **S2. A Lula Gigante do Lago Negro** (G, E6): as janelas do salão comunal da Sonserina dão para o lago. As aberturas
+  ganham um verde de água e a lula passa.
+  - Anima: a água sobe com luz ondulada; um tentáculo, depois o olho, em ≈ 15 s; "tcham" = a ventosa gruda na borda e
+    solta; a água desce.
+  - Reação: ela olha a cidade e faz `acenar`; a gata faz `desconfiar`.
+  - Dado: hora (noite) e sessão (a cada 2 h). Custo: c3, o mais caro desta lista: medir antes.
+- **S3. Estátua do Demiguise** (P, E8): a lua que ela segura só acende à noite; no jogo, só à noite dá para pegá-la.
+  - Anima: aparece aos poucos, de transparente a sólida; os olhos mexem a cada 3–8 min; "tcham" quando a lua acende;
+    volta a ficar invisível.
+  - Reação: ela faz `expr2: piscadinha` quando a lua acende; a gata faz `desconfiar` quando a estátua mexe os olhos.
+  - Dado: hora. Custo: c1.
+- **S4. Chama de Flu da Ignatia Wildsmith** (P, E3): o meio-busto dela e o fogo verde da rede de viagem.
+  - Anima: o busto encaixa; o fogo verde acende em "tcham" no começo do jogo e a cada hora; ela "comenta" em um balãozinho
+    com três pontos; o fogo se recolhe.
+  - Reação: `emburrada` na 3ª vez, porque os jogadores também reclamam dela.
+  - Dado: sessão. Custo: c2.
+- **S5. Páginas voadoras do Guia de Campo** (G, E1): uma página a cada 30 min, até 6.
+  - Anima: entra voando pela abertura, rodeia a lanterna e se prende no varal ("tcham"); as pontas batem; saem em revoada.
+  - Reação: ela faz `acenar` na hora em que a página vem: parece um Accio.
+  - Dado: sessão; página dourada por conquista. Custo: c2.
+- **S6. A hipogrifo Highwing** (G, E6): cruza no amanhecer e no entardecer.
+  - Anima: um ponto cresce, plana em ≈ 12 s, uma pena cai na varanda ("tcham"), some nas nuvens.
+  - Reação: ela faz `happy` e olha a cidade; o corvo voa, se estiver na tela.
+  - Dado: hora. Custo: c3.
 
-**LEGO**
+#### Cyberpunk 2077
 
-| ideia | onde | dado | como anima | de onde vem |
-|---|---|---|---|---|
-| **L1. O estandarte montado peça a peça** | E4 | abrir e fechar o jogo | os tijolos caem e encaixam de baixo para cima; ao sair, desmonta | já temos |
-| **L2. Chuva de moedinhas** que se junta no chão | E7, raso | tempo da sessão | quicam com brilho; somem em ondas para não virar bagunça | já temos |
-| **L3. Dez canecos de minikit** que enchem | E1 | conquistas do jogo (%) | a peça cai no caneco; completo, fogos de blocos | Steam local; minikits de verdade: save, não verificado |
+- **C1. Nave do Trauma Team** (G, E6) — **escolhida**, no lugar da "caçada no céu": o AV Zetatech Atlus.
+  - Anima: as luzes chegam antes do casco; desce, paira 5 s e vai embora em ≈ 18 s; "tcham" = o holofote varre o corrimão
+    e o piso; some entre os prédios.
+  - Reação: ela olha a cidade; a gata faz `desconfiar`.
+  - Dado: sessão (1 a cada 60–90 min); numa conquista, passa na hora. Custo: c3.
+- **C2. Invasão de netrunner** (P, E5) — **escolhida**: o Protocolo de Violação (Breach Protocol), com a matriz de
+  códigos (1C, 55...), o cronômetro e os daemons Datamine à direita.
+  - Anima: a tela falha; linha e coluna acendem e os códigos são escolhidos em ≈ 12 s; "tcham" = daemon carregado, com o
+    glitch dela; a tela limpa de cima para baixo.
+  - Reação: sentada, `teclar` e `comemorar`; em pé, `expr2: brava` e o glitch do acessório. 1 em cada 5 falha: `bufar`.
+  - Dado: sessão (a cada 40–60 min). Custo: c2 por 15 s.
+- **C3. Braindance no quiosque** (P, E5) — **escolhida**: o editor da Judy Alvarez, com as camadas visual, térmica e de
+  áudio. Ela trabalha no Lizzie's Bar.
+  - Anima: a cena abre em varredura; troca de camada a cada 10 s e a tela muda de cor; "tcham" = uma pista marcada;
+    rebobina e fecha.
+  - Reação: sentada, `ler` e `pensar`; em pé, `thinking`.
+  - Dado: hora (das 14h às 22h). A camada térmica entra quando a GPU esquenta (`gpu_temp`, que o HUD já recebe). Custo: c2 por
+    45 s.
+- **C4. Bar da noite: o Afterlife** (G, E1) — **escolhida**: o letreiro e a prateleira da Claire Russell, das 22h às 5h.
+  Os drinques têm nome de lenda: Johnny Silverhand e Jackie Welles.
+  - Anima: o neon liga com falha; um tubo pisca; uma garrafa acende por hora de jogo ("tcham"); apaga letra por letra.
+  - Reação: ela faz `happy` ao ligar e `bocejo` depois das 2h. À 1h, um copo aparece em E8 (P).
+  - Dado: hora e sessão. Custo: c2.
+- **C5. Delamain na tela** (P, E5): a IA dos táxis cumprimenta no começo do jogo e oferece corrida de madrugada.
+  - Anima: o rosto se forma em linhas; mexe os olhos; "tcham" = corrida confirmada; desfaz em linhas.
+  - Reação: ela faz `acenar`; de madrugada, `bocejo`.
+  - Dado: abertura do jogo e hora. Custo: c1.
+- **C6. Nibbles** (P, E8): o gato do Megaprédio H10, onde o V mora. **[nc]** na aparência: conferir na
+  referência.
+  - Anima: pula para o corrimão; balança o rabo, lambe a pata; "tcham" = encara quem olha; pula para fora.
+  - Reação: a gata da casa faz `desconfiar`; a Condessa faz `rindo`.
+  - Dado: sessão (1 por dia). Custo: c1.
 
-A **torre de LEGO** no chão já foi aprovada em `condessa-acessorios` e não se repete aqui.
+#### LEGO
 
-**Primeira leva recomendada:** P1, W1, R1, S2, C1 e L1. Só a P1 lê save; as outras usam o que já temos.
+Muda por jogo da série. A **torre de LEGO** no chão já foi aprovada em `condessa-acessorios` e não se repete aqui.
+
+- **L1. O estandarte montado peça a peça** (G, E4), com o símbolo do jogo aberto.
+  - Anima: os tijolos caem e encaixam de baixo para cima ("tcham" no último); um bloco solto balança; desmonta na saída.
+  - Reação: ela faz `happy`; a gata olha as peças caírem.
+  - Dado: abrir e fechar o jogo. Custo: c1.
+- **L2. Moedinhas (studs) com valor de verdade** (P, E7): prata 10, ouro 100, azul 1.000, roxa 10.000.
+  - Anima: caem e quicam com brilho; a roxa é o "tcham"; são aspiradas em onda, para não acumular.
+  - Reação: ela faz `pulinho` na roxa; o Pikachu dá o `pulo`.
+  - Dado: sessão (prata por 5 min, ouro por 30, azul por hora, roxa por conquista). Custo: c2 ao cair.
+- **L3. Os minikits** (G, E1): 10 vagas no LEGO Batman 2, 5 no The Skywalker Saga.
+  - Anima: os recipientes descem no varal; cada peça cai no seu; completo, montam uma miniatura ("tcham"); sobem.
+  - Reação: ela faz `orgulhosa` ao completar.
+  - Dado: % de conquistas (os minikits de verdade exigem save). Custo: c1.
+- **L4. O droide Gonk** (P, E8; The Skywalker Saga): anda devagar pelo corrimão. Raro: o Super Gonk.
+  - Anima: entra andando, para, cai sentado e levanta ("tcham"); sai andando pelo outro lado.
+  - Reação: ela faz `rindo`; a gata faz `desconfiar`.
+  - Dado: sessão (a cada 45 min). Custo: c2 por 20 s.
+- **L5. Barra de True Jedi** (P, E2; The Skywalker Saga): prata, azul e roxo, um Bloco Kyber em cada marca.
+  - Anima: a barra encaixa; enche aos poucos; "tcham" em cada marca, com o bloco girando; desmonta em moedinhas.
+  - Reação: `happy` nas duas primeiras, `orgulhosa` na última.
+  - Dado: sessão (1, 2 e 3 h). Custo: c1.
+- **L6. Bloco Vermelho** (P, E8; LEGO Batman: Legacy of the Dark Knight): um por conquista nova.
+  - Anima: cai girando, quica e assenta; brilha; "tcham" = por 10 s as pétalas viram pecinhas; desmonta.
+  - Reação: ela faz `expr2: surpresa`.
+  - Dado: conquistas. Custo: c1.
+
+**Saíram da versão anterior:** P3 antiga (céu do líder: a cor do tipo foi para a P4), W2 antiga (cavaleiros no céu: virou o
+Naglfar), S2 e S3 antigas (velas e patrono: temas, sem elemento conferido no jogo), C1 a C3 antigas (neon genérico,
+trânsito aéreo e ficha, que exigia save).
+
+**Primeira leva recomendada**, só com o que ele escolheu: P1, L1, W1, R1 e C1 a C4. Da Sonserina, se ele quiser: S3, a mais
+barata. Só a P1 lê save. W1, R1, L1, C2, C3 e C4 não dependem do plano novo do céu; a C1 depende.
+
+### 2.3 Momentos raros
+
+Surpresas para ele contar depois. Todas são eventos de até 20 s.
+
+| jogo | surpresa | quando | o que acontece |
+|---|---|---|---|
+| Pokémon | **Floette**, a Flor Eterna do AZ (Legends: Z-A), em E8 | ao abrir, 1 vez por mês | pousa, a flor brilha e ela vai embora; o Pikachu olha |
+| Pokémon | **Distorção espaço-temporal** (Legends: Arceus), em E6 | sorteio depois de 2 h | a cúpula roxa cresce e estoura; o Pikachu solta `faisca` |
+| Witcher | **Carpeado** no corrimão (W6) | sorteio | ver W6 |
+| Witcher | **Gaunter O'Dimm** (Hearts of Stone), em E3 | meia-noite em ponto, 1 vez por mês | uma palma e **tudo para por 4 s**: ela, pets, pétalas e fogo. Só ele se mexe. Textos e medidores continuam |
+| RDR2 | **OVNI**, como em Hani's Bethel e no Monte Shann, em E6 | depois de 0h | luz verde, paira e some; a gata faz `desconfiar` |
+| RDR2 | **"Gavin?"**, o grito do Nigel | sorteio | um balãozinho vem de fora da tela; ela faz `confused`. Ninguém responde, nunca |
+| Hogwarts | **O olho da Lula** fica até ela acenar (S2) | 1 em 10 das S2 | ela faz `acenar` e só então a lula sai |
+| Cyberpunk | **MaxTac** no lugar do Trauma Team, em E6 | 1 em 10 das C1 | AV com sirene; a tela do quiosque mostra 5 estrelas; ela faz `alert` |
+| LEGO | **Stan Lee em Perigo** (LEGO Marvel Super Heroes), em E2 | 1 vez por semana | o bonequinho fica pendurado; um clique do Pedro o salva e cai um Bloco Dourado. Sem clique, ele sobe sozinho |
+
+- **Limite:** no máximo **1 surpresa por sessão**, nunca nos primeiros 10 min. A mesma não se repete antes de 7 dias.
+- **Registro:** o HUD guarda só o nome da surpresa e a data, num arquivo local fora do repo.
+- Stan Lee é pessoa real: só o boneco do próprio jogo, por referência, e só se o Pedro quiser.
+
+### 2.4 Como não poluir a tela
+
+1. **No máximo um enfeite grande e um pequeno por vez.** G mora em E1, E4 ou E6; P, em E2, E3, E5, E7 ou E8.
+2. **O fixo dá lugar ao evento.** Se um G passa no céu, o G fixo (bandeiras, letreiro, estandarte) recolhe antes, em
+   ≈ 1 s, e volta depois. Com as bandeiras isso custa espaço de tela que é delas: por isso, no máximo 1 evento G por hora.
+3. **O pequeno reveza.** Um P fica de 20 a 40 min e troca pelo próximo da lista do jogo, com a magia. Nunca dois ao
+   mesmo tempo, e o copo da C4 conta como P.
+4. **Espera a vez.** Nenhum evento começa com ela falando, andando, na escada, na visita ao PC ou com tema trocando. Espera
+   até 5 min; passou disso, perde a vez.
+5. **E5 é dela.** O que ela faz no PC tem prioridade: o enfeite da tela só entra com o PC livre, ou quando combina com a
+   ação.
+6. **Reação com medida.** Ela reage a 1 em cada 3 repetições e sempre à primeira do dia. Um pet só por evento, com a única
+   exceção do W2.
+7. **Nada na frente** dela, dos pets, dos textos, dos gráficos nem do balão. Nada pisca mais de 3 vezes por segundo em
+   área grande.
+8. **Dois jogos abertos:** vale o mesmo que escolhe o acessório. Nunca mistura enfeites de dois jogos.
+9. **Botão de sossego:** "menos enfeites" na bandeja deixa só o G fixo.
+
+### 2.5 Fontes dos nomes
+
+Buscas genéricas sobre os jogos, sem dado nenhum do Pedro. Li o resumo da busca, não cada página inteira.
+
+- **Pokémon:** [Hotel Z, AZ e Floette](https://bulbapedia.bulbagarden.net/wiki/Hotel_Z) ·
+  [Lumiose](https://legends.pokemon.com/story-world/lumiose-city) ·
+  [Z-A Royale](https://strategywiki.org/wiki/Pok%C3%A9mon_Legends:_Z-A/Battling_in_the_Z-A_Royale) ·
+  [Tera Raid](https://bulbapedia.bulbagarden.net/wiki/Tera_Raid_Battle) ·
+  [Gimmighoul](https://bulbapedia.bulbagarden.net/wiki/Gimmighoul_Coin) ·
+  [Snorlax](https://gamerant.com/pokemon-lets-go-snorlax/) ·
+  [distorção](https://bulbapedia.bulbagarden.net/wiki/Space-time%20distortion)
+- **The Witcher 3:** [quadro de avisos](https://witcher-games.fandom.com/wiki/Notice_board) ·
+  [Naglfar](https://witcher.fandom.com/wiki/Naglfar) ·
+  [troféus](https://www.gamerguides.com/the-witcher-3-wild-hunt/database/horse-items-roach/trophy-1) ·
+  [Lugares de Poder](https://witcher.gamepedia.com/Place_of_power) ·
+  [Carpeado](https://criticalhits.com.br/games/the-witcher-3-como-fazer-carinho-no-carpeado/) ·
+  [carta da Roach](https://gamerant.com/the-witcher-3-get-roach-gwent-card-guide/) ·
+  [Gaunter O'Dimm](https://witcher.fandom.com/wiki/Gaunter_O%27Dimm)
+- **RDR2:** [procurado](https://www.gamepressure.com/red-dead-redemption-2/wanted-system/z2b7e4) ·
+  [Cornwall](https://www.wikipedia.org/wiki/Sadie_Adler) ·
+  [guisado do Pearson](https://www.redbull.com/ie-en/red-dead-redemption-2-camp-locations-party) ·
+  [balão](https://www.gtabase.com/red-dead-redemption-2/vehicles/hot-air-balloon) ·
+  [animais lendários](https://gamesradar.com/red-dead-redemption-2-legendary-animals-guide) ·
+  [Bayall Edge](https://reddead.fandom.com/wiki/Baygall_Edge) ·
+  [OVNI](https://www.pcgamer.com/red-dead-redemption-2-rdr2-secrets-easter-eggs-ufo-vampire/) ·
+  [Nigel e Gavin](https://www.gtabase.com/red-dead-redemption-2/characters/nigel-gavin-s-friend)
+- **Hogwarts Legacy:** [ampulhetas](https://hogwartslegacy.wiki.fextralife.com/House+Point+Hourglasses) ·
+  [Lula Gigante](https://digitaltrends.com/gaming/hogwarts-legacy-find-giant-squid) ·
+  [Demiguise](https://hogwartslegacy.wiki.fextralife.com/Demiguise+Statues) ·
+  [Chamas de Flu](https://hogwartslegacy.wiki.fextralife.com/Floo+Flames) ·
+  [páginas do Guia](https://www.pcgamer.com/hogwarts-legacy-field-guide-pages/) ·
+  [Highwing](https://www.pcgamer.com/hogwarts-legacy-flying-mount-highwing)
+- **Cyberpunk 2077:** [Zetatech Atlus](https://gamesatlas.com/cyberpunk-2077/vehicles/zetatech-atlus) ·
+  [Breach Protocol](https://primagames.com/tips/how-to-complete-breach-protocol-in-cyberpunk-2077) ·
+  [editor de braindance](https://www.pcgamer.com/how-to-use-cyberpunk-2077-braindance-editor) ·
+  [Judy e o Lizzie's Bar](https://www.powerpyx.com/cyberpunk-2077-the-information-walkthrough/) ·
+  [Afterlife](https://cyberpunk.fandom.com/wiki/Afterlife) ·
+  [drinque do Jackie](https://screenrant.com/cyberpunk-2077-jackie-welles-drink-update-1-5/) ·
+  [Delamain](https://www.powerpyx.com/cyberpunk-2077-walkthrough-all-missions/) ·
+  [Nibbles](https://cyberpunk.fandom.com/wiki/Nibbles) ·
+  [MaxTac](https://progameguides.com/cyberpunk-2077/cyberpunk-2-0-police-system-explained/)
+- **LEGO:** [studs](https://legogames.fandom.com/wiki/Stud) ·
+  [minikits, 10 por fase](https://www.gamesradar.com/lego-batman-2-mini-kit-guide) ·
+  [Kyber e True Jedi](https://gamesradar.com/lego-star-wars-skywalker-saga-kyber-bricks) ·
+  [Gonk](https://www.brickfanatics.com/youtuber-reveals-lego-gnk-power-droid) ·
+  [Blocos Vermelhos](https://www.videogameschronicle.com/guide/lego-batman-4-legacy-of-the-dark-knight-red-brick-locations/) ·
+  [Stan Lee em Perigo](https://www.gamepressure.com/legomarvelsuperheroes/stan-lee-in-peril/z05ae5)
+
+**Não confirmado, e por isso fora:** drinque do David Martinez, NetWatch e Blackwall, células de Zygarde, gramofone do
+Dutch, Pirraça, Pelúcios e as velas do Salão Principal. Podem existir; só não achei nas buscas.
 
 ## 3. Pokémon em detalhe: os 6 da equipe
 
@@ -327,15 +580,28 @@ antes de aprovar o resultado.
 - **D18 — Que enfeites de jogo fazer primeiro?**
   **(a)** um por jogo: bandeiras do Pokémon, quadro de contratos, cartaz de procurada, velas, neon e estandarte de
   LEGO; (b) só o Pokémon completo e depois os outros; (c) todas as ideias de uma vez.
+  > **Resposta (2026-12-02):** Pokémon (6 bandeiras), LEGO, Witcher, RDR2 e, no Cyberpunk, invasão de netrunner,
+  > braindance no quiosque, nave do Trauma Team passando (no lugar da "caçada no céu") e bar da noite. Pediu mais
+  > criatividade em cada jogo, com elementos que existem nele: é o §2.2 revisto. **Falta** escolher as ideias de LEGO,
+  > Witcher e RDR2 e dizer se a Sonserina entra.
 - **D19 — Como mostrar os 6 Pokémon?**
   **(a)** seis bandeiras penduradas na viga, com desenho, nível e a bola; (b) seis Pokébolas na viga, que abrem de
   vez em quando; (c) os seis soltos pela varanda (precisa de seis vagas e de animação para cada um; não cabe hoje).
+  > **Resposta (2026-12-02):** (a), as seis bandeiras.
 - **D20 — De onde vêm os desenhos dos Pokémon?**
   **(a)** você põe numa pasta fora do repo os ícones que quiser; (b) geramos no AI Studio só os da sua equipe, um
   por um, também fora do repo; (c) sem desenho, só bola e nível.
+  > **Resposta (2026-12-02):** **ABERTA.** Ele pensou numa API da Pokédex. O que vi:
+  > - A [PokeAPI](https://github.com/PokeAPI/sprites) guarda os desenhos num repositório à parte, com ícones por jogo
+  >   (Scarlet/Violet, Legends: Z-A e Legends: Arceus, entre outros). O README diz que dá para baixar tudo.
+  > - Não li a licença nem os limites de uso da API. Os desenhos são de Pokémon, de terceiros: **sempre fora do repo**.
+  > - Pedir só os 6 da equipe contaria a equipe a um servidor de fora. **Recomendo (d):** baixar uma vez a pasta inteira
+  >   de ícones, com a autorização dele, e depois o HUD lê só do disco, sem rede. Sobra a (a) para trocar algum à mão.
+  > - Alternativa (e): a API a cada troca de equipe, com cache. Precisa de rede e revela os números das espécies.
 - **D21 — O HUD pode ler o save do Pokémon enquanto você joga?**
   **(a)** sim, só leitura, só o Pokémon aberto, com a tabela do formato fora do repo; (b) só quando o jogo fecha;
   (c) não, você escolhe a equipe num arquivo.
+  > **Resposta (2026-12-02):** (a), sim, só leitura.
 - **D22 — E os saves dos outros jogos?**
   **(a)** por enquanto não: usar o tempo da sessão e as conquistas da Steam que já estão no PC; (b) eu verifico um
   jogo por vez, com a sua autorização para cada um.
@@ -344,6 +610,8 @@ antes de aprovar o resultado.
   (b) dois (dia e noite), com o entardecer por código; (c) um só, recolorido por código (testado: ficou ruim).
 - **D24 — Gerar as peças do cenário apagadas, com a luz à parte?**
   **(a)** sim, todas, inclusive a ruína de hoje refeita; (b) só nos temas novos, e a ruína fica sempre acesa.
+  > **Resposta (2026-12-02):** (a), sim em todos. A condição do §4.4 está cumprida, mas gerar a arte continua sendo um
+  > pedido à parte.
 - **D25 — Quanto a noite muda a Condessa?**
   **(a)** de leve: um pouco mais fria à noite, quente ao entardecer e perto do fogo, até 30% de véu na madrugada;
   (b) só o véu da madrugada; (c) nada, ela fica sempre com as cores de hoje.
@@ -357,6 +625,12 @@ antes de aprovar o resultado.
   **(a)** 1º a ruína de hoje com dia, noite e luz de verdade (é a prova da técnica), 2º as bandeiras do Pokémon,
   3º os temas novos já com a luz separada; (b) as bandeiras primeiro, porque não dependem da luz; (c) os temas
   primeiro, parados.
+  > **Resposta (2026-12-02):** (a), ruína → bandeiras → temas.
 
-Continuam abertas as D8–D12 e D14–D16 do [requirements.md](requirements.md). A D17 (primeiros temas) já tem a lista
-escolhida; falta a ordem, que é a D28.
+**Respostas a decisões do [requirements.md](requirements.md)** (lá o texto não foi mudado):
+
+- **D10 — Animação da troca de tema.** Resposta (2026-12-02): **a partir da Condessa, como magia dela.**
+- **D11 — Como pedir a troca.** Resposta (2026-12-02): **um menu na bandeja e pedir à Condessa.**
+
+Continuam abertas a D20, a D22, a D23 e as D25–D27, acima, e a D8, a D9, a D12 e as D14–D16 do requirements.md. A D17
+(primeiros temas) já tem a lista escolhida e a D28 deu a ordem geral; a ordem entre os temas não foi dita.
