@@ -1,7 +1,7 @@
 # Requisitos — Rotinas da Condessa: a vida dela enquanto o Pedro joga
 
 > **Status (2026-12-02): aprovado pelo Pedro** ([APROVACAO-2026-12-02.md](APROVACAO-2026-12-02.md)). Abertas
-> só a D10, a D11, a D12 e a ordem da onda 2 (antes da onda 2) e a I4 (com o GIF da pose (a)).
+> o x dela no PC (R4), a D10, a D11, a D12 e a ordem da onda 2 (antes da onda 2) e a I4 (com o GIF dela no PC).
 >
 > Arquitetura em [design.md](design.md), tarefas em [tasks.md](tasks.md). `V/` =
 > `~/Documentos/condessa-pet/pixel-art/aprovacao/vida/` (fora do repo).
@@ -23,13 +23,13 @@ interação e sim dão vida a ela".
 
 ## Objetivo
 
-Quem olha o monitor no meio do jogo vê a Condessa **ocupada com a vida dela**: trabalha no quiosque de três
-jeitos, e depois lê, joga, cuida do santuário e brinca com os pets. Nada disso espera o Pedro.
+Quem olha o monitor no meio do jogo vê a Condessa **ocupada com a vida dela**: trabalha sentada no
+quiosque, e depois lê, joga, cuida do santuário e brinca com os pets. Nada disso espera o Pedro.
 
 ## Critérios de sucesso
 
 1. Em 30 min de dia sem conversa, começam de 10 a 30 ações, e nunca a mesma duas vezes seguidas.
-2. Em toda pose do PC a tela do quiosque fica à vista e as mãos caem nas teclas. Conferido em prévia 3×.
+2. Sentada no PC, a tela do quiosque fica à vista e as mãos caem nas teclas. Conferido em prévia 3×.
 3. Nenhuma troca de pose é seca: todo par de quadros vizinhos vem de uma tag desenhada ou de uma transição.
 4. Uma fala ou mudança de estado a traz de frente em até **3,0 s**, de qualquer ação nova.
 5. Com cada acessório e cada visual instalado, as poses novas continuam certas (contato aprovado pelo Pedro).
@@ -37,15 +37,14 @@ jeitos, e depois lê, joga, cuida do santuário e brinca com os pets. Nada disso
 
 ## Decidido (Pedro, 2026-12-02)
 
-- **PC em três poses, variando.** Grid `V/01-pc-poses.jpg` aprovado **como direção**:
-  - **(a)** em pé, 3/4 de costas, à esquerda do quiosque e virada para a tela (quadrante 1);
-  - **(b)** sentada, 3/4 de costas (quadrante 3);
-  - **(c)** em pé, de perfil para a direita (quadrante 4).
-  - O quadrante 2 (costas retas) está fora.
-- **Corrigir a posição:** nem torta nem afastada demais do quiosque, com a mão em cima do teclado.
+- **No PC, só a pose sentada**, 3/4 de costas, à esquerda do quiosque (quadrante 3 de `V/01-pc-poses.jpg`, folhas
+  `V/16` a `V/18`). Vendo as folhas, o Pedro reprovou a pose em pé ("tão muito à esquerda") e a de perfil ("cancela
+  isso"): "só vale a pena manter essa". Isso substitui "1, 3 e 4 variando"; `V/10` a `V/15` são só registro.
+- **Posição (aberta):** nem torta nem afastada demais do quiosque, com a mão em cima do teclado.
 - **O banco** é "algo que ela usaria" e muda por jogo, como os acessórios: a cadeira de gato (D1).
 - **Ações no PC:** digitar de verdade (rajadas, pausa, Enter); ler e pensar (inclina, mão no queixo, coça a
-  cabeça); comemorar ou bufar; espreguiçar e café. **Todas nas três poses.**
+  cabeça); comemorar ou bufar; espreguiçar e café. **Todas
+  na pose sentada.**
 - **Fora do PC:** ler e desenhar; jogar num portátil; cuidar do santuário (varrer pétalas, regar vasos, acender
   lanternas); brincar com os pets (carinho na gata; bolinha para o Pikachu, se ele estiver no palco).
 - **Ritmo:** uma ação nova a cada 1 a 3 min de dia.
@@ -66,13 +65,14 @@ jeitos, e depois lê, joga, cuida do santuário e brinca com os pets. Nada disso
 
 ## Ideias para aprovar (I*)
 
-- **I1 — O lugar certo no quiosque.** Ela para à esquerda, em **x ≈ 1596** (hoje 1690), com a mão no teclado e
-  a tela livre. O corpo 3/4 de costas que já existe (espelhado) foi testado ali e encaixa.
-- **I2 — Três poses, uma por visita.** Ela vai ao quiosque, sorteia a pose (sem repetir a última), faz 2 a 4
-  ações e sai. Não troca de pose no meio da visita.
+- **I1 — O lugar certo no quiosque.** Ela senta à esquerda dele (hoje para em 1690, na frente), com a mão no
+  teclado e a tela livre. O x está **em aberto**: 1596 é só o provisório e pode ser esquerdo demais; o Pedro escolhe
+  no santuário.
+- **I2 — Uma visita, sentada.** Ela chega, a cadeira surge, ela senta, faz 2 a 4 ações sem repetir, levanta e a
+  cadeira some.
 - **I3 — Digitar de verdade.** Rajadas de 2–6 s, pausas de 1–4 s olhando a tela e um Enter com o braço subindo
   no fim. Às vezes ela para, apaga e recomeça. Os tempos são sorteados; os desenhos são poucos.
-- **I4 — A tela acompanha** (*em aberto: perguntar com o GIF da pose (a)*). Rajada: linhas sobem. Enter: pisca. Comemorar: o gato sorri. Bufar: a tela
+- **I4 — A tela acompanha** (*em aberto: perguntar com o GIF dela no PC*). Rajada: linhas sobem. Enter: pisca. Comemorar: o gato sorri. Bufar: a tela
   falha. É a L2 do `santuario-vivo`, agora visível porque ela não tampa mais a tela.
 - **I5 — O banco como peça.** O assento é uma imagem separada do corpo (atrás e, se tiver encosto, na frente).
   Trocar de jogo troca só o assento. O padrão (D1) tem encosto, então usa as duas camadas.
@@ -92,9 +92,10 @@ jeitos, e depois lê, joga, cuida do santuário e brinca com os pets. Nada disso
   encosto passa **na frente** do cabelo. Os seis assentos de jogo de `V/03-assentos-por-jogo.jpg` estão aprovados
   como desenho; a versão no ângulo do quarto e na altura do contrato volta para ele ver.
 - **D2 — Como aparece:** com magia, animação de **2 a 3 s** e o "tcham"; some animado depois que ela levanta.
-- **D3 — Ações por pose:** **tudo em todas**: os quatro grupos nas três poses, ≈ 40 poses de origem em 10 folhas.
+- **D3 — Ações no PC:** os quatro grupos, **só na pose sentada**: 12 poses de origem em 3 folhas (`V/16` a `V/18`,
+  aprovadas).
 - **D4 — Presilha e brinco virada para a direita:** à vista, espelhados.
-- **D5 — Visita ao PC:** 2 a 4 ações, 3 a 6 min, uma pose por visita, sem repetir a última.
+- **D5 — Visita ao PC:** 2 a 4 ações, 3 a 6 min, sem repetir a última ação.
 - **D6 — Rotinas desligadas:** as **quatro**, inclusive o onigiri, ligadas só **depois** de ele ver a prévia do
   dissolve.
 - **D7 — Comemorar ou bufar:** sorteio pelo humor dela, sem depender do jogo do Pedro.
@@ -115,23 +116,24 @@ jeitos, e depois lê, joga, cuida do santuário e brinca com os pets. Nada disso
 
 - **R1 — Ritmo.** ENQUANTO for dia, ela estiver acordada e o núcleo parado, o diretor DEVE começar uma ação nova
   60–180 s depois do começo da anterior; SE a anterior ainda durar, ENTÃO logo que ela acabar.
-- **R2 — Sem repetir.** O sorteio NÃO DEVE repetir a última ação nem a última pose do PC, SE houver outra.
+- **R2 — Sem repetir.** O sorteio NÃO DEVE repetir a última ação, SE houver outra.
 - **R3 — Noite.** ENQUANTO for hora de dormir e não houver jogo aberto, DEVE valer só a rotina da fogueira de hoje.
   - **R3.1 — Com jogo aberto:** depois de 25–45 min dormindo, ela DEVE acordar, espreguiçar-se, fazer uma ou duas
     ações e voltar a dormir na fogueira, 4–8 min depois de ter acordado.
   - **R3.2 — Jogo fechado com ela acordada:** ela DEVE acabar a ação no próximo repouso e voltar a dormir.
   - **R3.3 — Sinal:** "jogo aberto" DEVE ser o mesmo sinal dos acessórios (Steam, Minecraft ou emulador).
-- **R4 — Lugar no PC.** Nas poses do PC, a mão que digita DEVE cair no teclado (x 1622–1717, y 834–860 px QHD) e
-  `QUIOSQUE_TELA` DEVE ficar ≥ 95% visível, fora os gestos de passagem.
+- **R4 — Lugar no PC.** Sentada no PC, a mão que digita DEVE cair no teclado (x 1622–1717, y 834–860 px QHD) e
+  `QUIOSQUE_TELA` DEVE ficar ≥ 95% visível, fora os gestos de passagem. O x do ponto é o que o Pedro escolher.
 - **R5 — Entrada, meio e saída.** Toda ação DEVE sair de um repouso e voltar a um repouso. Nenhum trecho sem
   ponto de corte DEVE passar de 1,2 s; gesto longo vira entrada + loop + saída.
 - **R6 — Interrupção.** QUANDO vier fala, estado, expressão ou gesto pedido, ela DEVE soltar o objeto (animado),
-  levantar se preciso e chegar ao idle de frente em ≤ 3,0 s.
+  levantar e chegar ao idle de frente em ≤ 3,0 s.
 - **R7 — Cochilo e anoitecer.** QUANDO o estado comum virar `cochilando` ou `dormindo`, a ação DEVE acabar no
   próximo repouso. A placa DEVE seguir o que ela faz no palco: nunca
   DORMINDO com ela acordada.
 - **R8 — Assento.** O assento DEVE ser desenhado separado do corpo, sem passar pelo recolor, e aparecer e sumir
-  com animação de 2–3 s (D2). SE o do jogo faltar, ENTÃO vale o padrão; SE o padrão faltar, ENTÃO a pose sentada sai do sorteio.
+  com animação de 2–3 s (D2). SE o do jogo faltar, ENTÃO vale o padrão; SE o padrão faltar, ENTÃO
+  a visita sai do sorteio e vale o PC de hoje (R14).
 - **R9 — Troca de jogo sentada.** QUANDO o jogo mudar com ela sentada, o assento SÓ DEVE trocar depois que ela
   levantar.
 - **R10 — Acessórios e visuais.** Todo quadro novo DEVE ter âncora (ou `null` justificado) e máscara de braços

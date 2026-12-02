@@ -37,18 +37,12 @@ Três consequências:
 ### 2.1 O ponto `teclado`
 
 Medido na arte do ambiente: o teclado fica em x 1622–1717 × y 834–860, com a borda da mesa em x ≈ 1612. A coluna
-começa em 1643 e o pé em ≈ 1623. No grid aprovado (escala 2,69: ela tem 616 px ali e 229 no HUD):
+começa em 1643 e o pé em ≈ 1623. No grid (escala 2,69: ela tem 616 px ali e 229 no HUD), o quadrante 3 (sentada)
+tem o centro dos pés a ≈ 50 px da coluna: x ≈ 1593, com a mão em ≈ (1670, 845).
 
-| quadrante | centro dos pés → coluna | x do ponto | onde cai a mão |
-|---|---|---|---|
-| 1 (em pé, 3/4) | 49 px | 1594 | ≈ (1653, 842) |
-| 3 (sentada) | ≈ 50 px | 1593 | ≈ (1670, 845) |
-| 4 (perfil) | 45 px | 1598 | ≈ (1645, 842) |
-
-**Ponto `teclado` = (1596, "baixo")**, um só para as três poses. O 3/4 de costas que já existe
-(`virar-costas`, quadro 7, espelhado) foi colado em 1580, 1596 e 1606: em 1580 sobra vão, em 1606 o pé entra na
-base, e em **1596** o ombro encosta na mesa e a tela fica livre (o corpo vai de 1522 a 1650). O ajuste fino
-(±8 px) é por pose, no `ref` do quadro, e não em mais pontos.
+**Ponto `teclado` = (1596, "baixo"), provisório.** O Pedro achou as folhas em pé "muito à esquerda", e o x **volta a
+ser aberto**: outro agente monta opções da pose sentada no santuário e ele escolhe. Mudou o x, mudam junto o ponto,
+as vagas do §2.3 e a largura medida. O ajuste fino (±8 px) é no `ref` do quadro.
 
 `terminal` (1690) fica até a onda 1 terminar: sem a folha nova, a rotina `pc` de hoje continua (R14). Depois ele
 sai, e a âncora "digitar" do contrato de peças (`santuario_pecas.py:273`, com `MAOS_PC` de
@@ -63,14 +57,14 @@ cenário (quiosque) → pets e assento "atras" → ela (corpo, mãos) → assent
 - A mão sobre o teclado sai de graça: ela é pintada depois do quiosque. **Não é preciso recortar o quiosque.**
   Com o `santuario-pecas` nada muda: a peça 23 (`quiosque`) também fica atrás dela.
 - A L2 pinta a tela na camada "frente" (antes dela). O brilho lilás não passa por cima do cabelo.
-- A pose (b) tem uma perna entre o banco e a coluna. Ela faz parte do corpo, então o tampo e os pés do assento ficam
+- Sentada, ela tem uma perna entre o banco e a coluna. Ela faz parte do corpo, então o tampo e os pés do assento ficam
   atrás; o **encosto de gato** (D1) vai no "frente", por cima do cabelo e das peças de costas dos acessórios.
 - A caneca no PC: na mão, faz parte do quadro. Pousada na mesa, é um elemento pequeno que surge com a magia
   antes da ação e some depois dela.
 
 ### 2.3 Vagas (medido com `Geometria.validar()`)
 
-Larguras usadas: ela no `teclado` (80, 70). Os números finais saem das folhas, pelo
+**Contas para x = 1596; refazer quando o Pedro escolher o x.** Larguras usadas: ela no `teclado` (80, 70). Os números finais saem das folhas, pelo
 `santuario_condessa_check.py --vagas`.
 
 | ponto | ela | gata | Pikachu | lobo | corvo | resultado |
@@ -118,7 +112,7 @@ hud/wired/diretor.py                   liga o catálogo em _escolher_rotina; pas
 hud/wired/condessa_ator.py             TEMAS + regras dos temas novos; atividade_pc; pedido "assento"
 hud/wired/geometria.py, santuario_pontos.py   ponto teclado (e os da onda 2)
 hud/wired/condessa_pontos.py, pikachu.py, pets_witcher.py   "dar licença"
-hud/images/condessa/{pc34,pcperfil,pcsentada}/   as folhas da onda 1
+hud/images/condessa/pcsentada/         as folhas da onda 1
 hud/tools/rotinas_check.py             prévias: GIF por ação no quarto, contato, tempos de saída
 ```
 
@@ -128,14 +122,13 @@ hud/tools/rotinas_check.py             prévias: GIF por ação no quarto, conta
 @dataclass(frozen=True)
 class Acao:
     nome: str            # "teclar", "cafe"…
-    poses: frozenset     # em quais poses ela existe (no PC, as três: D3)
     peso: Callable       # (humor, hora) → peso (D7)
-    passos: Callable     # (rng, pose) → passos que saem do repouso da pose e voltam a ele
+    passos: Callable     # (rng) → passos que saem do repouso e voltam a ele
 ```
 
-Uma visita ao PC é: `ir teclado` → entrar na pose → 2 a 4 ações sem repetir, com repouso entre elas → sair → `ir
-casa`. A primeira é sempre `teclar`. Cada começo de ação reinicia o relógio de 60–180 s (R1); se a ação for mais
-curta, ela espera no repouso da pose, respirando e olhando a tela.
+Uma visita ao PC é: `ir teclado` → virar de costas → a cadeira surge → sentar → 2 a 4 ações sem repetir, com repouso
+entre elas → levantar → a cadeira some → `ir casa`. Só há uma pose, então não há sorteio de pose. A primeira é sempre `teclar`. Cada começo de ação reinicia o relógio de 60–180 s (R1); se a ação for mais
+curta, ela espera no repouso sentada, respirando e olhando a tela.
 
 No santuário vale `RITMO_S` (60, 180), contado do **começo**; a tela `"pixel"` fica com `ROTINA_S` (R15). Depois de uma conversa, `VOLTAR_S` (20–45 s) continua. Os
 gestos ociosos (`GESTO_ROTINAS_S`) só saem em casa.
@@ -149,17 +142,16 @@ o Enter no fim.
 Ela chega andando para a direita e o `parar~` termina no idle de frente. Daí:
 
 ```
-idle 7 → frente, olhos fechados → [espelho] virada fechada → virada → PERFIL ─┬→ repouso (c)
-                                                                              └→ 3/4 DE COSTAS → repouso (a)
-repouso (a) → banco surge (2–3 s) → sentar → repouso (b)
+idle 7 → frente, olhos fechados → [espelho] virada fechada → virada → perfil → 3/4 DE COSTAS
+3/4 de costas → a cadeira surge (2–3 s) → sentar → REPOUSO SENTADA
 ```
 
 São os quadros do `virar-costas` (`costas2`, 0 a 7) **espelhados**, com a troca de lado atrás dos olhos fechados,
 como o `comecar~` (`condessa_ator.py:248-263`). Não pedem arte nova. A saída é o `desvirar-costas` espelhado. O
 espelho troca presilha e brinco de lado (D4).
 
-Para os encaixes serem exatos, o corpo do repouso (a) sai do `tres_quartos()` e o do (c) do `perfil()` de
-`costas2_desenho.py` (fora do repo). **Das folhas novas vêm braços, mãos, cabeça inclinada e pernas sentadas**,
+O perfil e o 3/4 de costas são só **passagem**, com ela em pé. Para os encaixes serem exatos, o tronco e o cabelo saem
+do `tres_quartos()` de `costas2_desenho.py` (fora do repo). **Das folhas vêm braços, mãos e pernas sentadas**,
 limpos e colados como peças rígidas. É a lição dos acessórios: o corpo dela nas folhas sai distorcido.
 
 ### 3.4 Interrupção
@@ -167,8 +159,8 @@ limpos e colados como peças rígidas. É a lição dos acessórios: o corpo del
 O caminho é o de hoje (`_tick_rotinas` → `("loop", "idle")`), com estas regras:
 
 - nenhuma tag sem corte passa de 1,2 s. Café, queixo e espreguiçar são entrada + loop + saída;
-- pior caso (estimado): gole 1,1 + pousar a caneca 0,9 + desvirar 0,8 = **2,8 s**; sentada: fim do gesto 1,0 +
-  levantar 1,0 + desvirar 0,8 = **2,8 s**;
+- pior caso (estimado): fim do gesto 1,0 + levantar 1,0 + desvirar 0,8 = **2,8 s**. No gole o fim do gesto é 1,1 s e
+  a caneca se desfaz enquanto ela levanta (2,9 s): é o caso mais justo da R6;
 - o banco e a caneca se desfazem sozinhos quando ela deixa a pose, sem atrasar a fala;
 - a fala já espera ela chegar à frente (a boca só existe de frente e virada).
 
@@ -180,8 +172,8 @@ $MAGI_ACESSORIOS_DIR/<id>/assento/{…}                                         
 ```
 
 `assento.json`: `pivo` (centro do tampo), `altura` e `apoio_dos_pes`. **Contrato:** tampo a **65 px** do chão e
-≈ 59 px de largura (medido no quadrante 3). Todo assento é desenhado para essa altura, e assim a pose sentada é
-uma só. O assento não pode estar no quadro do corpo: o recolor trocaria a madeira e o couro, que têm tons da
+≈ 59 px de largura (medido no quadrante 3). Todo assento é desenhado para essa altura, e assim as folhas dela
+servem a todos. O assento não pode estar no quadro do corpo: o recolor trocaria a madeira e o couro, que têm tons da
 pele e da bota. A magia é a `acessorio_magia`, com a
 entrada de 2 a 3 s e o "tcham" (D2); o encosto surge junto, antes de ela sentar, e some depois de ela levantar.
 
@@ -200,19 +192,19 @@ as reações da I4. A L2 pode ser feita antes: com a folha antiga, `costas2:digi
 ### 3.7 Acessórios, visuais e máscaras
 
 - **Âncora** (`hud/tools/condessa_ancora.py`: `TEMAS`, `VISTAS`, `MOLDES` e `PERMITIDAS`): entram os temas novos, a vista `costas34` (D9)
-  com molde próprio e as tags novas. O perfil usa a `virada`, espelhada. Hoje o 3/4 de costas é gravado
+  com molde próprio e as tags novas. Hoje o 3/4 de costas é gravado
   como `costas` em escala 1,1, por quadro-chave: servia para 80 ms, não para minutos.
 - **Reserva** (`acessorio_camada.py:64`): `RESERVA` ganha `costas34 → costas`. Sem nenhuma das duas, some com o
   pontilhado (R10). Hoje a peça sem vista some **seca**; a correção vale também para a vista `costas` de hoje.
 - **Arte instalada hoje** (medido): `pokemon` tem costas; `lego` e `witcher` não. RDR2 e Sonserina estão em
   acabamento (`condessa-acessorios/ESTADO-2026-11-30.md`). O medalhão de costas não aparece, e está certo.
-- **Braços** (`hud/tools/condessa_frente.py`): poses novas no perfil (braços ao teclado, mão no queixo, caneca,
-  bufar) e, na onda 2, livro, caderno, portátil e vassoura. Em 3/4 de costas o braço não cruza o peito.
+- **Braços** (`hud/tools/condessa_frente.py`): no PC nada novo, porque em 3/4 de costas o braço não cruza o
+  peito. Na onda 2: livro, caderno, portátil e vassoura.
 - **Recolor** (`hud/wired/visual_recolor.py`): por cor e por componente. As folhas novas têm de chegar na paleta
   exata da oficial, para não criar mais exceções por quadro em `condessa_temas.py` (`corrigir_cores`, sendo
   mexido agora por outro agente). Casos a olhar: mão fechada, caneca (cor fora das famílias dela) e mecha solta.
-- **Pochita / Pokébola** (`visual_pokebola.py`): ele aparece no perfil (c); no grid saiu como um borrão dourado.
-  O corpo vem do `perfil()`, que já o tem certo.
+- **Pochita / Pokébola** (`visual_pokebola.py`): não aparece sentada de costas; só na passagem pelo perfil, cujos
+  quadros já existem.
 
 ### 3.8 A noite com jogo aberto (R3)
 
@@ -220,7 +212,9 @@ as reações da I4. A L2 pode ser feita antes: com a folha antiga, `costas2:digi
   sono com jogo aberto, acorda, sorteia a duração (4–8 min) e uma ou duas ações, e manda dormir.
 - **Acordar e dormir** são a saída e a entrada da `_rotina_noite`: `noite_dormir` fica falso na vigília. O
   `fogueira:acordar` já tem o espreguiçar, e por isso **com jogo aberto ela dorme sentada**. Se o jogo abrir com ela
-  deitada, ela se ergue e boceja em pé. A volta usa a rotina da noite com as esperas curtas.
+  deitada, ela se ergue e boceja em pé. A volta usa a rotina da noite: ela senta e fica acordada junto do fogo até a hora sorteada (4–8 min).
+- **Enquanto o catálogo é curto** (menos de três ações, só o PC ligado), entram duas ações de reserva com movimentos
+  que já existem, `olhar` e `gesto`, para não repetir o PC. Na vigília a primeira ação é sempre de verdade.
 - **Sinal de jogo:** `WiredUI.set_jogo` (o dos acessórios) → `acessorio_regra.jogos_do_estado`, com o `Debounce`
   deles (5 s para entrar, 2,5 s para sair). O diretor só lê `diretor.jogo()`.
 - **Estado comum:** na vigília o `condessa_estado` publica `acordada`; o overlay e o Modo Discreto acompanham.
@@ -231,39 +225,37 @@ as reações da I4. A L2 pode ser feita antes: com a folha antiga, `costas2:digi
 
 ## 4. Arte e quadros
 
-### 4.1 Onda 1: 40 poses de origem em 10 folhas 2×2 (2K)
+### 4.1 Onda 1: 12 poses de origem em 3 folhas 2×2 (2K), geradas e aprovadas
 
-Todas as ações nas três poses (D3). Cada pose usa três folhas iguais em conteúdo; a décima cobre o que sobra.
+Só a pose sentada (D3). As folhas em pé e de perfil (`V/10` a `V/15`) foram reprovadas e não entram.
 
-| folha | pose | as quatro células | vira |
-|---|---|---|---|
-| F1 · F4 · F7 | (a) · (c) · (b) | mão 1 no teclado (repouso) · mão 2 · Enter (braço alto) · inclinada para a tela | repouso, teclar, Enter, ler |
-| F2 · F5 · F8 | (a) · (c) · (b) | mão no queixo · coça a cabeça · braços a meio · punho no alto | pensar, coçar, comemorar |
-| F3 · F6 · F9 | (a) · (c) · (b) | espreguiça, braços no alto · bufa · pega a caneca · gole | espreguiçar, bufar, café |
-| F10 | (b), (a), (c) | agachando · sentando · ombros sobem em (a) · ombros sobem em (c) | sentar e levantar, meio do bufar |
+| folha | as quatro células | vira |
+|---|---|---|
+| `V/16` | mão no teclado · a outra mão adiantada · Enter (braço alto) · erguida do banco | repouso, teclar, Enter, sentar e levantar |
+| `V/17` | mão no queixo · punho no alto · braços a meio · espreguiça, braços no alto | ler e pensar, comemorar, espreguiçar |
+| `V/18` | gole · caneca na mesa · bufa, ombros caídos · coça a cabeça | café, bufar, coçar |
 
-A célula "braços a meio" serve ao comemorar e ao espreguiçar. As da pose (b) são pedidas **com um banco liso**, na
-altura do contrato, que é apagado na limpeza. Conte ≈ 2 tentativas por folha: 20 gerações. Em (a) o rosto mal
-aparece: queixo, gole e bufar se leem pelo ombro, pelo cotovelo e pela cabeça, e é ali que a folha mais pode falhar.
+- O banco de madeira das folhas é só o apoio do contrato: é apagado na limpeza, e o assento é peça à parte (§3.5).
+- **Não há célula "inclinada para a tela"**: ler é o repouso mais a mão no queixo, com a cabeça deslocada em peça
+  rígida. Se não ler bem no GIF, falta uma célula.
+- Sentar e levantar têm **uma** célula de meio ("erguida do banco"). Se o passo do 3/4 em pé até ela saltar, falta outra.
 
 Quadros estimados (total / distintos), pela média das folhas de hoje:
 
-| parte | (a) `pc34` | (c) `pcperfil` | (b) `pcsentada` |
-|---|---|---|---|
-| entrar e sair da pose | 16/12 | 14/8 | 22/13 |
-| repouso (3 s, respira; o perfil pisca) | 8/7 | 12/10 | 8/7 |
-| teclar (começar, loop, parar) | 26/12 | 26/12 | 26/11 |
-| Enter | 8/5 | 8/4 | 8/4 |
-| ler, inclinada | 18/10 | 18/10 | 18/10 |
-| mão no queixo | 18/9 | 18/9 | 18/9 |
-| coçar a cabeça | 16/9 | 16/9 | 16/9 |
-| comemorar | 16/10 | 16/10 | 16/10 |
-| bufar | 16/9 | 16/9 | 14/8 |
-| espreguiçar | 22/12 | 22/12 | 22/12 |
-| café | 28/15 | 28/15 | 28/15 |
-| **total** | **192 / 110** | **194 / 108** | **196 / 108** |
-
-**Onda 1: ≈ 582 quadros, ≈ 326 distintos** (a proposta de 24 poses dava 348 e 196).
+| parte | `pcsentada` |
+|---|---|
+| entrar e sair (sentar, levantar) | 22/13 |
+| repouso (3 s, respira) | 8/7 |
+| teclar (começar, loop, parar) | 26/11 |
+| Enter | 8/4 |
+| ler | 18/10 |
+| mão no queixo | 18/9 |
+| coçar a cabeça | 16/9 |
+| comemorar | 16/10 |
+| bufar | 14/8 |
+| espreguiçar | 22/12 |
+| café | 28/15 |
+| **total** | **196 / 108** |
 
 ### 4.2 Onda 2: 20 poses de origem em 5 folhas
 
@@ -287,15 +279,15 @@ Medido hoje: 1635 quadros montados, **814 distintos**, 9,9 MB comprimidos na mem
 | | distintos | memória | carga do HUD | repo (PNG) |
 |---|---|---|---|---|
 | hoje | 814 | 9,9 MB | 1,7 s | ≈ 2,5 MB |
-| + onda 1 | ≈ 326 | + 4,0 MB | + 0,7 s | + 1,1 MB |
+| + onda 1 | ≈ 108 | + 1,3 MB | + 0,2 s | + 0,4 MB |
 | + onda 2 | ≈ 149 | + 1,8 MB | + 0,3 s | + 0,5 MB |
-| **as duas** | **≈ 1290** | **≈ 16 MB** | **≈ 2,7 s** | **≈ 4,1 MB** |
+| **as duas** | **≈ 1070** | **≈ 13 MB** | **≈ 2,2 s** | **≈ 3,4 MB** |
 
 - **Quadros decodificados:** o teto continua `CACHE_QUADROS` = 48 (≈ 8 MB). Uma ação usa até 20 distintos.
 - **Pintura:** teclar repinta ≈ 10×/s, só o retângulo dela, como o `digitando` de hoje. No repouso, ≈ 3×/s.
 - **Recolor:** ≈ 29 ms no primeiro uso de um quadro, com cache de 48. Ação longa não pode alternar mais de 48
   distintos, senão recalcula a cada volta.
-- **Tempo:** cada visita ao PC dura 3–6 min, e a ida da casa ao teclado (146 px) ≈ 2–3 s.
+- **Tempo:** cada visita ao PC dura 3–6 min, e a ida da casa ao teclado (146 px até 1596) ≈ 2–3 s.
 
 ## 5. Fluxo da arte (cada folha)
 

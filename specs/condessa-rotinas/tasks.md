@@ -20,22 +20,21 @@ orquestrador; um agente de Chrome por vez). Cada tarefa:
 | onda | o que o Pedro vê | arte nova |
 |---|---|---|
 | **0** | ritmo de 1–3 min, a noite com jogo e, após a prévia, as quatro rotinas paradas | nenhuma |
-| **1a** | PC em pé 3/4 de costas, no lugar certo, com todas as ações | F1–F3 + 1 célula da F10 (13 poses) |
-| **1b** | + perfil | F4–F6 + 1 célula da F10 (13 poses) |
-| **1c** | + sentada, na cadeira de gato e nos assentos de jogo | F7–F9 + 2 células da F10 (14 poses) + assentos |
+| **1** | PC sentada, na cadeira de gato e nos assentos de jogo, com todas as ações | 3 folhas (12 poses), **já aprovadas** + assentos |
 | **2a** | ler, desenhar, portátil | G1, G2 (8 poses) |
 | **2b** | varrer, regar, lanternas | G3, G4 (8 poses) |
 | **2c** | carinho na gata e bolinha do Pikachu | G5 (4 poses) |
 
-A 1a entrega sozinha a queixa do Pedro. A F10 é gerada com a 1a, porque a célula dos ombros é dela. A onda 2 só começa com a
-onda 1 aprovada no monitor.
+As poses em pé (a) e de perfil (c) foram **canceladas** pelo Pedro, com as tarefas A1a, I1a, F1a, A1b, I1b e F1b. Os
+nomes A1c, I1c e F1c ficam, para não trocar de número. A onda 2 só começa com a onda 1 aprovada no monitor.
 
 ```
 F0 ─┬─ M1 ritmo e catálogo ─┬─ M4 visita ao PC ───────────┐
-    ├─ M2 ponto e licença ──┘                             ├─ I1a ─ F1a ─ I1b ─ F1b ─ I1c ─ F1c ─ Z1
-    ├─ M3 ferramentas ──── A1a ─ A1b ─ A1c ───────────────┤
-    ├─ L2 tela (só depois da resposta da I4, com o GIF) ──┤
-    └─ B1 assento (código) ── B2 arte do assento ─────────┘ (1c)
+    ├─ M2 ponto e licença ──┘                             ├─ I1c ─ F1c ─ Z1
+    ├─ M3 ferramentas ──── A1c limpeza e montagem ────────┤
+    ├─ B1 assento (código) ── B2 arte do assento ─────────┘
+    └─ X1 o x dela no PC (Pedro) ── A1c, I1c
+A1c ── L2 tela (só depois da resposta da I4, com o GIF)
 F1c ── M5 pontos da onda 2 ── A2a/I2a ── A2b/I2b ── A2c/I2c ── F2
 ```
 
@@ -45,6 +44,9 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
 ## Aprovação
 
 - [x] **F0 — Ideias e D* (Pedro).** *Feito (2026-12-02):* `APROVACAO-2026-12-02.md`. Sobram D10–D12 e a I4.
+- [x] **F0b — Folhas do PC (Pedro).** *Feito (2026-12-02):* só a sentada (`V/16` a `V/18`).
+- [ ] **X1 — O x dela no PC (Pedro).** Opções da pose sentada no santuário; ele escolhe. Depois, o ponto `teclado`, as
+  vagas do design §2.3 e a largura acompanham (um agente).
 
 ## Onda 0 — motor, sem arte
 
@@ -62,7 +64,7 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
     `pets_witcher.py`, `specs/santuario/VAGAS.md`; design §2.
   - **Escreve:** os cinco módulos, `hud/tools/santuario_condessa_check.py`, `tests/hud/test_rotinas_vagas.py`,
     `test_geometria.py` e `test_santuario_vagas.py` (o ponto novo), uma linha no `VAGAS.md`.
-  - **O que faz:** `teclado` (1596) com as vagas do §2.3 e larguras provisórias (80, 70); a licença; a gata que
+  - **O que faz:** `teclado` (1596, **provisório** até a X1) com as vagas do §2.3 e larguras provisórias (80, 70); a licença; a gata que
     fica em 1791; o Pikachu que não segue ação curta. `terminal` continua existindo.
   - **Depende:** F0 (D8).
   - **Pronto:** `validar() == []`; em 2 h simuladas nenhum pet parado dentro da faixa dela; GIF da gata saindo.
@@ -79,47 +81,27 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
 
 - [ ] **M4 — Visita ao PC (I2, I3, R4–R6, R11).**
   - **Lê:** design §3.2–3.4, `condessa_ator.py` (`_regras_temas`, `_loop`), `sprites.py`.
-  - **Escreve:** `rotinas_vida.py`, `diretor.py`, `condessa_ator.py` (regras dos temas `pc34`, `pcperfil`,
-    `pcsentada`, entrada espelhada, `atividade_pc`), `tests/hud/test_rotinas_pc.py`.
-  - **O que faz:** a visita com 2–4 ações e uma pose, a digitação em rajadas, a saída rápida; tudo condicionado às
-    folhas presentes.
-  - **Depende:** M1, M2.
+  - **Escreve:** `rotinas_vida.py`, `diretor.py`, `condessa_ator.py` (regras do tema `pcsentada`,
+    entrada espelhada, `atividade_pc`), `tests/hud/test_rotinas_pc.py`.
+  - **O que faz:** chegar, a cadeira surge, sentar, 2–4 ações sem repetir, levantar, a cadeira some; a digitação em
+    rajadas, a saída rápida e o passo `("licenca", ponto)`; tudo condicionado às folhas presentes.
+  - **Depende:** M1, M2, B1 (o assento).
   - **Pronto:** com folhas sintéticas, fala pedida em cada quadro de cada ação → idle em ≤ 3,0 s; sem folhas, a
     rotina de hoje no `terminal`.
-- [ ] **A1a — Arte em pé 3/4 de costas (F1–F3 e F10).** *Folhas: orquestrador no Chrome. Limpeza e montagem: agente.*
-  - **Lê:** `V/01-pc-poses.jpg` (quadrante 1), `P/costas2_desenho.py`, `P/BRIEF-ONDA2.md`; design §4.1, §5.
-  - **Escreve:** `P/fonte/poses/`, `P/pc34_*.py`, `P/clipes/pc34.py`, `P/aseprite/pc34/` (fora do repo); prévias
-    em `V/`.
-  - **Depende:** F0 (D3, D4).
-  - **Pronto:** folhas aprovadas; depois ≈ 192 quadros (≈ 110 distintos) sobre o corpo do `tres_quartos()`, na
-    paleta da oficial; GIF no quarto aprovado, com a mão na tecla.
-- [ ] **I1a — Ligar a pose (a).**
-  - **Escreve:** `hud/images/condessa/pc34/`, `condessa-ancora.json`, `condessa-frente.*`, README das folhas,
-    `LARGURAS_SANTUARIO["ela"]["teclado"]` medida, `tests/hud/test_rotinas_pc34.py`.
-  - **Depende:** A1a, M3, M4.
-  - **Pronto:** contato com todos os visuais e acessórios instalados, sem mancha; custo medido contra o §4.3.
 - [ ] **L2 — Tela do quiosque.** É a L2 do `specs/santuario-vivo/tasks.md`: gato piscando, scanline, "digitando" e
   brilho, agora lendo `ator.atividade_pc` (design §3.6), com as reações da I4.
   - **Lê:** `specs/santuario-vivo/design.md` §5, `santuario_pontos.QUIOSQUE_TELA`, `cenario_luzes.py`.
   - **Escreve:** `hud/wired/santuario_luzes.py` (só o quiosque), a linha dela no `condessa_pontos.criar` ou na
     `TelaSantuario`, `tests/hud/test_rotinas_tela.py`; marca a L2 nos dois `tasks.md`.
-  - **Depende:** a resposta da I4, perguntada com o GIF da pose (a) (A1a). **Não fazer antes.**
+  - **Depende:** a resposta da I4, perguntada com o GIF dela no PC (A1c). **Não fazer antes.**
   - **Pronto:** GIF com rajada, Enter, comemorar e bufar; parada, ≤ 2 repinturas/s.
-- [ ] **F1a — Monitor (Pedro).** Um dia jogando com a pose (a): posição, mão, ritmo, tela.
-- [ ] **A1b — Arte de perfil (F4–F6 e F10).** Como a A1a, com o corpo do `perfil()`, o Pochita certo, a caneca com cor
-  fora das famílias dela e o rosto redesenhado na resolução real.
-  - **Lê:** `V/01-pc-poses.jpg` (quadrante 4), `P/comer_*.py` (a caneca do chá). **Escreve:** `P/pcperfil_*.py`,
-    `P/clipes/pcperfil.py`, `P/aseprite/pcperfil/`. **Depende:** F1a.
-  - **Pronto:** ≈ 194 quadros (≈ 108 distintos) aprovados em GIF no quarto.
-- [ ] **I1b — Ligar a pose (c).** Como a I1a, com `pcperfil/`, as máscaras de braço novas (teclado, queixo,
-  caneca, bufar) e o Pochita/Pokébola. **Depende:** A1b, I1a. **Pronto:** contato aprovado; *F1b:* Pedro vê.
 - [ ] **B1 — Assento, código (R8, R9, D2).**
   - **Lê:** `acessorio_magia.py`, `acessorio_hud.py`, `condessa_pontos.criar`; design §3.5.
   - **Escreve:** `hud/wired/assento.py`, o passo `("assento", bool)` no `diretor.py` e no ator,
     `tests/hud/test_rotinas_assento.py`.
-  - **Depende:** F0 (D2), M4.
-  - **Pronto:** assento sintético, com encosto na camada `frente`, surge em 2–3 s e some com "tcham"; troca de jogo com ela sentada espera; sem arte, a pose
-    sentada sai do sorteio.
+  - **Depende:** F0 (D2). A ligação no diretor e no ator é da M4.
+  - **Pronto:** assento sintético, com encosto na camada `frente`, surge em 2–3 s e some com "tcham"; troca de jogo com ela sentada espera; sem arte, a visita
+    sai do sorteio e vale o PC de hoje.
 - [ ] **B2 — Arte dos assentos (D1).**
   - **Lê:** `V/02-assentos-dela.jpg`, `V/03-assentos-por-jogo.jpg`.
   - **Escreve:** `hud/images/condessa/assentos/padrao/` (original, no repo); os de jogo em
@@ -127,12 +109,15 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
   - **O que faz:** a cadeira de gato separada em `atras` e `frente` (encosto), na altura do contrato (65 px); os seis de jogo refeitos **no ângulo do quarto** e na mesma
     altura, com aprovação de cada um.
   - **Depende:** F0 (D1). **Pronto:** contato de todos com ela sentada (sintética até a A1c), aprovado.
-- [ ] **A1c — Arte sentada (F7–F9 e F10).** Como a A1a, sem o banco no quadro.
-  - **Escreve:** `P/pcsentada_*.py`, `P/clipes/pcsentada.py`, `P/aseprite/pcsentada/`. **Depende:** F1b, B2 (a
+- [ ] **A1c — Limpeza e montagem da sentada (`V/16` a `V/18`).** Sem o banco no quadro; sobre o `tres_quartos()` e na
+  paleta da oficial (design §4.1, §5). **Lê:** `P/costas2_desenho.py`, `P/BRIEF-ONDA2.md`.
+  - **Escreve:** `P/pcsentada_*.py`, `P/clipes/pcsentada.py`, `P/aseprite/pcsentada/`. **Depende:** X1, B2 (a
     altura). **Pronto:** ≈ 196 quadros (≈ 108 distintos) aprovados em GIF com a cadeira de gato.
-- [ ] **I1c — Ligar a pose (b).** Como a I1a, com `pcsentada/`. Retira o ponto `terminal` e passa a âncora "digitar"
-  das peças para o `teclado`. **Depende:** A1c, B1, B2, I1b.
-  - **Pronto:** as três poses em rodízio numa simulação de 2 h; `test_santuario_pecas*` verdes.
+- [ ] **I1c — Ligar a pose sentada.** `hud/images/condessa/pcsentada/`, `condessa-ancora.json`, `condessa-frente.*`,
+  README das folhas, `LARGURAS_SANTUARIO["ela"]["teclado"]` medida, `tests/hud/test_rotinas_pcsentada.py`. Retira o ponto `terminal` e passa a âncora "digitar"
+  das peças para o `teclado`. **Depende:** A1c, B1, B2, M3, M4.
+  - **Pronto:** contato com todos os visuais e acessórios instalados, sem mancha; custo medido contra o §4.3; 2 h
+    simuladas de visitas; `test_santuario_pecas*` verdes.
 - [ ] **F1c — Monitor (Pedro).** A onda 1 inteira. Decide se a onda 2 começa e em que ordem.
 
 ## Onda 2 — fora do PC
