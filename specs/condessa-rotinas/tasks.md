@@ -51,9 +51,9 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
 ## Onda 0 — motor, sem arte
 
 - [x] **M1 — Ritmo, catálogo e noite com jogo (R1–R3, R7).**
-  - *Feita (2026-12-02):* as quatro rotinas seguem desligadas, à espera do Pedro ver `V/04` a `V/07`. Para ligar só no
-    santuário, uma linha em `condessa_ator.rotinas_disponiveis`: `if not PONTES_DISSOLVE:` vira
-    `if not PONTES_DISSOLVE and self.geo.nome != "santuario":` (e ajustar o caso "ainda desligadas" do teste).
+  - *Feita (2026-12-02).* O Pedro viu `V/04` a `V/07` e ligou as quatro rotinas, só no santuário
+    (`condessa_ator.rotinas_disponiveis`). A animação de comer vai ser refeita. Uma fala no meio do chá espera até
+    ≈ 11 s e no do onigiri ≈ 7 s: a arte nova deve usar `Regra.corre` (design §3.4).
   - **Lê:** `hud/wired/diretor.py`, `condessa_estado.py`, `placa_momento.py`; design §1, §3.2.
   - **Escreve:** `hud/wired/rotinas_vida.py`, `hud/wired/diretor.py`, `condessa_estado.py` e
     `integration.py` (o sinal de jogo e a placa), `tests/hud/test_rotinas_ritmo.py`.
@@ -82,7 +82,9 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
 
 ## Onda 1 — PC
 
-- [ ] **M4 — Visita ao PC (I2, I3, R4–R6, R11).**
+- [x] **M4 — Visita ao PC (I2, I3, R4–R6, R11).**
+  - *Feita (2026-12-02), com folha e assento sintéticos.* Sem a `pcsentada` no repo, vale a digitação no `terminal`. O
+    contrato das tags da folha está em `rotinas_vida.py` (design §3.4); a I1c só põe os arquivos e mede.
   - **Lê:** design §3.2–3.4, `condessa_ator.py` (`_regras_temas`, `_loop`), `sprites.py`.
   - **Escreve:** `rotinas_vida.py`, `diretor.py`, `condessa_ator.py` (regras do tema `pcsentada`,
     entrada espelhada, `atividade_pc`), `tests/hud/test_rotinas_pc.py`.

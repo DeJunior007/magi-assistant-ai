@@ -158,9 +158,14 @@ limpos e colados como peças rígidas. É a lição dos acessórios: o corpo del
 
 O caminho é o de hoje (`_tick_rotinas` → `("loop", "idle")`), com estas regras:
 
-- nenhuma tag sem corte passa de 1,2 s. Café, queixo e espreguiçar são entrada + loop + saída;
-- pior caso (estimado): fim do gesto 1,0 + levantar 1,0 + desvirar 0,8 = **2,8 s**. No gole o fim do gesto é 1,1 s e
-  a caneca se desfaz enquanto ela levanta (2,9 s): é o caso mais justo da R6;
+- **gesto inteiro, sem dividir em entrada + loop + saída:** com pressa, a transição com `Regra.corre` corre (nenhum
+  quadro passa de 40 ms nas ações, 50 ms ao sentar e levantar) e a ação se desfaz pelo lado mais curto, quadro a
+  quadro. Nada é pulado. O diretor não espera o `ocupado` para pedir a saída no PC;
+- tags da folha: `entrar` (idle → `em-pe`), `em-pe` (loop), `sentar`, `sentada` (loop), `levantar`, `sair` e as ações
+  `teclar`, `enter`, `ler`, `queixo`, `cocar`, `comemorar`, `bufar`, `espreguicar`, `cafe` (saem da `sentada` e voltam).
+  `meta.magi.assento_dx` = do ponto ao centro do tampo;
+- pior caso medido, em todos os quadros, com o tamanho do roteiro da arte e duração média por quadro: 2,99 s (no começo
+  do `sentar`), 2,89 s em `teclar` e 2,79 s em `cafe`. Tag mais longa que isso estoura a R6;
 - o banco e a caneca se desfazem sozinhos quando ela deixa a pose, sem atrasar a fala;
 - a fala já espera ela chegar à frente (a boca só existe de frente e virada).
 

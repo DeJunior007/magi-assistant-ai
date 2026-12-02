@@ -258,6 +258,11 @@ class Assento:
         return self.fase == "pronto"
 
     @property
+    def tem_arte(self) -> bool:
+        """(R8) Há assento para o jogo de agora (o dele ou o padrão)?"""
+        return disponivel(self.jogo)
+
+    @property
     def visivel(self) -> bool:
         return self._pos > 0
 

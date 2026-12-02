@@ -24,7 +24,9 @@ o loop chegar sozinho ao quadro de entrada (até 3 s no idle, 4,8 s no dormindo)
 ele pelo lado mais curto, um quadro a cada ``PASSO_PRESSA_MS``. E uma transição que está tocando
 pode ser cortada num quadro **idêntico, pixel a pixel,** a um quadro do loop de destino
 (``equivalentes``, calculado por quem tem a imagem): as expressões terminam com o idle normal, então
-o corte ali não aparece.
+o corte ali não aparece. A transição com ``Regra.corre`` também **corre** com pressa: nenhum quadro dela passa
+de ``corre`` ms, e a que sai de um loop e volta a ele anda para o lado mais curto (desfaz o gesto quadro a
+quadro em vez de terminar), sem pular quadro.
 
 O tempo é sempre passado de fora (``agora`` em ms), então o player roda igual na janela, no modo
 PNG (relógio simulado) e nos testes.
@@ -107,6 +109,8 @@ class Regra:
     segura: bool = False
     pos_inicial: dict[str, int] = field(default_factory=dict)
     manual: bool = False
+    #: com pressa, o máximo de cada quadro desta transição (ms); ``None`` = ela termina no tempo dela
+    corre: float | None = None
 
 
 #: Loops conhecidos (tocam sem fim). Tag que não está aqui e é tocada com ``tocar(..., loop=True)``
@@ -348,9 +352,15 @@ class Player:
 
     # -- tempo ----------------------------------------------------------------------------------
     def _correndo(self, c: _Clipe) -> int:
-        """Loop com pressa: o passo (+1/-1) até o quadro de entrada do 1º da fila; 0 = sem pressa."""
-        if not (self._pressa and self._fila and c.loop):
+        """Com pressa, o passo (+1/-1): o loop, até o quadro de entrada do 1º da fila; a transição com
+        ``corre``, para o fim ou (se volta ao loop de onde saiu) para o lado mais curto; 0 = sem pressa."""
+        if not (self._pressa and self._fila) or c.parado:
             return 0
+        if not c.loop:
+            regra = self.regras.get(c.tag)
+            if regra is None or regra.corre is None:
+                return 0
+            return -1 if regra.de.get(c.destino) == c.destino and c.pos < len(c.seq) / 2 else 1
         regra = self.regras[self._fila[0]]
         n = len(c.seq)
         alvo = regra.quadro_entrada % n
@@ -366,8 +376,11 @@ class Player:
             return float("inf")
         dur = self.folha.quadros[c.seq[c.pos]].dur
         if self._correndo(c):
-            dur = min(dur, PASSO_PRESSA_MS)
+            dur = min(dur, self._passo_ms(c))
         return c.inicio + dur
+
+    def _passo_ms(self, c: _Clipe) -> float:
+        return PASSO_PRESSA_MS if c.loop else self.regras[c.tag].corre
 
     def avancar(self, agora: float) -> bool:
         """Anda o relógio até ``agora``; ``True`` se o quadro desenhado mudou."""
@@ -379,8 +392,8 @@ class Player:
             c.inicio = agora  # retoma do quadro em que estava, sem "recuperar" milhares de quadros
         self._cortar()  # com pressa, corta a transição se o quadro já é o do loop
         c = self._clipe
-        if self._correndo(c) and c.inicio + PASSO_PRESSA_MS < agora:
-            c.inicio = agora - PASSO_PRESSA_MS  # a pressa conta de agora (não pula vários quadros)
+        if self._correndo(c) and c.inicio + self._passo_ms(c) < agora:
+            c.inicio = agora - self._passo_ms(c)  # a pressa conta de agora (não pula vários quadros)
         # pedido na fila e o loop já está parado no quadro de entrada: entra agora (corta a pose)
         self._tentar_entrar(max(agora, self._clipe.inicio))
         guarda = 0
@@ -389,10 +402,12 @@ class Player:
             c = self._clipe
             fim = self.proximo_ms()
             passo = self._correndo(c)
-            if passo:
+            if passo and (c.loop or 0 <= c.pos + passo < len(c.seq)):
                 c.pos = (c.pos + passo) % len(c.seq)
                 c.inicio = fim
                 self._avisar()
+            elif passo < 0:  # desfez a transição até o começo: está no loop de onde ela saiu
+                self.tocar(c.destino, fim, loop=True, pos=self.regras[c.tag].quadro_entrada)
             elif c.pos + 1 < len(c.seq):
                 c.pos += 1
                 c.inicio = fim

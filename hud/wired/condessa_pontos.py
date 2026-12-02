@@ -1086,6 +1086,14 @@ def criar(ator, geo: Geometria | None = None) -> list:
     ator.licenca = Licenca(e for e in out if isinstance(e, ComLicenca))  # (M2) o diretor pede antes de ela ir
     if fogueira is not None and not isinstance(fogueira, Braseiro):  # o braseiro já pinta a luz depois dela
         out.append(LuzNela(ator, fogueira))
+    if "pcsentada:sentada" in tags:  # (M4) o assento do PC: só com a folha dela sentada
+        from . import assento
+
+        dx = ator.extras.get("pcsentada", {}).get("assento_dx", 0)
+        ator.assento = assento.criar(ator, desloc=int(dx))
+        if ator.assento is not None:
+            ator.assento.definir_jogo(ator.acessorio)
+            assento.inserir(out, ator.assento)
     return out
 
 

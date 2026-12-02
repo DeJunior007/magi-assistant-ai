@@ -186,6 +186,10 @@ class Diretor:
         self.vida = geo is not None and geo.nome == "santuario"
         #: há um jogo aberto? (o sinal dos acessórios, ``WiredUI.set_jogo``); ``None`` = não
         self.jogo = None
+        #: (M4) o ator (ele se põe aqui a cada ``tick``): dele saem ``licenca`` e ``assento``, se houver
+        self.corpo = None
+        self._teclado = self.vida and rv.TECLADO in geo.pontos
+        self._acao_ini = 0.0  # quando começou a ação em curso dentro da visita ao PC
         self.vigilia = rv.Vigilia(self.rng)
         self._agora = 0.0
         #: o estado comum da Condessa (``condessa_estado``: "acordada" | "cochilando" | "dormindo"), o
@@ -365,7 +369,7 @@ class Diretor:
                     pre.append(("interromper",))
                 self._cancelar_rotina(agora)
             if self.loop not in LOOPS_FRENTE and self.loop != "dormindo":
-                if oc:
+                if oc and self.loop not in rv.LOOPS_PC:  # (R6) no PC o ator desfaz o gesto já, com pressa
                     if self._falando:
                         self._adiar_gesto(agora)
                     return pre
@@ -529,12 +533,21 @@ class Diretor:
             if fn is None:
                 return False
             passos = fn()
-        self._rotina_nome, self._rotina = nome, list(passos)
+        self._rotina_nome, self._rotina = nome, self._preparar(passos)
         self._passo_ini = None
         self.log_rotinas.append((float("nan"), nome))
         return True
 
+    def _preparar(self, passos: list) -> list:
+        return rv.com_licenca(passos) if self.vida else list(passos)
+
     def _cancelar_rotina(self, agora: float) -> None:
+        lic, a = getattr(self.corpo, "licenca", None), getattr(self.corpo, "assento", None)
+        pedida = self._rotina and self._rotina[0][0] == "licenca" and self._passo_ini is not None
+        if lic is not None and pedida:
+            lic.cancelar()
+        if a is not None:
+            a.pedir(False)  # com ela sentada, só some depois que ela levantar
         if self._rotina_nome:
             self.log_rotinas.append((agora, f"-{self._rotina_nome}"))
         self._rotina = None
@@ -570,7 +583,13 @@ class Diretor:
         pool = list(GESTOS_OCIOSOS) + (list(GESTOS_EXPR2) if "expr2" in self.rotinas else [])
         return rv.Contexto(self.rng, self.pontos_rotina, self.casa, self.rotinas, frozenset(alcanca or ()),
                            self.dia, self.tarde, self.noite,
-                           tuple(g for g in pool if g not in ("olhar", self._ultimo_gesto)))
+                           tuple(g for g in pool if g not in ("olhar", self._ultimo_gesto)),
+                           self._senta(), self._humor)
+
+    def _senta(self) -> bool:
+        """(R8, R14) A visita sentada ao PC é possível: a folha, o ponto e um assento para o jogo de agora."""
+        a = getattr(self.corpo, "assento", None)
+        return self._teclado and "pcsentada" in self.rotinas and a is not None and a.tem_arte
 
     def _escolher_acao(self, agora: float) -> bool:
         """(santuário) É hora de uma ação? Não no cochilo nem à noite (nem logo depois de uma conversa, quando
@@ -669,7 +688,7 @@ class Diretor:
             nova = self._escolher_rotina(agora, lugar, alcanca)
             if nova is None:
                 return None
-            self._rotina_nome, self._rotina = nova[0], list(nova[1])
+            self._rotina_nome, self._rotina = nova[0], self._preparar(nova[1])
             self._passo_ini = None
             self.log_rotinas.append((agora, nova[0]))
         while self._rotina:
@@ -682,6 +701,46 @@ class Diretor:
                 if tipo == "bloco" and self._encerrar():
                     self._rotina = rv.cortar(self._rotina, passo[1])
                 continue
+            if tipo == "licenca":
+                espera = self._passo_licenca(agora, passo[1], lugar)
+                if espera is None:
+                    self._passo_ini = None
+                    self._rotina.pop(0)
+                    continue
+                if not espera:  # não livrou a tempo: sorteia outra (fora de casa, volta mais tarde)
+                    self._fim_rotina(agora, falhou=True)
+                    self._voltar = lugar != self.casa
+                    self._prox_rotina = agora + self.rng.uniform(*rv.VOLTA_RITMO_S)
+                return out
+            if tipo == "assento":
+                a = getattr(self.corpo, "assento", None)
+                if self._passo_ini is None and (a is None or not a.pedir(passo[1])):
+                    self._rotina = rv.cortar(self._rotina, "some")  # sem arte: não senta
+                    continue
+                if not passo[1]:
+                    self._rotina.pop(0)
+                    continue
+                if self._passo_ini is None:
+                    self._passo_ini = agora
+                if a.pronto:
+                    self._rotina.pop(0)
+                elif self._encerrar() or agora - self._passo_ini > rv.ASSENTO_ESPERA_S:
+                    self._rotina = rv.cortar(self._rotina, "some")
+                    a.pedir(False)
+                else:
+                    return out
+                self._passo_ini = None
+                continue
+            if tipo == "acao":
+                self._acao_ini = agora
+                self.log_rotinas.append((agora, f"{self._rotina_nome}:{passo[1]}"))
+                self._rotina.pop(0)
+                continue
+            if tipo == "ate":
+                if agora >= self._acao_ini + passo[1] * self.ficar_k or self._encerrar():
+                    self._rotina.pop(0)
+                    continue
+                return out
             if tipo == "ir":
                 alvo = passo[1]
                 if self._passo_ini is None:
@@ -730,6 +789,21 @@ class Diretor:
             self._rotina.pop(0)  # passo desconhecido
         self._fim_rotina(agora)
         return out
+
+    def _passo_licenca(self, agora: float, ponto: str, lugar: str | None) -> bool | None:
+        """``None``: livre, pode ir. ``True``: esperando. ``False``: passaram os 8 s (pedido cancelado)."""
+        lic = getattr(self.corpo, "licenca", None)
+        if lic is None or lugar == ponto:
+            return None
+        if self._passo_ini is None:
+            self._passo_ini = agora
+            return None if lic.pedir(ponto) else True
+        if lic.livre(ponto):
+            return None
+        if agora - self._passo_ini < lic.ESPERA_S:
+            return True
+        lic.cancelar()
+        return False
 
     def _fim_rotina(self, agora: float, falhou: bool = False) -> None:
         if falhou and self._rotina_nome:

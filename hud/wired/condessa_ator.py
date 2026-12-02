@@ -88,6 +88,7 @@ import os
 import random
 import time
 from collections import OrderedDict
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -100,6 +101,7 @@ from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import palco
+from . import rotinas_vida as rv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
@@ -113,7 +115,7 @@ FOLHA_JSON = FOLHA_DIR / "condessa-sheet.json"
 BOCAS_JSON = FOLHA_DIR / "condessa-bocas.json"
 CABECA_JSON = FOLHA_DIR / "condessa-cabeca.json"
 ANCORA_JSON = FOLHA_DIR / "condessa-ancora.json"  # (K1/C1) a âncora dos acessórios por quadro
-TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada")
+TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada", "pcsentada")
 
 # coordenadas do mockup 1672×941 (docs/design/nova-ui/PIXEL.md): centro dos pés e linha do piso
 # (o pé do espaço dela, ``palco.B_ATOR``) e a altura dela no mockup (cabeça 363 → pés 553)
@@ -136,6 +138,19 @@ PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terr
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
 
+
+#: (M4, R6) com pressa, o máximo de cada quadro ao sentar/levantar e nas ações do PC
+CORRE_SENTAR_MS, CORRE_ACAO_MS = 50.0, 40.0
+#: (R11) o que ela faz no PC, pela tag em curso (``atividade_pc``); nas outras, ``None``
+ATIVIDADE_PC = {
+    "costas2:costas": "repouso", "costas2:comecar-digitar": "teclando", "costas2:digitando": "teclando",
+    "costas2:parar-digitar": "teclando", rv.SENTADA: "repouso", "pcsentada:teclar": "teclando",
+    "pcsentada:enter": "enter", "pcsentada:ler": "lendo", "pcsentada:queixo": "lendo",
+    "pcsentada:cocar": "lendo", "pcsentada:comemorar": "comemora", "pcsentada:bufar": "bufa",
+    "pcsentada:espreguicar": "repouso", "pcsentada:cafe": "repouso"}
+#: com uma destas em curso, o assento está ocupado
+NO_ASSENTO = frozenset({rv.SENTADA, "pcsentada:sentar", "pcsentada:levantar",
+                        *(rv.PS + t for t in rv.PC_ACOES)})
 
 #: (C5, I5) a cabeça dela: a faixa de cima da silhueta do quadro, com esta fração da altura do idle
 CABECA_FRACAO = 0.24
@@ -279,6 +294,19 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
         R("costas2:comecar-digitar", {C: D})
         R("costas2:parar-digitar", {D: C})
         R("costas2:desvirar-costas", {C: "idle"}, 0, 7)
+    if all(tem(rv.PS + t) for t in rv.PC_BASE):  # (M4) sentada no PC; com pressa, o gesto se desfaz (R6)
+        E, N = rv.EM_PE, rv.SENTADA
+        loops |= {E, N}
+        R("pcsentada:entrar", {"idle": E}, 7, 0)
+        R("pcsentada:sair", {E: "idle"}, 0, 7)
+        # ``manual``: só senta quando pedem pelo nome (o assento tem de estar pronto)
+        regras["pcsentada:sentar"] = Regra(de={E: N}, quadro_entrada=0, quadro_saida=0, manual=True,
+                                           corre=CORRE_SENTAR_MS)
+        regras["pcsentada:levantar"] = Regra(de={N: E}, quadro_entrada=0, quadro_saida=0,
+                                             corre=CORRE_SENTAR_MS)
+        for t in rv.PC_ACOES:
+            if tem(rv.PS + t):
+                regras[rv.PS + t] = Regra(de={N: N}, quadro_entrada=0, quadro_saida=0, corre=CORRE_ACAO_MS)
     if tem("terreno:parapeito-chegar") and vir7 is not None:
         ch, sa, pe = T("terreno:parapeito-chegar"), T("terreno:parapeito-sair"), T("terreno:petala")
         m.add_tag("terreno:chegar", ponte(vir7, ch[0], PONTE_PASSOS, PONTE_MS) + ch)
@@ -382,7 +410,7 @@ def _ajustar_saidas(folha: Folha, chaves: list[bytes], regras: dict[str, Regra])
         s = r.quadro_saida
         if dseq and len(dseq) > 1 and chaves[seq[-1]] == chaves[dseq[s % len(dseq)]]:
             s = (s + 1) % len(dseq)
-        out[nome] = Regra(de=dict(r.de), quadro_entrada=r.quadro_entrada, quadro_saida=s, manual=r.manual)
+        out[nome] = replace(r, quadro_saida=s)
     return out
 
 
@@ -489,6 +517,9 @@ class CondessaAtor:
         self._rects: list[QRectF] = []
         self.pinturas = 0
         self._elementos: list | None = None
+        #: (M4) ``condessa_pontos.Licenca`` e ``assento.Assento`` (``criar`` os põe; o diretor usa)
+        self.licenca = None
+        self.assento = None
         #: (I5) tamanho do balão de fala (base 1920; a tela pode trocar) e o último lugar dele fora da escada
         self.balao_tam = (palco.BALAO.width(), palco.BALAO.height())
         self._balao_fixo: tuple[float, float, float, float] | None = None
@@ -543,6 +574,8 @@ class CondessaAtor:
             out.add("cha")
         if any(n.startswith("expr2:") for n in t):
             out.add("expr2")
+        if rv.SENTADA in self.loops:
+            out |= {"pcsentada"} | {n for n in t if n.startswith(rv.PS)}
         if not PONTES_DISSOLVE and self.geo.nome != "santuario":
             out -= ROTINAS_COM_DISSOLVE
         return frozenset(out)
@@ -574,6 +607,12 @@ class CondessaAtor:
     def cabeca(self) -> str:
         """``"virada"`` quando o loop de base é (ou vai ser, depois da transição) o idle-virada."""
         return "virada" if self.player.loop_atual == "idle-virada" else "frente"
+
+    @property
+    def atividade_pc(self) -> str | None:
+        """(R11) ``"repouso"``, ``"teclando"``, ``"enter"``, ``"lendo"``, ``"comemora"``, ``"bufa"`` ou
+        ``None`` (longe do PC, chegando ou saindo): a tela do quiosque lê daqui."""
+        return ATIVIDADE_PC.get(self.player.tag)
 
     @property
     def posicao(self) -> tuple[float, str]:
@@ -665,11 +704,20 @@ class CondessaAtor:
         if tag == "bocas" or tag not in self.player.regras:
             log.debug("tag sem regra (ignorada): %s", tag)
             return
+        if tag == "pcsentada:sentar" and (self.assento is None or not self.assento.sentar()):
+            log.debug("sem assento pronto: não senta")
+            return
         if pressa is None:
             pressa = tag not in SEM_PRESSA
         if pressa:
             self.player.limpar_fila()  # o que não começou cede a vez
         self._encadear(tag, bool(pressa))
+
+    def _assento_tick(self) -> None:
+        """Ela já está de pé (ou o sentar nem começou e foi esquecido): o assento fica livre (R9)."""
+        a, p = self.assento, self.player
+        if a is not None and a.sentada and p.tag not in NO_ASSENTO and "pcsentada:sentar" not in p.fila:
+            a.levantar()
 
     def _loop(self, alvo: str) -> None:
         if self._plano is not None:
@@ -1105,6 +1153,11 @@ class CondessaAtor:
         ``MAGI_ACESSORIO=<id>`` fixa um (prévias) e ignora isto; ``MAGI_NO_ACESSORIOS=1`` desliga tudo."""
         if self._acessorio_forcado is None:
             self._acessorio = id_ or None
+            self._assento_jogo(self._acessorio)
+
+    def _assento_jogo(self, id_: str | None) -> None:
+        if self.assento is not None:  # com ela sentada, só troca depois que ela levantar (R9)
+            self.assento.definir_jogo(id_)
 
     def definir_visual(self, fn=None) -> None:
         """Recolor do corpo (Rebecca, Witcher: ``visual_recolor``, fora do repo): ``fn(QImage) -> QImage``
@@ -1137,6 +1190,7 @@ class CondessaAtor:
             self._magia = self._nova_magia(False, velho, mono)
             self._magia_base, self._magia_com = None, self._visual   # o visual dele se desfaz junto
             self._troca_pendente = (id_, visual)
+            self._assento_jogo(id_)   # o assento não espera a magia da roupa
         else:
             self._entrar(id_, visual, mono)
 
@@ -1427,6 +1481,7 @@ class CondessaAtor:
             p.avancar(ms)
             if p.segurando and self._boca is not None:  # acabou de entrar na pose: a boca já sai certa
                 p.pose(self._boca)
+            self._assento_tick()
         finally:
             self._agora_ms = None
         self._magia_tick(mono)
@@ -1452,6 +1507,7 @@ class CondessaAtor:
     def _pedidos(self, mono: float) -> list:
         d = self.diretor
         if getattr(d, "rotinas", None):
+            d.corpo = self
             return d.tick(mono, ocupado=self.ocupado, cabeca=self.cabeca, lugar=self.lugar,
                           alcanca=self.alcanca(), loop=self.player.loop_final)
         return d.tick(mono, ocupado=self.ocupado, cabeca=self.cabeca)

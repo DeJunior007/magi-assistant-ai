@@ -7,7 +7,17 @@ Quem toca é o ``diretor``: aqui só saem **listas de passos**. Os tipos:
   (``Diretor._passo_rotina``);
 - ``("bloco", marca)``: ela está num repouso. Se for para encerrar (cochilo, hora de dormir, o jogo fechou
   na vigília), o diretor pula direto para a ``marca``; senão, segue;
-- ``("marca", nome)``: onde começa uma saída. Sozinha não faz nada.
+- ``("marca", nome)``: onde começa uma saída. Sozinha não faz nada;
+- ``("licenca", ponto)`` (M4): pede aos pets que deixem o ``ponto`` livre e espera, no máximo
+  ``condessa_pontos.Licenca.ESPERA_S``. ``com_licenca`` põe um antes de cada ``("ir", …)``;
+- ``("assento", bool)`` (M4): o assento do PC surge (e ela espera ficar pronto; se não der, vai para a marca
+  ``"some"``) ou some sozinho;
+- ``("acao", nome)`` e ``("ate", s)`` (M4): uma ação dentro da visita ao PC começou; no repouso até ``s``
+  segundos depois desse começo.
+
+**Visita ao PC** (M4, ``visita``): com a folha ``pcsentada`` e um assento: chega ao ``teclado``, vira de
+costas, a cadeira surge, senta, 2 a 4 ações sem repetir (a 1ª é ``teclar``), levanta, a cadeira some, volta.
+Cada ação ocupa 60–180 s. Sem a folha ou sem assento, a digitação de sempre no ``terminal`` (R14).
 
 **Ritmo** (R1, só no santuário): uma ação começa ``RITMO_S`` depois do começo da anterior, ou logo que a
 anterior acabar, com um respiro (``RESPIRO_S``). **Reserva:** ``olhar`` e ``gesto`` (o virar da cabeça e os
@@ -38,6 +48,21 @@ C, D = "costas2:costas", "costas2:digitando"
 S, DS, DD = "fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada"
 LOOPS_SONO = frozenset({"dormindo", DS, DD})
 
+# a folha ``pcsentada`` (M4). O contrato dela: as tags ``entrar`` (idle → em-pe), ``em-pe`` (loop, costas),
+# ``sentar`` (em-pe → sentada), ``sentada`` (loop, o repouso), ``levantar`` (sentada → em-pe), ``sair``
+# (em-pe → idle) e as ações, que saem da ``sentada`` e voltam a ela. Sem uma ação a folha vale; sem
+# as de ``PC_BASE``, não. O assento não vem no quadro; ``meta.magi.assento_dx``: do ponto ao centro do tampo,
+# px do quadro.
+TECLADO = "teclado"  # o ponto
+PS = "pcsentada:"
+EM_PE, SENTADA = PS + "em-pe", PS + "sentada"
+PC_BASE = ("entrar", "em-pe", "sentar", "sentada", "levantar", "sair", "teclar")
+PC_ACOES = ("teclar", "enter", "ler", "queixo", "cocar", "comemorar", "bufar", "espreguicar", "cafe")
+LOOPS_PC = frozenset({EM_PE, SENTADA})
+VISITA_S = (180.0, 360.0)  # (D5) de 3 a 6 min, com a chegada e a saída
+ASSENTO_ESPERA_S = 8.0  # a cadeira não ficou pronta neste tempo: não senta
+VISITA_FORA_S = 20.0  # a chegada e a saída, estimadas
+
 
 @dataclass(frozen=True)
 class Contexto:
@@ -52,13 +77,89 @@ class Contexto:
     tarde: bool = False
     noite: bool = False
     gestos: tuple[str, ...] = ()
+    sentada: bool = False  # há folha ``pcsentada``, ponto ``teclado`` e assento
+    humor: int | None = None  # termômetro 0..4
 
 
 # ---------------------------------------------------------------- passos
 
 
+def com_licenca(passos: list) -> list:
+    """Antes de cada ida, os pets dão licença no destino."""
+    return [q for p in passos for q in ((("licenca", p[1]), p) if p[0] == "ir" else (p,))]
+
+
+def _teclar(c: Contexto, s: float) -> list:
+    """Grupos de rajadas, com pausas olhando a tela e, às vezes, o Enter no fim."""
+    out = []
+    for _ in range(max(1, round(s / 45))):
+        for _ in range(c.rng.randint(2, 5)):
+            out += [("t", PS + "teclar", SENTADA), ("ficar", (1.0, 4.0), [])]
+        if PS + "enter" in c.disponiveis and c.rng.random() < 0.7:
+            out += [("t", PS + "enter", SENTADA)]
+        out += [("ficar", (4.0, 12.0), [])]
+    return out
+
+
+def _vezes(c: Contexto, tags: tuple[str, ...], n: int, pausa: tuple[float, float]) -> list:
+    tags = tuple(PS + t for t in tags if PS + t in c.disponiveis)
+    return [p for i in range(n) for p in (("t", tags[i % len(tags)], SENTADA), ("ficar", pausa, []))]
+
+
+#: ação da visita → (tags de que precisa: uma basta, peso pelo humor, pode ser longa, passos)
+NO_PC: dict[str, tuple] = {
+    "ler": (("ler",), lambda h: 3, True, lambda c, s: _vezes(c, ("ler",), max(2, round(s / 15)), (3.0, 9.0))),
+    "pensar": (("queixo", "cocar"), lambda h: 3, False,
+               lambda c, s: _vezes(c, ("queixo", "cocar"), c.rng.randint(2, 3), (3.0, 10.0))),
+    "comemorar": (("comemorar",), lambda h: (0, 1, 2, 3, 4)[h], False,
+                  lambda c, s: _vezes(c, ("comemorar",), c.rng.randint(1, 2), (2.0, 5.0))),
+    "bufar": (("bufar",), lambda h: (4, 3, 2, 1, 0)[h], False,
+              lambda c, s: _vezes(c, ("bufar",), c.rng.randint(1, 2), (4.0, 9.0))),
+    "espreguicar": (("espreguicar",), lambda h: 2, False,
+                    lambda c, s: _vezes(c, ("espreguicar",), 1, (2.0, 5.0))),
+    "cafe": (("cafe",), lambda h: 2, True,
+             lambda c, s: _vezes(c, ("cafe",), max(2, round(s / 30)), (8.0, 18.0))),
+}
+
+
+def acoes_da_visita(c: Contexto) -> list[tuple[str, float]]:
+    """(ação, quanto ela ocupa em s): 2 a 4 sem repetir, a 1ª ``teclar``; o humor pesa (D7)."""
+    rng, humor = c.rng, 2 if c.humor is None else c.humor
+    pesos = {n: peso(humor) for n, (tags, peso, _, _) in NO_PC.items()
+             if peso(humor) and any(PS + t in c.disponiveis for t in tags)}
+    n = rng.randint(2, 4)
+    nomes = ["teclar"]
+    while len(nomes) < n and pesos:
+        nomes.append(rng.choices(list(pesos), weights=list(pesos.values()))[0])
+        del pesos[nomes[-1]]
+    dur = dict.fromkeys(nomes, RITMO_S[0])
+    sobra = max(0.0, rng.uniform(*VISITA_S) - VISITA_FORA_S - sum(dur.values()))
+    longas = [x for x in nomes if x == "teclar" or NO_PC[x][2]]
+    for i, x in enumerate(longas):  # o resto do tempo vai para as que aguentam ser longas
+        mais = min(RITMO_S[1] - RITMO_S[0], sobra / (len(longas) - i))
+        dur[x] += mais
+        sobra -= mais
+    return list(dur.items())
+
+
+def visita(c: Contexto) -> list:
+    """A visita ao PC, sentada."""
+    passos = [("ir", TECLADO), ("bloco", "casa"), ("t", PS + "entrar", EM_PE), ("assento", True),
+              ("bloco", "some"), ("t", PS + "sentar", SENTADA), ("ficar", (1.0, 2.0), [])]
+    for nome, s in acoes_da_visita(c):
+        passos.append(("acao", nome))
+        for p in _teclar(c, s) if nome == "teclar" else NO_PC[nome][3](c, s):
+            passos += [("bloco", "levanta"), p] if p[0] == "t" else [p]
+        passos += [("ate", s)]
+    return passos + [("marca", "levanta"), ("t", PS + "levantar", EM_PE), ("marca", "some"),
+                     ("assento", False), ("ficar", (1.8, 2.4), []), ("t", PS + "sair", "idle"),
+                     ("marca", "casa"), ("ir", c.casa)]
+
+
 def pc(c: Contexto) -> list:
-    """A digitação de hoje, de costas no terminal (até as folhas ``pc*`` da onda 1)."""
+    """Sentada no quiosque (``visita``) ou, sem a folha ou o assento, a digitação de costas no terminal."""
+    if c.sentada:
+        return visita(c)
     passos = [("ir", c.pontos["pc"]), ("bloco", "casa"), ("t", "costas2:virar-costas", C),
               ("ficar", (2.0, 5.0), [])]
     for _ in range(c.rng.randint(1, 3)):
@@ -262,5 +363,7 @@ class Vigilia:
         return max(0.0, self._alvo - agora)
 
 
-__all__ = ["ACOES", "Acao", "Contexto", "LOOPS_SONO", "NOMES", "RESPIRO_S", "RITMO_S", "VIGILIA_INTERVALO_S",
-           "VIGILIA_S", "VOLTA_ESPERA_S", "VOLTA_RITMO_S", "Vigilia", "cortar", "sortear"]
+__all__ = ["ACOES", "Acao", "Contexto", "EM_PE", "LOOPS_PC", "LOOPS_SONO",
+           "PC_ACOES", "PC_BASE", "PS", "SENTADA", "NOMES", "RESPIRO_S", "RITMO_S", "VIGILIA_INTERVALO_S",
+           "VIGILIA_S", "VOLTA_ESPERA_S", "VOLTA_RITMO_S", "Vigilia", "com_licenca",
+           "cortar", "sortear", "visita"]
