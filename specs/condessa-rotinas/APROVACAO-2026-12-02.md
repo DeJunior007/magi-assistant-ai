@@ -38,3 +38,12 @@ ou acordasse talvez". Entre as três regras propostas, escolheu **"Só acorda à
 - **D9** (vista `costas34` com `costas` de reserva): segue a recomendação; é técnica e reversível.
 - **D10, D11, D12** e a ordem da onda 2: perguntar antes da onda 2.
 - **I4** (a tela do quiosque reage a ela): perguntar com o GIF da pose (a). Até lá a L2 não é feita.
+
+## Depois das prévias da sentada (2026-12-02, tarde)
+
+- **Comer:** folhas `V/40` e `V/41` aprovadas para montar; ele vê o GIF antes de instalar.
+- **Protótipo sentado (`V/20` a `V/23`) reprovado:** "tá derretendo, tudo errado […] toda torta". O corpo tem de vir
+  **inteiro das folhas aprovadas** (`V/16` a `V/18`), não da `costas2` com braços colados.
+- **Posição:** "sentada estava certa"; "muito à esquerda" era a pose descartada. Vale a distância do quiosque da folha.
+- **Ações sentada:** todas com arte nova (espreguiçar, café, enter, comemorar, ler, bufar, queixo).
+- **Cadeira:** surge **como no `V/09b`**, em volta dela. Ele tinha marcado "ela espera ao lado" e voltou atrás.

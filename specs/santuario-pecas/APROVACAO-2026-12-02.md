@@ -35,3 +35,15 @@ Disso sai, direto das palavras dele:
 - **D5 muda.** Céu e molduras viram tema já, um por camada (antes: "ainda não").
 - **I1 e I2 saem** (peças recortadas do ambiente, fundo limpo por remendo). A peça gerada já vem inteira.
 - **D1, D2, D3, D4, D6 e D7 continuam.** Na D6, o que esperava a R2 passa a esperar a pilha nova aprovada.
+
+## Ideias que ele aprovou por perguntas (2026-12-02, tarde)
+
+Vale só para os **temas**. Animação da troca, chaves de config e as outras D* continuam abertas.
+
+- **Cenário:** ruína de hoje em peças, futurista, estufa, castelo gótico e templo japonês. Também quer enfeites
+  **por jogo**, colados por cima do cenário e respeitando o que é imutável (exemplo dele: os 6 Pokémon da equipe,
+  lidos do save, em bandeiras). As ideias por jogo ainda vão para ele aprovar.
+- **Fundo:** o de hoje, espaço, megacidade com chuva, floresta e montanhas, todos com **dia e noite** se encaixar.
+- **Gráficos:** metal com neon, madeira e latão, vidro fosco, "muito bem pensado".
+- **Objetos:** pode mudar tudo, **menos o que prejudica as animações da Condessa**, para não refazê-las.
+- **Vida:** todo cenário "muito bem animado"; hoje as luzes estão "por fora" e dia e noite "não está tendo".
