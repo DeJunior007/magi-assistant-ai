@@ -27,6 +27,17 @@ motivos: a sessão dos acessórios ficou longa, e os pets precisam de uma frente
 3. **Revisão da gata.** Segundo o Pedro, ela "está fulera" nas transições. Entra aqui também, com o mesmo
    padrão de transições.
 
+4. **Andar mais fluido, em todos** (pedido do Pedro, 2026-12-02; **baixa prioridade**): "pegar todos os pets até
+   o gato e revisar suas animações, principalmente de andar, para ter mais fases, pois hoje tá tudo muito
+   travado".
+   - **Quais:** a gata, o Pikachu, o lobo e o corvo (os dois do Witcher usam folhas provisórias), e os que vierem.
+   - **Medida de hoje:** o `gato-andar` tem **4 quadros de 160 ms** (`hud/images/condessa/gato/gato-sheet.json`),
+     com 2 para começar e 3 para parar.
+   - **Ponto de partida:** 8 fases no andar (o ciclo da Condessa tem 8), o passo casado com a velocidade para a
+     pata não escorregar, e começar, parar e virar desenhados. O número final é decisão do SDD dos pets.
+   - **Ordem:** depois da onda 1 de [`condessa-rotinas`](../condessa-rotinas/requirements.md), que faz a gata e o
+     Pikachu saírem do caminho dela e deixa o andar deles mais à vista.
+
 ## Como a arte é feita (já combinado)
 
 - **Portão:** a arte final de um pet só começa depois que o Pedro aprova o protótipo dele na pasta
