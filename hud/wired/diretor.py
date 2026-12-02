@@ -87,6 +87,12 @@ de ``hora()`` (minutos desde a meia-noite, hora local; ``fogo_aceso``/``noite``/
   do vaso) e para no piso em que chegou; a fala espera o ``ocupado`` (no máximo o fim do lance) e a
   rotina de volta para casa passa pela escada de novo, se precisar.
 
+**Santuário** (``vida``; M1 do SDD ``condessa-rotinas``, só com ``geo.nome == "santuario"``): as ações saem do
+catálogo ``rotinas_vida.ACOES``, uma a cada ``rotinas_vida.RITMO_S`` contado do **começo**, sem repetir a
+última. Com o cochilo ou a hora de dormir, a ação acaba no próximo repouso (passos ``bloco``/``marca``). De
+noite com um jogo aberto (``jogo()``), ela acorda de vez em quando (``rotinas_vida.Vigilia``; ``em_vigilia``).
+O palco antigo (``"pixel"``) segue com o ritmo e o sorteio de antes.
+
 Pedidos novos: ``("ir", ponto)`` e ``("tocar", tag, False)`` (sem pressa: passo de rotina).
 """
 
@@ -94,6 +100,7 @@ from __future__ import annotations
 
 import random
 
+from . import rotinas_vida as rv
 from .geometria import CASA_PIXEL, ROTINAS_PIXEL, TrocaEscada
 
 Pedido = tuple  # ("tocar", tag) | ("loop", tag) | ("boca", nivel) | ("boca_fim",)
@@ -166,7 +173,7 @@ class Diretor:
                  olhar: tuple[float, float] = OLHAR_S, respiro: float = RESPIRO_S,
                  dormir_apos: float | None = DORMIR_APOS_S, guarda: float = GUARDA_S,
                  validade_gesto: float = VALIDADE_GESTO_S, humor_contido: int = HUMOR_CONTIDO,
-                 rotinas=None, hora=None, rotina_s: tuple[float, float] = ROTINA_S,
+                 rotinas=None, hora=None, rotina_s: tuple[float, float] | None = None,
                  noite_espera: tuple[float, float] = NOITE_ESPERA_S, ficar_k: float = 1.0, geo=None) -> None:
         self.rng = rng or random.Random()
         #: aonde cada rotina vai (rotina → ponto) e a casa: da ``geometria`` do quarto (``None`` = o palco
@@ -175,6 +182,12 @@ class Diretor:
         self.casa = CASA_PIXEL if geo is None else geo.casa
         #: troca de piso pela escada (santuário, D9): a interrupção pede ao ator que pare no fim do lance
         self.escada = geo is not None and isinstance(geo.troca, TrocaEscada)
+        #: a vida do santuário (ritmo de 1–3 min, catálogo, vigília); o palco antigo segue como era
+        self.vida = geo is not None and geo.nome == "santuario"
+        #: há um jogo aberto? (o sinal dos acessórios, ``WiredUI.set_jogo``); ``None`` = não
+        self.jogo = None
+        self.vigilia = rv.Vigilia(self.rng)
+        self._agora = 0.0
         #: o estado comum da Condessa (``condessa_estado``: "acordada" | "cochilando" | "dormindo"), o
         #: mesmo do Modo Discreto e do overlay; quem cria liga (o ``WiredUI``). Ligado, ele manda:
         #: dormindo → a rotina da fogueira (sem fogueira: o loop ``dormindo``), cochilando → o cochilo
@@ -184,7 +197,8 @@ class Diretor:
         #: "expr2"); vazio = o diretor de sempre
         self.rotinas = frozenset(rotinas or ())
         self.hora = hora or _hora_local
-        self.rotina_s, self.noite_espera = rotina_s, noite_espera
+        self.rotina_s = rotina_s or (rv.RITMO_S if self.vida else ROTINA_S)
+        self.noite_espera = noite_espera
         self.ficar_k = ficar_k  # encurta as esperas das rotinas (prévias e testes)
         if "expr2" in self.rotinas and gesto == GESTO_S:
             gesto = GESTO_ROTINAS_S
@@ -288,7 +302,19 @@ class Diretor:
         return _entre(self.hora(), FOGO)
 
     @property
+    def em_vigilia(self) -> bool:
+        """Acordada no meio da noite, com um jogo aberto (``rotinas_vida.Vigilia``)."""
+        return self.vigilia.ativa
+
+    @property
+    def no_sono(self) -> bool:
+        """Num loop de sono, sentada e deitada inclusive (ou entrando nele): o que a placa mostra."""
+        return self.loop in rv.LOOPS_SONO
+
+    @property
     def noite_dormir(self) -> bool:
+        if self.vigilia.ativa:
+            return False
         if self.atividade is not None:
             return self.atividade() == "dormindo"
         return _entre(self.hora(), NOITE_DORMIR)
@@ -319,6 +345,8 @@ class Diretor:
             self._prox_rotina = agora + self.rng.uniform(*self.rotina_s)
             self._prox_noite = agora + self.rng.uniform(*self.noite_espera)
         if self.rotinas:
+            if self.vida:
+                self._vigilia_tick(agora)
             return self._tick_rotinas(agora, ocupado, cabeca, lugar, alcanca, loop)
         return self._tick(agora, ocupado, cabeca)
 
@@ -494,6 +522,8 @@ class Diretor:
         ``onigiri``, ``cha`` ou ``voltar``. Ela sai no próximo tick livre, parada no idle."""
         if nome == "voltar":
             passos = [("ir", self.casa)]
+        elif nome not in rv.NOMES | {"noite"}:
+            return False
         else:
             fn = getattr(self, f"_rotina_{nome}", None)
             if fn is None:
@@ -514,10 +544,47 @@ class Diretor:
         self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*VOLTAR_S))
         self._prox_noite = agora + self.rng.uniform(30.0, 90.0)
 
+    def _vigilia_tick(self, agora: float) -> None:
+        """A noite com jogo (R3): acordar, e voltar a dormir quando ela acaba ou o jogo fecha."""
+        self._agora = agora
+        ev = self.vigilia.passo(agora, "fogueira" in self.rotinas and _entre(self.hora(), NOITE_DORMIR),
+                                bool(self.jogo is not None and self.jogo()), self.no_sono)
+        if ev == "acorda":
+            self._ultima_rotina = None
+            fim = ("t", "desvirar", "idle")  # deitada, o erguer não tem o espreguiçar: boceja de pé
+            if self.loop == rv.DD and "expr2" in self.rotinas and fim in (self._rotina or []):
+                self._rotina.insert(self._rotina.index(fim) + 1, ("t", "expr2:bocejo", "idle"))
+        elif ev == "volta":
+            self._prox_noite = agora + self.rng.uniform(*rv.VOLTA_ESPERA_S)
+
+    def _encerrar(self) -> bool:
+        """(R7, santuário) A ação em curso deve acabar no próximo repouso: cochilo ou hora de dormir."""
+        if self.vida and self.vigilia.voltando and self._rotina_nome == "noite":
+            return self.vigilia.resto(self._agora) <= 0  # o jogo fechou: a espera junto do fogo acaba
+        if not self.vida or self._rotina_nome not in rv.NOMES:
+            return False
+        return (self.noite_dormir or self.vigilia.voltando
+                or self.atividade is not None and self.atividade() == "cochilando")
+
+    def _contexto(self, alcanca=frozenset()) -> rv.Contexto:
+        pool = list(GESTOS_OCIOSOS) + (list(GESTOS_EXPR2) if "expr2" in self.rotinas else [])
+        return rv.Contexto(self.rng, self.pontos_rotina, self.casa, self.rotinas, frozenset(alcanca or ()),
+                           self.dia, self.tarde, self.noite,
+                           tuple(g for g in pool if g not in ("olhar", self._ultimo_gesto)))
+
+    def _escolher_acao(self, agora: float) -> bool:
+        """(santuário) É hora de uma ação? Não no cochilo nem à noite (nem logo depois de uma conversa, quando
+        o estado comum ainda diz acordada), a não ser na vigília, enquanto ela tem ações."""
+        if self.em_vigilia:
+            return self.vigilia.pode(agora)
+        if "fogueira" in self.rotinas and (self.noite_dormir or _entre(self.hora(), NOITE_DORMIR)):
+            return False
+        return self.atividade is None or self.atividade() == "acordada"
+
     def _escolher_rotina(self, agora: float, lugar: str | None, alcanca) -> tuple[str, list] | None:
         r, rng = self.rotinas, self.rng
         anda = "andar" in r
-        if ("fogueira" in r and self.noite_dormir and agora >= self._prox_noite
+        if ("fogueira" in r and (self.noite_dormir or self.vigilia.voltando) and agora >= self._prox_noite
                 and (anda or lugar == self.pontos_rotina["noite"])):
             return "noite", self._rotina_noite()
         if agora < self._prox_rotina:
@@ -528,6 +595,21 @@ class Diretor:
             if anda and self.casa in alcanca:
                 return "voltar", [("ir", self.casa)]
         self._voltar = False
+        if self.vida:
+            if not self._escolher_acao(agora):
+                self._prox_rotina = agora + 1.0  # o ritmo já venceu: assim que puder
+                return None
+            c = self._contexto(alcanca)
+            a = rv.sortear(c, self._ultima_rotina, reserva=not self.em_vigilia or self.vigilia.feitas > 0)
+            if a is None:
+                return None
+            self._ultima_rotina = a.nome  # já no começo: interrompida, também não se repete
+            if self.em_vigilia:
+                self.vigilia.comecou()
+            passos = a.passos(c)
+            if a.nome == "gesto":
+                self._ultimo_gesto = passos[0][1]
+            return a.nome, passos
         if self.noite_dormir and "fogueira" in r:
             return None  # de noite, só a fogueira
         ok = {}
@@ -550,68 +632,33 @@ class Diretor:
         nome = rng.choices(nomes, weights=[ok[n] for n in nomes])[0]
         return nome, getattr(self, f"_rotina_{nome}")()
 
-    # cada rotina é uma lista de passos: ("ir", ponto) | ("t", tag, loop de destino) |
-    # ("ficar", (min, max) s ou None, [(tag de vez em quando, (min, max) s)], "dia" = até de manhã)
+    # cada rotina é uma lista de passos (``rotinas_vida``, onde eles são escritos)
     def _rotina_noite(self) -> list:
-        rng = self.rng
-        S = "fogueira:sentada"
-        passos = [("ir", self.pontos_rotina["noite"]), ("t", "virar", "idle-virada"),
-                  ("t", "fogueira:sentar", S),
-                  ("ficar", (40.0, 120.0), [("fogueira:cochilar", (20.0, 45.0))])]
-        if "cha" in self.rotinas and rng.random() < 0.35:
-            passos += [("t", "comer:cha", S), ("ficar", (10.0, 30.0), [])]
-        passos += [("ficar", (30.0, 90.0), [("fogueira:cochilar", (15.0, 35.0))])]
-        if rng.random() < 0.4:
-            DD = "fogueira:dormindo-deitada"
-            passos += [("t", "fogueira:deitar", DD),
-                       ("ficar", None, [("fogueira:virar-dormindo", (120.0, 360.0))], "dia"),
-                       ("t", "fogueira:erguer", S)]
-        else:
-            DS = "fogueira:dormindo-sentada"
-            passos += [("t", "fogueira:adormecer-sentada", DS), ("ficar", None, [], "dia"),
-                       ("t", "fogueira:acordar", S)]
-        passos += [("ficar", (4.0, 10.0), []), ("t", "fogueira:levantar", "idle-virada"),
-                   ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle"), ("ir", self.casa)]
-        return passos
+        v = self.vigilia
+        resto = max(0.0, v.resto(self._agora) - 5.0) if v.voltando else None  # 5 s: ir e sentar
+        jogo = self.vida and self.jogo is not None and bool(self.jogo())
+        return rv.noite(self._contexto(), resto, sentada=jogo)
 
     def _rotina_pc(self) -> list:
-        C, D = "costas2:costas", "costas2:digitando"
-        passos = [("ir", self.pontos_rotina["pc"]), ("t", "costas2:virar-costas", C),
-                  ("ficar", (2.0, 5.0), [])]
-        for _ in range(self.rng.randint(1, 3)):
-            passos += [("t", "costas2:comecar-digitar", D), ("ficar", (20.0, 60.0), []),
-                       ("t", "costas2:parar-digitar", C), ("ficar", (3.0, 8.0), [])]
-        return passos + [("t", "costas2:desvirar-costas", "idle"), ("ir", self.casa)]
+        return rv.pc(self._contexto())
 
     def _rotina_parapeito(self) -> list:
-        return [("ir", self.pontos_rotina["parapeito"]), ("t", "virar", "idle-virada"),
-                ("t", "terreno:chegar", "terreno:parapeito"), ("ficar", (30.0, 90.0), []),
-                ("t", "terreno:sair", "idle-virada"), ("ficar", (1.0, 3.0), []),
-                ("t", "desvirar", "idle"), ("ir", self.casa)]
-
-    def _com_ida(self, nome: str, passos: list) -> list:
-        """Se a geometria manda a rotina ``nome`` a um ponto (no santuário, a pétala na varanda e o onigiri
-        em casa): ir lá, ``passos`` e voltar para casa. Senão (o palco antigo), ``passos`` onde ela está."""
-        ponto = self.pontos_rotina.get(nome)
-        return passos if ponto is None else [("ir", ponto), *passos, ("ir", self.casa)]
+        return rv.parapeito(self._contexto())
 
     def _rotina_petala(self) -> list:
-        return self._com_ida("petala", [
-            ("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
-            ("t", "terreno:pegar-petala", "idle-virada"), ("ficar", (1.0, 3.0), []),
-            ("t", "desvirar", "idle")])
+        return rv.petala(self._contexto())
 
     def _rotina_onigiri(self) -> list:
-        return self._com_ida("onigiri", [
-            ("t", "virar", "idle-virada"), ("ficar", (1.0, 2.0), []),
-            ("t", "comer:onigiri", "idle-virada"), ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle")])
+        return rv.onigiri(self._contexto())
 
     def _rotina_cha(self) -> list:
-        S = "fogueira:sentada"
-        return [("ir", self.pontos_rotina["cha"]), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S),
-                ("ficar", (5.0, 15.0), []), ("t", "comer:cha", S), ("ficar", (10.0, 30.0), []),
-                ("t", "fogueira:levantar", "idle-virada"), ("ficar", (1.0, 3.0), []),
-                ("t", "desvirar", "idle"), ("ir", self.casa)]
+        return rv.cha(self._contexto())
+
+    def _rotina_olhar(self) -> list:
+        return rv.olhar(self._contexto())
+
+    def _rotina_gesto(self) -> list:
+        return rv.gesto(self._contexto())
 
     def _passo_rotina(self, agora: float, oc: bool, lugar: str | None, alcanca) -> list[Pedido] | None:
         """Anda a rotina; ``None`` = sem rotina (o diretor de sempre segue: piscada, gestos)."""
@@ -630,6 +677,11 @@ class Diretor:
             tipo = passo[0]
             if oc:
                 return out
+            if tipo in ("bloco", "marca"):
+                self._rotina.pop(0)
+                if tipo == "bloco" and self._encerrar():
+                    self._rotina = rv.cortar(self._rotina, passo[1])
+                continue
             if tipo == "ir":
                 alvo = passo[1]
                 if self._passo_ini is None:
@@ -665,7 +717,7 @@ class Diretor:
                     k = self.ficar_k
                     self._ficar_fim = agora + self.rng.uniform(*faixa) * k if faixa else float("inf")
                     self._extra_prox = {t: agora + self.rng.uniform(*iv) * k for t, iv in extras.items()}
-                if agora >= self._ficar_fim or (ate == "dia" and not self.noite_dormir):
+                if agora >= self._ficar_fim or (ate == "dia" and not self.noite_dormir) or self._encerrar():
                     self._passo_ini = None
                     self._rotina.pop(0)
                     continue
@@ -682,11 +734,22 @@ class Diretor:
     def _fim_rotina(self, agora: float, falhou: bool = False) -> None:
         if falhou and self._rotina_nome:
             self.log_rotinas.append((agora, f"!{self._rotina_nome}"))
-        self._ultima_rotina = self._rotina_nome
+        nome = self._rotina_nome
         self._rotina = None
         self._rotina_nome = None
         self._passo_ini = None
-        self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*self.rotina_s))
         self._prox_noite = agora + self.rng.uniform(*self.noite_espera)
+        if self.vida:
+            # o ritmo conta do começo (``_escolher_rotina``): aqui só o respiro; depois da noite, a 1ª ação
+            if nome == "noite":
+                self._prox_rotina = agora + self.rng.uniform(*rv.VOLTA_RITMO_S)
+            elif nome in rv.NOMES:
+                self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*rv.RESPIRO_S))
+                self.vigilia.acabou()
+            if self.vigilia.voltando:
+                self._prox_noite = agora + self.rng.uniform(*rv.VOLTA_ESPERA_S)
+        else:
+            self._ultima_rotina = nome
+            self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*self.rotina_s))
         self._prox_piscada = agora + self.rng.uniform(*self.piscada_s)
         self._adiar_gesto(agora)

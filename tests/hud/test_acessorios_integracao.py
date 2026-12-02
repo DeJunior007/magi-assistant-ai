@@ -11,8 +11,8 @@ import pytest
 from PySide6.QtGui import QColor, QImage
 from wired import acessorio_camada as ac
 from wired import acessorio_hud as ah
+from wired import acessorio_regra, integration
 from wired import condessa_ator as ca
-from wired import integration
 from wired import visual_pokebola as vp
 from wired import visual_recolor as vr
 from wired.emulador import Emulacao
@@ -114,10 +114,11 @@ def test_pokemon_tem_arte_pelo_casaco_azul_mesmo_sem_pokebola():
 
 def test_set_jogo_do_wired_ui():
     ator = AtorFalso()
-    w = types.SimpleNamespace(acessorios=_acc(ator))
+    w = types.SimpleNamespace(acessorios=_acc(ator), _jogo_debounce=acessorio_regra.Debounce())
     integration.WiredUI.set_jogo(w, None, POKE, mono=0.0)
     assert integration.WiredUI.set_jogo(w, None, POKE, mono=5.0).acessorio == "pokemon"
-    assert integration.WiredUI.set_jogo(types.SimpleNamespace(acessorios=None), None, POKE) is None
+    w.acessorios = None
+    assert integration.WiredUI.set_jogo(w, None, POKE) is None
 
 
 def _quadro(ator):

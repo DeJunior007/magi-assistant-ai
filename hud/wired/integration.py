@@ -19,7 +19,7 @@ from collections import deque
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QPainter
 
-from . import acessorio_hud, condessa_ator, condessa_estado, geometria, kit, tela_santuario
+from . import acessorio_hud, acessorio_regra, condessa_ator, condessa_estado, geometria, kit, tela_santuario
 from . import data as _data
 from .data import (
     ClaudeStats,
@@ -253,8 +253,9 @@ class WiredUI:
             self.discreta.cena.fonte_estado = lambda: self.estado_condessa
         if self.condessa_diretor is not None:
             self.condessa_diretor.atividade = lambda: self.estado_condessa.atividade
+            self.condessa_diretor.jogo = self.jogo_aberto  # (condessa-rotinas R3) a noite com jogo
         if santo:  # a placa de madeira mostra o momento dela (I6), dormindo/cochilando inclusive
-            self.main._condessa_estado = lambda: self.estado_condessa.atividade
+            self.main._condessa_estado = self._atividade_visivel
         self.now_playing = now_playing if now_playing is not None else NowPlaying()
         self.net = net or NetRate()
         self.history = history or LoadHistory()
@@ -268,6 +269,8 @@ class WiredUI:
         self.led_on = False
         self.led_rgb: str | None = None
         self._game: str | None = None
+        # (condessa-rotinas R3.3) há jogo aberto? O sinal dos acessórios (``set_jogo``), com o debounce deles
+        self._jogo_debounce = acessorio_regra.Debounce()
         self._emulacao = None  # emulador.Emulacao aberto (o Pikachu no palco); None = nenhum
         # (I1 condessa-acessorios) jogo aberto → acessório e visual da Condessa; MAGI_NO_ACESSORIOS=1 desliga
         self.acessorios = acessorio_hud.Acessorios(condessa) if condessa is not None else None
@@ -350,14 +353,26 @@ class WiredUI:
     def set_jogo(self, steam, emulacao, mono: float | None = None):
         """(I1) ``steam``: ``gamerhud.steam_app()`` (``(appid, nome)``, ``(None, MINECRAFT)`` ou None);
         ``emulacao``: a do ``set_emulacao``. Passa pelo seletor (debounce) e aplica no ator; a ``Escolha``."""
+        mono = time.monotonic() if mono is None else mono
+        self._jogo_debounce.passo("jogo" if acessorio_regra.jogos_do_estado(steam, emulacao) else None, mono)
         if self.acessorios is None:
             return None
         try:
-            return self.acessorios.atualizar(steam, emulacao, time.monotonic() if mono is None else mono)
+            return self.acessorios.atualizar(steam, emulacao, mono)
         except Exception:  # noqa: BLE001 - acessório quebrado não derruba o HUD
             import logging
             logging.getLogger(__name__).exception("acessorios: falhou ao atualizar")
             return None
+
+    def jogo_aberto(self) -> bool:
+        """Há um jogo (Steam, Minecraft ou emulador) aberto, pelo sinal dos acessórios, sem piscar."""
+        return self._jogo_debounce.atual is not None
+
+    def _atividade_visivel(self) -> str:
+        """O estado comum, corrigido pelo palco: a placa não diz DORMINDO com ela ainda acordada (a ação
+        que acaba, a ida para a fogueira) (condessa-rotinas R7)."""
+        a, d = self.estado_condessa.atividade, self.condessa_diretor
+        return "acordada" if a != "acordada" and getattr(d, "vida", False) and not d.no_sono else a
 
     def set_emulacao(self, e, mono: float | None = None, wall: float | None = None) -> None:
         """Emulador Nintendo aberto (``emulador.Emulacao``) ou None. O Pikachu do palco lê do ator; o que a
@@ -604,7 +619,8 @@ class WiredUI:
     def atualizar_condessa(self) -> condessa_estado.Estado:
         """O estado comum dela (atividade, fala, humor) a partir do núcleo; publica para o overlay."""
         try:
-            self.estado_condessa = self.fonte_condessa.atualizar(self.magui_state, self.mood)
+            self.estado_condessa = self.fonte_condessa.atualizar(
+                self.magui_state, self.mood, vigilia=getattr(self.condessa_diretor, "em_vigilia", False))
         except Exception:  # noqa: BLE001 - o estado comum é enfeite: nunca derruba o HUD
             pass
         return self.estado_condessa

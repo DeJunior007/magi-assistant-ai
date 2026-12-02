@@ -50,7 +50,10 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
 
 ## Onda 0 — motor, sem arte
 
-- [ ] **M1 — Ritmo, catálogo e noite com jogo (R1–R3, R7).**
+- [x] **M1 — Ritmo, catálogo e noite com jogo (R1–R3, R7).**
+  - *Feita (2026-12-02):* as quatro rotinas seguem desligadas, à espera do Pedro ver `V/04` a `V/07`. Para ligar só no
+    santuário, uma linha em `condessa_ator.rotinas_disponiveis`: `if not PONTES_DISSOLVE:` vira
+    `if not PONTES_DISSOLVE and self.geo.nome != "santuario":` (e ajustar o caso "ainda desligadas" do teste).
   - **Lê:** `hud/wired/diretor.py`, `condessa_estado.py`, `placa_momento.py`; design §1, §3.2.
   - **Escreve:** `hud/wired/rotinas_vida.py`, `hud/wired/diretor.py`, `condessa_estado.py` e
     `integration.py` (o sinal de jogo e a placa), `tests/hud/test_rotinas_ritmo.py`.

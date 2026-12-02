@@ -113,13 +113,14 @@ def fala_de(magui: str | None) -> str:
 
 
 def estado(agora: datetime, magui: str | None, humor: int | None = None,
-           ultima_fala: float | None = None, desde: float = 0.0) -> Estado:
+           ultima_fala: float | None = None, desde: float = 0.0, vigilia: bool = False) -> Estado:
     """O estado puro: a rotina da hora, acordada se ela está falando/ouvindo/pensando ou falou há menos
-    de ``ACORDADA_APOS_FALA_S`` (``ultima_fala`` em ``time.time``)."""
+    de ``ACORDADA_APOS_FALA_S`` (``ultima_fala`` em ``time.time``) ou na ``vigilia`` (a noite com jogo aberto
+    do santuário, ``rotinas_vida.Vigilia``)."""
     fala = fala_de(magui)
     t = agora.timestamp()
     atividade = rotina(agora)
-    if fala != "nada" or (ultima_fala is not None and t - ultima_fala < ACORDADA_APOS_FALA_S):
+    if vigilia or fala != "nada" or (ultima_fala is not None and t - ultima_fala < ACORDADA_APOS_FALA_S):
         atividade = "acordada"
     return Estado(atividade, fala, None if humor is None else max(0, min(4, int(humor))), desde)
 
@@ -131,11 +132,12 @@ class Rastreador:
         self.ultima_fala: float | None = None
         self.atual = Estado()
 
-    def atualizar(self, agora: datetime, magui: str | None, humor: int | None = None) -> Estado:
+    def atualizar(self, agora: datetime, magui: str | None, humor: int | None = None,
+                  vigilia: bool = False) -> Estado:
         t = agora.timestamp()
         if fala_de(magui) != "nada":
             self.ultima_fala = t
-        novo = estado(agora, magui, humor, self.ultima_fala, self.atual.desde)
+        novo = estado(agora, magui, humor, self.ultima_fala, self.atual.desde, vigilia)
         if novo.atividade != self.atual.atividade or not self.atual.desde:
             novo = replace(novo, desde=t)
         self.atual = novo
@@ -190,7 +192,7 @@ class Fonte:
         self._gravado_t = 0.0
 
     def atualizar(self, magui: str | None, humor: int | None = None,
-                  agora: datetime | None = None) -> Estado:
+                  agora: datetime | None = None, vigilia: bool = False) -> Estado:
         agora = agora or datetime.now()
         t = agora.timestamp()
         lido = ler(self.caminho, t)
@@ -201,7 +203,7 @@ class Fonte:
             self.rastreador.atual = e
             self.atual = e
             return e
-        e = self.rastreador.atualizar(agora, magui, humor)
+        e = self.rastreador.atualizar(agora, magui, humor, vigilia)
         chave = (e.atividade, e.fala, e.humor, e.desde)
         if chave != self._gravado or t - self._gravado_t >= VIDA_S:
             gravar(e, self.nome, self.rastreador.ultima_fala, self.caminho, t)
