@@ -47,3 +47,8 @@ ou acordasse talvez". Entre as três regras propostas, escolheu **"Só acorda à
 - **Posição:** "sentada estava certa"; "muito à esquerda" era a pose descartada. Vale a distância do quiosque da folha.
 - **Ações sentada:** todas com arte nova (espreguiçar, café, enter, comemorar, ler, bufar, queixo).
 - **Cadeira:** surge **como no `V/09b`**, em volta dela. Ele tinha marcado "ela espera ao lado" e voltou atrás.
+- **Comer novo:** "gostei bastante da 46": vale a `V/46` (olhar A no início; o fim como está). A instalar depois da
+  correção das máscaras de braço.
+- **Sentada v2 (`V/24` a `V/26`):** ainda "terrivelmente longe das refs". Em teste: redução fiel (`V/27`).
+- **Lobo:** o andar de 8 fases (`pets/34`) é o caminho; corrigir a fase 7, pôr o balanço do corpo e fazer a gata
+  pelo mesmo método.
