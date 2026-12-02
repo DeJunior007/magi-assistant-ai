@@ -19,7 +19,9 @@ import os
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from .pokemon_save import jogo_da_linha
 
 EXECUTAVEIS = frozenset({
     # Switch
@@ -48,6 +50,8 @@ class Emulacao:
     emulador: str  # nome do executável reconhecido (ex.: "ryujinx", "retroarch:mgba")
     pokemon: bool
     letsgo: bool = False  # Pokémon Let's Go Pikachu (a ROM tem "pokemon" e "pikachu"): o parceiro é ele
+    #: qual Pokémon (chave de ``pokemon_save.JOGOS``), para achar o save; None = outro ou não sei
+    jogo: str | None = field(default=None, compare=False)
 
 
 def _sem_acento(s: str) -> str:
@@ -78,7 +82,7 @@ def reconhecer(args: list[str]) -> Emulacao | None:
     roms = [_sem_acento(a) for a in args[1:]]
     pokemon = any("pokemon" in a for a in roms)
     letsgo = any("pokemon" in a and "pikachu" in a for a in roms)
-    return Emulacao(nome, pokemon, letsgo)
+    return Emulacao(nome, pokemon, letsgo, jogo_da_linha(args[1:]) if pokemon else None)
 
 
 def escolher(cmdlines: Iterable[list[str]]) -> Emulacao | None:

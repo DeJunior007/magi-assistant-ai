@@ -5,7 +5,7 @@
 > os jogos entram por cima deles e como a luz passa a funcionar. Decisões novas: D18–D28 (§5).
 >
 > **Respostas do Pedro em 2026-12-02**, repassadas pelo orquestrador e anotadas no §5: D10, D11, D18 (em parte), D19,
-> D21, D24 e D28. O resto continua em aberto, inclusive a D20 e as ideias detalhadas do §2.2.
+> D21, D24 e D28. A D20 e as ideias do §2.2 vieram depois (APROVACAO-2026-12-02.md). O resto continua em aberto.
 >
 > Coordenadas em **px QHD** (2560×1440), caixas em (x, y, largura, altura). Os `arquivo:linha` são de hoje e os
 > arquivos ficam em `hud/wired/`; `santuario.py`, `santuario_ceu.py` e `tela_santuario.py` são os da árvore, ainda sem
@@ -591,7 +591,8 @@ antes de aprovar o resultado.
 - **D20 — De onde vêm os desenhos dos Pokémon?**
   **(a)** você põe numa pasta fora do repo os ícones que quiser; (b) geramos no AI Studio só os da sua equipe, um
   por um, também fora do repo; (c) sem desenho, só bola e nível.
-  > **Resposta (2026-12-02):** **ABERTA.** Ele pensou numa API da Pokédex. O que vi:
+  > **Resposta (2026-12-02, depois desta proposta):** **direto da PokeAPI**, só os da equipe, uma vez cada, guardados
+  > fora do repo. A pergunta avisava que o site vê o IP e o número do Pokémon. Abaixo, o que se sabia antes:
   > - A [PokeAPI](https://github.com/PokeAPI/sprites) guarda os desenhos num repositório à parte, com ícones por jogo
   >   (Scarlet/Violet, Legends: Z-A e Legends: Arceus, entre outros). O README diz que dá para baixar tudo.
   > - Não li a licença nem os limites de uso da API. Os desenhos são de Pokémon, de terceiros: **sempre fora do repo**.
@@ -632,5 +633,5 @@ antes de aprovar o resultado.
 - **D10 — Animação da troca de tema.** Resposta (2026-12-02): **a partir da Condessa, como magia dela.**
 - **D11 — Como pedir a troca.** Resposta (2026-12-02): **um menu na bandeja e pedir à Condessa.**
 
-Continuam abertas a D20, a D22, a D23 e as D25–D27, acima, e a D8, a D9, a D12 e as D14–D16 do requirements.md. A D17
+Continuam abertas a D22, a D23 e as D25–D27, acima, e a D8, a D9, a D12 e as D14–D16 do requirements.md. A D17
 (primeiros temas) já tem a lista escolhida e a D28 deu a ordem geral; a ordem entre os temas não foi dita.
