@@ -35,12 +35,22 @@ import os
 import random
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QPainter
 
 from . import condessa_pontos as cp
-from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
+from .folhas import Montador, QuadroM, Quadros, _np_qimage, _qimage_np, com_dur, ponte
 from .geometria import Geometria
+from .pet_vivo import (
+    Parado,
+    Passeio,
+    desvio_do_corpo,
+    espelhar_no_corpo,
+    fechar_olhos,
+    ler_avanco,
+    respirar,
+)
 from .sprites import Folha, Player
 
 log = logging.getLogger(__name__)
@@ -62,6 +72,9 @@ PIKACHU_MESMO_ANDAR = 0.7
 ESPIA = 110.0  # (borda "esquerda", no outro andar) quanto ele anda para dentro do limite antes de ir até ela
 POSES = ("em-pe", "sentado", "deitado", "dormindo")
 PONTE_PASSOS, PONTE_MS = 2, 90
+#: (onda 0) dissolves dos tiros: "fora" = de/para em pé; "dentro" = entre os quadros dele (começa na pose parada)
+PONTE_TIRO = {"pulo": "fora", "faisca": "fora", "uivar": "dentro"}
+VIVOS_MAX = 24  # imagens da respiração e da piscada guardadas
 
 
 def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
@@ -77,8 +90,9 @@ def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
         m.add_tag(f"{pre}:{p}", T(f"{pre}-{p}"))
     andar = T(f"{pre}-andar")
     m.add_tag(f"{pre}:andar", andar)
-    m.add_tag(f"{pre}:andar-d", [espelhar(q) for q in andar])
-    um["andar"], um["andar-d"] = andar[0], espelhar(andar[0])
+    desvio = desvio_do_corpo(andar)  # o espelho gira no meio do corpo, e não no rosto (onda 0 do andar)
+    m.add_tag(f"{pre}:andar-d", [espelhar_no_corpo(q, desvio) for q in andar])
+    um["andar"], um["andar-d"] = andar[0], espelhar_no_corpo(andar[0], desvio)
     # dissolves curtos entre as poses paradas e o andar (a ponte + o 1º quadro do destino)
     nos = (*poses, "andar", "andar-d")
     for a in nos:
@@ -86,11 +100,27 @@ def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
             if a != b:
                 m.add_tag(f"{pre}:{a}>{b}", ponte(um[a], um[b], PONTE_PASSOS, PONTE_MS))
     for x in extras:
-        m.add_tag(f"{pre}:{x}", T(f"{pre}-{x}"))
+        qs, como = T(f"{pre}-{x}"), PONTE_TIRO.get(x)
+        cru = qs
+        if como == "fora":
+            # as pontes saem da espera do 1º e do último quadro: o tiro não fica mais comprido (a licença espera)
+            a = max(PONTE_MS, qs[0].dur - PONTE_PASSOS * PONTE_MS)
+            z = max(PONTE_MS, qs[-1].dur - 2 * PONTE_PASSOS * PONTE_MS + qs[0].dur - a)
+            qs = [com_dur(qs[0], a), *qs[1:-1], com_dur(qs[-1], z)] if len(qs) > 1 else qs
+            qs = (ponte(um["em-pe"], qs[0], PONTE_PASSOS, PONTE_MS) + qs
+                  + ponte(qs[-1], um["em-pe"], PONTE_PASSOS, PONTE_MS))
+        elif como == "dentro":
+            qs = [q for i, b in enumerate(qs)
+                  for q in ((ponte(qs[i - 1], b, PONTE_PASSOS, PONTE_MS) if i else []) + [b])]
+        m.add_tag(f"{pre}:{x}", qs)
+        if como != "dentro":  # chegou andando: um dissolve só, do andar para o 1º quadro do tiro
+            resto = qs[PONTE_PASSOS:] if como == "fora" else cru
+            for a in ("andar", "andar-d"):
+                m.add_tag(f"{pre}:{a}>{x}", ponte(um[a], cru[0], PONTE_PASSOS, PONTE_MS) + resto)
     return m.folha()
 
 
-class Pikachu(cp.ComLicenca):
+class Pikachu(Passeio, cp.ComLicenca):
     """O Pikachu: terceiro ator do palco (um ``palco.Elemento``). Ver o docstring do módulo.
 
     É também a base dos outros pets de chão (``pets_witcher``): ``NOME`` (a chave na geometria: borda,
@@ -105,6 +135,7 @@ class Pikachu(cp.ComLicenca):
     CHEGADA: str | None = "pulo"
     DESCONFIA = True
     VEL = VEL
+    PISCA = True  # (onda 0) parado, pisca sozinho (além de respirar)
 
     def __init__(self, ator, gata=None, json_path: Path = PIKACHU_JSON,
                  rng: random.Random | None = None, geo: Geometria = cp.GEO) -> None:
@@ -120,6 +151,12 @@ class Pikachu(cp.ComLicenca):
         self.quadros = Quadros(self.folha, cache=16)
         self.player = Player(self.folha, regras={}, loop_inicial=f"{self.PRE}:em-pe")
         self.player.iniciar(0.0)
+        self._preparar_passeio(self.VEL, (f"{self.PRE}:andar", f"{self.PRE}:andar-d"),
+                               ler_avanco(json_path, f"{self.PRE}-andar"))
+        self._tiro: tuple[str, str] | None = None  # (tag, loop de volta) esperando o dissolve acabar
+        self.parado = Parado(random.Random(), self.PISCA)  # (sorteio à parte: não mexe no do cérebro)
+        self._fase = (False, False)  # (respirando para baixo, olhos fechados)
+        self._vivos: dict = {}
         self.visivel = False
         self.x, self.piso = self.borda.x, geo.piso_casa
         self.pose = "em-pe"  # pose parada atual (ou "andar"/"andar-d")
@@ -162,6 +199,9 @@ class Pikachu(cp.ComLicenca):
         pre = self.PRE
         if pose == self.pose and self.player.loop_atual == f"{pre}:{pose}":
             return
+        self._tiro = None
+        if pose != self.pose:
+            self._frear()
         ponte_tag = f"{pre}:{self.pose}>{pose}"
         if self.player.tem(ponte_tag):
             self.player.tocar(ponte_tag, ms, loop=False, destino=f"{pre}:{pose}")
@@ -169,9 +209,33 @@ class Pikachu(cp.ComLicenca):
             self.player.tocar(f"{pre}:{pose}", ms, loop=True)
         self.pose = pose
 
+    def _atirar(self, tag: str, pose: str, ms: float) -> None:
+        """Vai para ``pose`` e, **acabado o dissolve** (onda 0: antes ele era apagado), toca o tiro ``tag``."""
+        direto = f"{self.PRE}:{self.pose}>{tag.split(':')[1]}"
+        if self.player.tem(direto) and not self.player.ocupado():
+            self.pose, self._tiro = pose, None
+            self._frear()
+            self.player.tocar(direto, ms, loop=False, destino=f"{self.PRE}:{pose}")
+            return
+        self._para(pose, ms)
+        self._tiro = (tag, f"{self.PRE}:{pose}")
+        self._soltar_tiro(ms)
+
+    def _soltar_tiro(self, ms: float) -> None:
+        if self._tiro is None or self.player.ocupado():
+            return
+        (tag, volta), self._tiro = self._tiro, None
+        if not self._no_caminho(self._lic_ponto):  # ela vem para cá: dar licença vem antes do enfeite
+            self.player.tocar(tag, ms, loop=False, destino=volta)
+
+    def _tiro_acabando(self, lic: str | None) -> bool:
+        """(licença) Ela vem para cá e o tiro já está no último quadro, quase a pose parada: pode sair."""
+        p = self.player
+        return (p.tag.split(":")[-1].split(">")[-1] in self.EXTRAS and self._no_caminho(lic)
+                and p.pos_na_tag == self.folha.tags[p.tag].ate - self.folha.tags[p.tag].de)
+
     def _one_shot(self, tag: str, ms: float) -> None:
-        self._para("em-pe", ms)
-        self.player.tocar(tag, ms, loop=False, destino=f"{self.PRE}:em-pe")
+        self._atirar(tag, "em-pe", ms)
         if tag == "pk:faisca":
             self.eventos.append("faisca")
 
@@ -219,12 +283,14 @@ class Pikachu(cp.ComLicenca):
             x, piso = self._rota[0]
             if piso != self.piso:  # troca de piso atrás dos cards (ninguém vê)
                 self.piso, self.x = piso, x
+                self._frear()
                 self._rota.pop(0)
                 continue
             if abs(x - self.x) < 0.5:
                 self._rota.pop(0)
                 continue
-            self._para("andar" if x < self.x else "andar-d", ms)
+            if not self._no_meio_do_passo:  # (o corvo no ar: decide ao pousar)
+                self._para("andar" if x < self.x else "andar-d", ms)
             return
         # chegou
         if self._saindo:
@@ -233,15 +299,16 @@ class Pikachu(cp.ComLicenca):
             self._para("em-pe", ms)
             self.eventos.append("saiu")
             return
-        self._para("em-pe", ms)
-        chegada = f"{self.PRE}:{self.CHEGADA}" if self.CHEGADA else None
+        chegada = f"{self.PRE}:{self.CHEGADA}" if self.CHEGADA and not self._chegou_cb else None
+        if chegada is None:
+            self._para("em-pe", ms)
         if not self._chegou_cb and self.piso != self.ator.posicao[1]:  # espiando no outro andar: só o pulo
             if chegada:
-                self.player.tocar(chegada, ms, loop=False, destino=f"{self.PRE}:em-pe")
+                self._atirar(chegada, "em-pe", ms)
         elif not self._chegou_cb:
             self._chegou_cb = True
             if chegada:
-                self.player.tocar(chegada, ms, loop=False, destino=f"{self.PRE}:em-pe")
+                self._atirar(chegada, "em-pe", ms)
             self.eventos.append("chegou")
             desconfiar = (getattr(self.gata, "desconfiar", None) if self.gata_arrepia and self.DESCONFIA
                           else None)
@@ -253,16 +320,16 @@ class Pikachu(cp.ComLicenca):
         self._prox = (self._t or 0.0) + self.rng.uniform(20, 50)
 
     def _mover(self, mono: float, dt: float) -> None:
-        if not self._rota or self.player.ocupado():
+        # (onda 0) na 2ª metade do dissolve da partida já vai acelerando; noutro tiro ou dissolve, espera
+        p = self.player
+        if not self._rota or p.loop_atual not in self._loops_andar or (p.ocupado() and p.pos_na_tag == 0):
             return
-        x, piso = self._rota[0]
-        passo = self.VEL * dt
-        if abs(x - self.x) <= passo:
-            self.x = x
-            self._rota.pop(0)
+        if self._passear(self._rota[0][0], mono, dt):
+            if self.x == self._rota[0][0]:
+                self._rota.pop(0)
+            else:
+                self._frear()  # (casado ao quadro) o alvo mudou no meio do passo: decide o rumo de novo
             self._passo_rota(mono * 1000.0)
-        else:
-            self.x += passo if x > self.x else -passo
 
     # -- cérebro
     def _pontos(self):
@@ -301,6 +368,7 @@ class Pikachu(cp.ComLicenca):
                 self.visivel, self._saindo, self._chegou_cb = True, False, False
                 self.x, self.piso = self.borda.x, piso
                 self.pose = "andar"
+                self._frear()
                 self.player.tocar(f"{self.PRE}:andar", ms, loop=True)
                 self._andar(rota, ms)
             return
@@ -309,7 +377,7 @@ class Pikachu(cp.ComLicenca):
             self._andar([(self.borda.x, self.piso)], ms)
             return
         lic = self._licenca(mono)
-        if self._saindo or self.player.ocupado():
+        if self._saindo or (self.player.ocupado() and not self._tiro_acabando(lic)):
             return
         if self._rota:
             if self._no_caminho(lic):  # ia parar onde ela vai ficar: muda o destino
@@ -385,9 +453,16 @@ class Pikachu(cp.ComLicenca):
         self._cerebro(mono)
         self._mover(mono, dt)
         self.player.avancar(mono * 1000.0)
+        self._soltar_tiro(mono * 1000.0)
+        vivo = self._parado_vivo()
+        if vivo:
+            self._fase = self.parado.fase(mono)
+        else:
+            self.parado.parar()
+            self._fase = (False, False)
         s, o = self.ator.escala_atual
         r = cp.rect_base(self.disp(s, o), s, o) if self.visivel else None
-        visto = (self.visivel, self.player.indice, round(self.x, 1), self.piso)
+        visto = (self.visivel, self.player.indice, round(self.x, 1), self.piso, self._fase)
         mudou = visto != self._visto
         self._visto = visto
         rs = [x for x in (self._rect_antes, r) if x is not None]
@@ -398,14 +473,52 @@ class Pikachu(cp.ComLicenca):
             prazo = min(prazo, self.player.proximo_ms() / 1000.0)
             if self._rota:
                 prazo = min(prazo, mono + 1 / 30)  # andando: ~30 quadros por segundo de posição
+            if vivo:
+                prazo = min(prazo, self.parado.prazo(mono))
         return mudou, prazo
 
     def rects(self) -> list[QRectF]:
         return list(self._rects)
 
+    def _parado_vivo(self) -> bool:
+        """Numa pose parada de 1 quadro só (a folha com a animação própria fica como é)."""
+        p = self.player
+        t = self.folha.tags.get(p.tag)
+        return (self.visivel and not self._rota and t is not None and t.de == t.ate
+                and p.tag in {f"{self.PRE}:{x}" for x in self.POSES})
+
+    def _olhos(self, a) -> list[tuple[int, int, int, int]]:
+        """Os olhos abertos do quadro (y0, x0, y1, x1), para piscar: pedaços escuros com brilho dentro."""
+        from .visual_recolor import _rotulos
+        m = (a[..., :3].max(-1) < 110) & (a[..., 3] > 0)
+        if not m.any():
+            return []
+        lab, out = _rotulos(m), []
+        for k in np.unique(lab[m]):
+            ys, xs = np.nonzero((lab == k) & m)
+            y0, x0, y1, x1 = int(ys.min()), int(xs.min()), int(ys.max()), int(xs.max())
+            if (14 <= len(ys) <= 45 and 3 <= y1 - y0 <= 8 and 3 <= x1 - x0 <= 8
+                    and x1 < a.shape[1] // 2 and a[y0 + 1:y1, x0 + 1:x1, :3].max() > 200):
+                out.append((y0, x0, y1, x1))
+        return out
+
     def _imagem(self):
-        """O quadro atual (gancho: o lobo acende os olhos por cima)."""
-        return self.quadros.imagem(self.player.indice)
+        """O quadro atual, com a respiração e a piscada da pose parada (gancho: o lobo acende os olhos)."""
+        i = self.player.indice
+        img = self.quadros.imagem(i)
+        if self._fase == (False, False):
+            return img
+        chave = (i, self._fase)
+        r = self._vivos.get(chave)
+        if r is None:
+            a = _qimage_np(img)
+            if self._fase[1]:
+                a = fechar_olhos(a, self._olhos(a))
+            r = _np_qimage(respirar(a) if self._fase[0] else a)
+            if len(self._vivos) >= VIVOS_MAX:
+                self._vivos.clear()
+            self._vivos[chave] = r
+        return r
 
     def paint(self, p: QPainter, mono: float, sky) -> None:
         if not self.visivel:

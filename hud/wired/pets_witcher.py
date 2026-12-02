@@ -33,6 +33,7 @@ import numpy as np
 
 from . import condessa_pontos as cp
 from .geometria import Geometria
+from .pet_vivo import Passadas
 from .pikachu import Pikachu
 
 log = logging.getLogger(__name__)
@@ -134,6 +135,16 @@ class Corvo(_PetDoJogo):
     CHEGADA = "piscar"
     DESCONFIA = False
     VEL = 70.0
+    PISCA = False           # o piscar dele é da folha (``cv-piscar``)
+    NO_AR = (0, 1, 1, 1)    # (onda 0) o x só anda nos quadros no ar do pulinho; folha nova: ``avanco`` no json
+
+    def __init__(self, *a, **kw) -> None:
+        super().__init__(*a, **kw)
+        qs = [self.folha.quadros[i] for i in self.folha.tags["cv:andar"].sequencia()]
+        if self.passadas is not None:
+            self.passadas.suave = True
+        elif len(qs) == len(self.NO_AR):
+            self.passadas = Passadas(self.NO_AR, self.VEL * sum(q.dur for q in qs) / 1000.0, suave=True)
 
     def _ocioso(self, mono: float, ms: float) -> None:
         if self.rng.random() < 0.6:
@@ -176,7 +187,7 @@ class Lobo(_PetDoJogo):
         n = round(self.brilho * OLHOS_NIVEIS)
         if n == 0:
             return img
-        chave = (self.player.indice, n)
+        chave = (self.player.indice, n, self._fase)
         r = self._acesos.get(chave)
         if r is None:
             from .visual_recolor import _np, _qimage
@@ -185,6 +196,21 @@ class Lobo(_PetDoJogo):
             if len(self._acesos) > 64:
                 self._acesos.popitem(last=False)
         return r
+
+    def _olhos(self, a):
+        from .visual_recolor import _rotulos
+        m = olhos(a[..., [2, 1, 0, 3]])  # (o quadro vem em BGRA)
+        if not m.any():
+            return []
+        lab = _rotulos(m)
+        caixas = []
+        for k in np.unique(lab[m]):
+            ys, xs = np.nonzero((lab == k) & m)
+            y0, x0, y1, x1 = int(ys.min()) - 1, int(xs.min()) - 1, int(ys.max()) + 1, int(xs.max()) + 1
+            # o contorno escuro do olho continua até 2 px para trás
+            escuro = (a[y0:y1 + 1, x1 + 1:x1 + 3, :3].max(-1) < 110).any(0)
+            caixas.append((y0, x0, y1, x1 + int(escuro.sum())))
+        return caixas
 
     def _ativo(self) -> bool:
         if not self._witcher():
@@ -208,8 +234,7 @@ class Lobo(_PetDoJogo):
         p = self.pose
         if p == "em-pe":
             if r < (0.25 if noite else 0.08):
-                self._para("sentado", ms)
-                self.player.tocar("lb:uivar", ms, loop=False, destino="lb:sentado")
+                self._atirar("lb:uivar", "sentado", ms)
             else:
                 self._para("sentado", ms)
             self._prox = mono + self.rng.uniform(20, 50)
