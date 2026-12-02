@@ -515,6 +515,8 @@ class CondessaAtor:
         # (W2) o ``vivo`` da peça: (id do acessório, Vibra) e o cache das peças brilhando
         self._vivo: tuple[str, vivo.Vibra] | None = None
         self._vivo_mono = 0.0
+        self._queda: tuple[str, vivo.Queda] | None = None   # o chapéu que desce no sono
+        self._sob_chapeu: OrderedDict[tuple, QImage] = OrderedDict()
         self._brilho: OrderedDict = OrderedDict()
         # (A3) o glitch do Cyberpunk: o curto, com o visual vestido, e os últimos quadros compostos
         self._pulso: glitch.Pulso | None = None
@@ -1179,6 +1181,54 @@ class CondessaAtor:
         if self._magia is None:
             self._vivo[1].tick(mono)
 
+    def _queda_tick(self, mono: float) -> None:
+        """O chapéu que desce sobre os olhos no sono e sobe ao acordar (``acessorio_vivo.Queda``)."""
+        c = self.camada_acessorio if self._acessorio and self._ancora_json is not None else None
+        dorme = None if c is None else c.desce(self.player.indice, self._acessorio)
+        if dorme is None:      # outra vista ou outro acessório: da próxima vez ele já aparece no lugar
+            self._queda = None
+            return
+        if self._queda is None or self._queda[0] != self._acessorio:
+            self._queda = (self._acessorio, vivo.Queda())
+        self._queda[1].alvo(dorme, mono)
+
+    def _dentro_do_chapeu(self, img: QImage) -> QImage:
+        """O corpo sem o cabelo que sobraria acima da aba do chapéu (``CamadaAcessorio.escondido``)."""
+        c = self.camada_acessorio if self._acessorio and self._ancora_json is not None else None
+        if c is None:
+            return img
+        q = None if self._queda is None else self._queda[1].valor(self._vivo_mono)
+        m = c.escondido(self.player.indice, self._acessorio, q)
+        if m is None:
+            return img
+        chave = (img.cacheKey(), m.cacheKey())
+        r = self._sob_chapeu.get(chave)
+        if r is None:
+            r = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+            p = QPainter(r)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
+            p.drawImage(0, 0, m)
+            p.end()
+            self._sob_chapeu[chave] = r
+            if len(self._sob_chapeu) > 48:
+                self._sob_chapeu.popitem(last=False)
+        return r
+
+    def _queda_ativa(self, mono: float) -> bool:
+        return self._queda is not None and self._queda[1].ativo(mono)
+
+    def _queda_brilho(self, mono: float) -> list[tuple[int, int]]:
+        """O tcham pequeno: duas estrelinhas nas pontas da aba quando o chapéu assenta (px do quadro)."""
+        b = self._queda[1].tcham(mono) if self._queda is not None and self._magia is None else 0
+        if not b:
+            return []
+        im, x, y, _z = self.pecas_visiveis()[0]      # a da cabeça vem primeiro
+        ys, xs = np.nonzero(magia._np(im)[..., 3])
+        if not len(xs):
+            return []
+        pontas = [(x + int(xs[i]), y + int(ys[i])) for i in (int(xs.argmin()), int(xs.argmax()))]
+        return [(cx + dx, cy + dy) for cx, cy in pontas for dx, dy in magia.estrela_px(b, False)]
+
     def vibrar(self, mono: float) -> bool:
         """Dispara o tremor do medalhão já (o lobo do W4 entrando); False sem peça que vibre."""
         self._vivo_tick(mono)
@@ -1286,7 +1336,10 @@ class CondessaAtor:
         if not self._acessorio or self._ancora_json is None:
             return []
         c = self.camada_acessorio
-        return [] if c is None else c.pecas(self.player.indice, self._acessorio)
+        if c is None:
+            return []
+        q = None if self._queda is None else self._queda[1].valor(self._vivo_mono)
+        return c.pecas(self.player.indice, self._acessorio, q)
 
     def _pecas_dispositivo(self, dst: QRect, k: int, mono: float | None = None
                            ) -> list[tuple[QImage, QRect, str]]:
@@ -1377,6 +1430,7 @@ class CondessaAtor:
             self._agora_ms = None
         self._magia_tick(mono)
         self._vivo_tick(mono)
+        self._queda_tick(mono)
         self._pulso_tick(mono)
         visto = self._desenho()
         mudou = visto != self._visto
@@ -1390,6 +1444,8 @@ class CondessaAtor:
             prazo = min(prazo, v.prazo(mono))
         if self._pulso is not None and self._magia is None:
             prazo = min(prazo, self._pulso.prazo(mono))
+        if self._queda is not None:
+            prazo = min(prazo, self._queda[1].prazo(mono))
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
@@ -1414,7 +1470,8 @@ class CondessaAtor:
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
                 round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual),
                 None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
-                self._vivo_estado(self._vivo_mono), pulso)
+                self._vivo_estado(self._vivo_mono), pulso,
+                0 if self._queda is None else self._queda[1].tcham(self._vivo_mono))
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -1429,6 +1486,11 @@ class CondessaAtor:
         for _im, pr, _z in self._pecas_dispositivo(d, k):
             f = 3 * k if self._magia is not None else k   # o contorno passa 1 px; a estrelinha do tcham, 3
             r = r.united(pr.adjusted(-f, -f, f, f))
+        if self._queda_ativa(self._vivo_mono):   # o chapéu descendo: a união do caminho (e da estrelinha)
+            for q in (-0.1, 0.0, 1.0):
+                for im, x, y, _z in self.camada_acessorio.pecas(self.player.indice, self._acessorio, q):
+                    r = r.united(QRect(d.x() + (x - 3) * k, d.y() + (y - 3) * k, (im.width() + 6) * k,
+                                       (im.height() + 6) * k))
         cc = self._magia_centro() if self._magia is not None else None
         if cc is not None:   # (M1) faíscas e estrela: a caixa da magia em volta da cabeça
             x0, y0, x1, y1 = self._magia.caixa(cc[0], cc[1])
@@ -1448,6 +1510,8 @@ class CondessaAtor:
         dst = self.rect_dispositivo(s, self._origem)
         corpo_g = self._corpo_glitch(mono)
         img = self.imagem_atual(mono) if corpo_g is None else corpo_g
+        if corpo_g is None and self._magia is None:
+            img = self._dentro_do_chapeu(img)
         p.save()
         p.resetTransform()  # o recorte (palco menos os cards) continua valendo
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
@@ -1470,6 +1534,8 @@ class CondessaAtor:
         for im, r, z in pecas:  # (C1) e o que fica na frente (o chapéu sobre o cabelo, o medalhão)
             if z != "atras":
                 p.drawImage(r, im)
+        for x, y in self._queda_brilho(self._vivo_mono):   # o tcham do chapéu que assentou
+            p.fillRect(QRect(dst.x() + x * k, dst.y() + y * k, k, k), QColor(vivo.BRILHO_QUEDA))
         if self._magia is not None:   # (M1) a magia por cima do corpo e das peças
             self._pintar_magia(p, dst, k, mono)
         # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela

@@ -94,8 +94,9 @@ das regras usa caixas no canvas do tema: se a arte de origem mudar de lugar, ref
 
 ## Braços na frente (2026-12-02)
 
-`condessa-frente.{png,json}`: por quadro, a máscara do que passa na frente do peito (mão no queixo, braços
-cruzados, onigiri, caneca, joelhos); a `acessorio_camada` fura com ela as peças do ponto `pescoco`. Se as folhas
+`condessa-frente.{png,json}`: por quadro, as máscaras do que passa na frente dos acessórios. `quadros`: o peito
+(mão no queixo, braços cruzados, onigiri, caneca, joelhos, o rosto deitado) e `ofuda` (o brinco), nas peças do ponto
+`pescoco`; `maos` (punhos erguidos), nas da `cabeca`; `simbolos` (pontinhos, "z", brilhos), nas duas. Se as folhas
 mudarem (cores inclusive), rode de novo e confira a prévia:
 
     .venv/bin/python hud/tools/condessa_frente.py --previa scratch/frente

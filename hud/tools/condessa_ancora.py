@@ -523,6 +523,9 @@ QUADROS_CHAVE = {
     ],
 }
 
+# já sentada no chão, abraçada aos joelhos, com a tag ainda de transição (2026-12-02): a mesma pose da ``sentada``
+VISTA_CHAVE = {"fogueira": {"sentada": (8, 9, 10, 11, 12, 13, 166, 167)}}
+
 
 def quadros_chave(tema: str, tags: list, out: list) -> int:
     """Grava ``QUADROS_CHAVE[tema]`` por cima da medida; sem o pescoço medido, é o do molde, escalado
@@ -539,6 +542,9 @@ def quadros_chave(tema: str, tags: list, out: list) -> int:
                       "inclina": inclina, "frente_da_cabeca": mo.frente_da_cabeca, "molde": molde,
                       "escala": escala, "residuo": 0.0, "fonte": "chave"}
             n += 1
+    for vista, quadros in VISTA_CHAVE.get(tema, {}).items():
+        for i in quadros:
+            out[i]["vista"] = vista
     return n
 
 

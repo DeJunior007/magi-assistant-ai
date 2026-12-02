@@ -19,7 +19,16 @@
   (``hud/tools/condessa_frente.py``) diz, por quadro da folha, o que passa na frente do peito (mão no queixo,
   braços cruzados, onigiri, caneca). As peças do ponto ``pescoco`` com ``z: frente`` saem já furadas por ela
   (em px do quadro, então vale na magia, no glitch e em qualquer visual recolorido); sem máscara no quadro,
-  ou sem tocar na peça, a imagem é a mesma de antes. O chapéu (``cabeca``) não é recortado.
+  ou sem tocar na peça, a imagem é a mesma de antes. O brinco de papel (``ofuda``) fica na frente das peças do
+  pescoço; os punhos erguidos (``maos``) na frente das da cabeça; os ``simbolos`` (pontinhos, "z") na frente de
+  todas.
+- **Sono:** nas tags ``dormindo*`` vale a variante ``dormindo``; com ``"transicoes": true`` nela (ou ``alto``), vale
+  também em ``Ancora.sono``: no ``virar-dormindo`` e nas pontas de olhos fechados do ``adormecer*`` e do
+  ``acordar``. Com ``"alto": [dx, dy]`` nela, a peça **desce**
+  até o lugar do sono em vez de trocar seca: ``alto`` é quanto ela está deslocada quando ainda está "em cima"
+  (px da peça); ``pecas(..., queda=q)`` a põe na fração ``q`` do caminho (0 em cima, 1 embaixo; quem anima é o
+  ator, com o ``acessorio_vivo.Queda``). Enquanto o chapéu está baixado, ou sempre na peça com
+  ``"esconde": true``, o cabelo acima da aba some (``escondido``: a cabeça está dentro da copa).
 
 ``acessorio.json``::
 
@@ -41,9 +50,10 @@ import logging
 import math
 import os
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QImage, QPainter, QTransform
 
@@ -75,6 +85,22 @@ def _sono(tag: str) -> bool:
     return tag.rsplit(":", 1)[-1].startswith("dormindo")
 
 
+def _sonos(lista: list) -> list[bool]:
+    """Quadro a quadro, se ela já (ou ainda) dorme: as tags de sono, a última sequência de olhos fechados (o molde
+    ``*-dormindo``) do ``adormecer*`` e a primeira do ``acordar``."""
+    tags = [(a or {}).get("tag") or "" for a in lista]
+    fechado = [str((a or {}).get("molde") or "").endswith("-dormindo") for a in lista]
+    out = [_sono(t) or t == "virar-dormindo" for t in tags]
+    n = len(lista)
+    for i in range(n):          # acordar: do começo, enquanto fechado
+        if tags[i] == "acordar" and fechado[i]:
+            out[i] = i == 0 or tags[i - 1] != "acordar" or out[i - 1]
+    for i in reversed(range(n)):   # adormecer: do fim para trás
+        if tags[i].startswith("adormecer") and fechado[i]:
+            out[i] = i == n - 1 or tags[i + 1] != tags[i] or out[i + 1]
+    return out
+
+
 # ---------------------------------------------------------------- âncoras
 
 
@@ -90,9 +116,20 @@ class Ancora:
     espelho: bool = False
     inclina: int = 0          # graus, + = horário (a cabeça girada; a peça gira junto)
     frente: tuple[int, int, int] | None = None   # (máscara, x, y) do que passa na frente do peito
+    ofuda: tuple[int, int, int] | None = None    # o brinco, na frente das peças do pescoço
+    maos: tuple[int, int, int] | None = None     # os punhos na frente das peças da cabeça
+    simbolos: tuple[int, int, int] | None = None  # pontinhos, "z" e brilhos: na frente de todas
+    sono: bool = False        # dormindo, transições inclusive (``_sonos``)
+
+    def mascaras(self, ponto: str) -> list[tuple[int, int, int]]:
+        do_ponto = (self.frente, self.ofuda) if ponto == "pescoco" else (self.maos,)
+        return [m for m in (*do_ponto, self.simbolos) if m is not None]
 
     def ponto(self, nome: str) -> tuple[int, int]:
         return self.pescoco if nome == "pescoco" else self.cabeca
+
+
+CANAIS = {"frente": "quadros", "ofuda": "ofuda", "maos": "maos", "simbolos": "simbolos"}   # campo → json
 
 
 def _escala_molde(moldes: dict, nome: str | None, vista: str) -> float:
@@ -116,7 +153,7 @@ def _frames(json_path: Path) -> tuple[str, list[dict]]:
 
 
 class Frente:
-    """As máscaras da ``condessa-frente``: ``quadros(folha, n)`` e ``mascara(k, espelho)``."""
+    """As máscaras da ``condessa-frente``: ``quadros(folha, n, canal)`` e ``mascara(k, espelho)``."""
 
     def __init__(self, json_path: Path) -> None:
         d = json.loads(json_path.read_text(encoding="utf-8"))
@@ -125,7 +162,7 @@ class Frente:
             raise FileNotFoundError(d["meta"]["image"])
         atlas = atlas.convertToFormat(QImage.Format.Format_Grayscale8)
         self.recortes = [tuple(int(v) for v in r) for r in d["mascaras"]]
-        self._folhas = {v["folha"]: v["quadros"] for v in d["folhas"].values()}
+        self._folhas = {(v["folha"], c): v[c] for v in d["folhas"].values() for c in CANAIS.values() if c in v}
         self._imgs: dict[tuple[int, bool], QImage] = {}
         self._atlas = atlas
 
@@ -140,8 +177,8 @@ class Frente:
             log.warning("máscara da frente ilegível em %s (%s): a peça do pescoço cobre os braços", p, e)
             return None
 
-    def quadros(self, folha: str, n: int) -> list:
-        q = self._folhas.get(folha)
+    def quadros(self, folha: str, n: int, canal: str = "quadros") -> list:
+        q = self._folhas.get((folha, canal))
         if q is None or len(q) != n:
             if q is not None:
                 log.warning("máscara da frente de %s com %d quadros, folha com %d: ignorada",
@@ -187,8 +224,10 @@ class Ancoras:
             if len(frames) != len(lista):
                 raise ValueError(f"âncora de {rel} com {len(lista)} quadros, folha com {len(frames)}")
             chaves, ancs = [], []
-            fre = [None] * len(lista) if self.frente is None else self.frente.quadros(rel, len(lista))
-            for f, a, na_frente in zip(frames, lista, fre, strict=True):
+            masc = {c: [None] * len(lista) if self.frente is None else self.frente.quadros(rel, len(lista), j)
+                    for c, j in CANAIS.items()}
+            sonos = _sonos(lista)
+            for i, (f, a) in enumerate(zip(frames, lista, strict=True)):
                 fr = f["frame"]
                 chaves.append((img, fr["x"], fr["y"], fr["w"], fr["h"]))
                 if not a or not a.get("vista"):
@@ -196,7 +235,8 @@ class Ancoras:
                     continue
                 esc = a.get("escala") or _escala_molde(moldes, a.get("molde"), a["vista"])
                 ancs.append(Ancora(a["vista"], tuple(a["cabeca"]), tuple(a["pescoco"]), a.get("tag", ""),
-                                   float(esc), False, int(a.get("inclina") or 0), na_frente))
+                                   float(esc), False, int(a.get("inclina") or 0), sono=sonos[i],
+                                   **{c: m[i] for c, m in masc.items()}))
             for chave, an in zip(chaves, ancs, strict=True):
                 self._por_recorte.setdefault(chave, an)
             base = self._base(chaves)
@@ -233,10 +273,9 @@ class Ancoras:
             if an is None:
                 return None
             dx, dy = q.ref[0] - src.ref[0], q.ref[1] - src.ref[1]
-            fr = None if an.frente is None else (an.frente[0], an.frente[1] + dx, an.frente[2] + dy)
-            return Ancora(an.vista, (an.cabeca[0] + dx, an.cabeca[1] + dy),
-                          (an.pescoco[0] + dx, an.pescoco[1] + dy), an.tag, an.escala, an.espelho,
-                          an.inclina, fr)
+            return replace(an, cabeca=(an.cabeca[0] + dx, an.cabeca[1] + dy),
+                           pescoco=(an.pescoco[0] + dx, an.pescoco[1] + dy),
+                           **{c: (m[0], m[1] + dx, m[2] + dy) for c in CANAIS if (m := getattr(an, c))})
         if not q.img:
             return None
         orig = espelhar(q) if q.espelho else q
@@ -246,11 +285,10 @@ class Ancoras:
             an = self._por_recorte.get((self._norm(q.img), q.x, q.y, q.w, q.h))
         if an is None or not q.espelho:
             return an
-        fr = an.frente
-        if fr is not None:
-            fr = (fr[0], q.w - fr[1] - self.frente.recortes[fr[0]][2], fr[2])
-        return Ancora(an.vista, (q.w - an.cabeca[0], an.cabeca[1]), (q.w - an.pescoco[0], an.pescoco[1]),
-                      an.tag, an.escala, True, -an.inclina, fr)
+        return replace(an, cabeca=(q.w - an.cabeca[0], an.cabeca[1]), pescoco=(q.w - an.pescoco[0], an.pescoco[1]),
+                       espelho=True, inclina=-an.inclina,
+                       **{c: (m[0], q.w - m[1] - self.frente.recortes[m[0]][2], m[2])
+                          for c in CANAIS if (m := getattr(an, c))})
 
     def do_indice(self, i: int) -> Ancora | None:
         if i not in self._cache:
@@ -266,6 +304,9 @@ class Peca:
     img: QImage
     pivo: tuple[int, int]
     z: str = "frente"
+    transicoes: bool = False  # (só na variante de sono) vale também em ``Ancora.sono``
+    esconde: bool = False     # o corpo acima da peça some (a cabeça dentro da copa)
+    alto: tuple[int, int] | None = None    # (só na variante de sono) o deslocamento da peça ainda em cima
 
 
 @dataclass(frozen=True)
@@ -289,7 +330,10 @@ def _peca(pasta: Path, e: dict, png_padrao: str) -> Peca:
     if z not in Z:
         raise ValueError(f"z {z!r}")
     piv = e.get("pivo") or (img.width() // 2, img.height())
-    return Peca(img.convertToFormat(_FMT), (int(piv[0]), int(piv[1])), z)
+    alto = e.get("alto")
+    return Peca(img.convertToFormat(_FMT), (int(piv[0]), int(piv[1])), z,
+                bool(e.get("transicoes") or alto), bool(e.get("esconde")),
+                None if not alto else (int(alto[0]), int(alto[1])))
 
 
 def carregar_desenho(pasta: Path) -> Desenho:
@@ -350,6 +394,26 @@ class Desenhos:
 # ---------------------------------------------------------------- a camada
 
 
+def _do_quadro(normal: Peca, sono: Peca | None, an: Ancora) -> Peca:
+    """A peça normal ou a variante de sono, conforme o quadro."""
+    dorme = sono is not None and (an.sono if sono.transicoes else _sono(an.tag))
+    return sono if dorme else normal
+
+
+def _alfa(img: QImage) -> np.ndarray:
+    im = img.convertToFormat(_FMT)
+    a = np.frombuffer(im.constBits(), np.uint8, count=im.sizeInBytes()).reshape(im.height(), im.bytesPerLine())
+    return a[:, :im.width() * 4].reshape(im.height(), im.width(), 4)[..., 3].copy()
+
+
+def _colar(base: np.ndarray, m: np.ndarray, x: int, y: int) -> None:
+    """``base |= m`` com o canto de ``m`` em (x, y), cortado na borda."""
+    h, w = base.shape
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(w, x + m.shape[1]), min(h, y + m.shape[0])
+    if x0 < x1 and y0 < y1:
+        base[y0:y1, x0:x1] |= m[y0 - y:y1 - y, x0 - x:x1 - x]
+
+
 def _escalar(img: QImage, e: float) -> QImage:
     w, h = max(1, round(img.width() * e)), max(1, round(img.height() * e))
     return img.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
@@ -366,10 +430,44 @@ class CamadaAcessorio:
         self.desenhos = desenhos
         self._imgs: OrderedDict[tuple, tuple[QImage, tuple[int, int]]] = OrderedDict()
         self._furadas: OrderedDict[tuple, QImage] = OrderedDict()
+        self._escondidos: OrderedDict[tuple, QImage] = OrderedDict()
 
-    def _furar(self, img: QImage, x: int, y: int, an: Ancora) -> QImage:
-        """A peça em (x, y) sem o que o braço/a mão do quadro cobre; a própria ``img`` se não tocam."""
-        k, mx, my = an.frente
+    def escondido(self, i: int, id_: str | None, queda: float | None = None) -> QImage | None:
+        """O que o chapéu esconde do corpo no quadro ``i`` (px do canvas, opaco = some), ou ``None``: em cada coluna,
+        tudo o que sobra acima da aba, menos as mãos e os símbolos, que ficam na frente."""
+        an = self.ancoras.do_indice(i) if id_ else None
+        des = self.desenhos.get(id_) if an is not None else None
+        par = None if des is None else des.pecas.get(("cabeca", an.vista))
+        if par is None or an.vista == "deitada":
+            return None
+        sono = par[1]
+        peca = _do_quadro(par[0], sono, an)
+        baixado = queda is not None and sono is not None and sono.alto is not None and queda > 0
+        if peca.z != "frente" or not (peca.esconde or baixado):
+            return None
+        img, x, y, _z = self.pecas(i, id_, queda)[0]      # a da cabeça é a primeira (``PONTOS``)
+        q = self.ancoras.quadros[i]
+        chave = (img.cacheKey(), x, y, q.w, q.h, an.maos, an.simbolos, an.espelho)
+        r = self._escondidos.get(chave)
+        if r is None:
+            alfa = np.zeros((q.h, q.w), bool)
+            _colar(alfa, _alfa(img) > 0, x, y)
+            some = np.logical_or.accumulate(alfa[::-1])[::-1] & ~alfa
+            for k, mx, my in an.mascaras("cabeca"):
+                fica = np.zeros_like(some)
+                _colar(fica, _alfa(self.ancoras.frente.mascara(k, an.espelho)) > 0, mx, my)
+                some &= ~fica
+            a = np.ascontiguousarray(some[..., None].repeat(4, -1).astype(np.uint8) * 255)
+            r = self._escondidos[chave] = QImage(a.tobytes(), q.w, q.h, q.w * 4, _FMT).copy()
+            if len(self._escondidos) > self.CACHE:
+                self._escondidos.popitem(last=False)
+        else:
+            self._escondidos.move_to_end(chave)
+        return r
+
+    def _furar(self, img: QImage, x: int, y: int, an: Ancora, masc: tuple[int, int, int] | None = None) -> QImage:
+        """A peça em (x, y) sem o que a máscara (padrão: o braço) cobre; a própria ``img`` se não tocam."""
+        k, mx, my = masc or an.frente
         dx, dy = mx - x, my - y
         chave = (img.cacheKey(), k, an.espelho, dx, dy)
         r = self._furadas.get(chave)
@@ -416,8 +514,17 @@ class CamadaAcessorio:
             self._imgs.popitem(last=False)
         return r
 
-    def pecas(self, i: int, id_: str | None) -> list[tuple[QImage, int, int, str]]:
-        """[(imagem, x, y no canvas do quadro ``i``, z)] do acessório ``id_``; vazia sem âncora/arte/vista."""
+    def desce(self, i: int, id_: str | None) -> bool | None:
+        """O chapéu do acessório está (``True``) ou não (``False``) embaixo no quadro ``i``; ``None`` se a peça não
+        desce nesta vista (sem âncora, sem arte ou sem ``alto``): aí nada se anima."""
+        an = self.ancoras.do_indice(i) if id_ else None
+        des = self.desenhos.get(id_) if an is not None else None
+        par = None if des is None else des.pecas.get(("cabeca", an.vista))
+        return an.sono if par is not None and par[1] is not None and par[1].alto is not None else None
+
+    def pecas(self, i: int, id_: str | None, queda: float | None = None) -> list[tuple[QImage, int, int, str]]:
+        """[(imagem, x, y no canvas do quadro ``i``, z)] do acessório ``id_``; vazia sem âncora/arte/vista.
+        ``queda``: a fração do caminho do chapéu (padrão: parado no lugar do quadro)."""
         if not id_:
             return []
         an = self.ancoras.do_indice(i)
@@ -435,13 +542,19 @@ class CamadaAcessorio:
                 par = des.pecas.get((ponto, vista))
             if par is None:
                 continue
-            peca = par[1] if par[1] is not None and _sono(an.tag) and vista == an.vista else par[0]
+            sono = par[1] if vista == an.vista else None
+            peca = _do_quadro(par[0], sono, an)
             giro = an.inclina - INCLINA_ARTE.get(vista, 0)
             img, (px, py) = self._pronta(peca, an.espelho, an.escala, giro)
             ax, ay = an.ponto(ponto)
             x, y = ax - px, ay - py
-            if ponto == "pescoco" and peca.z == "frente" and an.frente is not None:
-                img = self._furar(img, x, y, an)
+            if queda is not None and sono is not None and sono.alto is not None:
+                f = ((1.0 - queda) if an.sono else -queda) * an.escala
+                x += round(sono.alto[0] * f) * (-1 if an.espelho else 1)
+                y += round(sono.alto[1] * f)
+            if peca.z == "frente":
+                for m in an.mascaras(ponto):
+                    img = self._furar(img, x, y, an, m)
             out.append((img, x, y, peca.z))
         return out
 

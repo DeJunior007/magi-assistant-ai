@@ -7,6 +7,9 @@ começa um tremor já (quando o lobo do W4 entra, por exemplo).
 
 O ator pergunta ``estado(mono)`` → ``(dx, nível do brilho)`` ou ``None`` (parado), e pinta a peça com
 ``brilhar(img, nivel)``; o nível vai de 1 a ``NIVEIS`` para caber num cache pequeno.
+
+``Queda`` é a linha do tempo do chapéu que desce sobre os olhos quando ela dorme e sobe quando acorda (peças com
+``alto`` na variante ``dormindo``; ``acessorio_camada``).
 """
 from __future__ import annotations
 
@@ -25,6 +28,14 @@ BRILHO = "#d8ecff"            # a prata "acordando" do medalhão do lobo
 BRILHO_MAX = 0.45
 NIVEIS = 6
 VIVOS = ("vibra",)
+
+# o chapéu que desce sobre os olhos no sono (2026-12-02): frações do caminho, um passo por quadro
+DESCE = (0.12, 0.42, 0.82, 1.0, 0.86, 1.0)     # cai, bate e quica
+DESCE_S = 0.5
+SOBE = (0.4, 0.8, 1.06, 1.0)                   # mais rápido, com 1 px a mais no alto
+SOBE_S = 0.35
+BRILHO_QUEDA = "#ffe9b0"
+TCHAM_S = 0.25                                 # o brilhinho quando ele assenta
 
 
 class Vibra:
@@ -61,6 +72,50 @@ class Vibra:
         return dx, max(0, min(NIVEIS, nivel))
 
 
+class Queda:
+    """Onde o chapéu está entre em cima (0) e sobre os olhos (1). ``alvo(dormindo, mono)`` a cada tick: a mudança
+    começa **de onde ele está** (interromper no meio não salta); a primeira vez assenta sem animar."""
+
+    def __init__(self) -> None:
+        self.de = self.para = 0.0
+        self.inicio: float | None = None
+        self.novo = True
+
+    def alvo(self, dormindo: bool, mono: float) -> None:
+        para = 1.0 if dormindo else 0.0
+        if self.novo:
+            self.novo, self.de, self.para, self.inicio = False, para, para, None
+        elif para != self.para:
+            self.de, self.para, self.inicio = self.valor(mono), para, mono
+
+    def _curva(self) -> tuple[tuple[float, ...], float]:
+        return (DESCE, DESCE_S) if self.para else (SOBE, SOBE_S)
+
+    def valor(self, mono: float) -> float:
+        if self.inicio is None:
+            return self.para
+        curva, dur = self._curva()
+        d = mono - self.inicio
+        if d >= dur:
+            return self.para
+        f = curva[max(0, int(d / dur * len(curva) + 1e-6))] if d > 0 else 0.0
+        return self.de + (self.para - self.de) * f
+
+    def ativo(self, mono: float) -> bool:
+        """Andando, ou no tcham do fim."""
+        return self.inicio is not None and mono - self.inicio < self._curva()[1] + TCHAM_S
+
+    def tcham(self, mono: float) -> int:
+        """0 sem brilho; 1, 2 e 1 px de braço da estrelinha nos ``TCHAM_S`` depois de assentar."""
+        if self.inicio is None:
+            return 0
+        d = mono - self.inicio - self._curva()[1]
+        return (1, 2, 1)[min(2, int(3 * d / TCHAM_S))] if 0 <= d < TCHAM_S else 0
+
+    def prazo(self, mono: float) -> float:
+        return mono + QUADROS_S if self.ativo(mono) else math.inf
+
+
 def brilhar(img: QImage, nivel: int) -> QImage:
     """A peça com os pixels opacos puxados para ``BRILHO`` em ``BRILHO_MAX × nivel/NIVEIS`` (alfa igual)."""
     if nivel <= 0:
@@ -78,4 +133,5 @@ def brilhar(img: QImage, nivel: int) -> QImage:
                   QImage.Format.Format_RGBA8888).copy()
 
 
-__all__ = ["DURACAO_S", "INTERVALO_S", "NIVEIS", "VIVOS", "Vibra", "brilhar"]
+__all__ = ["DESCE_S", "DURACAO_S", "INTERVALO_S", "NIVEIS", "Queda", "SOBE_S", "TCHAM_S", "VIVOS", "Vibra",
+           "brilhar"]

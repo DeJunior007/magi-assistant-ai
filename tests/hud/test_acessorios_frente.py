@@ -65,13 +65,13 @@ def alfa(im: QImage) -> np.ndarray:
     return magia._np(im)[..., 3]
 
 
-def mascara(an, camada, forma) -> np.ndarray:
-    """A máscara do quadro em px do canvas, direto do png (sem passar pelo ``Frente.mascara``)."""
+def mascara(an, ponto, forma) -> np.ndarray:
+    """O que fica na frente das peças do ``ponto``, em px do canvas, direto do png."""
     m = np.zeros(forma, bool)
-    k, x, y = an.frente
-    ax, ay, w, h = DADOS["mascaras"][k]
-    atlas = np.asarray(Image.open(ARQ.with_suffix(".png")).convert("L"))[ay:ay + h, ax:ax + w] > 0
-    m[y:y + h, x:x + w] = atlas[:, ::-1] if an.espelho else atlas
+    for k, x, y in an.mascaras(ponto):
+        ax, ay, w, h = DADOS["mascaras"][k]
+        atlas = np.asarray(Image.open(ARQ.with_suffix(".png")).convert("L"))[ay:ay + h, ax:ax + w] > 0
+        m[y:y + h, x:x + w] |= atlas[:, ::-1] if an.espelho else atlas
     return m
 
 
@@ -103,7 +103,16 @@ def test_mascara_inteira_sem_fiapo():
     for x, y, w, h in DADOS["mascaras"]:
         m = atlas[y:y + h, x:x + w]
         lab, n = nd.label(m, np.ones((3, 3)))
-        assert n <= 3 and min(nd.sum(m, lab, range(1, n + 1))) > 60
+        assert n <= 5, "muitos pedaços"
+    for f, v in DADOS["folhas"].items():
+        for canal in ("quadros", "maos"):
+            for k in {q[0] for q in v[canal] if q}:
+                x, y, w, h = DADOS["mascaras"][k]
+                if w * h > 12000:      # com o vazio embaixo do parapeito e do chão
+                    continue
+                m = atlas[y:y + h, x:x + w]
+                lab, n = nd.label(m, np.ones((3, 3)))
+                assert min(nd.sum(m, lab, range(1, n + 1))) > 35, (f, canal, k)
 
 
 def test_ajuste_sintetico(frente):
@@ -134,7 +143,7 @@ def test_pescoco_furado_e_espelhado(tmp_path, tag, pos):
     q = a.folha.quadros[i]
     [(im, x, y, _z)] = c.pecas(i, "teste")
     an = c.ancoras.do_indice(i)
-    m = mascara(an, c, (q.h + 80, q.w + 80))
+    m = mascara(an, "pescoco", (q.h + 80, q.w + 80))
     al = alfa(im)
     sub = m[y:y + al.shape[0], x:x + al.shape[1]]
     assert sub.any() and np.array_equal(al == 0, sub)
@@ -146,7 +155,9 @@ def test_pescoco_furado_e_espelhado(tmp_path, tag, pos):
     base = c.desenhos.get("teste").pecas[("pescoco", an.vista)][0]
     img, (px, py) = c._pronta(base, True, e.escala, -an.inclina)
     ex, ey = e.pescoco[0] - px, e.pescoco[1] - py
-    assert np.array_equal(alfa(c._furar(img, ex, ey, e)), al[:, ::-1])
+    for m in e.mascaras("pescoco"):
+        img = c._furar(img, ex, ey, e, m)
+    assert np.array_equal(alfa(img), al[:, ::-1])
 
 
 def test_mistura_desloca(tmp_path):
@@ -176,7 +187,7 @@ def test_cabeca_atras_e_sem_mascara_iguais_a_antes(tmp_path, monkeypatch):
         for id_ in ("bone", "atras", "lenco"):
             n, v = nova.pecas(i, id_), velha.pecas(i, id_)
             assert [p[1:] for p in n] == [p[1:] for p in v]
-            if id_ == "lenco" and an is not None and an.frente is not None:
+            if id_ != "atras" and an is not None and an.mascaras("cabeca" if id_ == "bone" else "pescoco"):
                 furados += 1
                 continue
             assert all(x[0] == y[0] for x, y in zip(n, v, strict=True))
@@ -203,3 +214,54 @@ def test_sem_arquivo_ou_folha_trocada(tmp_path):
     assert ac.Frente.ao_lado(tmp_path / "condessa-ancora.json") is None
     f = ac.Frente(ARQ)
     assert f.quadros("condessa-sheet.json", 3) == [None] * 3 and f.quadros("outra.json", 2) == [None] * 2
+
+
+def _canal(folha, canal, tag):
+    return [q for t, q in zip(_tags(folha), DADOS["folhas"][folha][canal], strict=True) if t == tag]
+
+
+def test_transicoes_tem_mascara():
+    """As transições da fogueira e o parapeito (2026-12-02): joelho, bruços, braço apoiado, punhos."""
+    f = DADOS["folhas"]["fogueira"]
+    for i in [*range(3, 14), 92, 93, *range(96, 100), 144, 145, 146, 150, 151, 152, 156, 166, 167, 168, 169, 170, 171]:
+        assert f["quadros"][i] is not None, i
+    assert all(DADOS["folhas"]["terreno"]["quadros"][:22])
+
+
+def test_maos_na_frente_do_chapeu(tmp_path):
+    """Os punhos erguidos (pulinho, escada, espreguiçar) furam a peça da cabeça; no idle nada a fura."""
+    assert sum(q is not None for q in _canal("main", "maos", "pulinho")) == 12
+    assert all(_canal("escada", "maos", "descer-escada-ciclo")) and not any(_canal("main", "maos", "idle"))
+    peca(tmp_path, w=150, h=90, pivo=(75, 40))
+    a = ator(tmp_path)
+    tocar(a, "pulinho", 8)
+    an = a.camada_acessorio.ancoras.do_indice(a.player.indice)
+    [(im, x, y, _z)] = a.camada_acessorio.pecas(a.player.indice, "teste")
+    q = a.folha.quadros[a.player.indice]
+    m = np.pad(mascara(an, "cabeca", (q.h, q.w)), 200)[y + 200:y + 290, x + 200:x + 350]
+    assert an.maos and m.sum() > 300 and np.array_equal(alfa(im) == 0, m)
+
+
+def test_simbolos_e_ofuda(frente):
+    """O "z" e os pontinhos furam as duas peças; o brinco existe em todo quadro de frente/perfil em pé."""
+    assert any(_canal("main", "simbolos", "thinking")) and any(_canal("main", "simbolos", "dormindo"))
+    assert any(_canal("fogueira", "simbolos", "dormindo-sentada")) and not any(_canal("main", "simbolos", "idle"))
+    for f in ("main", "expr2", "comer", "terreno"):
+        assert all(DADOS["folhas"][f]["ofuda"]), f
+    an = ac.Ancora("frente", (0, 0), (0, 0), "x", frente=(1, 0, 0), ofuda=(2, 0, 0), maos=(3, 0, 0), simbolos=(4, 0, 0))
+    assert [m[0] for m in an.mascaras("pescoco")] == [1, 2, 4] and [m[0] for m in an.mascaras("cabeca")] == [3, 4]
+    q = np.zeros((120, 80, 4), np.uint8)
+    q[30:110, 20:60] = (90, 20, 40, 255)      # o corpo
+    q[10:16, 50:56] = 255                     # um "z"
+    q[2:6, 10:14] = (20, 20, 20, 255)         # escuro solto não é símbolo
+    m = frente.simbolos(q)
+    assert m[10:16, 50:56].all() and m.sum() == 36
+
+
+def test_sono_por_quadro():
+    """As pontas de olhos fechados do adormecer e do acordar já são sono; cochilar e idle não."""
+    anc = json.loads(ca.ANCORA_JSON.read_text())
+    s = ac._sonos(anc["temas"]["fogueira"]["quadros"])
+    assert all(s[46:90]) and not any(s[:46]) and all(s[141:153]) and not any(s[153:])
+    m = ac._sonos(anc["quadros"])
+    assert m[116:165].count(True) == 49 and not any(m[:116]) and not any(m[165:])

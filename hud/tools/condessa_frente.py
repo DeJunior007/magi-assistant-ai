@@ -53,7 +53,8 @@ TRACO = 48                 # canal mais claro de um pixel de contorno
 TOL = 20                   # diferença (canal) até a qual dois pixels são iguais
 MINIMO = 0.62              # fração de pixels iguais para o quadro ser da pose
 DX, DY = range(-4, 5), range(-8, 24)
-DX_SENTA, DY_SENTA = range(-12, 5), range(-9, 5)   # fogueira: ela escorrega para trás ao sentar
+FAIXAS = {"fogueira": (range(-12, 5), range(-16, 32)),      # ela escorrega para trás e desce ao sentar
+          "escada": (range(-12, 13), range(-12, 13))}
 LARGURA_ATLAS = 512
 
 # pose: (folha, quadro-chave, tags, polígonos no quadro-chave)
@@ -118,6 +119,74 @@ POSES: dict[str, tuple[str, int, set[str], list]] = {
         (85, 199), (88, 194), (92, 191), (99, 192), (101, 195), (108, 196), (110, 194), (116, 192),
         (122, 194),
         (124, 200), (130, 202), (138, 205), (138, 212), (128, 215), (128, 240), (84, 240), (84, 205)]]),
+    # as transições da fogueira e o parapeito (2026-12-02)
+    "agachando": ("fogueira", 3, {"sentar", "levantar"}, [[
+        (63, 184), (70, 175), (75, 172), (81, 169), (90, 170), (101, 168), (111, 163), (130, 158), (131, 165),
+        (120, 172), (113, 175), (103, 182), (99, 185), (94, 189), (82, 190), (78, 183), (74, 189),
+        (64, 188)]]),
+    "sentando-joelho": ("fogueira", 6, {"sentar"}, [
+        [(75, 201), (93, 202), (88, 206), (84, 213), (80, 219), (74, 221), (67, 228), (66, 233), (55, 233),
+         (56, 226), (62, 217), (68, 205)],
+        [(79, 218), (94, 212), (113, 208), (128, 212), (128, 245), (78, 245)]]),
+    "sentando-saia": ("fogueira", 7, {"sentar"}, [[
+        (81, 221), (85, 214), (95, 212), (103, 211), (113, 212), (121, 214), (127, 222), (128, 245),
+        (80, 245)]]),
+    "levantando": ("fogueira", 168, {"levantar"}, [[
+        (66, 214), (71, 209), (77, 210), (90, 210), (108, 209), (113, 215), (124, 225), (124, 245),
+        (68, 245)]]),
+    "deitar-joelho": ("fogueira", 93, {"deitar"}, [[
+        (78, 209), (87, 207), (106, 206), (112, 209), (118, 214), (127, 219), (133, 225), (131, 240),
+        (128, 262),
+        (70, 262), (72, 215)]]),
+    "brucos": ("fogueira", 144, {"virar-dormindo"}, [[       # o rosto deitado sobre os braços
+        (30, 195), (88, 195), (86, 215), (84, 232), (82, 240), (78, 246), (90, 247), (104, 248), (112, 252),
+        (112, 264), (20, 264), (20, 195)]]),
+    "acordando-bracos": ("fogueira", 152, {"acordar"}, [[
+        (82, 201), (85, 198), (95, 197), (104, 196), (108, 194), (118, 194), (126, 193), (128, 198),
+        (129, 206),
+        (127, 212), (126, 222), (128, 262), (80, 262), (82, 215)]]),
+    "espreguicar-punhos": ("fogueira", 156, {"acordar"}, [
+        [(93, 162), (96, 156), (103, 154), (108, 158), (109, 166), (109, 172), (100, 172)],
+        [(167, 163), (170, 156), (177, 154), (183, 157), (186, 163), (183, 170), (176, 172), (169, 170)]]),
+    "parapeito-braco": ("terreno", 2, {"parapeito-chegar", "parapeito", "parapeito-sair"}, [[
+        (60, 136), (66, 126), (74, 122), (80, 118), (86, 115), (92, 119), (95, 125), (99, 131), (106, 135),
+        (110, 138), (106, 144), (100, 149), (88, 151), (80, 154), (68, 155), (54, 150), (46, 142)]]),
+    "parapeito-apoio": ("terreno", 11, {"parapeito-chegar", "parapeito", "parapeito-sair"}, [[
+        (72, 141), (74, 135), (80, 130), (86, 125), (92, 122), (102, 122), (108, 124), (116, 128), (122, 130),
+        (127, 133), (126, 137), (122, 142), (104, 142), (74, 142)]]),
+}
+#: pose → linha (px do quadro-chave) abaixo da qual a peça não passa de onde há corpo: o parapeito esconde o resto
+#: dela; de bruços, a franja não passa do chão
+SEM_CORPO = {"parapeito-apoio": 141, "brucos": 225}
+#: o que passa na frente do CHAPÉU (ponto ``cabeca``): punhos e mangas erguidos até a aba
+_PUNHO_E = [(58, 89), (62, 86), (72, 86), (73, 90), (74, 94), (79, 95), (78, 101), (78, 125),
+            (58, 125), (59, 102)]
+_PUNHO_D = [(152, 86), (157, 82), (165, 83), (170, 86), (173, 90), (174, 94), (170, 99), (173, 104),
+            (171, 110),
+            (171, 120), (153, 120), (152, 104), (154, 98), (156, 94), (152, 92)]
+_SOBE = {"subir-escada", "subir-escada-ciclo", "chegar-topo", "descer-escada", "descer-escada-ciclo", "sair-escada"}
+MAOS: dict[str, tuple[str, int, set[str], list]] = {
+    "pulinho": ("main", 185, {"pulinho"}, [
+        [(8, 26), (12, 23), (18, 22), (24, 26), (26, 33), (31, 35), (34, 45), (36, 50), (36, 75),
+         (4, 75), (4, 58),
+         (8, 50), (13, 42), (8, 34)],
+        [(127, 27), (132, 22), (140, 22), (146, 27), (146, 36), (142, 42), (150, 60), (150, 75),
+         (113, 75), (113, 62),
+         (117, 48), (122, 35), (127, 37)]]),
+    "degrau-esquerda": ("escada", 7, _SOBE, [_PUNHO_E]),
+    "degrau-direita": ("escada", 9, _SOBE, [_PUNHO_D]),
+    "espreguicar": ("fogueira", 157, {"acordar"}, [
+        [(88, 138), (91, 134), (97, 132), (102, 133), (102, 148), (106, 151), (106, 165), (93, 165),
+         (94, 149),
+         (89, 144)],
+        [(169, 143), (173, 136), (177, 137), (180, 134), (189, 133), (194, 138), (194, 145),
+         (189, 149), (189, 165),
+         (167, 165), (167, 148)]]),
+    "espreguicar-alto": ("fogueira", 158, {"acordar"}, [
+        [(83, 136), (87, 132), (93, 131), (98, 135), (98, 165), (87, 165), (87, 147)],
+        [(171, 136), (176, 133), (183, 134), (188, 139), (187, 146), (183, 149), (184, 165),
+         (165, 165), (166, 152),
+         (171, 146)]]),
 }
 ONIGIRI = {"comer-onigiri", "comer-mastigar"}
 # (folha, quadro) → (pose ou None, dx, dy, motivo); vence o casamento
@@ -196,16 +265,67 @@ def casar(q: np.ndarray, chave: np.ndarray, m: np.ndarray, rx=DX, ry=DY) -> tupl
     ys, xs = np.nonzero(m)
     cor = chave[ys, xs, :3].astype(int)
     h, w = q.shape[:2]
-    melhor = (0.0, 0, 0)
-    for dy in ry:
-        for dx in rx:
-            y, x = ys + dy, xs + dx
-            ok = (y >= 0) & (y < h) & (x >= 0) & (x < w)
-            c = q[y[ok], x[ok]].astype(int)
-            f = float(((np.abs(c[:, :3] - cor[ok]).max(1) <= TOL) & (c[:, 3] > 0)).sum()) / len(ys)
-            if (f, -abs(dx) - abs(dy)) > (melhor[0], -abs(melhor[1]) - abs(melhor[2])):
-                melhor = (f, dx, dy)
-    return melhor
+
+    def nota(dx, dy, passo):
+        y, x = ys[::passo] + dy, xs[::passo] + dx
+        ok = (y >= 0) & (y < h) & (x >= 0) & (x < w)
+        c = q[y[ok], x[ok]].astype(int)
+        f = float(((np.abs(c[:, :3] - cor[::passo][ok]).max(1) <= TOL) & (c[:, 3] > 0)).sum()) / len(y)
+        return f, -abs(dx) - abs(dy), dx, dy
+
+    # peneira com 1 px em 13, depois a conta inteira nas melhores translações
+    finos = sorted((nota(dx, dy, 13) for dy in ry for dx in rx), reverse=True)[:12]
+    f, _d, dx, dy = max(nota(dx, dy, 1) for _f, _d, dx, dy in finos)
+    return f, dx, dy
+
+
+def simbolos(q: np.ndarray) -> np.ndarray:
+    """Os símbolos claros soltos no ar (pontinhos de pensar, "z", brilhos do pulinho): passam na frente de tudo."""
+    op = q[..., 3] > 0
+    lab, n = nd.label(op, np.ones((3, 3)))
+    m = np.zeros_like(op)
+    if n < 2:
+        return m
+    z = nd.sum(op, lab, range(1, n + 1))
+    claro = nd.maximum(q[..., :3].min(-1), lab, range(1, n + 1))
+    corpo = 1 + int(np.argmax(z))
+    alto = nd.find_objects(lab)[corpo - 1][0].start
+    for k, s in enumerate(nd.find_objects(lab), 1):
+        if k != corpo and z[k - 1] < 150 and claro[k - 1] > 170 and s[0].start < alto + 70:
+            m |= lab == k
+    return m
+
+
+def ofuda(q: np.ndarray, a: dict, molde: tuple[np.ndarray, np.ndarray] | None = None) -> np.ndarray:
+    """O brinco de papel (branco com selos vermelhos, no lado da orelha) com o contorno: na frente do lenço.
+    ``molde`` = (quadro, máscara) do brinco do idle, para quando algo claro encostou nele (a caveira, a orelha)."""
+    m = np.zeros(q.shape[:2], bool)
+    v = q[..., :3].astype(int)
+    claro = (v.min(-1) > 130) & (v.max(-1) - v.min(-1) < 60) & (q[..., 3] > 0)
+    lab, n = nd.label(nd.binary_closing(claro, np.ones((3, 3))), np.ones((3, 3)))
+    (px, py), e = a["pescoco"], a.get("escala") or 1
+    melhor = None
+    for k, s in enumerate(nd.find_objects(lab), 1):
+        h, w = s[0].stop - s[0].start, s[1].stop - s[1].start
+        area = int((lab[s] == k).sum())
+        cx, cy = (s[1].start + s[1].stop) / 2 - px, (s[0].start + s[0].stop) / 2 - py
+        giz = 10 <= max(h, w) <= 24 * e and 4 <= min(h, w) <= 14 and area >= 40
+        giz &= a["vista"] == "deitada" or h > 1.3 * w          # a caveira da capa é quadrada
+        if giz and 8 < cx < 48 * e and -45 * e < cy < 14 and (melhor is None or area > melhor[0]):
+            melhor = (area, k)
+    if melhor is None and molde is not None:
+        ys, xs = np.nonzero(molde[1])
+        x0, y0 = int(xs.min()), int(ys.min())
+        f, dx, dy = casar(q, *molde, range(px + 8 - x0, px + 44 - x0), range(py - 45 - y0, py + 8 - y0))
+        return _mover(molde[1], dx, dy, m.shape) if f > 0.75 else m
+    if melhor is None:
+        return m
+    m = nd.binary_fill_holes(lab == melhor[1])
+    if a["vista"] != "deitada":                   # o que encostou embaixo (a caveira, no pulinho) não é ele
+        topo = int(np.nonzero(m)[0].min())
+        m[topo + round(14 * e):] = False
+        m &= m[topo + 2:topo + 9].sum(0) >= 4     # só as colunas do papel
+    return nd.binary_dilation(m, np.ones((3, 3))) & (q[..., 3] > 0) & (m | (v.max(-1) < 90))
 
 
 def _mover(m: np.ndarray, dx: int, dy: int, forma: tuple[int, int]) -> np.ndarray:
@@ -217,63 +337,92 @@ def _mover(m: np.ndarray, dx: int, dy: int, forma: tuple[int, int]) -> np.ndarra
     return out
 
 
-def mascaras(fs: dict | None = None, relato: list | None = None) -> dict[str, list[np.ndarray | None]]:
-    """nome da folha → a máscara de cada quadro (``None`` = nada na frente)."""
+def rosto_deitado(q: np.ndarray) -> np.ndarray:
+    """O rosto e as mãos (pele, com o contorno) nas poses deitadas: o lenço e o cachecol ficam embaixo do queixo."""
+    v = q[..., :3].astype(int)
+    r, g, b = v[..., 0], v[..., 1], v[..., 2]
+    pele = (r > 140) & (g > 90) & (b > 60) & (r - b > 35) & (r - g < 75) & (q[..., 3] > 0)
+    lab, n = nd.label(nd.binary_closing(pele, np.ones((3, 3))))
+    z = nd.sum(lab > 0, lab, range(1, n + 1))
+    m = np.isin(lab, [k + 1 for k in range(n) if z[k] > 60])
+    return nd.binary_fill_holes(m) | (nd.binary_dilation(m) & (v.max(-1) < 90) & (q[..., 3] > 0))
+
+
+def _da_pose(q, f: str, tag: str, i: int, moldes: dict, chaves: dict) -> tuple[float, int, int, str | None]:
+    fixo = chaves.get((f, i))
+    if fixo is not None:
+        return 2.0, fixo[1], fixo[2], fixo[0]
+    notas = [(*casar(q, mo[2], mo[3], *FAIXAS.get(f, (DX, DY))), n) for n, mo in moldes.items()
+             if mo[0] == f and tag in mo[1]]
+    return max(notas, default=(0.0, 0, 0, None))
+
+
+CANAIS = ("quadros", "maos", "simbolos", "ofuda")
+
+
+def mascaras(fs: dict | None = None, relato: list | None = None) -> dict[str, dict[str, list[np.ndarray | None]]]:
+    """folha → canal (``CANAIS``) → a máscara de cada quadro (``None`` = nada na frente)."""
     fs = fs or folhas()
-    moldes = {}
-    for nome, (f, i, tags, polis) in POSES.items():
-        moldes[nome] = (f, tags, fs[f][1][i], ajustar(fs[f][1][i], polis))
-    out: dict[str, list[np.ndarray | None]] = {}
+    anc = json.loads((PASTA / "condessa-ancora.json").read_text(encoding="utf-8"))
+    anc = {"main": anc["quadros"], **{n: t["quadros"] for n, t in anc["temas"].items()}}
+    moldes = [{nome: (f, tags, fs[f][1][i], ajustar(fs[f][1][i], polis)) for nome, (f, i, tags, polis) in tab.items()}
+              for tab in (POSES, MAOS)]
+    idle = fs["main"][1][1]
+    papel = (idle, ofuda(idle, anc["main"][1]))
+    out: dict[str, dict[str, list[np.ndarray | None]]] = {}
     for f, (_rel, quadros, tags) in fs.items():
-        lista: list[np.ndarray | None] = []
-        visto: dict[tuple, np.ndarray | None] = {}
+        listas: dict[str, list] = {c: [] for c in CANAIS}
+        visto: dict[tuple, list] = {}
         for i, (q, tag) in enumerate(zip(quadros, tags, strict=True)):
-            chave = (tag, q.tobytes())
-            fixo = QUADROS_CHAVE.get((f, i))
-            if fixo is None and chave in visto:      # quadro idêntico: a mesma máscara
-                lista.append(visto[chave])
-                continue
-            m = np.zeros(q.shape[:2], bool)
-            if fixo is not None:
-                pose, dx, dy, _motivo = fixo
-                nota = (2.0, dx, dy, pose)
-            else:
-                faixa = (DX_SENTA, DY_SENTA) if f == "fogueira" else (DX, DY)
-                notas = [(*casar(q, mo[2], mo[3], *faixa), n) for n, mo in moldes.items()
-                         if mo[0] == f and tag in mo[1]]
-                nota = max(notas, default=(0.0, 0, 0, None))
-            if nota[3] is not None and nota[0] >= MINIMO:
-                m |= _mover(moldes[nota[3]][3], nota[1], nota[2], m.shape) & (q[..., 3] > 0)
-            if f == "comer" and tag in ONIGIRI:
-                m |= onigiri(q)
-            if relato is not None and nota[3] is not None:
-                relato.append((f, i, tag, nota[3], round(nota[0], 2), nota[1], nota[2], int(m.sum())))
-            r = m if m.any() else None
-            visto[chave] = r
-            lista.append(r)
-        out[f] = lista
+            a = anc[f][i]
+            chave = (tag, q.tobytes(), json.dumps(a and a["pescoco"]), (f, i) if (f, i) in QUADROS_CHAVE else 0)
+            r = visto.get(chave)
+            if r is None:                 # quadro idêntico: as mesmas máscaras
+                corpo = q[..., 3] > 0
+                r = []
+                for mol, chaves in zip(moldes, (QUADROS_CHAVE, {}), strict=True):
+                    m = np.zeros(corpo.shape, bool)
+                    nota, dx, dy, pose = _da_pose(q, f, tag, i, mol, chaves)
+                    if pose is not None and nota >= MINIMO:
+                        m |= _mover(mol[pose][3], dx, dy, m.shape) & corpo
+                        if pose in SEM_CORPO:
+                            m[SEM_CORPO[pose] + dy:] |= ~corpo[SEM_CORPO[pose] + dy:]
+                    r.append(m)
+                    if relato is not None and pose is not None:
+                        relato.append((f, i, tag, pose, round(nota, 2), dx, dy, int(m.sum())))
+                if f == "comer" and tag in ONIGIRI:
+                    r[0] |= onigiri(q)
+                if f == "fogueira" and a and a["vista"] == "deitada":
+                    r[0] |= rosto_deitado(q)
+                r.append(simbolos(q))
+                r.append(ofuda(q, a, papel) if a and a["vista"] != "costas" else np.zeros(corpo.shape, bool))
+                r = visto[chave] = [m if m.any() else None for m in r]
+            for c, m in zip(CANAIS, r, strict=True):
+                listas[c].append(m)
+        out[f] = listas
     return out
 
 
-def empacotar(ms: dict[str, list[np.ndarray | None]], rels: dict[str, str]) -> tuple[np.ndarray, dict]:
+def empacotar(ms: dict[str, dict[str, list[np.ndarray | None]]], rels: dict[str, str]) -> tuple[np.ndarray, dict]:
     """(atlas em cinza, json): as máscaras distintas em prateleiras."""
     ids: dict[tuple, int] = {}
     rec: list[np.ndarray] = []
     por_folha = {}
-    for f, lista in ms.items():
-        linhas = []
-        for m in lista:
-            if m is None:
-                linhas.append(None)
-                continue
-            ys, xs = np.nonzero(m)
-            y, x = int(ys.min()), int(xs.min())
-            c = m[y:ys.max() + 1, x:xs.max() + 1]
-            k = ids.setdefault((c.shape, c.tobytes()), len(rec))
-            if k == len(rec):
-                rec.append(c)
-            linhas.append([k, x, y])
-        por_folha[f] = {"folha": rels[f], "quadros": linhas}
+    for f, canais in ms.items():
+        por_folha[f] = {"folha": rels[f]}
+        for canal, lista in canais.items():
+            linhas = por_folha[f][canal] = []
+            for m in lista:
+                if m is None:
+                    linhas.append(None)
+                    continue
+                ys, xs = np.nonzero(m)
+                y, x = int(ys.min()), int(xs.min())
+                c = m[y:ys.max() + 1, x:xs.max() + 1]
+                k = ids.setdefault((c.shape, c.tobytes()), len(rec))
+                if k == len(rec):
+                    rec.append(c)
+                linhas.append([k, x, y])
     pos, x, y, alt = [], 0, 0, 0
     for c in rec:
         h, w = c.shape
@@ -295,27 +444,29 @@ def gerar(relato: list | None = None) -> tuple[np.ndarray, dict]:
 
 
 def previa(ms: dict, destino: Path) -> Path:
+    """Um quadro por desenho: braços em magenta, mãos (chapéu) em ciano, símbolos em amarelo, brinco em azul."""
     fs = folhas()
-    ims = []
-    for f, lista in ms.items():
+    ims, cores = [], ((255, 0, 255), (0, 255, 255), (255, 255, 0), (60, 90, 255))
+    for f, canais in ms.items():
         visto = set()
-        for i, m in enumerate(lista):
-            q = fs[f][1][i]
-            if m is None or q.tobytes() in visto:
+        for i, q in enumerate(fs[f][1]):
+            mm = [canais[c][i] for c in CANAIS]
+            chave = tuple(None if m is None else m.tobytes() for m in mm)
+            if chave in visto or not any(m is not None for m in mm):
                 continue
-            visto.add(q.tobytes())
+            visto.add(chave)
             a = np.full((*q.shape[:2], 3), (110, 150, 190), np.uint8)
             a[q[..., 3] > 0] = q[q[..., 3] > 0][:, :3]
-            a[m] = (a[m] * 0.5 + np.array([255, 0, 255]) * 0.5).astype(np.uint8)
-            y0 = 60 if f in ("main", "expr2", "comer") and q.shape[0] == 260 and m[:130].any() else 110
-            x0 = 10 if f != "fogueira" else 60
-            t = Image.fromarray(a[y0:y0 + 110, x0:x0 + 110])
-            ImageDraw.Draw(t).text((1, 0), f"{f[:3]}{i}", fill=(255, 255, 0))
+            for m, cor in zip(mm, cores, strict=True):
+                if m is not None:
+                    a[m] = (a[m] * 0.5 + np.array(cor) * 0.5).astype(np.uint8)
+            t = Image.fromarray(a[:, :232])
+            ImageDraw.Draw(t).text((1, 0), f"{f[:3]}{i}", fill=(255, 255, 255))
             ims.append(t)
-    cols = 18
-    folha = Image.new("RGB", (cols * 112, (len(ims) + cols - 1) // cols * 112), (255, 255, 255))
+    cols = 12
+    folha = Image.new("RGB", (cols * 234, (len(ims) + cols - 1) // cols * 302), (255, 255, 255))
     for k, t in enumerate(ims):
-        folha.paste(t, (k % cols * 112, k // cols * 112))
+        folha.paste(t, (k % cols * 234, k // cols * 302))
     destino.mkdir(parents=True, exist_ok=True)
     folha.save(destino / "frente.png")
     return destino / "frente.png"
@@ -344,7 +495,7 @@ def main() -> int:
         return 0 if igual else 1
     Image.fromarray(atlas).convert("1", dither=Image.Dither.NONE).save(png, optimize=True)
     SAIDA.write_text(json.dumps(d, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
-    com = sum(q is not None for v in d["folhas"].values() for q in v["quadros"])
+    com = sum(any(q) for v in d["folhas"].values() for q in zip(*(v[c] for c in CANAIS), strict=True))
     print(f"{len(d['mascaras'])} máscaras distintas, {com}"
           f" quadros com máscara; {png.stat().st_size + SAIDA.stat().st_size} bytes")
     return 0
