@@ -1,5 +1,8 @@
 # Pedido do Pedro — 2026-12-02: três camadas com tema, peças geradas inteiras
 
+> **Isto registra um pedido, não uma aprovação.** No mesmo dia o orquestrador avisou que o Pedro quer aprovar as
+> ideias do cenário **antes** de implementar. O código está parado e o SDD é **PROPOSTA**.
+
 ## O que ele disse
 
 > "solte os agentes para terminar de implementar aquele SDD de mais layers no cenário para a gente poder ir
@@ -24,10 +27,10 @@ Disso sai, direto das palavras dele:
   desenhar sem referência: a R-ARTE continua valendo.
 - **O `ambiente.webp` fica** como tema padrão e reserva até ele aprovar a pilha nova.
 - **O teste "pixel a pixel" deixa de valer** para a pilha nova e vira contrato + costura.
-- As chaves de config, a animação da troca e as decisões D8–D15 do [requirements.md](requirements.md), todas
+- As chaves de config, a animação da troca e as decisões D8–D17 do [requirements.md](requirements.md), todas
   **abertas**.
 
-## O que isto muda na aprovação de 2026-11-29
+## O que isto mudaria na aprovação de 2026-11-29 (se ele aprovar)
 
 - **D5 muda.** Céu e molduras viram tema já, um por camada (antes: "ainda não").
 - **I1 e I2 saem** (peças recortadas do ambiente, fundo limpo por remendo). A peça gerada já vem inteira.

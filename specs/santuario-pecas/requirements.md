@@ -1,8 +1,9 @@
 # Requisitos — Santuário em peças: o mesmo quarto, em camadas trocáveis
 
-> **Status (2026-12-02): D1–D7 aprovadas em 2026-11-29 e mudadas em parte pelo pedido de
-> [2026-12-02](APROVACAO-2026-12-02.md).** Agora são três camadas com tema (fundo, cenário, gráficos) e as peças
-> são geradas inteiras, não recortadas. As D8–D15 estão **abertas**. A tela padrão não muda.
+> **Status (2026-12-02): PROPOSTA, não aprovada.** O Pedro quer aprovar as ideias do cenário antes do código, que
+> está **parado**. Ele pediu três camadas separadas com as mesmas dimensões
+> ([2026-12-02](APROVACAO-2026-12-02.md)); o resto do que mudou nesta data é proposta nossa. As D1–D7 foram
+> aprovadas em 2026-11-29; a mudança na D5 e as D8–D17 estão **abertas**.
 >
 > Arquitetura em [design.md](design.md), tarefas em [tasks.md](tasks.md). Origem: pedido do Pedro em
 > 2026-11-29, segurando as animações do SDD [`specs/santuario-vivo`](../santuario-vivo/requirements.md):
@@ -46,7 +47,7 @@ que ficam na frente dela.
 
 O primeiro tema alternativo ("futurista") é a prova de que a troca funciona sem mexer na Condessa.
 
-## As três camadas (2026-12-02)
+## As três camadas (PROPOSTA de 2026-12-02, não aprovada)
 
 | camada | o que é | arquivos do tema | tamanho | de onde vem hoje |
 |---|---|---|---|---|
@@ -183,7 +184,7 @@ Fora da lista:
   guarda-corpo de cima, 6 lanternas e quiosque, numa sessão de Chrome. Se o Pedro gostar, vem o tema
   completo (paredes, madeira, piso, viga, guarda-corpo de baixo, vasos…) numa segunda sessão. *(Alternativa:
   o tema completo de uma vez, o que dá umas 25 conversas no AI Studio antes de saber se o look agrada.)*
-- **D5 — O céu e as molduras viram temas?** **Mudou em 2026-12-02: sim, já, uma camada cada** (tabela das três
+- **D5 — O céu e as molduras viram temas?** **PROPOSTA de 2026-12-02: sim, já, uma camada cada** (tabela das três
   camadas). O texto de antes fica como registro: *recomendo que ainda não.* O céu está sendo refeito pelo
   santuário-vivo (céu por hora, sol, lua, janelas medidas no próprio `ceu.webp`), e um céu por tema
   obriga a medir tudo de novo. As molduras carregam as caixas dos textos (`santuario_layout`). As pastas
@@ -203,7 +204,7 @@ Fora da lista:
   delas é a maior área de parede a repintar, e espalhada. Até lá elas ficam dentro de `paredes` e
   `madeira`, e um tema de paredes as retexturiza junto (no futurista, viram cabos).
 
-## Decisões novas — ABERTAS (2026-12-02), a recomendação primeiro
+## Decisões novas — PROPOSTAS e ABERTAS (2026-12-02), a recomendação primeiro
 
 - **D8 — Tema incompleto do cenário. ABERTA.** **Recomendo que ele só entre sobre uma pilha completa** (o tema
   diz `herda = "<tema completo>"`); sem ela, vale o `ambiente.webp` inteiro. *(Alternativa: colar a peça nova por
@@ -228,6 +229,14 @@ Fora da lista:
 - **D15 — Quando a pilha nova vira o padrão. ABERTA.** **Recomendo só depois de ele ver no monitor**; o
   `ambiente.webp` fica no repo como reserva. *(Alternativa: o `ambiente.webp` fica padrão para sempre e a pilha é
   só mais um tema.)*
+
+- **D16 — A estrutura numa peça só. ABERTA.** **Recomendo uma peça inteira para a varanda vazia** (paredes,
+  madeira, piso e viga juntos), com os objetos separados por cima: menos costura. *(Alternativa: paredes, madeira,
+  piso e viga cada um na sua peça; dá para trocar só o piso, com mais emenda.)* A escada lateral, quase toda atrás
+  do card da rádio, seria opcional.
+- **D17 — Os primeiros temas. ABERTA.** **Recomendo o quarto de hoje refeito em peças e depois o "futurista"**
+  (metal escovado escuro, neon ciano e magenta, vidro fosco), que já estava na D4. *(Alternativas: só o quarto de hoje
+  por enquanto; ou outro tema no lugar do futurista, à escolha do Pedro.)*
 
 ## Requisitos (EARS)
 

@@ -1,7 +1,8 @@
 # Design — Santuário em peças
 
-Implementa [requirements.md](requirements.md). **Mudado em 2026-12-02** ([APROVACAO](APROVACAO-2026-12-02.md)): o
-§12 vale por cima do resto; os §6 e §7 (recortes e remendos) estão **cancelados** e ficam como registro. Coordenadas em **px QHD** (2560×1440, o DP-1). Números com ≈ são da prévia de
+Implementa [requirements.md](requirements.md). **PROPOSTA de 2026-12-02, não aprovada**
+([pedido](APROVACAO-2026-12-02.md)): se o Pedro aprovar, o §12 vale por cima do resto e os §6 e §7 (recortes e
+remendos) ficam só como registro. Coordenadas em **px QHD** (2560×1440, o DP-1). Números com ≈ são da prévia de
 2026-11-29 e são medidos na **E0**. O ambiente **não tem grade de célula**: os traços têm 2–3 px e as
 bordas só são coerentes em 1 px QHD, então tudo aqui é 1:1 em QHD, como o `frente-cima.png` e o braseiro.
 
@@ -282,14 +283,15 @@ commit e sem uso** (nada o importa) até a C1 voltar. Quando voltar, a C1 troca 
 - **Trabalho de AI Studio.** São umas 20 máscaras (A1) e uns 12 fundos (A2), e cada uma é uma conversa. Dá
   para agrupar as peças vizinhas que não se tocam num recorte só, e as das aberturas quase não pedem nada.
 
-## 12. Três camadas, peças geradas e troca animada (2026-12-02)
+## 12. Três camadas, peças geradas e troca animada (PROPOSTA de 2026-12-02, não aprovada)
 
 ### 12.1 Camadas e arquivos
 
 - Um tema continua uma pasta só, plana: `temas/<tema>/{tema.toml, conferencia.json, <peça>.png}`. Ela pode trazer
   peças de uma, duas ou três camadas. A config diz qual tema vale em cada camada.
-- Novas "peças" de tela inteira: `ceu` (camada `fundo`) e `molduras` (camada `graficos`), 2560×1440. O grupo
-  `molduras` passa a se chamar `graficos` (molduras, placa, musgo).
+- Novas "peças" de tela inteira, 2560×1440: `ceu` (fundo), `molduras-inteira` (gráficos) e `estrutura-inteira`
+  (cenário, D16). Na pasta da arte os arquivos se chamam `ceu.png`, `molduras.png` e `estrutura.png`; `molduras` e
+  `estrutura` já são nomes de grupo na config.
 - Um tema só tem PNG. Os `.webp` de hoje são o tema `base`.
 - Sem `molduras` do tema, o `musgo` dele é ignorado (o antigo apareceria por baixo); a `placa` é travada e vale.
 
@@ -297,7 +299,7 @@ commit e sem uso** (nada o importa) até a C1 voltar. Quando voltar, a C1 troca 
 
 - `resolver(cfg)` → `Montagem`: o arquivo do céu, a lista da pilha e a lista dos gráficos, ou `None` = o `.webp` de
   hoje. Tudo `None` é a tela padrão, pelo caminho de código de hoje.
-- A pilha é pintada na ordem das peças. `trepadeiras` é opcional (D7) e o `braseiro` é elemento, não entra na pilha.
+- A pilha é pintada na ordem das peças. `trepadeiras` (D7) e `escada-lateral` (D16) são opcionais e o `braseiro` é elemento, não entra na pilha.
 - A **frente derivada** é o retângulo `FRENTE_CIMA` da pilha montada. Com o `ambiente.webp`, vale o
   `frente-cima.png`.
 
