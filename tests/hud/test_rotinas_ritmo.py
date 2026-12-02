@@ -26,12 +26,12 @@ class Sim:
 
     ``trilha``: (hora em s desde o início, evento) de cada mudança de ação, sono e vigília."""
 
-    def __init__(self, quando: datetime, jogo=lambda s: False, semente=5, extras=frozenset()):
+    def __init__(self, quando: datetime, jogo=lambda s: False, semente=5, sem=frozenset()):
         self.ini, self.jogo = quando, jogo
         self.t = 0.0
         self.a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANTUARIO)
         self.rast = ce.Rastreador()
-        self.d = Diretor(rng=random.Random(semente), rotinas=self.a.rotinas_disponiveis() | extras,
+        self.d = Diretor(rng=random.Random(semente), rotinas=self.a.rotinas_disponiveis() - sem,
                          hora=self._hora, geo=SANTUARIO)
         self.a.diretor = self.d
         self.d.atividade = lambda: self.rast.atual.atividade
@@ -82,9 +82,9 @@ def _acordadas(s: Sim) -> list[tuple[float, float]]:
 # ---------------------------------------------------------------- dia
 
 
-@pytest.mark.parametrize("extras", [frozenset(), TODAS])
-def test_dia_uma_acao_a_cada_1_a_3_min_sem_repetir(extras):
-    s = Sim(datetime(2026, 12, 2, 8, 0), semente=11, extras=extras)
+@pytest.mark.parametrize("sem", [frozenset(), TODAS])
+def test_dia_uma_acao_a_cada_1_a_3_min_sem_repetir(sem):
+    s = Sim(datetime(2026, 12, 2, 8, 0), semente=11, sem=sem)
     s.rodar(5 * 3600)  # até as 13h, sem cochilos
     ac = s.acoes()
     assert all(a[1] != b[1] for a, b in zip(ac, ac[1:], strict=False))
@@ -96,10 +96,17 @@ def test_dia_uma_acao_a_cada_1_a_3_min_sem_repetir(extras):
         assert t1 - t0 <= rv.RITMO_S[1] + 5 or t1 - fim <= rv.RESPIRO_S[1] + 5, (nome, t1 - t0, t1 - fim)
     for ini in range(0, 5 * 3600 - 1800, 600):
         assert 10 <= sum(ini <= t < ini + 1800 for t, _ in ac) <= 30
-    if extras:
+    if not sem:
         assert {n for _, n in ac} == {"pc", "parapeito", "petala", "onigiri"}  # o chá é à tarde
     else:
-        assert "pc" in {n for _, n in ac} and not {n for _, n in ac} & TODAS  # D6: ainda desligadas
+        assert "pc" in {n for _, n in ac} and not {n for _, n in ac} & TODAS  # sem as folhas: a reserva
+
+
+def test_as_quatro_rotinas_ligadas_so_no_santuario():
+    """D6: o Pedro viu V/04 a V/07 e ligou as quatro; a tela "pixel" não muda."""
+    santo = ca.CondessaAtor(diretor=False, geo=SANTUARIO).rotinas_disponiveis()
+    pixel = ca.CondessaAtor(diretor=False, geo=PALCO_PIXEL).rotinas_disponiveis()
+    assert TODAS <= santo and not pixel & TODAS and santo - TODAS == pixel
 
 
 def test_cochilo_acaba_a_acao_no_repouso():
@@ -146,7 +153,7 @@ def test_noite_com_jogo_acorda_as_vezes(semente):
         assert 25 * 60 <= de - dormiu <= 45 * 60 + 2
         assert 4 * 60 <= ate - de <= 8 * 60, ate - de
         n = [x for t, x in s.acoes() if de <= t < ate]
-        assert 1 <= len(n) <= 2 and n[0] == "pc"
+        assert 1 <= len(n) <= 2 and n[0] in TODAS | {"pc"}  # a 1ª é de verdade
     i = s.tags.index("fogueira:dormindo-sentada")
     assert s.tags[i + 1] == "fogueira:acordar"  # o espreguiçar é dele
 

@@ -131,7 +131,8 @@ PESOS = {"comecar": [0, 0, 0, 0.25, 0.5, 0.75, 1.0], "andar": [1.0] * 8,
 PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terreno, comer)
 #: as rotinas que só entram por um dissolve (parapeito, pétala, onigiri, chá: as poses de entrada do
 #: terreno e do comer não têm quadro em comum com a folha oficial, e a escala da arte difere um pouco)
-#: ficam de fora do sorteio até haver quadros de ponte desenhados; ``MAGI_CONDESSA_PONTES=1`` liga
+#: ficam de fora do sorteio no palco antigo (``MAGI_CONDESSA_PONTES=1`` liga); no santuário estão ligadas
+#: (Pedro, 2026-12-02, depois de ver os GIFs; a animação de comer ainda vai ser refeita)
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
 
@@ -542,7 +543,7 @@ class CondessaAtor:
             out.add("cha")
         if any(n.startswith("expr2:") for n in t):
             out.add("expr2")
-        if not PONTES_DISSOLVE:
+        if not PONTES_DISSOLVE and self.geo.nome != "santuario":
             out -= ROTINAS_COM_DISSOLVE
         return frozenset(out)
 
