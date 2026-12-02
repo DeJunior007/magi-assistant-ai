@@ -83,3 +83,11 @@ SHA-256 (origem → cópia):
     4e429260e451dc46dd211458d80da8a77b410c8acc2da16410084a5dabffb07a  origem escada-sheet.png
     d32c4e2750de492ac858a49b9df32ec859f7e4600cb4b2fe01e3511cf516ebef  escada/escada-sheet.json
     6ba896da3eb2d58b8660fb8988748465db559ed4523ded5683566b1a2a6fc8e3  escada/escada-sheet.png
+
+## Braços na frente (2026-12-02)
+
+`condessa-frente.{png,json}`: por quadro, a máscara do que passa na frente do peito (mão no queixo, braços
+cruzados, onigiri, caneca, joelhos); a `acessorio_camada` fura com ela as peças do ponto `pescoco`. Se as folhas
+mudarem (cores inclusive), rode de novo e confira a prévia:
+
+    .venv/bin/python hud/tools/condessa_frente.py --previa scratch/frente
