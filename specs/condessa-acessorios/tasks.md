@@ -160,15 +160,15 @@ Cada A* tem duas etapas:
 - [ ] **A2 — Gêneros vivos.** Lanterna de cabeça (`sobrevivencia`: feixe e halo pelo peso da noite), LED na
   têmpora (`narrativa`: `cor_humor`), headset com microfone (`fps`), hachimaki (`luta`: 3 níveis das pontas
   pelo `Vento` do `vivo_tecnica`). **Pronto:** prévias de dia/noite, de cada humor e da rajada.
-- [ ] **A3 — Cyberpunk 2077.** Visor holográfico neon (`holo`: cintila) + linha de implante no rosto
+- [~] **A3 — Cyberpunk 2077.** *(02/12: `d047099`, glitch aprovado na `A/105`; sem visor, com as cores da Rebecca; faltam manchas de cor em poses.)* Visor holográfico neon (`holo`: cintila) + linha de implante no rosto
   (só `frente`/`virada`/`sentada`). Fora do repo.
 - [x] **A4 — The Witcher 3 (SSS: é a W2; feita 2026-11-30, `3c7d762`, falta o Pedro aprovar 89–91).** Medalhão de lobo no pescoço (`vibra`: 0,6 s de tremor de 1 px + brilho fraco a
   cada 40–120 s e quando o lobo entra). Fora do repo.
-- [ ] **A5 — Red Dead Redemption 2.** Chapéu de cowboy (com `dormindo`) + lenço no pescoço; a bandana da gata
+- [~] **A5 — Red Dead Redemption 2.** *(02/12: frente aprovada na `A/108`; outras vistas em acabamento.)* Chapéu de cowboy (com `dormindo`) + lenço no pescoço; a bandana da gata
   (camada na âncora da K2). *Depende também de:* K2. Fora do repo.
-- [ ] **A6 — Hogwarts Legacy.** Cachecol da Sonserina, verde e prata, listrado, sem brasão (pescoço, com a
+- [~] **A6 — Hogwarts Legacy.** *(02/12: pontas curtas com o braço na frente, linha C da `A/109`; em acabamento.)* Cachecol da Sonserina, verde e prata, listrado, sem brasão (pescoço, com a
   parte de trás em `z: atras`). Fora do repo.
-- [ ] **A7 — LEGO.** Presilha em forma de peça de montar. Fora do repo.
+- [x] **A7 — LEGO.** *(02/12: aprovado na `A/110` e instalado.)* Presilha em forma de peça de montar. Fora do repo.
 - [ ] **A8 — Torre LEGO.** *Depende de:* A7, V1. Item de chão na vaga da D8: cresce uma peça a cada ~10 min
   de jogo (máx. 8), cada peça cai e encaixa (3 quadros); some com a magia quando o jogo fecha. Fora do repo.
 
