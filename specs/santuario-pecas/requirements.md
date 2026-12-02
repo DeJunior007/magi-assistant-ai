@@ -1,6 +1,8 @@
 # Requisitos — Santuário em peças: o mesmo quarto, em camadas trocáveis
 
-> **Status (2026-11-29): aguardando aprovação do Pedro.** Nada do HUD mudou ainda.
+> **Status (2026-12-02): D1–D7 aprovadas em 2026-11-29 e mudadas em parte pelo pedido de
+> [2026-12-02](APROVACAO-2026-12-02.md).** Agora são três camadas com tema (fundo, cenário, gráficos) e as peças
+> são geradas inteiras, não recortadas. As D8–D15 estão **abertas**. A tela padrão não muda.
 >
 > Arquitetura em [design.md](design.md), tarefas em [tasks.md](tasks.md). Origem: pedido do Pedro em
 > 2026-11-29, segurando as animações do SDD [`specs/santuario-vivo`](../santuario-vivo/requirements.md):
@@ -44,6 +46,26 @@ que ficam na frente dela.
 
 O primeiro tema alternativo ("futurista") é a prova de que a troca funciona sem mexer na Condessa.
 
+## As três camadas (2026-12-02)
+
+| camada | o que é | arquivos do tema | tamanho | de onde vem hoje |
+|---|---|---|---|---|
+| **fundo** | céu e cidade, atrás das aberturas | `ceu` | 2560×1440, opaco | `ceu.webp` |
+| **cenário** | a varanda, em peças (tabela abaixo) | as 27 peças | cada uma na caixa dela | `ambiente.webp` |
+| **gráficos** | molduras, placa, musgo, o que os cards usam | `molduras`, `placa`, `musgo` | `molduras` 2560×1440; as outras na caixa | `molduras.webp` |
+
+- Cada camada tem o tema dela. Trocar uma não mexe nas outras, nem na geometria da Condessa, dos pets e dos
+  textos.
+- As dimensões e as âncoras são fixas. Um arquivo com outro tamanho é recusado, com aviso no log, e a camada
+  usa a reserva.
+- **Padrão e reserva:** os três `.webp` de hoje. No cenário, se faltar uma peça da pilha, a tela usa o
+  `ambiente.webp` inteiro, nunca uma pilha furada.
+- **As peças são geradas inteiras**, uma a uma, a partir do quarto atual como referência e na mesma caixa. Cada
+  uma vem completa por baixo das da frente, então não precisa de remendo.
+- **Entrada da arte** (fora do repo):
+  `~/Documentos/condessa-pet/pixel-art/fonte/santuario/pecas-v2/<tema>/<camada>/<peca>.png`, com alfa, já na caixa
+  da peça. `<camada>` é `fundo`, `cenario` ou `graficos`.
+
 ## Inventário das peças (px QHD; ≈ = a E0 mede)
 
 A ordem é a de pintura, de trás para a frente. Na coluna "plano", "atrás" quer dizer atrás da Condessa e
@@ -81,12 +103,12 @@ Fora da lista:
 
 ## Ideias para aprovar (I*)
 
-- **I1 — Peças base saídas do ambiente atual.** Nenhuma arte nova na base: um mapa de rótulos (um índice
+- **I1 — (cancelada em 2026-12-02: os recortes ficaram ruins; as peças são geradas inteiras.)** Nenhuma arte nova na base: um mapa de rótulos (um índice
   de peça por pixel QHD, `rotulos.png`) divide o `ambiente.webp`, e cada peça é o ambiente onde o rótulo é
   dela. As máscaras vêm do AI Studio pela máscara verde ("tudo menos a escada em #00FF00"), realinhadas
   por blocos, como nas camadas e no braseiro. Como os rótulos são uma partição, a pilha montada é o
   ambiente de hoje, byte a byte.
-- **I2 — Fundo limpo embutido na peça de trás.** Cada peça é guardada **completa por baixo** das que estão
+- **I2 — (o resultado fica, o remendo sai: a peça gerada já vem completa por baixo.)** Cada peça é guardada **completa por baixo** das que estão
   na frente dela: a parede continua atrás da lanterna, o guarda-corpo atrás do vaso. O que falta vem do
   AI Studio ("tire o vaso e repinte o que está atrás", realinhado por blocos). Na base, a peça da frente
   cobre esse remendo inteiro, então a tela não muda; num tema com silhueta menor, ou numa peça animada,
@@ -120,17 +142,17 @@ Fora da lista:
 
 ## Critérios de sucesso
 
-1. **Base igual.** A pilha do tema base, montada, é o `ambiente.webp` pixel a pixel (RGBA, diferença zero
-   em numpy), e o recorte `FRENTE_CIMA` dela é o `frente-cima.png`. A tela do HUD no tema base é igual à
-   de hoje: a prévia do `santuario_tela_check.py` tem diferença ≤ 1 por canal, só por arredondamento do
-   pré-multiplicado.
+1. **Padrão igual.** Com a configuração padrão, a tela é a de hoje (os três `.webp`, o `frente-cima.png`). A
+   pilha nova **não** precisa ser igual ao `ambiente.webp` pixel a pixel: ela obedece ao **contrato** (caixa,
+   âncoras, silhueta, cobertura, nenhum buraco fora das aberturas e nenhuma abertura tampada) e à **costura**
+   (nenhuma fresta nem pixel translúcido entre peças vizinhas).
 2. **Fundo limpo.** Para cada peça com fundo limpo, a prévia "sem a peça" não mostra buraco: não há pixel
    transparente fora das aberturas, e a costura com a vizinhança fica abaixo do limiar de diferença.
 3. **Contrato.** O tema base passa 100% na conferência. Uma peça adulterada falha na âncora certa: um
    degrau 5 px abaixo, uma tela 4 px à direita ou a viga com furo.
-4. **Tema.** Com `santuario_tema = "futurista"`, ela anda, sobe a escada (pés nos degraus, ± 2 px),
+4. **Tema.** Com `santuario_cenario = "futurista"`, ela anda, sobe a escada (pés nos degraus, ± 2 px),
    some atrás do guarda-corpo de cima e digita no quiosque igual à base. As vagas não mudam. As peças que o
-   tema não traz vêm da base.
+   tema não traz vêm do tema de que ele herda.
 5. **Custo.** Parada, a tela repinta o mesmo que hoje (11,2/s, 0,39 ms em QHD). A pilha é montada uma vez
    por tema e tamanho, em ≤ 100 ms (medido na F0).
 6. **R-ARTE.** Nenhuma peça nem fundo limpo foi desenhado do zero. Cada arte nova tem o recorte do quarto,
@@ -161,7 +183,8 @@ Fora da lista:
   guarda-corpo de cima, 6 lanternas e quiosque, numa sessão de Chrome. Se o Pedro gostar, vem o tema
   completo (paredes, madeira, piso, viga, guarda-corpo de baixo, vasos…) numa segunda sessão. *(Alternativa:
   o tema completo de uma vez, o que dá umas 25 conversas no AI Studio antes de saber se o look agrada.)*
-- **D5 — O céu e as molduras viram temas?** **Recomendo que ainda não.** O céu está sendo refeito pelo
+- **D5 — O céu e as molduras viram temas?** **Mudou em 2026-12-02: sim, já, uma camada cada** (tabela das três
+  camadas). O texto de antes fica como registro: *recomendo que ainda não.* O céu está sendo refeito pelo
   santuário-vivo (céu por hora, sol, lua, janelas medidas no próprio `ceu.webp`), e um céu por tema
   obriga a medir tudo de novo. As molduras carregam as caixas dos textos (`santuario_layout`). As pastas
   de tema aceitam um `ceu.webp` ou um `molduras.webp` inteiro (o fallback serve), mas sem ferramenta nem
@@ -180,22 +203,48 @@ Fora da lista:
   delas é a maior área de parede a repintar, e espalhada. Até lá elas ficam dentro de `paredes` e
   `madeira`, e um tema de paredes as retexturiza junto (no futurista, viram cabos).
 
+## Decisões novas — ABERTAS (2026-12-02), a recomendação primeiro
+
+- **D8 — Tema incompleto do cenário. ABERTA.** **Recomendo que ele só entre sobre uma pilha completa** (o tema
+  diz `herda = "<tema completo>"`); sem ela, vale o `ambiente.webp` inteiro. *(Alternativa: colar a peça nova por
+  cima do `ambiente.webp`; a peça antiga aparece nas beiradas, o mesmo defeito dos recortes.)*
+- **D9 — Config. ABERTA.** **Recomendo uma chave por camada** (`santuario_fundo`, `santuario_cenario`,
+  `santuario_graficos`) e o `santuario_tema` como atalho das três. *(Alternativa: só as três chaves.)*
+- **D10 — Animação da troca. ABERTA.** **Recomendo uma varredura de blocos da esquerda para a direita** (≈ 1,5 s)
+  com a frente acesa e o "tcham" no fim: um brilho curto e estrelas de pixel. *(Alternativas: de cima para baixo,
+  ou a partir da Condessa, como se fosse magia dela.)*
+- **D11 — Troca em tempo real. ABERTA.** **Recomendo salvar o `config.toml` e o HUD trocar sozinho**, com a
+  animação. *(Alternativas: um item na bandeja; um comando de voz da Condessa.)*
+- **D12 — Gráficos: folha inteira ou card a card. ABERTA.** **Recomendo a `molduras` inteira** (2560×1440), com
+  a `placa` e o `musgo` separados e opcionais. Os textos e as caixas já casam com essa folha. *(Alternativa: cada
+  card uma peça; dá mais troca e mais costura.)*
+- **D13 — Fundo × céu por hora do santuário-vivo. ABERTA.** **Recomendo um `ceu` parado por tema agora**, e a C1 do
+  vivo gradua o céu do tema quando voltar. *(Alternativa: cada tema traz quatro céus: manhã, tarde, noite e
+  madrugada.)*
+- **D14 — De onde vem a silhueta de referência. ABERTA.** **Recomendo que a primeira pilha seja conferida pelos
+  números do contrato e pelo alfa do `ambiente.webp`** (aberturas e partes sólidas, com folga de 4 px). Depois de
+  aprovada, ela vira a referência de silhueta dos outros temas. *(Alternativa: cada tema só pelos números, com
+  mais liberdade e mais risco.)*
+- **D15 — Quando a pilha nova vira o padrão. ABERTA.** **Recomendo só depois de ele ver no monitor**; o
+  `ambiente.webp` fica no repo como reserva. *(Alternativa: o `ambiente.webp` fica padrão para sempre e a pilha é
+  só mais um tema.)*
+
 ## Requisitos (EARS)
 
-- **S1 — Base igual.** O tema base, montado, DEVE ser igual ao `ambiente.webp` pixel a pixel. Um teste DEVE
-  conferir isso, e o recorte `FRENTE_CIMA` da pilha DEVE ser igual ao `frente-cima.png`.
-- **S2 — Partição.** Cada pixel QHD do ambiente DEVE pertencer a exatamente uma peça (`rotulos.png`).
-  QUANDO uma peça tiver um pixel com alfa < 255 na base, o fundo limpo atrás desse pixel DEVE ser alfa 0
-  (aberturas).
-- **S3 — Fundo limpo.** Cada peça DEVE vir completa por baixo das peças que ficam na frente dela, pelo
-  menos na zona visível (molduras com α < 230, dilatada pela folga do parallax).
+- **S1 — Padrão igual.** Com a config padrão, a tela DEVE ser igual à de hoje. Um teste DEVE conferir isso.
+- **S2 — Três camadas.** Fundo, cenário e gráficos DEVEM ter temas independentes. Trocar uma NÃO DEVE mudar os
+  pixels das outras nem a geometria.
+- **S3 — Pilha sem buraco.** A pilha montada DEVE ser opaca onde o `ambiente.webp` é opaco e transparente nas
+  aberturas dele (folga de 4 px nas beiradas), sem pixel translúcido nas partes sólidas. Cada peça DEVE vir
+  completa por baixo das da frente.
 - **S4 — Contrato.** Toda peça DEVE ter caixa, âncoras e modo (travada ou livre) no `santuario_pontos.py`.
   A Condessa, os pets, a `Geometria` e o `VAGAS.md` NÃO DEVEM mudar por causa de um tema.
 - **S5 — Conferência.** QUANDO um tema for carregado, o HUD DEVE aceitar só as peças dele que passaram na
   conferência (o `conferencia.json` com o hash da peça) e DEVE usar a da base, com um aviso no log, nas
   outras.
-- **S6 — Fallback.** QUANDO uma peça faltar no tema, ela DEVE vir do tema de que ele herda (`herda`,
-  padrão `base`). QUANDO as peças base faltarem, o HUD DEVE usar o `ambiente.webp` como hoje.
+- **S6 — Reserva.** QUANDO uma peça faltar no tema, ela DEVE vir do tema de que ele herda. QUANDO a pilha do
+  cenário ficar incompleta, o HUD DEVE usar o `ambiente.webp`; sem o céu ou as molduras do tema, os `.webp` de
+  hoje. QUANDO um arquivo tiver outra dimensão, o HUD DEVE recusá-lo com aviso no log.
 - **S7 — Plano.** As peças `viga-cima`, `guarda-corpo-cima` e `vasinhos` DEVEM cobrir a Condessa no andar
   de cima pelo mesmo retângulo `FRENTE_CIMA` de hoje. O `braseiro` DEVE continuar na frente dela.
 - **S8 — Custo.** A pilha parada DEVE ser montada uma vez por `(tema, tamanho)` (e regraduada por hora
@@ -203,6 +252,8 @@ Fora da lista:
 - **S9 — Arte (R-ARTE).** Toda peça de tema e todo fundo limpo DEVE partir de um recorte do quarto, com o
   prompt e a saída guardados fora do repo. O verde DEVE servir só de máscara. Arte de terceiros NÃO DEVE
   entrar no repo.
-- **S10 — Config.** O tema DEVE vir de `[hud] santuario_tema` (ou de `MAGI_SANTUARIO_TEMA`), padrão
-  `"base"`. A troca por peça ou grupo DEVE vir de `[hud.santuario_pecas]`. Um nome desconhecido DEVE cair
-  na base, com aviso.
+- **S10 — Config.** Os temas DEVEM vir de `[hud] santuario_fundo`, `santuario_cenario` e `santuario_graficos`, com
+  `santuario_tema` (ou `MAGI_SANTUARIO_TEMA`) como atalho e padrão `"base"`. A troca por peça ou grupo DEVE vir de
+  `[hud.santuario_pecas]`. Um nome desconhecido DEVE cair na base, com aviso.
+- **S11 — Troca animada.** Toda troca de tema com o HUD aberto DEVE ser animada e terminar com um "tcham". A
+  arte DEVE ser lida fora da linha do desenho, para não travar o HUD.

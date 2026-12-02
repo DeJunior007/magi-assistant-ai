@@ -1,8 +1,7 @@
 # Tarefas — Santuário em peças
 
-> **Status (2026-11-29): aguardando aprovação do Pedro.** ([requirements.md](requirements.md),
-> [design.md](design.md)). As tarefas abaixo assumem as recomendações das D*. Uma D trocada muda as tarefas
-> marcadas com ela.
+> **Status (2026-12-02): mudado pelo pedido do Pedro** ([APROVACAO](APROVACAO-2026-12-02.md)). A1, A2, R1 e R2 estão
+> canceladas: no lugar delas entram a G1 e a G2. As D8–D15 estão abertas; as tarefas seguem as recomendações.
 
 Cada tarefa:
 
@@ -65,11 +64,11 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
 
 ## Fase 1 — artes da base (A*, com o Pedro no Chrome)
 
-- [ ] **A1 — Máscaras das peças.** Uma conversa por peça, ou por grupo de peças vizinhas que não se
+- [-] **(cancelada em 2026-12-02) A1 — Máscaras das peças.** Uma conversa por peça, ou por grupo de peças vizinhas que não se
   tocam, com o recorte (caixa + 48 px, 2×) e o pedido "tudo menos <a peça> em #00FF00". Dá umas 20 conversas.
   As das aberturas (lanternas de cima, estandarte, correntes, grades) só se o alfa não bastar. As
   trepadeiras ficam para a A5 (D7).
-- [ ] **A2 — Fundos limpos.** Para as peças com fundo sólido (design §7: a lanterna da parede, as partes
+- [-] **(cancelada em 2026-12-02) A2 — Fundos limpos.** Para as peças com fundo sólido (design §7: a lanterna da parede, as partes
   das de poste sobre a coluna, os vasos, os vasinhos, o quiosque, a sakura, as flores), o pedido é "remova
   <a peça> e repinte o que está atrás". Quando a peça encosta numa abertura, vai também a máscara verde do
   céu e da cidade. Dá uns 12 recortes.
@@ -77,9 +76,18 @@ parcial da C1 dele fica guardado, sem commit e sem uso.
 A1 e A2 cabem numa sessão de Chrome, assim que as D* forem aprovadas. A A3 também pode ir na mesma sessão:
 ela só precisa dos recortes do quarto, não das peças prontas.
 
+## Fase 1b — peças geradas inteiras (2026-12-02, no lugar de A1, A2, R1 e R2)
+
+- [ ] **G1 — Gerar as peças, uma a uma** (outra instância do Chrome; outro agente). A referência é o quarto
+  atual. Cada peça vem inteira, com alfa, na caixa dela, em
+  `fonte/santuario/pecas-v2/<tema>/<camada>/<peca>.png`, com o prompt guardado ao lado.
+- [ ] **G2 — Conferir e montar a pilha nova.** T1 em cada peça, a conferência da pilha (design §12.3) e a prévia
+  ao lado do `ambiente.webp`. **O Pedro aprova antes de qualquer peça virar padrão (D15).**
+  - **Depende de:** G1, T1.
+
 ## Fase 2 — a base em peças
 
-- [ ] **R1 — Rótulos e peças base.** O `santuario_pecas_preparar.py` faz:
+- [-] **(cancelada em 2026-12-02) R1 — Rótulos e peças base.** O `santuario_pecas_preparar.py` faz:
   - máscaras da A1 → `rotulos.png` (a da frente ganha a disputa, o resto fica com a estrutura);
   - `rotulos.png` → `pecas/<peça>.png` + `pecas.json`;
   - recorta a `placa` e o `musgo` das molduras.
@@ -90,13 +98,14 @@ ela só precisa dos recortes do quarto, não das peças prontas.
     - todo pixel tem um rótulo só.
   - **Prévia:** `r1/rotulos.png`, com cada peça numa cor chapada (o Pedro olha os cortes, design §6.5).
   - **Depende de:** A1, E1.
-- [ ] **R2 — Fundos limpos nas peças de trás.** Os remendos da A2, realinhados, vão para as peças de trás
+- [-] **(cancelada em 2026-12-02) R2 — Fundos limpos nas peças de trás.** Os remendos da A2, realinhados, vão para as peças de trás
   por propagação de rótulo (design §7).
   - **Teste:** a base continua igual (S1); onde a peça da frente é translúcida, o remendo é alfa 0; a
     pilha sem cada peça não tem pixel transparente fora das aberturas.
   - **Prévia:** `r2/sem-<peça>.png` para cada peça e um mosaico.
   - **Depende de:** A2, R1.
-- [ ] **R3 — O HUD lê as peças.** O `santuario.py` passa a:
+- [ ] **R3 — O HUD lê as peças e as três camadas (design §12.1, §12.2, §12.4).** Vale o S1 novo ("padrão igual"),
+  não mais a pilha igual ao `ambiente.webp`, e não depende mais da R1. O `santuario.py` passa a:
   - montar a pilha do tema (cache por tema × tamanho);
   - servir o recorte da frente a partir dela (`frente()`), no lugar do `frente-cima.png`, para o ator e a
     gata;
@@ -155,6 +164,9 @@ ela só precisa dos recortes do quarto, não das peças prontas.
   - **Depende de:** R3 (e R2 para os W*).
 
 ## Ordem sugerida e paralelismo
+
+> De 2026-12-02 em diante: R3 e T1 em paralelo com a G1; depois G2 → aprovação → T2 → F0 → F1. O desenho abaixo é o
+> de antes.
 
 ```
 E0 ─┬─ E1 ── X1 ──┬── T1 ── T2 ── F0 → F1 → DOC

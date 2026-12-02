@@ -1,7 +1,7 @@
 # Design — Santuário em peças
 
-Implementa [requirements.md](requirements.md) (**aguardando aprovação do Pedro**; onde a aprovação
-divergir, vale ela). Coordenadas em **px QHD** (2560×1440, o DP-1). Números com ≈ são da prévia de
+Implementa [requirements.md](requirements.md). **Mudado em 2026-12-02** ([APROVACAO](APROVACAO-2026-12-02.md)): o
+§12 vale por cima do resto; os §6 e §7 (recortes e remendos) estão **cancelados** e ficam como registro. Coordenadas em **px QHD** (2560×1440, o DP-1). Números com ≈ são da prévia de
 2026-11-29 e são medidos na **E0**. O ambiente **não tem grade de célula**: os traços têm 2–3 px e as
 bordas só são coerentes em 1 px QHD, então tudo aqui é 1:1 em QHD, como o `frente-cima.png` e o braseiro.
 
@@ -144,10 +144,9 @@ escada = "base"
 - **Arte do Pedro × de terceiros.** Um tema gerado no AI Studio a partir do quarto é derivado da arte do
   Pedro e pode ir para o repo (como as camadas). Um tema com arte de outra pessoa (um pack comprado, um
   personagem) fica só fora do repo.
-- **Trocar em tempo de execução**: por ora o tema troca ao reiniciar o HUD. Um item no menu da bandeja
-  fica para depois e não entra neste SDD.
+- **Trocar em tempo de execução**: ver o §12.4.
 
-## 6. Como as peças base saem do ambiente (R1)
+## 6. (cancelado em 2026-12-02) Como as peças base saem do ambiente (R1)
 
 1. **Máscaras (A1).** Para cada peça (ou grupo de peças vizinhas que não se tocam), o recorte do quarto
    (caixa + 48 px, ampliado 2× sem suavizar) vai ao AI Studio numa conversa nova, com o pedido: "pinte de
@@ -176,7 +175,7 @@ escada = "base"
    aparece num tema: sobra uma franja da base numa peça trocada. Por isso a prévia da R1 pinta cada peça
    de uma cor chapada, e o Pedro olha os cortes antes da A3.
 
-## 7. Fundos limpos (R2)
+## 7. (cancelado em 2026-12-02) Fundos limpos (R2)
 
 A peça de trás é guardada completa por baixo da da frente (I2). Só precisam de arte nova os pixels em que a
 peça da frente cobre algo sólido, na zona visível:
@@ -282,3 +281,45 @@ commit e sem uso** (nada o importa) até a C1 voltar. Quando voltar, a C1 troca 
   escolha do Pedro, e a conferência só avisa.
 - **Trabalho de AI Studio.** São umas 20 máscaras (A1) e uns 12 fundos (A2), e cada uma é uma conversa. Dá
   para agrupar as peças vizinhas que não se tocam num recorte só, e as das aberturas quase não pedem nada.
+
+## 12. Três camadas, peças geradas e troca animada (2026-12-02)
+
+### 12.1 Camadas e arquivos
+
+- Um tema continua uma pasta só, plana: `temas/<tema>/{tema.toml, conferencia.json, <peça>.png}`. Ela pode trazer
+  peças de uma, duas ou três camadas. A config diz qual tema vale em cada camada.
+- Novas "peças" de tela inteira: `ceu` (camada `fundo`) e `molduras` (camada `graficos`), 2560×1440. O grupo
+  `molduras` passa a se chamar `graficos` (molduras, placa, musgo).
+- Um tema só tem PNG. Os `.webp` de hoje são o tema `base`.
+- Sem `molduras` do tema, o `musgo` dele é ignorado (o antigo apareceria por baixo); a `placa` é travada e vale.
+
+### 12.2 Montagem (`santuario.py`)
+
+- `resolver(cfg)` → `Montagem`: o arquivo do céu, a lista da pilha e a lista dos gráficos, ou `None` = o `.webp` de
+  hoje. Tudo `None` é a tela padrão, pelo caminho de código de hoje.
+- A pilha é pintada na ordem das peças. `trepadeiras` é opcional (D7) e o `braseiro` é elemento, não entra na pilha.
+- A **frente derivada** é o retângulo `FRENTE_CIMA` da pilha montada. Com o `ambiente.webp`, vale o
+  `frente-cima.png`.
+
+### 12.3 Contrato das peças geradas
+
+Não há peça base para comparar, então a primeira pilha é medida em duas partes:
+
+- **peça a peça, pelos números** (E0): o tamanho é o da caixa; há uma borda na linha de cada âncora (± tolerância);
+  as caixas funcionais (tela, trilhos, vidro, faixa da viga) estão cobertas; a chama fica no vidro;
+- **a pilha inteira, pelo alfa do `ambiente.webp`**, com folga de 4 px nas beiradas: nenhum buraco, nenhuma
+  abertura tampada e nenhum pixel translúcido nas partes sólidas (costura).
+
+Depois da D14, a pilha aprovada vira a pasta de referência (`--base`) e os temas seguintes passam pela
+conferência relativa do §4 (silhueta travada ou IoU, âncoras, cobertura, luz).
+
+### 12.4 Troca animada
+
+1. Um `threading.Thread` lê e monta as imagens do tema novo no tamanho da tela (`QImage`).
+2. A linha do desenho só converte em `QPixmap` e troca **blocos** de 40 px QHD, em colunas da esquerda para a
+   direita com um sorteio fixo na borda. Só as camadas que mudaram trocam. A frente de cima troca junto.
+3. Os blocos recém-trocados ficam acesos por alguns passos. No fim vem o "tcham": um brilho curto e estrelas de
+   pixel.
+4. Cada passo repinta só a faixa que mudou.
+
+O gatilho é o `config.toml` salvo (D11) ou `TelaSantuario.trocar_tema(cfg)`.
