@@ -36,3 +36,16 @@ def test_folha_da_escada_ja_corrigida():
             f = d["frames"][i]["frame"]
             q = im[f["y"]:f["y"] + f["h"], f["x"]:f["x"] + f["w"]]
             assert (ct.meia_da_escada(q) == q).all(), (t, i)
+
+
+def test_escalar_do_topo_tem_a_mesma_meia():
+    """O 1º do chegar-topo e o último do descer-escada são desenhos do ciclo: regravar a folha não pode
+    devolver a meia marrom a eles."""
+    pasta = RAIZ / "hud/images/condessa/escada"
+    d = json.loads((pasta / "escada-sheet.json").read_text())
+    im = np.array(Image.open(pasta / "escada-sheet.png").convert("RGBA"))
+    tags = {t["name"]: (t["from"], t["to"]) for t in d["meta"]["frameTags"]}
+    for i in (tags["chegar-topo"][0], tags["descer-escada"][1]):
+        f = d["frames"][i]["frame"]
+        q = im[f["y"]:f["y"] + f["h"], f["x"]:f["x"] + f["w"]]
+        assert (ct.meia_da_escada(q) == q).all(), i

@@ -59,6 +59,27 @@ BOTA_PX = 27
 MEIA_TAGS = ("subir-escada", "subir-escada-ciclo", "descer-escada-ciclo", "sair-escada")
 
 
+def _h(s: str) -> tuple[int, int, int]:
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+
+
+# RC1 (Pedro, 2026-12-02, prévia A/112): o bordado da barra do vestido com as cores do idle. A linha que veio
+# salmão vira dourada; os pontinhos pêssego da pétala viram o tom discreto. Só troca cor.
+BORDADO_LINHA = _h("ac946f")
+BORDADO_PONTO = _h("ab9488")
+BORDADO_OURO = ("ac946f", "b8a575", "a98968", "b8b383", "d6c78f")
+BORDADO_SALMAO = ("c9927a", "c89c76")
+BORDADO_PESSEGO = ("c9927a", "c89c76", "cba079", "d6b18d")
+BORDADO_TECIDO = ("d3c4bd", "cac2ba", "c6b6ab", "968985", "747174", "ab9488", "806164", "65575f")
+BORDADO_CLARO = ("d3c4bd", "cac2ba", "c6b6ab", "968985")
+BARRA_PX = 16  # altura da barra, a partir do fim da saia em cada coluna
+LINHA_TAGS = {"costas2": ("virar-costas", "costas", "comecar-digitar", "digitando", "parar-digitar",
+                          "desvirar-costas"),
+              "escada": ("subir-escada", "sair-escada"),
+              "comer": ("comer-onigiri", "comer-mastigar")}
+PONTO_TAGS = {"terreno": ("petala",)}
+
+
 # ---------------------------------------------------------------- leitura
 
 
@@ -188,6 +209,78 @@ def meia_da_escada(q: np.ndarray) -> np.ndarray:
     return out
 
 
+def _cor(q: np.ndarray, cores: tuple[str, ...]) -> np.ndarray:
+    m = np.zeros(q.shape[:2], bool)
+    for c in cores:
+        m |= (q[..., :3] == _h(c)).all(-1)
+    return m & (q[..., 3] > 0)
+
+
+def _barra(q: np.ndarray) -> np.ndarray:
+    """A barra da saia: os últimos ``BARRA_PX`` de cada coluna do maior pedaço de tecido claro."""
+    from scipy import ndimage
+    r = q[..., :3].astype(int)
+    t = (q[..., 3] > 0) & (r.max(-1) >= 140) & (r.max(-1) - r.min(-1) <= 34) & (r[..., 0] >= r[..., 2])
+    s = ndimage.binary_closing(t, np.ones((5, 5)))
+    lab, n = ndimage.label(s)
+    if n:
+        s = lab == int(np.argmax(ndimage.sum(t, lab, range(1, n + 1)))) + 1
+    s = ndimage.binary_dilation(s)
+    b = np.zeros_like(s)
+    for x in np.nonzero(s.any(0))[0]:
+        y = np.nonzero(s[:, x])[0].max()
+        b[max(0, y - BARRA_PX):y + 1, x] = s[max(0, y - BARRA_PX):y + 1, x]
+    return b
+
+
+def linha_dourada(q: np.ndarray) -> np.ndarray:
+    """RC1: em cada coluna da barra, o 1º traço salmão fino (até 3 px) com tecido em cima e embaixo é a linha
+    do bordado na cor errada: vira ``BORDADO_LINHA``. Não mexe no debrum (o traço de baixo), na pele nem na
+    coluna que já tem dourado. Idempotente."""
+    out = q.copy()
+    b, sal = _barra(q), _cor(q, BORDADO_SALMAO)
+    tec, ouro = _cor(q, BORDADO_TECIDO), _cor(q, BORDADO_OURO)
+    for x in np.nonzero((b & sal).any(0))[0]:
+        ys = np.nonzero(b[:, x])[0]
+        y, fim = ys.min(), ys.max()
+        while y <= fim:
+            if not (sal[y, x] or ouro[y, x]):
+                y += 1
+                continue
+            y1 = y
+            while y1 + 1 < q.shape[0] and (sal[y1 + 1, x] or ouro[y1 + 1, x]):
+                y1 += 1
+            if y1 - y < 3 and y > 0 and y1 + 1 < q.shape[0] and tec[y - 1, x] and tec[y1 + 1, x]:
+                if not ouro[y:y1 + 1, x].any():
+                    out[y:y1 + 1, x, :3] = BORDADO_LINHA
+                break
+            y = y1 + 1
+    return out
+
+
+def pontinhos(q: np.ndarray) -> np.ndarray:
+    """RC1: ponto pêssego pequeno e solto no tecido claro da barra vira ``BORDADO_PONTO``. Idempotente."""
+    from scipy import ndimage
+    out = q.copy()
+    claro = _cor(q, BORDADO_CLARO)
+    lab, _n = ndimage.label(_cor(q, BORDADO_PESSEGO) & _barra(q), np.ones((3, 3)))
+    for k, fat in enumerate(ndimage.find_objects(lab), 1):
+        c = lab == k
+        if c.sum() > 9 or fat[1].stop - fat[1].start > 3:
+            continue
+        if claro[ndimage.binary_dilation(c) & ~c].all():
+            out[c, :3] = BORDADO_PONTO
+    return out
+
+
+def bordado(tema: str, qs: list[np.ndarray], tags: dict[str, tuple[int, int]]) -> None:
+    """Aplica (no lugar) ``linha_dourada`` e ``pontinhos`` nas tags do tema."""
+    for por_tema, f in ((LINHA_TAGS, linha_dourada), (PONTO_TAGS, pontinhos)):
+        for t in por_tema.get(tema, ()):
+            for i in range(tags[t][0], tags[t][1] + 1):
+                qs[i] = f(qs[i])
+
+
 # ---------------------------------------------------------------- temas
 
 
@@ -239,6 +332,7 @@ def costas2(org: Path, of, oft) -> dict:
              "repousos": {"idle7": "virar-costas entra no lugar do idle 7; desvirar-costas devolve ao idle 7",
                           "costas": "1º de costas (o loop)", "digitando": "1º de digitando (o loop)"},
              "sha256": {n: _sha(org / "costas2" / n) for n in ("costas2.json", "costas2-sheet.png")}}
+    bordado("costas2", qs, tags)
     _gravar("costas2", qs, [q["ms"] for q in d["quadros"]], [ref] * len(qs), tags, extra)
     return {"ref": ref}
 
@@ -278,6 +372,7 @@ def terreno(org: Path, of, oft) -> dict:
                           "petala": "1º e último de petala (sem par na folha oficial)"},
              "parapeito": par,
              "sha256": {n: _sha(org / "terreno" / n) for n in ("terreno-sheet.json", "terreno-sheet.png")}}
+    bordado("terreno", qs, tags)
     _gravar("terreno", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
     return {"ref_parapeito": ref_par, "ref_petala": ref_pet}
 
@@ -297,6 +392,7 @@ def comer(org: Path, of, oft, fog: dict) -> dict:
              "repousos": {"onigiri": "1º e último de comer-onigiri (em pé, 3/4; sem par na folha oficial)",
                           "cha": "1º de tomar-cha e cha-segurar (sentada; sem par na folha oficial)"},
              "sha256": {n: _sha(org / "comer" / n) for n in ("comer-sheet.json", "comer-sheet.png")}}
+    bordado("comer", qs, tags)
     _gravar("comer", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
     return {"ref_onigiri": ref_oni, "ref_cha": ref_cha}
 
@@ -338,9 +434,14 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
     w, _h = d["quadro"]
     qs = _tira(src / "escada-sheet.png", w, len(d["quadros"]))
     tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
+    crus = list(qs)  # a calibração compara com o costas2, que não passa pela meia
     for t in MEIA_TAGS:
         for i in range(tags[t][0], tags[t][1] + 1):
             qs[i] = meia_da_escada(qs[i])
+    bordado("escada", qs, tags)
+    # o mesmo desenho em outra tag (o escalar do chegar-topo/descer-escada) leva a mesma correção
+    certo = {c.tobytes(): q for c, q in zip(crus, qs, strict=True) if (c != q).any()}
+    qs = [certo.get(c.tobytes(), q) for c, q in zip(crus, qs, strict=True)]
     mundo = d["mundo"]
     r = int(mundo["degrau_px"])
     beirada = int(mundo["beirada_acima_do_pe_de_baixo_do_escalar1_no_chegar_topo"])
@@ -351,7 +452,7 @@ def escada(org: Path, of, oft, cos: dict) -> dict:
     dxy = None
     for q in cf:
         try:
-            dxy = _desloc_identico(q, qs[a0])
+            dxy = _desloc_identico(q, linha_dourada(crus[a0]))  # o costas2 gravado já tem a linha dourada
             break
         except ValueError:
             continue
