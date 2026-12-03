@@ -89,3 +89,16 @@ vai ser gerada em três planos (design, 9.2).
 Feita como o protótipo (design, §10), atrás de `luz_profundidade` (desligada). A câmera ficou parada por padrão, nos dois caminhos, com
 `[hud] camera` para religar; o código do paralaxe ficou. O que é parado é feito uma vez por hora numa textura. Nada foi instalado: o Pedro
 aprova pelas prévias `santuario/25` em diante.
+
+**Instalada e ligada em 2026-12-03, 16:41** (98f3b65). Pedro: "Instalar e ligar", pelas prévias `santuario/26` a `31` e `33`. No PC ficou
+`[hud] luz = "gpu"` e `luz_profundidade = true`. Medido só o processo do HUD, sem jogo, 30 s, com cada cliente da placa contado uma vez:
+1,06% de GPU e 111 MB de VRAM, dentro do teto de 2% e 400 MB. Ficam para o cenário novo: a sombra dela no piso e a da escada, mais
+fortes.
+
+**Painéis e cenário (2026-12-03).** Os mockups A e B (o quarto mais alto) foram recusados: "nenhuma tem q colcoar as coisas mais em baixo
+sem uamentar o tamanho do toda pe ne manter so embaixo e os as esquerda ai passsar os medido pra baixo dai / obvio depois de decidido
+vbmao refazer o cenario". Aprovada a distribuição em L (`santuario/39`), com o canto de baixo à direita virando cenário:
+- **Esquerda:** MAGI SYSTEM, SYSTEM ACTIVITY, a música e a rádio.
+- **Embaixo:** MELCHIOR, BALTHASAR e CASPER, mais o UNIT SPEC.
+- **Saem:** o NETWORK e o LOAD HISTORY.
+- **Quarto:** mesmo pé-direito, ganha a coluna da direita e o canto.
