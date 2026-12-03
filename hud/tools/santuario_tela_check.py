@@ -57,7 +57,7 @@ def por(tela, ator, ponto: str) -> None:
         gata.x, gata.piso = geo.gata_pontos[ponto]
         gata.player.tocar("gato:sentado", 0.0, loop=True)
         gata.player.avancar(0.0)
-    tela._balao = None
+    tela.balao._alvo = None  # o balão vai direto para o lugar novo
 
 
 def snap(fala: str | None = None):
@@ -74,6 +74,9 @@ def snap(fala: str | None = None):
 
 def pintar(tela, tam: QSize, sn, agora, region: QRect | None = None, img: QImage | None = None) -> QImage:
     img = img or QImage(tam, QImage.Format.Format_RGB32)
+    tela._larg = tam.width()
+    tela._balao_tick(sn)
+    tela.balao.pronto()  # um quadro só: o balão já aberto
     p = QPainter(img)
     tela.paint(p, tam, sn, agora, mono=0.0, region=region)
     p.end()

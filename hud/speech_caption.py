@@ -17,6 +17,16 @@ palavra inteira (a palavra aparece quando ela começa a dizê-la, nunca cortada 
   só em texto). Antes, ela era pintada inteira e logo resetada pelo ``speaking`` (o "pisca").
 - A estimativa sem aviso nunca encolhe o que já foi mostrado quando o primeiro ``speech`` chega.
 
+Com ``ritmo=True`` (o HUD usa) a frase é dividida pelas **sílabas**, com uma pausa na pontuação, e não pelos
+caracteres; e a boca manda: com o áudio mudo há mais de ``MUDO_S`` nenhuma palavra entra. Numa frase com
+``dur`` o texto alcança o tempo do áudio quando a voz volta; sem ``dur`` (streaming) o silêncio não conta no
+tempo estimado. O satélite não manda o instante de cada palavra: só o começo e a duração da frase e o volume.
+
+Com ``texto_manda`` (o HUD liga na tela do santuário), a resposta **sem voz** também se escreve, letra a
+letra, no tempo de ``fala_texto`` (a mesma lista de sílabas que a boca segue e que o som do sintetizador vai
+seguir). ``escrevendo(now)`` diz se ela está "falando" assim e ``boca(now)`` a abertura da boca. Havendo voz,
+vale a voz.
+
 ``deadline(now)`` diz quando a legenda muda de novo (próxima palavra), no máximo
 ``MAX_FPS`` vezes por segundo; ``None`` = parada, nada a redesenhar.
 """
@@ -24,13 +34,26 @@ palavra inteira (a palavra aparece quando ela começa a dizê-la, nunca cortada 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
+
+import fala_texto
 
 LEAD_S = 0.08  # a palavra aparece um pouco antes do som
 FALLBACK_CPS = 15.0  # velocidade estimada da fala sem duração (caracteres/s)
 FALLBACK_WAIT_S = 1.0  # sem boca nem aviso de frase: espera a síntese antes de começar
 PENDING_S = 0.6  # subtitle fora da fala espera o speaking por até isso antes de aparecer inteiro
 MAX_FPS = 30.0
+MUDO_S = 0.12  # silêncio maior que isso é pausa na fala, não o vão entre duas sílabas
+MUDO_MAX_S = 0.8  # mais que isso sem som: o volume parou de valer (segue só pelo tempo)
+BOCA_MIN = 0.02  # nível de boca que conta como som (o do ``turn_phase``)
 _WORD = re.compile(r"\S+")
+
+
+@lru_cache(maxsize=32)
+def marcas(text: str) -> tuple[tuple[float, int], ...]:
+    """(fração 0..1 da frase em que a palavra começa, fim dela no texto), pelo tempo de ``fala_texto``."""
+    q, total = fala_texto.instantes(text), fala_texto.duracao(text) or 1.0
+    return tuple((q[m.start()] / total, m.end()) for m in _WORD.finditer(text))
 
 
 def reveal_words(text: str, frac: float) -> str:
@@ -64,7 +87,15 @@ class SpeechCaption:
     """Estado da legenda sincronizada. Chame os ``on_*`` com o relógio monotônico do HUD e
     leia ``text(now)``/``deadline(now)`` para desenhar."""
 
-    def __init__(self) -> None:
+    def __init__(self, ritmo: bool = False) -> None:
+        self.texto_manda = False  # a resposta sem voz se escreve letra a letra (ver o topo do módulo)
+        self._texto_em: float | None = None  # ela começou a se escrever aqui
+        self._teve_voz = False  # este turno já falou: a legenda que sobra não se escreve de novo
+        self.ritmo = ritmo  # sílabas, pausas e o volume da boca (ver o topo do módulo)
+        self._som_em: float | None = None  # último nível de boca com som
+        self._nivel_em = 0.0  # último nível de boca (com som ou não)
+        self._parado = 0.0  # silêncio já descontado do tempo estimado
+        self._parado_base = 0.0
         self.full = ""  # legenda do último ``subtitle`` (a fala inteira)
         self.speaking = False
         self._spoken: list[str] = []  # frases já ditas, inteiras
@@ -72,29 +103,41 @@ class SpeechCaption:
         self._speak_at = 0.0  # entrou em speaking
         self._mouth_at: float | None = None  # primeiro nível de boca da fala (áudio tocando)
         self._pending: tuple[str, float] | None = None  # subtitle esperando o speaking (texto, prazo)
+        self._estimada = False  # a frase atual veio sem duração
         self._floor = ""  # já mostrado pela estimativa quando o 1º ``speech`` chegou (não encolhe)
 
     # -- eventos ---------------------------------------------------------------------------
 
-    def _promote(self) -> None:
+    def _promote(self, now: float) -> None:
         if self._pending is not None:
+            nova = not (self._teve_voz and self._pending[0] == self.full)
             self.full = self._pending[0]
             self._spoken, self._cur, self._pending = [], None, None
+            self._texto_em = now if self.texto_manda and nova else None
 
     def on_state(self, expr: str, now: float) -> None:
         if expr == "speaking":
             if not self.speaking:  # fala nova: começa do zero
-                self._promote()
-                self.speaking = True
+                self._promote(now)
+                self.speaking, self._teve_voz, self._texto_em = True, True, None
                 self._spoken, self._cur, self._floor = [], None, ""
                 self._speak_at, self._mouth_at = now, None
+                self._som_em, self._parado, self._parado_base = None, 0.0, 0.0
             return
-        self._promote()  # resposta só em texto: aparece inteira
+        self._promote(now)  # resposta só em texto
+        if expr in ("listening", "thinking"):  # o turno é outro
+            self._texto_em, self._teve_voz = None, False
         self.speaking = False  # fim (ou interrupção): a legenda fica inteira
 
-    def on_mouth(self, now: float) -> bool:
+    def on_mouth(self, now: float, level: float = 1.0) -> bool:
         """Nível de boca (o áudio está tocando). ``True`` = era o primeiro da fala: a estimativa
         sem aviso de frase passa a contar daqui."""
+        if self.ritmo and self.speaking:
+            self._nivel_em = now
+            if level > BOCA_MIN:
+                self._som_em, self._parado_base = now, self._parado
+            elif self._som_em is not None:
+                self._parado = self._parado_base + max(0.0, min(now - self._som_em, MUDO_MAX_S) - MUDO_S)
         if self.speaking and self._mouth_at is None:
             self._mouth_at = now
             return True
@@ -106,7 +149,7 @@ class SpeechCaption:
         if not self.speaking and now is not None:
             self._pending = (text or "", now + PENDING_S)
             return
-        self.full = text or ""
+        self.full, self._texto_em = text or "", None
         if not self.speaking:
             self._spoken, self._cur = [], None  # resposta só em texto ou aviso: vale o subtitle
 
@@ -121,6 +164,12 @@ class SpeechCaption:
         text = " ".join(text.split())
         if dur is None or dur <= 0:
             dur = len(text) / FALLBACK_CPS
+            self._estimada = True
+        else:
+            self._estimada = False
+        self._parado = self._parado_base = 0.0
+        if self._som_em is not None:
+            self._som_em = now  # o silêncio entre as frases não é desta
         self._cur = (text, now, max(0.05, dur))
 
     # -- leitura ---------------------------------------------------------------------------
@@ -129,10 +178,32 @@ class SpeechCaption:
         wait = self._speak_at + FALLBACK_WAIT_S
         return wait if self._mouth_at is None else min(self._mouth_at, wait)
 
+    def _tempo(self, now: float) -> float:
+        """O tempo da fala em ``now``: parado na pausa da voz (``ritmo``)."""
+        if not self.ritmo or self._som_em is None:
+            return now
+        if self._cur is None or self._estimada:
+            return now - self._parado
+        mudo = now - self._som_em
+        if MUDO_S < mudo < MUDO_MAX_S and now - self._nivel_em < 2 * MUDO_S:
+            return self._som_em + MUDO_S
+        return now
+
+    def _revelar(self, text: str, frac: float) -> str:
+        if not self.ritmo or frac >= 1.0 or frac <= 0.0:
+            return reveal_words(text, frac)
+        return text[:max((fim for ini, fim in marcas(text) if ini < frac), default=0)]
+
+    def _proxima(self, text: str, frac: float) -> float | None:
+        if not self.ritmo:
+            return _next_word_frac(text, frac)
+        return next((min(1.0, ini + 1e-6) for ini, _ in marcas(text) if ini >= frac), None)
+
     def _progress(self, now: float) -> tuple[str, float] | None:
         """(texto sendo revelado, fração 0..1) ou ``None`` = nada sendo revelado."""
         if not self.speaking:
             return None
+        now = self._tempo(now)
         if self._cur is not None:
             text, start, dur = self._cur
             return text, (now + LEAD_S - start) / dur
@@ -143,12 +214,28 @@ class SpeechCaption:
 
     def _check_pending(self, now: float) -> None:
         if self._pending is not None and not self.speaking and now >= self._pending[1]:
-            self._promote()
+            self._promote(self._pending[1])
+
+    def escrevendo(self, now: float) -> bool:
+        """Ela está "falando" por texto agora (sem voz)."""
+        self._check_pending(now)
+        return (not self.speaking and self._texto_em is not None
+                and now - self._texto_em < fala_texto.duracao(self.full))
+
+    def boca(self, now: float) -> float:
+        """A abertura da boca (0..1) na fala por texto."""
+        return fala_texto.boca(self.full, now - self._texto_em) if self.escrevendo(now) else 0.0
+
+    def inicio_do_texto(self) -> float | None:
+        """O instante 0 da lista ``fala_texto.pulsos(self.full)`` (``None`` = não é fala por texto)."""
+        return self._texto_em
 
     def text(self, now: float) -> str:
         """Legenda a desenhar agora."""
         self._check_pending(now)
         if not self.speaking:
+            if self.escrevendo(now):
+                return self.full[:fala_texto.letras(self.full, now - self._texto_em)].rstrip()
             if self.full:
                 return self.full
             return " ".join([*self._spoken, *([self._cur[0]] if self._cur else [])])
@@ -156,7 +243,7 @@ class SpeechCaption:
         if prog is None:
             return " ".join(self._spoken)
         text, frac = prog
-        part = reveal_words(text, frac)
+        part = self._revelar(text, frac)
         if self._cur is None:
             return part
         out = " ".join(x for x in (*self._spoken, part) if x)
@@ -169,13 +256,18 @@ class SpeechCaption:
         self._check_pending(now)
         if self._pending is not None and not self.speaking:
             return max(now + 1 / MAX_FPS, self._pending[1])
+        if self.escrevendo(now):
+            t = now - self._texto_em
+            prox = [x for x in (fala_texto.proxima(self.full, t), fala_texto.proxima_boca(self.full, t),
+                                fala_texto.duracao(self.full)) if x is not None and x > t]
+            return max(now + 1 / MAX_FPS, self._texto_em + min(prox) + 1e-6)
         prog = self._progress(now)
         if prog is None:
             return None
         text, frac = prog
         if self._cur is None and frac <= 0:  # fallback ainda esperando o áudio
             return max(now + 1 / MAX_FPS, self._fallback_origin() - LEAD_S)
-        nxt = _next_word_frac(text, max(0.0, frac))
+        nxt = self._proxima(text, max(0.0, frac))
         if nxt is None:
             return None
         if self._cur is not None:
@@ -183,4 +275,4 @@ class SpeechCaption:
             at = start + nxt * dur - LEAD_S
         else:
             at = self._fallback_origin() + nxt * len(text) / FALLBACK_CPS - LEAD_S
-        return max(now + 1 / MAX_FPS, at)
+        return max(now + 1 / MAX_FPS, at + self._parado)

@@ -1183,8 +1183,9 @@ class HUD(QWidget):
         self.face_press = None        # (monotônico, posição, na metade de cima, arrastou)
         self.face_hover = False
         # legenda que se escreve conforme ela fala: timer próprio, só enquanto revela
-        self.speech_caption = SpeechCaption()
+        self.speech_caption = SpeechCaption(ritmo=True)
         self.turn_phase = TurnPhase()   # fase do turno: chip estável e "falando" da legenda
+        self.fala_texto = False         # ela está falando por texto (sem voz)
         self.caption_timer = QTimer(self, timeout=self.caption_tick)
         self.caption_timer.setSingleShot(True)
         self.bridge = bridge if bridge is not None else hud_bridge.HudBridge(parent=self)
@@ -1252,7 +1253,7 @@ class HUD(QWidget):
         self.caption_tick()
         if self.wired:
             self.wired.set_state(expr)
-            self.wired.set_fala(self.turn_phase.speaking)   # diretor do sprite do palco
+            self.wired.set_fala(self.turn_phase.speaking or self.fala_texto)   # diretor do sprite do palco
             self.wired_refresh()
         self.face_tick()
 
@@ -1260,7 +1261,7 @@ class HUD(QWidget):
         self.face.set_mouth_level(level)
         self.turn_phase.on_mouth(level, time.monotonic())
         lm_input = self.learning_model.on_mouth(level, time.monotonic())
-        if self.speech_caption.on_mouth(time.monotonic()):   # o áudio começou: a estimativa parte daqui
+        if self.speech_caption.on_mouth(time.monotonic(), level):   # o áudio começou: a estimativa vem daqui
             self.caption_tick()
         elif lm_input and self.view == "learning":
             self.learning_refresh()   # onda de áudio do grupo input
@@ -1293,7 +1294,15 @@ class HUD(QWidget):
         fala (wired) ou o rosto, no ritmo das palavras (até 30 Hz); parada, o timer para."""
         now = time.monotonic()
         sc = self.speech_caption
+        # no santuário a resposta sem voz também é fala: letra a letra, e a boca segue as sílabas
+        sc.texto_manda = bool(self.wired) and hasattr(self.wired.main, "por_fala")
         txt = sc.text(now)
+        if self.wired and (sc.escrevendo(now) or self.fala_texto):
+            self.fala_texto, boca = sc.escrevendo(now), sc.boca(now)
+            self.wired.set_fala(self.fala_texto or self.turn_phase.speaking)
+            if boca != self.wired.mouth_level:
+                self.wired.set_mouth(boca)
+                self.face_tick()
         deadlines = [sc.deadline(now), self.turn_phase.deadline(now)]
         if self.wired:
             rects = self.wired.caption_rects(txt, self.view, self.size())
@@ -1302,6 +1311,8 @@ class HUD(QWidget):
             if (chip, tool) != (self.wired.snap.chip, self.wired.snap.chip_tool):  # fase/ferramenta
                 self.wired.snap.chip, self.wired.snap.chip_tool = chip, tool
                 rects = rects or self.wired.screen(self.view).group_rects("talk", self.size())
+            if hasattr(main, "por_fala"):   # o balão do santuário mede a fala toda, não só o já dito
+                main.por_fala(self.wired.snap, sc.full)
             if main.caption_feed(self.wired.snap.caption, now) and self.view not in ("idle", "learning"):
                 rects = rects or main.group_rects("talk", self.size())   # rolagem suave da legenda
             deadlines.append(main.caption_deadline(now))
@@ -1334,11 +1345,14 @@ class HUD(QWidget):
         if not up:   # núcleo fora do ar: a Magui dorme e a legenda some
             self.face.set_state("sleeping")
             self.face.set_subtitle("")
-            self.speech_caption = SpeechCaption()
+            self.speech_caption = SpeechCaption(ritmo=True)
             self.turn_phase = TurnPhase()
             if self.wired:
                 self.wired.snap.chip = self.wired.snap.chip_tool = None
                 self.wired.set_fala(False)
+                if self.fala_texto:   # caiu no meio da fala por texto: a boca fecha
+                    self.fala_texto = False
+                    self.wired.set_mouth(0.0)
             self.caption_timer.stop()
             if self.wired:
                 self.wired.on_connected(False)

@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 import pytest
+from fala_texto import silabas
 from PySide6.QtCore import QSize
-from speech_caption import FALLBACK_CPS, FALLBACK_WAIT_S, LEAD_S, MAX_FPS, SpeechCaption, reveal_words
+from speech_caption import (
+    FALLBACK_CPS,
+    FALLBACK_WAIT_S,
+    LEAD_S,
+    MAX_FPS,
+    SpeechCaption,
+    marcas,
+    reveal_words,
+)
 from wired.integration import WiredUI
 
 from .test_wired_integration import make_hud  # noqa: F401 - fixture do HUD real
@@ -139,3 +148,75 @@ def test_gamerhud_escreve_a_legenda_conforme_a_fala(make_hud, monkeypatch):  # n
     assert main.tw.shown == FRASE and not w.caption_timer.isActive()
     w.on_face_state("sleeping")
     assert w.wired.snap.caption == FRASE
+
+
+# ---------------------------------------------------------------- no ritmo da voz (``ritmo=True``)
+
+
+def no_ritmo(now: float = 0.0) -> SpeechCaption:
+    sc = SpeechCaption(ritmo=True)
+    sc.on_state("speaking", now)
+    return sc
+
+
+def test_ritmo_conta_silabas_e_da_pausa_na_pontuacao():
+    assert [len(silabas(p)) for p in ("oito", "aranha", "rr")] == [2, 3, 1]
+    m = marcas("Sim, vou agora.")
+    assert [fim for _, fim in m] == [4, 8, 15] and m[0][0] == 0.0
+    sem_virgula = marcas("Sim vou agora.")
+    assert m[1][0] > sem_virgula[1][0]  # a vírgula segura a próxima palavra
+    assert marcas("") == ()
+
+
+def test_ritmo_acaba_junto_com_a_frase_e_nunca_corta_a_palavra():
+    sc = no_ritmo()
+    sc.on_speech(FRASE, 2.0, 10.0)
+    vistos = [sc.text(10.0 + i / 50) for i in range(101)]
+    assert all(b.startswith(a) for a, b in zip(vistos, vistos[1:], strict=False))
+    assert all(v == " ".join(FRASE.split()[: len(v.split())]) for v in vistos)
+    assert vistos[-1] == FRASE
+
+
+def test_ritmo_com_duracao_para_no_silencio_e_alcanca_a_voz():
+    sc = no_ritmo()
+    sc.on_speech(FRASE, 2.0, 0.0)
+    for i in range(10):
+        sc.on_mouth(i * 0.05, 0.4)
+    antes = sc.text(0.45)
+    for i in range(10, 22):
+        sc.on_mouth(i * 0.05, 0.0)  # mudo de 0,45 a 1,05 s
+    assert len(sc.text(1.05).split()) <= len(antes.split()) + 1
+    sc.on_mouth(1.1, 0.4)
+    livre = no_ritmo()
+    livre.on_speech(FRASE, 2.0, 0.0)
+    assert sc.text(1.1) == livre.text(1.1)  # a duração é do áudio: o texto volta ao tempo certo
+
+
+def test_ritmo_sem_duracao_desconta_o_silencio():
+    a, b = no_ritmo(), no_ritmo()
+    for sc in (a, b):
+        sc.on_mouth(0.0, 0.4)
+        sc.on_speech(FRASE, None, 0.0)
+    for i in range(1, 31):
+        a.on_mouth(i * 0.05, 0.4)
+        b.on_mouth(i * 0.05, 0.0 if 8 <= i < 18 else 0.4)
+    assert len(b.text(1.5)) < len(a.text(1.5))
+    assert b.text(1.5 + 0.6) == a.text(1.5)  # atrasado só pelo tempo mudo
+
+
+def test_ritmo_silencio_comprido_nao_prende_o_texto():
+    sc = no_ritmo()
+    sc.on_mouth(0.0, 0.4)
+    sc.on_speech(FRASE, None, 0.0)
+    for i in range(1, 100):
+        sc.on_mouth(i * 0.05, 0.0)  # o nível parou de valer: o relógio segue
+    assert sc.text(4.95) == FRASE
+
+
+def test_sem_ritmo_nada_muda():
+    a, b = falando(), falando()
+    a.on_speech(FRASE, 2.0, 0.0)
+    b.on_speech(FRASE, 2.0, 0.0)
+    b.on_mouth(0.1, 0.4)
+    b.on_mouth(0.9, 0.0)
+    assert [a.text(i / 20) for i in range(40)] == [b.text(i / 20) for i in range(40)]

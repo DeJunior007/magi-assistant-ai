@@ -13,7 +13,7 @@ Ordem da pintura (de trás para a frente), sempre só na região pedida:
    Condessa no meio, tudo recortado a ``QUARTO``;
 3. as molduras (``santuario.paint_molduras``), recortadas à região (escondem quem passa atrás delas);
 4. os textos, barras e gráficos das caixas que tocam a região (``santuario_textos.desenhar``);
-5. o balão de fala (acompanha a cabeça dela: ``ator.balao_rect``, I5), em MAGI Pixel e px de tela;
+5. o balão de fala (``santuario_balao``: segue a cabeça dela, no ritmo da voz), em px de tela;
 6. os cartões LAST SESSION / pareamento (os do ``MainScreen``, por cima do UNIT SPEC).
 
 Parallax (SDD ``santuario-vivo``, V0): ``santuario.deslocamento()`` = ``(dx, dy)`` do plano do ambiente
@@ -52,6 +52,7 @@ A escolha da tela (``escolher_tela``) vem de ``[hud] tela`` no ``config.toml`` (
 from __future__ import annotations
 
 import logging
+import math
 import os
 import time
 import tomllib
@@ -60,12 +61,13 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
+from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
 
+from . import main_screen as ms
 from . import (
-    fonts,
     palco,
     santuario,
+    santuario_balao,
     santuario_clima,
     santuario_estado,
     santuario_gpu_luz,
@@ -76,7 +78,6 @@ from . import (
     santuario_troca,
     vivo_tecnica,
 )
-from . import main_screen as ms
 from . import santuario_camera as camera
 from . import santuario_layout as L
 from . import santuario_pecas as PC
@@ -150,13 +151,6 @@ LED_BTN = mq(300, 134, 172, 46)  # a placa do LED, com o parafuso
 LEARN_BTN = mq(1090, 14, 226, 76)  # o livro pintado + a caixa do LEARNING
 UNIDADES = {"card:cpu": ("melchior-nome", "melchior"), "card:gpu": ("balthasar-nome", "balthasar"),
             "card:ram": ("casper-nome", "casper")}
-#: tamanho do balão (base 1920): 480 px de largura em QHD; a altura sai das fontes (``balao_tam``)
-BALAO_TAM = (360.0, 90.0)
-BALAO_HISTERESE = 12.0  # base: a cabeça mexe 1–2 px no idle; o balão só segue mudança maior
-#: cores do balão (paleta da arte, ``santuario_layout.PALETA``)
-BALAO_FUNDO = "#1c1038"
-BALAO_BORDA = L.PALETA["mu"]
-BALAO_FALA = L.PALETA["tx"]
 
 
 def _caixa_mq(nome: str) -> QRectF:
@@ -253,8 +247,13 @@ class TelaSantuario(MainScreen):
         clip.addRect(QUARTO)
         self._clip_palco = clip
         self._larg = 2560  # largura da tela na última pintura (a quebra da fala usa)
-        self._balao: tuple[float, float, float, float] | None = None  # lugar atual (com histerese)
+        self.balao = santuario_balao.Balao()
+        self.fala_inteira = ""  # a fala toda, quando já se sabe (o HUD põe por ``por_fala``)
+        self._lida: str | None = None  # a legenda que o balão já recolheu (o núcleo não a limpa)
+        self._cap_vista: tuple[str, float] | None = None  # (legenda parada, até quando fica)
+        self._fase_dela = ""
         self._balao_pintado: QRectF | None = None
+        self._balao_deve = False  # ele mudou numa pintura parcial
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
         self.player = santuario_player.Player()  # a capa viva do NOW PLAYING (hud-graficos, D7)
@@ -540,74 +539,118 @@ class TelaSantuario(MainScreen):
             rs = a.rects()
             return QRectF(rs[-1]) if rs else QRectF()
 
-    def balao_visivel(self, snap: Snapshot | None) -> bool:
-        """Só com fala (ou ouvindo/pensando)."""
+    # ---------------------------------------------------------------- balão de fala (santuario_balao)
+
+    def _balao_quer(self, snap: Snapshot | None) -> str | None:
+        """"texto", "ouvindo", "pensando" ou ``None`` (calada)."""
         if snap is None:
-            return False
-        return snap.caption is not None or ms.main_chip(snap)[3]
+            return None
+        fase = snap.chip if snap.chip is not None else snap.magui_state
+        if snap.caption is not None and (snap.caption != self._lida or fase == "speaking"):
+            return "texto"
+        return {"listening": "ouvindo", "thinking": "pensando"}.get(fase)
+
+    def balao_visivel(self, snap: Snapshot | None) -> bool:
+        """Só com fala (ou ouvindo/pensando), e enquanto se recolhe."""
+        return self.balao.vivo or self._balao_quer(snap) is not None
+
+    def por_fala(self, snap: Snapshot, inteira: str) -> None:
+        """O estado atual dela e a fala toda (o HUD chama antes de ``caption_feed``)."""
+        self._snap, self.fala_inteira = snap, inteira
+
+    def _balao_tick(self, snap: Snapshot | None, agora: float | None = None) -> bool:
+        """Leva o balão até agora; True = ele mudou (ou sumiu e ainda está na tela)."""
+        agora = self.clock() if agora is None else agora
+        if snap is not None:
+            fase = snap.chip if snap.chip is not None else snap.magui_state
+            if fase != self._fase_dela:
+                self._fase_dela = fase
+                if fase in ("listening", "thinking"):  # o turno é outro: a fala de antes já foi
+                    self._lida = snap.caption
+            cap = snap.caption
+            if fase == "speaking" or cap is None:
+                self._lida = self._cap_vista = None
+            elif cap != self._lida:
+                self._lida = None
+                if self._cap_vista is None or self._cap_vista[0] != cap:
+                    self._cap_vista = (cap, agora + santuario_balao.leitura_s(cap))
+                elif agora >= self._cap_vista[1] and not self.balao.lendo(agora):
+                    self._lida, self._cap_vista = cap, None
+        self.balao.larg, self.balao.desl = self._larg, santuario.deslocamento()
+        if snap is not None:
+            self.balao.alimentar(self._balao_quer(snap), snap.caption or "", self.fala_inteira,
+                                 snap.mood_dela, ms.momento_nome(snap.momento), agora)
+        mudou = self.balao.avancar(self._cabeca(), agora)
+        return mudou or (not self.balao.vivo and self._balao_pintado is not None)
+
+    def _cabeca(self) -> tuple[float, float, float, float] | None:
+        """A cabeça dela em px do dispositivo, no plano do ambiente."""
+        a = self.palco.ator
+        try:
+            c = a.cabeca_rect() if a is not None and hasattr(a, "cabeca_rect") else None
+        except Exception:  # noqa: BLE001
+            log.exception("santuário: cabeca_rect do ator falhou")
+            return None
+        if c is None:
+            return None
+        s = self._larg / W
+        return c[0] * s, c[1] * s, c[2] * s, c[3] * s
+
+    def _na_base(self, r: QRect) -> QRectF:
+        s = self._larg / W
+        return QRectF(r.x() / s, r.y() / s, r.width() / s, r.height() / s)
 
     def balao_rect(self) -> QRectF:
-        """O balão (base 1920): acima da cabeça dela (``ator.balao_rect``) ou, sem ator, acima da casa.
-        Anda com o plano do ambiente, mas fica dentro da área livre (``SP.BALAO_AREA``, parada)."""
-        a = self.palco.ator
-        novo = None
-        tam = self.balao_tam()
-        if a is not None and hasattr(a, "balao_rect"):
-            if getattr(a, "balao_tam", None) != tam:
-                a.balao_tam = tam
-                a._balao_fixo = None
-            try:
-                novo = tuple(a.balao_rect)
-            except Exception:  # noqa: BLE001
-                log.exception("santuário: balao_rect do ator falhou")
-        if novo is None:
-            x, piso = SP.PONTOS["casa"]
-            ax, ay, aw, _ = SP.BALAO_AREA
-            cx = SP.base(x) - tam[0] / 2
-            topo = SP.base(SP.PISOS[piso] - 229 - SP.BALAO_FOLGA) - tam[1]
-            novo = (max(SP.base(ax), min(cx, SP.base(ax + aw) - tam[0])), max(SP.base(ay), topo), *tam)
-        b = self._balao
-        if b is None or abs(novo[0] - b[0]) > BALAO_HISTERESE or abs(novo[1] - b[1]) > BALAO_HISTERESE:
-            self._balao = novo
-        bx, by, bw, bh = self._balao
-        ox, oy = self.desl_base()
-        ax, ay, aw, ah = (SP.base(v) for v in SP.BALAO_AREA)
-        bx = max(ax, min(bx + ox, ax + aw - bw)) if ox else bx
-        by = max(ay, min(by + oy, ay + ah - bh)) if oy else by
-        return QRectF(bx, by, bw, bh)
+        """O corpo do balão, onde ele está agora (base 1920)."""
+        return self._na_base(self.balao.corpo())
 
     def _balao_particulas(self) -> QRectF | None:
-        """O balão visível (com a pontinha, base 1920) para as pétalas sumirem atrás dele; senão ``None``."""
-        return self.balao_area() if self.balao_visivel(self._snap) else None
-
-    def balao_tam(self) -> tuple[float, float]:
-        """(w, h) do balão na base 1920: a largura fixa e a altura do que cabe nele (cabeçalho + 2 linhas)
-        nas fontes desta tela (26 px em QHD, 13 px em 1080p)."""
-        w = self._larg
-        cel = max(2, round(w / L.GRADE_W))
-        ph = pf = L.px_fonte(2, w)
-        alto = 4 * cel + ph + cel + ms.CAPTION_VISIBLE * round(pf * 1.25)
-        return BALAO_TAM[0], alto * W / w
+        """O balão visível (com o rabo, base 1920) para as pétalas sumirem atrás dele; senão ``None``."""
+        return self.balao_area() if self.balao.vivo else None
 
     def balao_area(self) -> QRectF:
-        """O balão com a pontinha (base 1920): o que o grupo "talk" repinta."""
-        m = 4 * cel_base()
-        return self.balao_rect().adjusted(-m, -m, m, m)
+        """Tudo o que o balão pode pintar (base 1920): o que o grupo "talk" repinta."""
+        return self._na_base(self.balao.toda())
 
-    def caption_lines(self, txt: str | None) -> list[str]:
-        """Linhas do balão (MAGI Pixel, na largura do balão em px de tela)."""
-        txt = txt or ""
-        chave = (txt, self._larg)
-        if self._cap_lines[0] != chave:
-            fm = QFontMetrics(fonts.font("pixel", L.px_fonte(2, self._larg)))
-            larg = round(BALAO_TAM[0] * self._larg / W) - 4 * max(2, round(self._larg / L.GRADE_W))
-            self._cap_lines = (chave, quebrar(ST.limpar(txt), fm, larg) if txt else [])
-        return self._cap_lines[1]
+    def _balao_sujos(self, s: float) -> list[QRect]:
+        """Onde o balão estava e onde está: um retângulo só quando se tocam (cada um custa uma pintura)."""
+        out = [dev_rect(self._balao_pintado, s)] if self._balao_pintado is not None else []
+        if self.balao.vivo:
+            novo = dev_rect(self.balao_area(), s)
+            out = [novo.united(out[0])] if out and novo.intersects(out[0]) else [*out, novo]
+        return out
+
+    def _balao_na_pintura(self, snap: Snapshot) -> None:
+        """O estado de ``snap`` no balão sem andar o relógio: um quadro é pintado em vários pedaços, e o balão
+        tem de ser o mesmo em todos. O que mudar aqui vai sujo no próximo ``scene_tick``."""
+        agora, ultimo = self.clock(), self.balao.mono
+        if ultimo is not None and 0 <= agora - ultimo < .25:
+            agora = ultimo
+        if self._balao_tick(snap, agora):
+            self._balao_deve = True
+
+    def caption_feed(self, txt: str | None, now: float | None = None) -> bool:
+        return self._balao_tick(self._snap, now)
+
+    def caption_deadline(self, now: float | None = None) -> float | None:
+        """O próximo quadro do balão (``None`` = parado ou a tela escondida)."""
+        now = self.clock() if now is None else now
+        if not self.a_vista:
+            return None
+        ds = [self.balao.prazo(now)]
+        if self._cap_vista is not None:
+            ds.append(max(self._cap_vista[1], now + .03))
+        return min(ds) if min(ds) < math.inf else None
+
+    def caption_wheel(self, lines: float, now: float | None = None) -> bool:
+        """Roda do mouse no balão: volta (``lines`` > 0) ou avança uma página."""
+        now = self.clock() if now is None else now
+        return self.balao.roda(lines, now) and self._balao_tick(self._snap, now)
 
     def caption_hit(self, pos: QPoint | QPointF, size: QSize) -> bool:
         s = self.scale(size)
         pt = QPointF(pos.x() / s, pos.y() / s)
-        return self.balao_visivel(self._snap) and self.balao_rect().contains(pt)
+        return self.balao.vivo and self.balao_rect().contains(pt)
 
     def tip_anchor(self) -> QRectF | None:
         return None  # sem o medidor de humor no santuário (por enquanto)
@@ -648,14 +691,13 @@ class TelaSantuario(MainScreen):
             full = QRect(0, 0, size.width(), size.height())
             rects = [dev_rect(self.no_plano(r, pl, s), s).intersected(full)
                      for r in self.palco.sujos() for pl in planos]
-        balao = bool(rects)
         if so_gpu:  # o que se mexeu no quarto chega no quadro da luz
             rects = []
-        if balao and self.balao_visivel(self._snap):
-            b = self.balao_area()
-            if self._balao_pintado is not None and b != self._balao_pintado:
-                rects += [dev_rect(self._balao_pintado, s), dev_rect(b, s)]
-        return rects + tema, nxt
+        agora = self.clock()
+        if self._balao_tick(self._snap, agora) or self._balao_deve:  # a cabeça andou, ou ele se mexeu
+            self._balao_deve = False
+            rects = rects + self._balao_sujos(s)
+        return rects + tema, min(nxt, mono + self.balao.prazo(agora) - agora)
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -868,7 +910,8 @@ class TelaSantuario(MainScreen):
             g[f"cx:{nome}"] = [r]
         talk = [self.balao_area()]
         if self._balao_pintado is not None and self._balao_pintado != talk[0]:
-            talk.append(self._balao_pintado)
+            velho = self._balao_pintado
+            talk = [talk[0].united(velho)] if talk[0].intersects(velho) else [talk[0], velho]
         g["talk"] = talk
         g["lm_summary"] = [ms.SUMMARY_RECT]
         g["pairing"] = [ms.SUMMARY_RECT]
@@ -878,10 +921,8 @@ class TelaSantuario(MainScreen):
         if name.startswith("cx:"):
             return self._chave_caixa(name[3:], snap, self.dados(snap, now), now)
         if name == "talk":
-            if not self.balao_visivel(snap):
-                return (False, self._balao_pintado is not None)
-            r = self.balao_rect()
-            return (r.x(), r.y(), *super().group_key("talk", snap, now))
+            self._balao_na_pintura(snap)
+            return (*self.balao.chave(), not self.balao.vivo and self._balao_pintado is not None)
         if name == "scene":
             return self.sky.key  # os vivos têm o tom da hora: só eles repintam
         return super().group_key(name, snap, now)
@@ -910,6 +951,7 @@ class TelaSantuario(MainScreen):
         fundo = self.static_pixmap(size)
         self.sync(snap)
         self._snap = snap
+        self._balao_na_pintura(snap)
         grupos = self.groups()
         toca = {n: any(dev.intersects(dev_rect(r, s)) for r in rs) for n, rs in grupos.items()}
         p.save()
@@ -950,11 +992,15 @@ class TelaSantuario(MainScreen):
                 ST.desenhar(p, s, dados, caixas)
         self._player(p, dev, toca["cx:player"])
         bp = self._balao_pintado
-        if bp is not None and not self.balao_visivel(snap) and dev.contains(
+        if bp is not None and not self.balao.vivo and dev.contains(
                 dev_rect(bp, s).intersected(full)):
             self._balao_pintado = None  # o balão sumiu e o lugar dele já foi repintado
-        if toca["talk"] and self.balao_visivel(snap):
-            self._g_balao(p, snap, mono, s)
+        if toca["talk"] and self.balao.vivo:
+            self._balao_pintado = self.balao_area()
+            p.save()
+            p.resetTransform()
+            self.balao.pintar(p)
+            p.restore()
         for nome in ("lm_summary", "pairing"):
             if toca[nome]:
                 p.save()
@@ -992,86 +1038,6 @@ class TelaSantuario(MainScreen):
         ST.desenhar(p, s, dados, ["player"])
         p.restore()
 
-    def _g_balao(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
-        """O balão em px de tela: moldura de 1 célula, "◆ CONDESSA" + chip, 2 linhas de fala."""
-        b = self.balao_rect()
-        self._balao_pintado = self.balao_area()
-        w = self._larg
-        cel = max(2, round(w / L.GRADE_W))  # a célula da arte (5 px em QHD)
-        r = dev_rect(b, s)
-        en, _jp, fg, lit = ms.main_chip(snap)
-        borda = QColor(L.PALETA["pk"] if lit else BALAO_BORDA)
-        ph = pf = L.px_fonte(2, w)
-        f1, f2 = fonts.font("pixel", ph), fonts.font("pixel", pf)
-        p.save()
-        p.resetTransform()
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        p.fillRect(r, QColor(BALAO_FUNDO))
-        e = cel // 2  # a borda: meia célula
-        for rr in (QRect(r.x(), r.y(), r.width(), e), QRect(r.x(), r.bottom() - e + 1, r.width(), e),
-                   QRect(r.x(), r.y(), e, r.height()), QRect(r.right() - e + 1, r.y(), e, r.height())):
-            p.fillRect(rr, borda)
-        self._rabo(p, r, cel, borda)
-        pad = 2 * cel
-        x0, x1 = r.x() + pad, r.right() - pad
-        # cabeçalho: ◆ CONDESSA à esquerda, o chip à direita
-        cy = r.y() + pad + ph // 2
-        base = round(cy + 9 * ph / L.PX_PONTO / 2)
-        p.setFont(f1)
-        p.setPen(QColor(L.PALETA["pk"]))
-        p.drawText(QPoint(x0, base), "◆ CONDESSA")
-        chip = ST.limpar(en.partition(" ·")[0].upper())
-        p.setPen(QColor(L.PALETA["pk"] if lit else L.PALETA["mu"]))
-        p.drawText(QPoint(x1 - QFontMetrics(f1).horizontalAdvance(chip), base), chip)
-        # a fala: digitada, com rolagem; sem fala (ouvindo/pensando), a linha parada
-        topo = r.y() + pad + ph + cel
-        lh = round(pf * 1.25)
-        area = QRect(x0, topo, x1 - x0, ms.CAPTION_VISIBLE * lh)
-        p.setFont(f2)
-        p.setClipRect(area, Qt.ClipOperation.IntersectClip)
-        if snap.caption is None:
-            parada = ST.limpar(ms.talk_lines(snap)[1])
-            lines, off, anim = quebrar(parada, QFontMetrics(f2), area.width()), 0.0, None
-        else:
-            self.caption_feed(snap.caption, self.clock())
-            lines, off, anim = self.caption_lines(self.tw.shown), self.cap.offset(self.clock()), self.clock()
-        fim = None
-        primeiro = max(0, int(off) - 1)
-        for i in range(primeiro, min(len(lines), primeiro + ms.CAPTION_VISIBLE + 3)):
-            yc = topo + round((i - off) * lh) + lh // 2
-            c = QColor(BALAO_FALA)
-            if anim is not None:
-                c.setAlphaF(self.cap.alpha(i, anim))
-            p.setPen(c)
-            bl = round(yc + 9 * pf / L.PX_PONTO / 2)
-            p.drawText(QPoint(x0, bl), lines[i])
-            fim = (x0 + QFontMetrics(f2).horizontalAdvance(lines[i]), bl)
-        if snap.caption is not None and ms.is_speaking(snap) and fim is not None:
-            alt = 9 * pf // L.PX_PONTO  # altura da maiúscula
-            p.fillRect(QRect(min(fim[0] + cel, x1 - cel), fim[1] - alt, cel, alt), QColor(L.PALETA["pk"]))
-        p.restore()
-
-    def _rabo(self, p: QPainter, r: QRect, cel: int, cor: QColor) -> None:
-        """A pontinha do balão em degraus de célula, apontando para a cabeça dela (embaixo, ou de lado
-        quando o balão foi para o lado: andar de cima)."""
-        a = self.palco.ator
-        cab = a.cabeca_rect() if a is not None and hasattr(a, "cabeca_rect") else None
-        s = self._larg / W
-        if cab is None:
-            cx, cy = r.center().x(), r.bottom() + 3 * cel
-        else:
-            cx, cy = round((cab[0] + cab[2] / 2) * s), round((cab[1] + cab[3] / 2) * s)
-        if cy > r.bottom():  # embaixo
-            x = max(r.x() + 2 * cel, min(cx, r.right() - 3 * cel))
-            for i, n in enumerate((3, 2, 1)):
-                p.fillRect(QRect(x - (n * cel) // 2, r.bottom() + 1 + i * cel, n * cel, cel), cor)
-        else:  # de lado
-            y = max(r.y() + cel, min(cy, r.bottom() - 3 * cel))
-            esq = cx < r.x()
-            for i, n in enumerate((3, 2, 1)):
-                x = r.x() - (i + 1) * cel if esq else r.right() + 1 + i * cel
-                p.fillRect(QRect(x, y - (n * cel) // 2 + cel, cel, n * cel), cor)
-
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
@@ -1086,5 +1052,5 @@ def cel_base() -> float:
     return W / L.GRADE_W
 
 
-__all__ = ["BALAO_TAM", "BTNS", "ENV_TELA", "LEARN_BTN", "LED_BTN", "PADRAO", "PLANOS", "QUARTO", "TELAS",
+__all__ = ["BTNS", "ENV_TELA", "LEARN_BTN", "LED_BTN", "PADRAO", "PLANOS", "QUARTO", "TELAS",
            "TelaSantuario", "config_path", "escolher_tela", "plano", "tela_config"]
