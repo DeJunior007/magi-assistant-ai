@@ -41,7 +41,7 @@
 
 ## Onda 5: o que pede desenho (cada uma aprovada à parte)
 
-- [ ] **A2. Kigurumi só dormindo (I8).** 22 a 38 desenhos de corpo, mais o capuz. 6 a 10 folhas, 12 a 20 imagens. Protótipo de
+- [ ] **A2. Kigurumi só dormindo (I8).** 24 a 28 desenhos de corpo, mais o capuz. 6 a 10 folhas, 12 a 20 imagens. Protótipo de
   1 pose → aprovação → o resto. Esperar a decisão do cabelo se ele for trocar logo: o capuz esconde parte das mechas.
 - [ ] **A3. Peças de cabeça e gola** (I2, I4, I11, I16): 5 a 12 desenhos cada, 2 a 3 folhas, 4 a 6 imagens.
 - [ ] **A4. Roupa de corpo inteiro** (I6, I14): 126 desenhos, 32 folhas, cerca de 64 imagens por roupa. **Recomendo não

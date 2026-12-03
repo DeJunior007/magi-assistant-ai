@@ -83,7 +83,7 @@ cabelo: só a roupa serve.
 | I5 | calor | casaco claro de linho, sem meia-calça, bota clara | cor | **0** | oficial; testei e não convenceu (a bota pesada fica): só no texto |
 | I6 | calor forte | vestido sem casaco, sandália | corpo | 126 | peça própria; a mais cara das de clima |
 | **I7** | dormir | **pijama**: azul-noite com estrelas, meia listrada | cor | **0** | cores do kigurumi da ficha 10/2026 (a meia listrada vem da opção D); prévia 60 nº 3 |
-| I8 | dormir | **kigurumi de gato** com capuz de orelhas, só nas poses da fogueira | corpo (sentada e deitada) | 22 a 38 | ficha 10/2026 (aprovada por ele) |
+| I8 | dormir | **kigurumi de gato** com capuz de orelhas, só nas poses da fogueira | corpo (sentada e deitada) | 24 a 28 | ficha 10/2026 (aprovada por ele) |
 | **I9** | jogo de fazenda | casaco xadrez e vestido jeans, com o chapéu de palha já aprovado | cor | **0** | oficial; prévia 60 nº 4 |
 | I10 | RPG, mundo aberto | capa de maga azul com borda dourada, junto da tiara | cor | **0** | cores da capa azul da ficha 10/2026 |
 | I11 | Red Dead 2 | poncho de ombros, com o chapéu e o lenço já instalados | peça de ombros | 5 a 12 | poncho do jogo; **fora do repo** |

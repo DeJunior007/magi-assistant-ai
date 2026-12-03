@@ -17,7 +17,7 @@
 - **D4. Jogo específico que hoje só tem acessório** (Red Dead 2, Sonserina, LEGO). (a) **Red Dead 2 e Sonserina ganham roupa
   própria depois; até lá, e no LEGO, vale a do clima por baixo do acessório**; (b) casaco verde sempre nesses jogos; (c)
   roupa do clima só no LEGO.
-- **D5. Pijama.** (a) **o de cor agora e o kigurumi só dormindo depois**; (b) direto o kigurumi (22 a 38 desenhos); (c) só
+- **D5. Pijama.** (a) **o de cor agora e o kigurumi só dormindo depois**; (b) direto o kigurumi (24 a 28 desenhos); (c) só
   o de cor. Entra ao chegar na fogueira (20h) e sai ao levantar.
 - **D6. Fonte do clima.** (a) **Open-Meteo com a coordenada do centro da cidade, 1 casa decimal, que ele escreve no
   `config.toml`**; (b) boletim do aeroporto mais próximo; (c) sem rede, só mês e hora. Limites propostos: frio ≤ 16 °C,

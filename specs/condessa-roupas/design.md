@@ -64,7 +64,7 @@ Amarelo, branco ou xadrez precisa saber **onde** é o casaco.
 | **casaco no corte de hoje** (chuva, frio, neon, xadrez) | cor, borda, estampa miúda | **0 por roupa**, depois do mapa de zonas | – |
 | **capa de chuva nova** (reta, até o joelho) | silhueta inteira | não dá | **126** (3%); 85 aceitando diferenças visíveis; 160 no rigor |
 | **pijama no corte de hoje** | cor, estrelas, meia listrada | **0** | – |
-| **kigurumi só dormindo** (entra já sentada na fogueira, sai antes de levantar) | silhueta | não dá | **22 a 38** de corpo (3%; intervalo, não contagem exata: 22 só ali, e até 38 se nada se repetir entre as tags), mais o capuz: 2 vistas e as variantes dormindo |
+| **kigurumi só dormindo** (entra já sentada na fogueira, sai antes de levantar) | silhueta | não dá | **24 a 28** de corpo (contado nas oito tags de dormir da fogueira: 24 aceitando 3% de diferença, 28 com 1%), mais o capuz: 2 vistas e as variantes dormindo |
 | **kigurumi o dia todo** | silhueta | não dá | 126, mais o capuz |
 | **vestido de tema** (haori, vestido longo, sem casaco) | silhueta | não dá | 126, e ainda o braço que hoje está sob a manga |
 | **bota ou meia de formato novo** | do joelho para baixo | a cor, sim | 83 a 96 |
