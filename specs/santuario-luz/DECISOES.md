@@ -97,8 +97,10 @@ fortes.
 
 **Painéis e cenário (2026-12-03).** Os mockups A e B (o quarto mais alto) foram recusados: "nenhuma tem q colcoar as coisas mais em baixo
 sem uamentar o tamanho do toda pe ne manter so embaixo e os as esquerda ai passsar os medido pra baixo dai / obvio depois de decidido
-vbmao refazer o cenario". Aprovada a distribuição em L (`santuario/39`), com o canto de baixo à direita virando cenário:
-- **Esquerda:** MAGI SYSTEM, SYSTEM ACTIVITY, a música e a rádio.
-- **Embaixo:** MELCHIOR, BALTHASAR e CASPER, mais o UNIT SPEC.
-- **Saem:** o NETWORK e o LOAD HISTORY.
-- **Quarto:** mesmo pé-direito, ganha a coluna da direita e o canto.
+vbmao refazer o cenario". Depois ele corrigiu a leitura: "1 eu errei, era pra deixar as coisas no lado direito" e "nao eh pra gerar nada pavilhao nem nada era so
+pra mudar de lugar as coisas e graficos o cenario igual so depois dos graficos layout aprovados q vamos gerar uma nova ref no google ai
+studio do zero". Então:
+- A música e a rádio ficam à direita.
+- Saem o NETWORK e o LOAD HISTORY, e os medidores descem.
+- O cenário fica igual até o layout ser aprovado.
+- A distribuição exata espera um exemplo que o Pedro vai mandar.
