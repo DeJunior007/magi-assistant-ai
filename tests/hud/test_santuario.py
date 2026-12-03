@@ -150,6 +150,19 @@ def test_papel_de_fora_so_se_existir(sinteticas, tmp_path):
     assert _cor(x2, 80, 20) == MAGENTA.name() and x2.pixelColor(70, 20).alpha() == 0
 
 
+def test_papel_recortado_deixa_ver_a_madeira(sinteticas, tmp_path):
+    """O papel de fora pode vir recortado pela folha: no transparente dele fica a moldura de baixo."""
+    pasta = tmp_path / "papel"
+    pasta.mkdir()
+    papel = QImage(8, 6, QImage.Format.Format_ARGB32)
+    papel.fill(MAGENTA)
+    papel.setPixelColor(0, 0, QColor(0, 0, 0, 0))
+    papel.save(str(pasta / "papel.png"))
+    (pasta / "papel.json").write_text(json.dumps({"x": 20, "y": 8, "w": 8, "h": 6}))
+    img = _pintar(st.paint_molduras)
+    assert _cor(img, 20, 8) == VERDE.name() and _cor(img, 21, 8) == MAGENTA.name()
+
+
 def test_papel_so_png_sem_json_e_ignorado(sinteticas, tmp_path):
     pasta = tmp_path / "papel"
     pasta.mkdir()

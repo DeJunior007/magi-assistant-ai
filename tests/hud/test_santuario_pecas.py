@@ -110,7 +110,7 @@ def test_medidas_da_e0():
     qx, qy, qw, _ = sp.QUIOSQUE_TELA
     digitar = next(a for a in pc.POR_NOME["quiosque"].ancoras if a.nome == "digitar").valor
     assert digitar[1] > qy  # as mãos ficam abaixo do topo da tela
-    assert max(c[1] + c[3] for c in md.CORRENTES) - sp.PLACA[1] >= 3  # sobreposição para o parallax
+    assert max(c[1] + c[3] for c in md.CORRENTES) - md.PLACA_ANTIGA[1] >= 3  # sobreposição para o parallax
 
 
 # ---------------------------------------------------------------- temas e fallback

@@ -65,7 +65,12 @@ def gravar(pasta: Path) -> Path:
         if p.elemento or p.nome in (*pc.ESTRUTURA_COBRE, *pc.OPCIONAIS):
             continue
         x, y, pw, ph = p.caixa
-        Image.fromarray(amb[y : y + ph, x : x + pw]).save(pasta / "cenario" / f"{p.nome}.png")
+        img = amb[y : y + ph, x : x + pw].copy()
+        if p.nome == "correntes":  # saíram do ambiente de hoje, mas um tema ainda pode trazer: barras lisas
+            for cx, cy, cw, ch in p.partes:
+                meio = cx - x + cw // 2
+                img[cy - y : cy - y + ch, meio - 12 : meio + 12] = (120, 116, 110, 255)
+        Image.fromarray(img).save(pasta / "cenario" / f"{p.nome}.png")
     mold = _neutro("molduras", 16)
     mold[..., :3] = mold[..., :3] * np.array([0.25, 0.34, 0.42])
     Image.fromarray(mold).save(pasta / "graficos" / "molduras.png")

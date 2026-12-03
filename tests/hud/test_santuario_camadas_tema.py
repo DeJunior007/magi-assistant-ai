@@ -131,6 +131,29 @@ def test_cada_camada_troca_sozinha(raiz, camada):
         assert (a == b).all() == (c != camada)
 
 
+def test_tema_com_a_placa_e_as_correntes_vale_sem_elas(raiz, tmp_path):
+    import hashlib
+    import json
+    import shutil
+
+    pasta = tmp_path / TEMA
+    shutil.copytree(raiz / TEMA, pasta)
+    caixa = pc.POR_NOME["placa"].caixa  # um tema feito antes de a placa sair do quarto: placa aprovada
+    placa = QImage(caixa[2], caixa[3], QImage.Format.Format_ARGB32)
+    placa.fill(0xFFFF0000)
+    assert placa.save(str(pasta / "placa.png"))
+    conf = json.loads((pasta / "conferencia.json").read_text())
+    sha = hashlib.sha256((pasta / "placa.png").read_bytes()).hexdigest()
+    conf["pecas"]["placa"] = {"resultado": "ok", "caixa": list(caixa), "sha256": sha}
+    (pasta / "conferencia.json").write_text(json.dumps(conf))
+    assert (pasta / "correntes.png").is_file()
+    assert pc.escolher("placa", pc.ConfigPecas(TEMA), [tmp_path]).tema == TEMA  # é reconhecida...
+    m = pc.resolver(pc.ConfigPecas(TEMA), [tmp_path])
+    assert m.pilha and not {a.peca for a in (*m.pilha, *m.enfeites)} & set(pc.APOSENTADAS)  # e não pintada
+    (pasta / "correntes.png").unlink()  # a falta das correntes não derruba o cenário
+    assert len(pc.resolver(pc.ConfigPecas(TEMA), [tmp_path]).pilha) == len(m.pilha)
+
+
 def test_dimensao_errada_e_recusada_com_aviso(raiz, tmp_path, caplog):
     import shutil
 

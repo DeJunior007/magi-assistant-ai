@@ -65,7 +65,6 @@ from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPainterPath, 
 from . import (
     fonts,
     palco,
-    placa_momento,
     santuario,
     santuario_gpu_luz,
     santuario_luz,
@@ -470,7 +469,6 @@ class TelaSantuario(MainScreen):
         d = {f.name: getattr(snap, f.name) for f in fields(snap)}
         d["agora"] = now
         d["track"] = self.player.faixa_texto(snap.track)
-        d["placa"] = placa_momento.dados_placa(snap, condessa=self._condessa_estado())["momento"]
         return d
 
     def _chave_caixa(self, nome: str, snap: Snapshot, dados: dict, now: datetime) -> tuple:
@@ -521,7 +519,7 @@ class TelaSantuario(MainScreen):
             return QRectF(rs[-1]) if rs else QRectF()
 
     def balao_visivel(self, snap: Snapshot | None) -> bool:
-        """Só com fala (ou ouvindo/pensando): a placa já mostra o estado e o momento dela."""
+        """Só com fala (ou ouvindo/pensando)."""
         if snap is None:
             return False
         return snap.caption is not None or ms.main_chip(snap)[3]
@@ -898,18 +896,7 @@ class TelaSantuario(MainScreen):
         if mold is not None:
             p.save()
             p.resetTransform()
-            placa = self._placa_dy(s)
-            if placa:  # (protótipo do final) a placa quica: ela sai do lugar e o texto vai junto
-                r, dy = placa
-                p.save()
-                p.setClipRegion(QRegion(dev) - QRegion(r), Qt.ClipOperation.IntersectClip)
-                p.drawPixmap(dev, mold, dev)
-                p.restore()
-                p.drawPixmap(r.translated(0, dy), mold, r)
-                if dy > 0:  # desceu: as correntes esticam
-                    p.drawPixmap(r.x(), r.y(), mold, r.x(), r.y() - dy, r.width(), dy)
-            else:
-                p.drawPixmap(dev, mold, dev)
+            p.drawPixmap(dev, mold, dev)
             if self.troca is not None:
                 self.troca.brilho(p, ("graficos",), dev)
                 self.troca.estrelas(p, dev)
@@ -920,14 +907,7 @@ class TelaSantuario(MainScreen):
             if "player" in caixas:
                 self._texto_player(p, s, dados, dev)
                 caixas.remove("player")
-            placa = self._placa_dy(s)
-            if placa and "placa" in caixas:
-                ST.desenhar(p, s, dados, [c for c in caixas if c != "placa"])
-                p.save()
-                p.translate(0, placa[1] / s)
-                ST.desenhar(p, s, dados, ["placa"])
-                p.restore()
-            elif caixas:
+            if caixas:
                 ST.desenhar(p, s, dados, caixas)
         self._player(p, dev, toca["cx:player"])
         bp = self._balao_pintado
@@ -946,13 +926,6 @@ class TelaSantuario(MainScreen):
             if toca[nome] and all(dev.contains(dev_rect(r, s).intersected(full)) for r in rs):
                 self._keys[nome] = self.group_key(nome, snap, now)
         p.restore()
-
-    def _placa_dy(self, s: float) -> tuple[QRect, int] | None:
-        f = self.troca.final if self.troca is not None else None
-        dy = f.placa_dy() if f is not None else 0
-        if not dy:
-            return None
-        return dev_rect(QRectF(*(SP.base(v) for v in SP.PLACA)), s).adjusted(0, 0, 0, round(6 * s)), dy
 
     def _player(self, p: QPainter, dev: QRect, caixa: bool) -> None:
         """A capa viva e o chanfro dela por cima das molduras e, no tubo, o visor do aparelho."""

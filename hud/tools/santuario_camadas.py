@@ -7,6 +7,8 @@ Uso (as artes do Pedro ficam fora do repositório; o script só lê):
 - Entrada: ``DIR/{1-ceu,2-ambiente,3-molduras}.png`` (RGBA, 2560×1440, já no tamanho do monitor DP-1),
   feitas por ``condessa-pet/pixel-art/santuario_camadas.py``. Padrão de ``DIR``:
   ``~/Documentos/condessa-pet/pixel-art/fonte/santuario/camadas``.
+- O recorte do ambiente é refeito por ``santuario_recortes.py`` a partir de
+  ``DIR/../02-ambiente.jpg`` (a arte inteira, antes da máscara).
 - Saída: ``hud/images/santuario/{ceu,ambiente,molduras}.webp`` (webp sem perdas, com o alfa, 2560×1440).
 - Nas molduras o **papel preso no card da rádio sai**: o miolo do papel (sem a borda e sem os pregos)
   vira papel liso no tom do próprio papel (um plano ajustado às bordas, com um ruído leve em blocos
@@ -30,6 +32,10 @@ from PIL import Image
 from scipy import ndimage, stats
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "hud" / "tools"))
+
+import santuario_recortes as recortes  # noqa: E402
+
 SAIDA = ROOT / "hud" / "images" / "santuario"
 FONTE = Path.home() / "Documentos" / "condessa-pet" / "pixel-art" / "fonte" / "santuario" / "camadas"
 QHD = (2560, 1440)
@@ -185,6 +191,9 @@ def main(argv: list[str] | None = None) -> int:
         img = Image.open(args.fonte / origem).convert("RGBA")
         if img.size != QHD:
             raise SystemExit(f"{origem}: {img.size}, esperado {QHD}")
+        if destino == "ambiente.webp":  # a máscara do céu sai torta
+            arte = recortes.abrir_arte(args.fonte.parent)
+            img = Image.fromarray(recortes.consertar(np.asarray(img), arte), "RGBA")
         if destino == "molduras.webp":
             a = np.asarray(img).copy()
             recorte = a[y:y + h, x:x + w]

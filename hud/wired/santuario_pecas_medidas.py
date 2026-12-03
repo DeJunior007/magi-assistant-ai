@@ -2,7 +2,7 @@
 
 Medido por ``hud/tools/santuario_pecas_medir.py`` nos pixels de ``hud/images/santuario/`` (o ambiente não
 tem grade de célula; os traços têm 2–3 px). Caixas em (x, y, w, h); pontos em (x, y). O que já estava
-medido (pisos, escada, lanternas, vasos, quiosque, estandarte, sakura, flores, musgo, braseiro, placa) fica
+medido (pisos, escada, lanternas, vasos, quiosque, estandarte, sakura, flores, musgo, braseiro) fica
 no ``santuario_pontos.py`` e é só lido daqui; este arquivo traz o que faltava para a tabela das peças.
 ``≈`` = lido na prévia ampliada (sem medida de cor que pegue limpo); a R1 refina com a partição.
 """
@@ -35,8 +35,9 @@ VIGA_CIMA = (542, 585)
 QUIOSQUE_PE = 984
 MAOS_PC = ((1620, 842), (1756, 846))
 
-#: as correntes e suportes que descem do teto (tocam a viga em y 177) até a placa; as pontas passam do topo
-#: da ``PLACA`` (y 255) em 20 px, a folga do parallax
+#: a placa de madeira que ficava pendurada na varanda de cima (saiu em 2026-12-03) e as correntes dela, que
+#: tocavam a viga em y 177: só para os temas que ainda trazem essas peças (``santuario_pecas.APOSENTADAS``)
+PLACA_ANTIGA = (1022, 255, 475, 85)
 CORRENTES = ((1064, 177, 161, 99), (1226, 177, 262, 99))
 
 #: o gancho de cada lanterna: onde a haste encontra o teto ou o suporte. As de cima pelo alfa (a viga), as

@@ -1,13 +1,10 @@
-"""M1 do santuário: recorta a frente do andar de cima e gera a prévia dos pontos.
+"""M1 do santuário: a prévia dos pontos sobre as camadas de ``hud/images/santuario``.
 
-    .venv/bin/python hud/tools/santuario_medir.py [--camadas DIR] [--previa saida.png]
+    .venv/bin/python hud/tools/santuario_medir.py --previa saida.png
 
-- ``--camadas``: pasta com ``1-ceu.png``, ``2-ambiente.png``, ``3-molduras.png`` (QHD RGBA). Padrão: a pasta
-  de origem em ``~/Documentos/condessa-pet/pixel-art/fonte/santuario/camadas``.
-- Grava ``hud/images/santuario/frente-cima.png``: o recorte do ambiente com o guarda-corpo e a viga do andar
-  de cima (``santuario_pontos.FRENTE_CIMA_*``), desenhado **por cima** de quem está lá em cima.
-- ``--previa``: composição com a Condessa (quadro idle 7 da folha oficial, k = 1) e a gata em cada ponto de
-  ``santuario_pontos``, a frente de cima por cima de quem está no andar de cima, e as medidas marcadas.
+Composição com a Condessa (quadro idle 7 da folha oficial, k = 1) e a gata em cada ponto de
+``santuario_pontos``, a frente de cima (``frente-cima.png``, feita por ``santuario_recortes.py``) por cima de
+quem está no andar de cima, e as medidas marcadas.
 """
 
 from __future__ import annotations
@@ -24,7 +21,6 @@ sys.path.insert(0, str(RAIZ / "hud"))
 
 from wired import santuario_pontos as sp  # noqa: E402
 
-ORIGEM = Path.home() / "Documentos/condessa-pet/pixel-art/fonte/santuario/camadas"
 SAIDA = RAIZ / "hud/images/santuario"
 CONDESSA = RAIZ / "hud/images/condessa"
 
@@ -42,17 +38,12 @@ def _colar(base: Image.Image, img: Image.Image, x: float, piso: float) -> None:
     base.alpha_composite(img, (int(round(x - cx)), int(round(piso - b[3]))))
 
 
-def frente_cima(ambiente: Image.Image) -> Image.Image:
-    x, y = sp.FRENTE_CIMA_XY
-    w, h = sp.FRENTE_CIMA_TAM
-    return ambiente.crop((x, y, x + w, y + h))
-
-
-def previa(camadas: Path, saida: Path) -> None:
-    ceu = Image.open(camadas / "1-ceu.png").convert("RGBA")
-    amb = Image.open(camadas / "2-ambiente.png").convert("RGBA")
-    mold = Image.open(camadas / "3-molduras.png").convert("RGBA")
+def previa(saida: Path) -> None:
+    ceu = Image.open(SAIDA / "ceu.webp").convert("RGBA")
+    amb = Image.open(SAIDA / "ambiente.webp").convert("RGBA")
+    mold = Image.open(SAIDA / "molduras.webp").convert("RGBA")
     tela = Image.alpha_composite(ceu, amb)
+    frente = Image.open(SAIDA / "frente-cima.png").convert("RGBA")
     condessa = _quadro(CONDESSA / "condessa-sheet.png", "idle", 7)
     gata = _quadro(CONDESSA / "gato/gato-sheet.png", "gato-sentado", 0)
     for piso_nome in ("cima", "baixo"):  # cima primeiro: a frente de cima vai por cima só deles
@@ -63,7 +54,7 @@ def previa(camadas: Path, saida: Path) -> None:
             if piso == piso_nome and nome in ("casa", "varanda"):
                 _colar(tela, gata, x, sp.PISOS[piso])
         if piso_nome == "cima":
-            tela.alpha_composite(frente_cima(amb), sp.FRENTE_CIMA_XY)
+            tela.alpha_composite(frente, sp.FRENTE_PADRAO_XY)
     tela = Image.alpha_composite(tela, mold)
     d = ImageDraw.Draw(tela)
     for nome, y in sp.PISOS.items():
@@ -77,7 +68,7 @@ def previa(camadas: Path, saida: Path) -> None:
     (a, b), (c, e) = sp.ESCADA_TRILHOS
     d.rectangle([a, sp.ESCADA_TOPO, e, sp.ESCADA_PE], outline=(255, 0, 255), width=2)
     d.line([(sp.BORDA_ESQ, 150), (sp.BORDA_ESQ, 1020)], fill=(255, 80, 80), width=2)
-    for r, cor in ((sp.PLACA, (255, 160, 0)), (sp.QUIOSQUE, (0, 255, 120)), (sp.BALAO_AREA, (120, 120, 255))):
+    for r, cor in ((sp.QUIOSQUE, (0, 255, 120)), (sp.BALAO_AREA, (120, 120, 255))):
         x, y, w, h = r
         d.rectangle([x, y, x + w, y + h], outline=cor, width=2)
     tela.convert("RGB").save(saida)
@@ -86,18 +77,8 @@ def previa(camadas: Path, saida: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--camadas", type=Path, default=ORIGEM)
-    ap.add_argument("--previa", type=Path)
-    a = ap.parse_args()
-    amb = Image.open(a.camadas / "2-ambiente.png").convert("RGBA")
-    if amb.size != sp.QHD:
-        print("camadas fora de QHD:", amb.size, file=sys.stderr)
-        return 1
-    SAIDA.mkdir(parents=True, exist_ok=True)
-    frente_cima(amb).save(SAIDA / "frente-cima.png", optimize=True)
-    print("frente:", SAIDA / "frente-cima.png")
-    if a.previa:
-        previa(a.camadas, a.previa)
+    ap.add_argument("--previa", type=Path, required=True)
+    previa(ap.parse_args().previa)
     return 0
 
 

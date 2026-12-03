@@ -8,7 +8,7 @@ são os mesmos. Nada aqui é arte: tudo é desenhado por código, menos o gato d
 - **a — a joia** (``Joia``): blocos com as cores do tema que saiu voltam em espiral para a mão dela, viram
   uma joia e estouram no gato do logo, atrás dela, que se desmancha em pontos. Ela pisca com a mão erguida.
 - **b — o despertar** (``Despertar``): a varredura deixa as lanternas apagadas; uma onda volta da borda até
-  ela e o que ela toca acorda: lanternas, plantas, estandarte e placa. Quando a onda chega, ela comemora.
+  ela e o que ela toca acorda: lanternas, plantas e estandarte. Quando a onda chega, ela comemora.
 - **c — o final do tema** (``DoTema``): ela ergue os braços e solta o que é do tema (``POR_TEMA``): neon que
   liga falhando, pétalas, folhas ou morcegos; gatinhos no tema sem final próprio.
 
@@ -95,9 +95,6 @@ class Final:
 
     def frente(self, p: QPainter, dev: QRect) -> None:
         pass
-
-    def placa_dy(self) -> int:
-        return 0
 
     def dorme(self, i: int) -> bool:
         """A lanterna ``i`` ainda está apagada?"""
@@ -293,7 +290,6 @@ class Joia(Final):
 #: o pano inteiro do estandarte, com a franja da direita e a ponta (a ``ESTANDARTE_CAIXA`` é menor)
 PANO = ((1590, 186, 128, 204), (1718, 258, 14, 132))
 BALANCO = (0, 7, 10, 4, -5, -8, -3, 4, 5, 2, -2, -2, 0)
-QUIQUE = (0, -8, -14, -10, 0, 9, 6, 0, -5, -2, 2, 0)
 DESENROLA = (1.0, 0.7, 0.35, 0.12, 0.12, 0.3, 0.6, 0.95, 0.86, 1.0, 0.95, 1.0)
 
 
@@ -323,8 +319,6 @@ class Despertar(Final):
         self.plantas = [(v["folhas"], v["pe"], self._toca(*v["pe"])) for v in sp.VASOS.values()]
         x, y, w, h = sp.ESTANDARTE_CAIXA
         self.pano = self._toca(x + w / 2, y + h / 2)
-        x, y, w, h = sp.PLACA
-        self.placa = self._toca(x + w / 2, y + h / 2)
         self.aceso: QImage | None = None  # o ambiente com todas
         self.trechos: dict[str, tuple[QImage, QRect]] = {}
         self._acesas: set[str] = set()
@@ -396,10 +390,6 @@ class Despertar(Final):
 
     def sujo(self) -> QRect:
         return self.qhd(690, 150, 1420, 870)
-
-    def placa_dy(self) -> int:
-        i = self.k - self.placa
-        return round(QUIQUE[i] * self.s) if 0 <= i < len(QUIQUE) else 0
 
     def _onda(self, p: QPainter) -> None:
         if not 0 <= self.k <= self.ONDA + 1:
@@ -788,9 +778,6 @@ class JoiaDespertar(Final):
 
     def dorme(self, i: int) -> bool:
         return self.desp.dorme(i)
-
-    def placa_dy(self) -> int:
-        return self.desp.placa_dy()
 
     def fundo(self, p: QPainter, dev: QRect) -> None:
         self.desp.fundo(p, dev)

@@ -6,11 +6,14 @@ Uma caixa que espera uma decisão (``ABERTAS``) sai como ``xfail``: é o que fal
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QImage, QPainter
 from wired import santuario
 from wired import santuario_layout as L
 from wired import santuario_textos as T
@@ -18,6 +21,7 @@ from wired import santuario_textos as T
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud" / "tools"))
 import graficos_medidas as gm  # noqa: E402
 import santuario_check  # noqa: E402
+import santuario_molduras_consertos as consertos  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not santuario.camadas_ok(), reason="sem as camadas do santuário")
 
@@ -40,8 +44,8 @@ def refeita(nome: str) -> bool:
     return all(it.pontos >= 2 for it in L.TEXTOS if it.caixa == nome)
 
 
-#: as caixas que esperam uma decisão do Pedro (D2, o relógio); o resto já cumpre
-ABERTAS = ("relogio",)
+#: as caixas que esperam uma decisão do Pedro: nenhuma (o relógio era a D2, fechada em 2026-12-03)
+ABERTAS: tuple[str, ...] = ()
 
 
 def exige(nome: str) -> None:
@@ -82,6 +86,23 @@ def test_r6_dentro_da_caixa(nome, tam):
     for d in (gm.dados_comuns(), T.dados_extremos(), {"agora": T.dados_exemplo()["agora"]}):
         erros = [e for e in santuario_check.conferir(*tam, d) if f"({nome})" in e or f"fora de {nome}:" in e]
         assert erros == []
+
+
+@pytest.mark.parametrize("agora", [datetime(2026, 12, 26, 23, 59, 58), datetime(2026, 11, 26, 11, 11, 11)])
+def test_r10_relogio_num_enquadramento(agora):
+    """Dia, data, hora e segundos dentro da moldura própria, longe da borda da tela e juntos."""
+    img = QImage(2560, 1440, QImage.Format.Format_ARGB32_Premultiplied)
+    p = QPainter(img)
+    p.scale(4 / 3, 4 / 3)
+    regs = T.desenhar(p, 4 / 3, T.dados_exemplo() | {"agora": agora}, caixas=["relogio"])
+    p.end()
+    x0, y0, x1, y1 = consertos.RELOGIO
+    assert x1 <= 2560 - 20
+    vao = QRect(x0 + 26, y0 + 20, x1 - x0 - 52, y1 - y0 - 38)  # por dentro do contorno da moldura
+    assert len(regs) == 4 and all(vao.contains(r.rect) and r.px >= 26 for r in regs)
+    hora, seg = (next(r for r in regs if r.texto == t) for t in (f"{agora:%H:%M}", f"{agora:%S}"))
+    assert 0 < seg.rect.left() - hora.rect.right() <= 16
+    assert seg.rect.bottom() == hora.rect.bottom()
 
 
 @pytest.mark.parametrize("nome", list(OCUPA))

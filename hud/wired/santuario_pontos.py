@@ -11,7 +11,7 @@ O quarto tem dois andares abertos para a cidade:
 - **piso de cima**: o chão **não aparece**. O guarda-corpo de cima (y 440–540) e a viga de pedra
   (y 540–585) ficam **na frente** dela: lá em cima ela aparece da cintura para cima e entre as grades.
   Quem está no andar de cima é desenhado antes de ``FRENTE_CIMA`` (o recorte do ambiente com o
-  guarda-corpo e a viga, ``images/santuario/frente-cima.png``, colado em ``FRENTE_CIMA_XY``). Os pés
+  guarda-corpo e a viga, ``images/santuario/frente-cima.png``, colado em ``FRENTE_PADRAO_XY``). Os pés
   ficam escondidos atrás da viga, em ``PISO_CIMA``.
 - **escada**: na direita, entre os dois pisos; trilhos em x 1852–1867 e 1957–1975, degraus a cada ~50 px,
   do chão de baixo (y ≈ 986) até a viga (y ≈ 569). Subindo, ela passa por trás da viga (``FRENTE_CIMA``):
@@ -85,8 +85,12 @@ GATA_PONTOS = {
 
 # ---------------------------------------------------------------- recortes e caixas (x, y, w, h)
 
-FRENTE_CIMA_XY = (790, 430)  # canto do recorte ``frente-cima.png`` (x 790–2005, y 430–585)
+FRENTE_CIMA_XY = (790, 430)  # o guarda-corpo e a viga de cima (x 790–2005, y 430–585)
 FRENTE_CIMA_TAM = (1215, 155)
+#: ``frente-cima.png``, o do cenário padrão, é mais alto: pega também as plantas encostadas na grade
+#: (x 790–2005, y 250–585). Nos temas o recorte sai da pilha, na caixa ``FRENTE_CIMA_*``
+FRENTE_PADRAO_XY = (790, 250)
+FRENTE_PADRAO_TAM = (1215, 335)
 GUARDA_CORPO_BAIXO = (790, 861, 1060, 64)  # atrás dela; topo em 861, pé em ~925
 QUIOSQUE = (1630, 800, 115, 184)  # o terminal com o gato (tela no alto)
 #: o braseiro (A3, ``images/santuario/braseiro.png``, sombra incluída): canto e tamanho; pés em ~986
@@ -96,7 +100,6 @@ BRASEIRO_TAM = (126, 96)
 BRASEIRO_CHAMA = (1161, 921)
 #: (C3) a borda da frente da bacia: daqui para baixo o braseiro é pintado de novo por cima da chama
 BRASEIRO_BORDA_Y = 917
-PLACA = (1022, 255, 475, 85)  # placa de madeira pendurada (camada das molduras): o momento dela (I6)
 LANTERNAS_CIMA = ((995, 300), (1545, 300))  # centros (para o SDD de animação)
 ESTANDARTE = (1600, 200, 100, 155)
 ABERTURA_CIMA = (917, 202, 980, 245)  # céu: 917–1897 × 202–447

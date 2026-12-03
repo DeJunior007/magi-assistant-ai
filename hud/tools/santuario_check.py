@@ -33,7 +33,7 @@ from wired import santuario_textos as T  # noqa: E402
 
 TAMANHOS = ((1920, 1080), (2560, 1440), (3840, 2160))
 ZOOM = {"topo": (0, 0, 1672, 110), "esquerda": (0, 125, 520, 480), "baixo": (480, 660, 1440, 941),
-        "direita": (1340, 120, 1672, 600), "placa": (660, 160, 990, 215)}
+        "direita": (1340, 120, 1672, 600)}
 
 
 def _imagem(w: int, h: int) -> QImage:

@@ -1,6 +1,7 @@
 """Santuário em peças (E1 do SDD ``santuario-pecas``): a tabela das peças, os temas e a config. Sem Qt.
 
-- **Peças** (``PECAS``, 27, na ordem de pintura do ambiente; ``PECAS_MOLDURAS``, a placa e o musgo): nome,
+- **Peças** (``PECAS``, 27, na ordem de pintura do ambiente; ``PECAS_MOLDURAS``, a placa e o musgo;
+  ``APOSENTADAS`` não são mais pintadas): nome,
   ordem, plano (``atras``/``frente`` da Condessa, ou ``molduras``), grupo, modo (``travada``/``livre``/
   ``mista``, D3), se é viva (o santuário-vivo a anima fora da pilha), a caixa da base e as âncoras
   funcionais com a tolerância de cada uma (design §4). Os números vêm de ``santuario_pontos`` e de
@@ -242,7 +243,7 @@ def _tabela() -> tuple[Peca, ...]:
                 Ancora(
                     "placa",
                     "linha_y",
-                    (sp.PLACA[1], md.CORRENTES[0][0], md.CORRENTES[-1][0] + md.CORRENTES[-1][2] - 1),
+                    (md.PLACA_ANTIGA[1], md.CORRENTES[0][0], md.CORRENTES[-1][0] + md.CORRENTES[-1][2] - 1),
                 ),
             ),
             partes=md.CORRENTES,
@@ -324,7 +325,8 @@ def _tabela() -> tuple[Peca, ...]:
 
 PECAS: tuple[Peca, ...] = _tabela()
 PECAS_MOLDURAS: tuple[Peca, ...] = (
-    Peca("placa", 1, "molduras", "molduras", "travada", sp.PLACA, (Ancora("placa", "caixa", sp.PLACA),)),
+    Peca("placa", 1, "molduras", "molduras", "travada", md.PLACA_ANTIGA,
+         (Ancora("placa", "caixa", md.PLACA_ANTIGA),)),
     Peca("musgo", 2, "molduras", "molduras", "livre", _uniao(*sp.MUSGO), partes=sp.MUSGO),
 )
 #: peças de tela inteira (2026-12-02): o céu, as molduras e a varanda vazia numa peça só
@@ -341,6 +343,9 @@ PECAS_ACESAS: tuple[Peca, ...] = tuple(
     Peca(f"{p.nome}-acesa", 0, "atras", None, "livre", p.caixa) for p in PECAS if p.grupo == "lanternas")
 #: o que a ``estrutura-inteira`` já traz pintado
 ESTRUTURA_COBRE = ("paredes", "madeira", "piso-baixo", "viga-cima")
+#: (2026-12-03) a placa do momento dela saiu do quarto, e com ela as correntes: um tema ou uma config que
+#: ainda as traga continua valendo, e elas só não são pintadas
+APOSENTADAS = ("placa", "correntes")
 #: sem elas a pilha não fica com buraco (as heras são da D7; a escada lateral fica atrás do card da rádio)
 OPCIONAIS = ("trepadeiras", "escada-lateral")
 #: nome do arquivo na pasta da arte → peça (``estrutura`` e ``molduras`` são nomes de grupo)
@@ -607,13 +612,14 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
 
     pilha: tuple[Arte, ...] | None = None
     quer = cfg.da_camada("cenario") != BASE or any(
-        v != BASE and any(camada_da(p) == "cenario" and p != "braseiro" for p in GRUPOS.get(k, (k,)))
+        v != BASE and any(camada_da(p) == "cenario" and p not in ("braseiro", *APOSENTADAS)
+                          for p in GRUPOS.get(k, (k,)))
         for k, v in cfg.trocas.items())
     if quer:
         est, est_tema = arte(ESTRUTURA)
         itens, faltam = ([est] if est else []), []
         for p in PECAS:
-            if p.elemento:
+            if p.elemento or p.nome in APOSENTADAS:
                 continue
             a, tema = arte(p.nome)
             if est is not None and p.nome in ESTRUTURA_COBRE:  # solta só se vem antes (ou junto) da inteira
@@ -631,7 +637,7 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
         else:
             pilha = tuple(itens)
     molduras = de_tema(MOLDURAS)
-    placa, musgo = de_tema("placa"), de_tema("musgo")
+    musgo = de_tema("musgo")
     if musgo is not None and molduras is None:
         log.warning("musgo do tema sem as molduras dele: ignorado (o antigo apareceria por baixo)")
         musgo = None
@@ -644,7 +650,7 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
     tema = carregar_tema(cfg.da_camada("cenario"), pastas) if pilha is not None else None
     luz = tema.luz if tema is not None else ""
     acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz else ()
-    return Montagem(ceu, pilha, molduras, tuple(a for a in (placa, musgo) if a), de_tema("braseiro"),
+    return Montagem(ceu, pilha, molduras, (musgo,) if musgo is not None else (), de_tema("braseiro"),
                     ceus, luz, acesas)
 
 

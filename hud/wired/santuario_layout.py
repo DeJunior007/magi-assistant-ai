@@ -29,7 +29,7 @@ que está ruim. As medidas (contraste, distância, daltonismo) estão no ``specs
 - ``tx`` valor; ``mu`` rótulo (lavanda, longe do lilás do MELCHIOR); ``ti`` título das caixas.
 - ``pk`` rosa-pastel: segundos, LIVE, progresso, upload (enfeite, nunca estado).
 - ``ok`` estado bom (calmo, a cor dos rótulos); ``alerta`` âmbar e ``perigo`` coral, só para o que está ruim.
-- ``cr`` e ``dr``: valor e rótulo sobre a madeira (placa da Condessa, card da rádio).
+- ``cr`` e ``dr``: valor e rótulo sobre a madeira (card da rádio).
 - ``fundo`` o trilho das barras e ``grade`` as linhas dos gráficos.
 """
 
@@ -139,12 +139,13 @@ _G: list[Grafico] = []
 # relógio
 # ====================================================================
 
-_C += [Caixa("relogio", 1322, 9, 1668, 97)]
+# dentro da moldura própria dele (arte em molduras.webp, 2046..2540 × 15..143; D2, opção A, de 2026-12-03)
+_C += [_cx("relogio", 2080, 36, 2508, 122)]
 _T += [
-    Texto("relogio", 1490, 40, 2, chave="dia_jp", alinha="r"),
-    Texto("relogio", 1490, 67, 1, chave="data", cor="mu", alinha="r"),
-    Texto("relogio", 1500, 54, 6, chave="hora"),
-    Texto("relogio", 1662, 63, 3, chave="segundos", cor="pk", alinha="r"),
+    _t("relogio", 2260, 60, 2, chave="dia_jp", alinha="r"),
+    _t("relogio", 2260, 98, 2, chave="data", cor="mu", alinha="r"),
+    _t("relogio", 2282, 79, 6, chave="hora"),
+    _t("relogio", 2488, 92, 3, chave="segundos", cor="pk", alinha="r"),
 ]
 
 
@@ -291,14 +292,13 @@ RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "
 
 
 # ====================================================================
-# cabeçalho, centro, LEARNING, placa da Condessa, MAGI SYSTEM e LED
+# cabeçalho, centro, LEARNING, MAGI SYSTEM e LED
 # ====================================================================
 
 _C += [
     _cx("cabecalho", 166, 12, 880, 148),
     Caixa("centro", 622, 22, 1043, 86),
     Caixa("learning", 1136, 22, 1312, 82),  # o livro pintado fica em 1095–1130
-    Caixa("placa", 695, 177, 954, 203, madeira=True),
     Caixa("magi", 22, 137, 148, 175),
     Caixa("led", 324, 140, 469, 169),
 ]
@@ -310,9 +310,6 @@ _T += [
     _t("learning", 1754, 62, 2, chave="learning", cor="ti"),
     _t("learning", 1864, 62, 2, "学習", cor="mu"),
     _t("learning", 1754, 100, 2, chave="learning_sub", cor="mu"),
-    _t("placa", 1080, 291, 2, "CONDESSA", cor="pk"),
-    _t("placa", 1184, 291, 2, chave="momento"),
-    _t("placa", 1448, 291, 2, chave="chip", cor="ok", alinha="r", ate=1336),
     _t("magi", 56, 237, 2, "MAGI SYSTEM", cor="ti"),
     _t("led", 522, 239, 2, chave="led_luz", cor="mu"),  # só a bolinha leva a cor do LED: ela pode ser escura
     _t("led", 548, 239, 2, chave="led", cor="mu"),

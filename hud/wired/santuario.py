@@ -27,7 +27,7 @@ liso, e se existir ``papel.png`` + ``papel.json`` (``x, y, w, h`` em ``REF``) em
 
 TEMAS (SDD ``santuario-pecas``, design §12): cada camada pode vir de um tema (``definir_montagem``, uma
 ``santuario_pecas.Montagem``): o ``ceu`` do tema, a pilha de peças no lugar do ``ambiente.webp`` e as molduras
-com a placa e o musgo. O que for ``None`` é o ``.webp`` de hoje. Com uma pilha, o recorte da frente de cima
+com o musgo. O que for ``None`` é o ``.webp`` de hoje. Com uma pilha, o recorte da frente de cima
 sai
 dela (``frentes``). A troca com a tela aberta é animada (``santuario_troca``): enquanto ela corre,
 ``_EM_TROCA`` tem as camadas em obras. Se o tema traz a luz (três céus, peças apagadas), a ``hora`` entra na
@@ -186,7 +186,7 @@ def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
     out = QImage(*REF, argb)
     out.fill(Qt.GlobalColor.transparent)
     q = QPainter(out)
-    if artes[0] is None:  # a placa do tema por cima das molduras de hoje
+    if artes[0] is None:  # o enfeite do tema por cima das molduras de hoje
         q.drawImage(0, 0, QImage(str(caminhos()[nome])).convertToFormat(argb))
     for a, img in imgs:
         q.drawImage(a.caixa[0], a.caixa[1], img)
@@ -323,7 +323,6 @@ def _com_papel(base: QImage, papel: tuple[QImage, QRect]) -> QImage:
     alvo = QRectF(rect.x() * k, rect.y() * k, rect.width() * k, rect.height() * k)
     q = QPainter(out)
     q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, k != 1)
-    q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
     q.drawImage(alvo, img, QRectF(img.rect()))
     q.end()
     return out

@@ -348,6 +348,8 @@ def test_partes_ouvindo_acorda_e_fica_atenta(tmp_path):
     for k in range(240):
         m.tick(1.0 + k / 60)
         m._gaze_at = 0.0  # mesmo "vencido", o olhar aleatório não sai ouvindo
+        if k > 30:
+            m._blink_at = 1e9  # o piscar seguinte é sorteado e às vezes caía bem no instante conferido
     assert m._gaze is None and m._reacting(5.0) is None
     assert m.eyes_id(5.0) == "B1"  # olhar fixo no centro
     assert abs(m._head[0]) < 0.5 and m._head[1] == pytest.approx(LISTEN_LEAN, abs=0.5)  # para a frente

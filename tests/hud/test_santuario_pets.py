@@ -1,5 +1,5 @@
-"""C5 do santuário: a gata e o Pikachu saem e entram pela esquerda (D9), o balão acompanha a cabeça (I5) e a
-placa mostra o momento (I6). O Pikachu usa uma folha sintética (a arte dele é de terceiros, fora do repo)."""
+"""C5 do santuário: a gata e o Pikachu saem e entram pela esquerda (D9) e o balão acompanha a cabeça (I5). O
+Pikachu usa uma folha sintética (a arte dele é de terceiros, fora do repo)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from wired import condessa_pontos as cp
 from wired import geometria as geo_mod
 from wired import palco, pikachu
 from wired.emulador import Emulacao
-from wired.placa_momento import MOMENTO_PLACA, dados_placa, momento_placa
 
 SANT = geo_mod.SANTUARIO
 QHD = 2560 / 1920
@@ -249,26 +248,3 @@ def test_ator_balao_na_varanda_vai_para_o_lado_e_fica_parado_na_escada():
             ultimo = r
     assert vistos == {ultimo}
     assert a.balao_rect != ultimo  # em cima, de novo com a cabeça
-
-
-# ---------------------------------------------------------------- a placa (I6)
-
-
-@pytest.mark.parametrize(("estado", "momento", "texto"), [
-    ("speaking", "jogando", "FALANDO"), ("thinking", None, "PENSANDO"), ("listening", "a_toa", "OUVINDO"),
-    ("dormindo", "jogando", "DORMINDO"), ("sleeping", "jogando", "PILOTANDO"), ("happy", "tedio", "TÉDIO"),
-    (None, "a_toa", "À TOA"), ("sleeping", None, ""), (None, "coisa_nova", "COISA NOVA")])
-def test_momento_placa(estado, momento, texto):
-    assert momento_placa(estado, momento) == texto
-
-
-def test_placa_igual_ao_medidor_e_dados_do_snapshot():
-    from wired import main_screen as ms
-
-    for m, nome in ms.MOMENTO_NOME.items():
-        assert MOMENTO_PLACA[m] == nome.upper()
-    snap = ms.Snapshot(magui_state="sleeping", momento="jogando")
-    assert dados_placa(snap) == {"momento": "PILOTANDO"}
-    assert dados_placa(snap, condessa="dormindo") == {"momento": "DORMINDO"}
-    snap.chip = "speaking"
-    assert dados_placa(snap, condessa="dormindo") == {"momento": "FALANDO"}

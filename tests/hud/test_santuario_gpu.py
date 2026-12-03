@@ -386,9 +386,8 @@ def test_entra_com_mistura_e_cola_so_no_quarto():
     assert ks[-1] == 1.0 and max(b - a for a, b in zip(ks, ks[1:], strict=False)) < 0.25  # nada seco
     assert "pbo" in t.falso.lidas
     assert img.pixelColor(1200, 700) == COR  # o quarto
-    assert (
-        img.pixelColor(400, 1200) != COR and img.pixelColor(1250, 290) != COR
-    )  # o painel e a placa, por cima
+    assert img.pixelColor(400, 1200) != COR  # o painel, por cima
+    assert img.pixelColor(1250, 290) == COR  # onde ficava a placa: o quarto
     inteira = _pintar(t, mono=1.0)
     assert inteira.pixelColor(1200, 700) == COR and inteira.pixelColor(2300, 1300) != COR
 

@@ -415,7 +415,7 @@ def _santuario() -> Geometria:
     pk = {n: ponto(v) for n, v in PIKACHU_SANTUARIO.items()}
     (xb, pb), gb = BRASEIRO_SANTUARIO
     pontos["braseiro"], gata["braseiro"] = ponto((xb, pb)), ponto(gb)
-    fx, fy = sp.FRENTE_CIMA_XY
+    fx, fy = sp.FRENTE_PADRAO_XY
     esq = b(BORDA_PETS_X)
     return Geometria(
         nome="santuario",

@@ -29,7 +29,6 @@ from . import santuario_layout as L
 
 NA = ms.NA
 MIOLO = "#1a1245"  # o azul-noite do miolo das molduras: o anel do ponto de agora
-CHIP_CEDE = 13  # (placa) com o momento mais comprido que "· PEDRO SUMIU", o chip dá o lugar a ele
 VS15 = "︎"  # seletor de texto: o ⚡ sai da MAGI Pixel, não da fonte de emoji
 
 ROT_FPS = {"fps_min": "MÍN", "fps_avg": "MÉD", "fps_max": "MÁX"}
@@ -103,16 +102,6 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         return f"{agora.second:02d}", None
     if nome == "live":
         return f"◆ LIVE {agora:%H:%M}", None
-    if nome == "momento":
-        if "placa" in dados:  # a tela passa o texto da placa (``placa_momento.dados_placa``, I6)
-            return (f"· {dados['placa']}" if dados["placa"] else ""), None
-        m = ms.momento_nome(snap.momento)
-        return (f"· {m}" if m else ""), None
-    if nome == "chip":
-        if len(valor("momento", snap, dados, agora)[0]) > CHIP_CEDE:
-            return "", None
-        lbl, _, lit = ms.chip_label(snap)
-        return lbl.partition(" · ")[0], "pk" if lit else "ok"
     if nome == "led_luz":
         return "●", snap.led_rgb if ms.led_lit(snap) else None
     if nome == "led":

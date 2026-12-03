@@ -233,7 +233,7 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
     assert SANT.arte.arte_base(2560, 1440) == (1920.0, 1080.0)
     fr = SANT.frentes["cima"]
     assert set(SANT.frentes) == {"cima"} and fr.imagem == "santuario/frente-cima.png"
-    assert (fr.x, fr.y) == (sp.base(sp.FRENTE_CIMA_XY[0]), sp.base(sp.FRENTE_CIMA_XY[1]))
+    assert (fr.x, fr.y) == (sp.base(sp.FRENTE_PADRAO_XY[0]), sp.base(sp.FRENTE_PADRAO_XY[1]))
 
 
 def test_santuario_rotinas_vao_aos_pontos():
@@ -314,9 +314,10 @@ def test_frente_no_dispositivo_casa_com_a_camada():
 
     fr = SANT.frentes["cima"]
     img, r = cp.frente_no_dispositivo(fr, 4 / 3)  # QHD: 1:1
-    assert r == QRect(*sp.FRENTE_CIMA_XY, *sp.FRENTE_CIMA_TAM) and img.size().toTuple() == sp.FRENTE_CIMA_TAM
+    assert r == QRect(*sp.FRENTE_PADRAO_XY, *sp.FRENTE_PADRAO_TAM)
+    assert img.size().toTuple() == sp.FRENTE_PADRAO_TAM
     img2, r2 = cp.frente_no_dispositivo(fr, 1.0)  # 1920: reamostrada na tela inteira, só o pedaço dela
-    assert r2.contains(QRect(593, 323, 910, 115)) and r2.width() <= 913
+    assert r2.contains(QRect(593, 188, 910, 250)) and r2.width() <= 913
 
 
 def test_gata_pinta_a_frente_do_piso_dela():

@@ -45,7 +45,7 @@ OPACO = 230  # alfa a partir do qual a moldura esconde (os vidros escuros dos pa
 
 #: janelas de busca (x0, y0, x1, y1) em px QHD, uma por peça
 JANELAS_LANTERNA = {
-    "cima-esq": (960, 270, 1021, 360),  # a placa começa em x 1022
+    "cima-esq": (960, 270, 1021, 360),
     "cima-dir": (1510, 270, 1580, 360),
     "poste-esq": (800, 670, 860, 750),
     "poste-meio": (1480, 670, 1540, 750),

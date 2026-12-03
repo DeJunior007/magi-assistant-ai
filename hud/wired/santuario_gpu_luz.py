@@ -562,7 +562,7 @@ class LuzGpu:
     # ------------------------------------------------------------ na tela
 
     def regioes(self) -> list[QRect]:
-        """O que repintar a cada quadro: o quarto, menos o que as molduras tampam nos lados e a placa."""
+        """O que repintar a cada quadro: o quarto, menos o que as molduras tampam nos lados."""
         mold = santuario.no_dispositivo("molduras", TAMANHO)
         chave = None if mold is None else mold.cacheKey()
         if chave != self._visivel[0]:
@@ -610,26 +610,18 @@ class _SemFrente:
 
 
 def _descoberto(opaco: np.ndarray, textos: list[QRect]) -> list[QRect]:
-    """Os retângulos de ``RECT`` que as molduras não tampam: corta os lados, abre um buraco na placa e
-    separa a tira da direita, para quase nunca tocar numa caixa de texto (redesenhar texto é o que
+    """Os retângulos de ``RECT`` que as molduras não tampam: corta os lados e separa a tira
+    da direita, para quase nunca tocar numa caixa de texto (redesenhar texto é o que
     mais custa na CPU)."""
     xs, ys = np.nonzero(~opaco.all(0))[0], np.nonzero(~opaco.all(1))[0]
     if not len(xs):
         return []
     x0, x1, y0, y1 = int(xs[0]), int(xs[-1]) + 1, int(ys[0]), int(ys[-1]) + 1
-    px, py, pw, ph = sp.PLACA
-    bx0, by0, bx1, by1 = px - RECT.x(), py - RECT.y(), px - RECT.x() + pw, py - RECT.y() + ph
-    meio = (bx0 + bx1) // 2
     direita = [
         t.x() - RECT.x() for t in textos if t.intersected(RECT).height() > 20
     ]  # o relógio só encosta em 1 px
-    corte = min([x for x in direita if x > bx1] + [x1])
-    while bx1 - bx0 > 40 and by1 - by0 > 20 and not opaco[by0:by1, bx0:bx1].all():
-        bx0, by0, bx1, by1 = bx0 + 2, by0 + 2, bx1 - 2, by1 - 2
-    if opaco[by0:by1, bx0:bx1].all() and x0 <= bx0 < meio < bx1 <= corte and y0 <= by0 < by1 <= y1:
-        partes = [(x0, y0, corte, by0), (x0, by0, bx0, by1), (bx1, by0, corte, by1), (x0, by1, corte, y1)]
-    else:
-        partes = [(x0, y0, corte, y1)]
+    corte = min([x for x in direita if x > (x0 + x1) // 2] + [x1])
+    partes = [(x0, y0, corte, y1)]
     tira = np.nonzero(~opaco[:, corte:x1].all(1))[
         0
     ]  # à direita do corte, só as faixas abertas entre os cards

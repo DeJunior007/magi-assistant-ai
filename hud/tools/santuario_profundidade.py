@@ -9,8 +9,8 @@ Lê ``ambiente.webp`` e grava em ``PASTA`` (px QHD, no recorte ``TEX``):
 - ``mapa-atras.png`` (RGB): a cor do que está atrás, só numa faixa de ``FAIXA`` px em volta das silhuetas. É o
   que aparece quando a câmera anda, no lugar do buraco.
 
-A silhueta vem dos pixels, não de caixas: o alfa, a cor (o resto de céu azul colado no ambiente vira céu
-de verdade) e, entre duas peças pintadas, um contorno aproximado à mão refinado por cor e distância.
+A silhueta vem dos pixels, não de caixas: o alfa do ambiente (``santuario_recortes.py``) e, entre duas
+peças pintadas, um contorno aproximado à mão refinado por cor e distância.
 Precisa do scipy; quem lê os PNG não precisa.
 """
 
@@ -25,9 +25,11 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
 HUD = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HUD))
+sys.path[:0] = [str(HUD), str(HUD / "tools")]
 
-from wired import santuario, santuario_pontos as sp  # noqa: E402, I001
+import santuario_recortes as recortes  # noqa: E402
+from wired import santuario  # noqa: E402
+from wired import santuario_pontos as sp  # noqa: E402
 
 REC = (690, 150, 1420, 870)  # o quarto visível (px QHD)
 MARGEM = 48  # o que a câmera pode descobrir em volta
@@ -207,68 +209,17 @@ def refinar(m: np.ndarray, rgb: np.ndarray, folga: int, valido: np.ndarray) -> n
     return out & valido
 
 
-def ceu_colado(rgb: np.ndarray) -> np.ndarray:
-    """O azul do céu que ficou preso no ambiente (no estandarte, entre correntes, nos vãos da grade)."""
-    r, g, b = (rgb[..., i].astype(int) for i in range(3))
-    claro = (b >= 104) & (g >= 20) & (b - r >= 34) & (r - g <= 52)  # nos vãos das grades e ao lado da lua
-    azul = claro & (r - g <= 16) & (b - r >= 50)
-    ys, xs = np.mgrid[: rgb.shape[0], : rgb.shape[1]]
-    xs, ys = xs + TEX[0], ys + TEX[1]
-    cima = (xs > 800) & (xs < 1966) & (ys > 173) & (ys < 547)
-    baixo = (xs > 888) & (xs < 1838) & (ys > 650) & (ys < 866)
-    baixo &= ~((xs > 1605) & (xs < 1738) & (ys > 750))  # a tela do quiosque também é azul
-    baixo &= ~((ys > 830) & (((xs > 1482) & (xs < 1533)) | (xs < 862)))  # a cinta de metal dos postes
-    vaos = (xs > 925) & (xs < 1775) & (ys > 876) & (ys < 917) & ~((xs > 1634) & (xs < 1722))
-    grade = (ys > 468) & (ys < 547) & cima
-    lua = np.zeros_like(claro)  # sobras lilás (o céu claro em volta da lua): x0, y0, x1, y1
-    for a, c, e, f in (
-        (1546, 262, 1592, 378),
-        (1000, 290, 1030, 376),
-        (1584, 322, 1604, 358),
-        (1655, 390, 1702, 448),
-        (1740, 746, 1764, 764),
-    ):
-        lua |= (xs > a) & (ys > c) & (xs < e) & (ys < f)
-    cima &= ~((xs > 1537) & (xs < 1551) & (ys > 205) & (ys < 262))  # o arame da lanterna, pintado de azul
-    poste = (xs > 1528) & (xs < 1546) & (ys > 660) & (ys < 866)
-    m = azul & (cima | baixo | vaos) | claro & (grade | lua | poste | vaos)
-    m = ndi.binary_closing(m, iterations=2) & (cima | baixo) & (b > 70) & (b - r > 22) | m
-    # os vãos da grade de baixo são retângulos: as janelinhas pintadas neles entram junto
-    v = ndi.binary_closing(m & vaos, np.ones((9, 9))) & vaos
-    m |= ndi.binary_opening(ndi.binary_fill_holes(v), np.ones((7, 5))) & ~(
-        (r > 55) & (r > b * 0.62) & (g < 30)
-    )
-    # o fio azul que sobra na borda dos vãos
-    m |= ndi.binary_dilation(m & (grade | vaos), iterations=3) & (b - r > 30) & (b > 60) & (grade | vaos)
-    m |= (
-        (xs > 1778)
-        & (xs < 1826)
-        & (ys > 752)
-        & (ys < 806)
-        & (b > 66)
-        & (b - r > 26)
-        & (b - g > 22)
-        & (r < 80)
-    )  # folhas
-    rot, n = ndi.label(m)
-    tam = ndi.sum_labels(m, rot, np.arange(n + 1))
-    return tam[rot] * m >= 14
-
-
 def gerar() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     x0, y0, w, h = TEX
     amb = np.array(Image.open(santuario.AMBIENTE_PATH).convert("RGBA"))[y0 : y0 + h, x0 : x0 + w]
-    rgb, opaco = amb[..., :3].astype(np.float32), amb[..., 3] >= 128
+    rgb, cheio = amb[..., :3].astype(np.float32), amb[..., 3] >= 128
     ys, xs = np.mgrid[:h, :w]
     xs, ys = xs + x0, ys + y0
-    cheio = opaco & ~ceu_colado(amb[..., :3])
-    # sobras soltas de 1 a 3 px viram céu
-    rot, n = ndi.label(cheio, np.ones((3, 3)))
-    cheio &= ndi.sum_labels(cheio, rot, np.arange(n + 1))[rot] >= np.where((ys > 656) & (ys < 862), 90, 40)
 
     d = np.full((h, w), 25 / NIVEIS, np.float32)  # o andar de cima
     d[ys < 174] = FRENTE  # a viga do teto
     d[(ys >= 448) & (ys < 615)] = FRENTE  # o guarda-corpo e a viga de cima
+    d[recortes.plantas((h, w), (x0, y0))] = FRENTE  # as plantas apoiadas no guarda-corpo tampam junto com ele
     # atrás da grade de cima: os vasos e o canto (o que não é trave)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     vao = (ys >= 470) & (ys < 545) & (((xs > 782) & (xs < 915)) | ((xs > 1575) & (xs < 1985)))
@@ -316,7 +267,7 @@ def gerar() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     d[esc], material[esc] = degrau(piso(984)), 0
     pecas.append(esc)
     # migalhas do fundo presas na silhueta de uma peça (quiosque, cabo, vaso): vão com ela
-    longe = cheio & (np.abs(d - FUNDO) < 0.001) & (ys > 656) & (ys < 925) & (xs > 1560) & (xs < 1842)
+    longe = cheio & (np.abs(d - FUNDO) < 0.001) & (ys > 745) & (ys < 925) & (xs > 1560) & (xs < 1842)
     longe &= (ys < 858) | (ys > 872) & (xs > 1722)
     rot, n = ndi.label(longe)
     migalha = longe & (ndi.sum_labels(longe, rot, np.arange(n + 1))[rot] < 260)

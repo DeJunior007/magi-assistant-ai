@@ -270,6 +270,8 @@ def conferir_conjunto(nome: str, raizes: list[Path], prontas: dict, res: dict) -
     mold = _alfa_de(pc.PASTA_IMAGENS / "molduras.webp")
     if m.pilha is not None:
         zona = ndimage.binary_dilation(mold < 230, iterations=12)
+        for x, y, w, h in pc.POR_NOME["correntes"].partes:  # saíram do ambiente de hoje: com ou sem, vale
+            zona[y : y + h, x : x + w] = False
         erros = comparar_alfa(alfa_da_pilha(m), _alfa_de(pc.PASTA_IMAGENS / "ambiente.webp"), zona)
         for n in prontas if erros else ():
             if pc.camada_da(n) == "cenario":

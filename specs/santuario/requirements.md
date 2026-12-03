@@ -70,7 +70,8 @@ e a Condessa morando nos **dois andares**, subindo e descendo pela **escada** qu
 - **I5 — Balão acompanha a Condessa.** O balão de fala sai do lugar fixo e fica acima da cabeça dela,
   dentro das aberturas, preso às bordas da área livre (nunca por cima dos painéis).
 - **I6 — Placa de madeira do andar de cima.** A placa vazia pendurada no teto de cima mostra, em MAGI
-  Pixel, o momento dela ("PILOTANDO", "DORMINDO", "OUVINDO"…), que hoje fica no cabeçalho do balão.
+  Pixel, o momento dela ("PILOTANDO", "DORMINDO", "OUVINDO"…), que hoje fica no cabeçalho do balão. **Saiu em 2026-12-03** (decisão do Pedro): a placa e as
+  correntes dela não existem mais no quarto; o momento vai dentro do balão.
 - **I7 — Cenário vivo remedido.** Lanternas (6: 2 em cima, 3 embaixo, 1 na parede direita) com a chama
   tremendo e halo; a tela do terminal com o gato piscando e o terminal digitando quando ela usa;
   estandarte e plantas no vento; pétalas da árvore rosa do canto de cima à esquerda; vagalumes à noite.
