@@ -25,9 +25,10 @@ from santuario_troca_check import QHD, _pil  # (também põe os caminhos e o amb
 NOMES = {
     "a": ["a"],
     "b": ["b"],
+    "ab": ["ab"],
     "c": ["c:neon", "c:petalas", "c:folhas", "c:morcegos", "c:gatinhos"],
 }
-NUMERO = {"a": 5, "b": 6, "c": 7}
+NUMERO = {"a": 5, "b": 6, "c": 7, "ab": 8}
 ROTULO = {
     "c:neon": "futurista: neon",
     "c:petalas": "templo: pétalas",

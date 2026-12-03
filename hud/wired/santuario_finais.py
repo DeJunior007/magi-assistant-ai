@@ -737,13 +737,77 @@ class DoTema(Final):
             self._voo(p, True)
 
 
-FINAIS = {"a": Joia, "b": Despertar, "c": DoTema}
+# ---------------------------------------------------------------- ab: a joia e o despertar juntos
+
+
+class JoiaDespertar(Final):
+    """O pedido do Pedro (2026-12-02): a onda do ``b`` volta acordando o quarto e traz os blocos do ``a``, que
+    viram a joia em cima dela. Ela dá um pulinho, a joia estoura no gato do logo e ela acaba na pose do ``b``.
+    """
+
+    passos = 46
+    pose, pose_em = "pulinho", 3
+    ERGUE = DoTema.ERGUE
+    DEPOIS = "happy"
+
+    def __init__(self, troca, ator, escala) -> None:
+        super().__init__(troca, ator, escala)
+        self.joia, self.desp = Joia(troca, ator, escala), Despertar(troca, ator, escala)
+        self.joia.pose = self.desp.pose = None  # a pose é daqui
+        self.joia.passos = self.passos
+        self.joia.mao = lambda: self.ponto(PUNHOS)
+        self._estoura(self.desp.ONDA)
+        self._ergueu = False
+
+    def _estoura(self, k: int) -> None:
+        self.joia.ESTOURA, self.joia.DESMANCHA = k, k + Joia.DESMANCHA - Joia.ESTOURA
+
+    def carregar(self) -> None:
+        self.desp.carregar()
+
+    def comecar(self) -> None:
+        self.joia.comecar()
+        self.joia.blocos = [  # o bloco sai quando a onda passa por ele
+            (x, y, self.desp._toca(x / self.s, y / self.s) * 0.35, cor) for x, y, _, cor in self.joia.blocos
+        ]
+
+    def avancar(self, k: int) -> list[QRect] | None:
+        super().avancar(k)
+        self.joia.avancar(k)
+        pl = getattr(self.ator, "player", None)
+        if not self._ergueu and self._pediu and pl is not None and pl.tag == self.pose:
+            self._ergueu = True
+            if k < self.joia.ESTOURA:  # com os braços em cima; depois do estouro, não mexe
+                self._estoura(max(self.desp.ONDA, k + self.ERGUE))
+            pl.pedir(self.DEPOIS)  # sem pressa: o pulinho acaba inteiro
+        return self.desp.avancar(k)
+
+    def terminar(self) -> None:
+        self.desp.terminar()
+
+    def dorme(self, i: int) -> bool:
+        return self.desp.dorme(i)
+
+    def placa_dy(self) -> int:
+        return self.desp.placa_dy()
+
+    def fundo(self, p: QPainter, dev: QRect) -> None:
+        self.desp.fundo(p, dev)
+        self.joia.fundo(p, dev)
+
+    def frente(self, p: QPainter, dev: QRect) -> None:
+        self.desp.frente(p, dev)
+        if self.k >= 0:
+            self.joia.frente(p, dev)
+
+
+FINAIS = {"a": Joia, "b": Despertar, "c": DoTema, "ab": JoiaDespertar}
 
 
 def criar(nome: str, troca, ator, escala) -> Final:
-    """O final ``nome`` (``a``, ``b``, ``c`` ou ``c:<tipo>``, o tipo do ``DoTema`` à força, para a prévia)."""
+    """O final ``nome``: ``a``, ``b``, ``ab``, ``c`` ou ``c:<tipo>`` (o tipo à força, para a prévia)."""
     base, _, tipo = nome.partition(":")
     return FINAIS[base](troca, ator, escala, tipo) if tipo else FINAIS[base](troca, ator, escala)
 
 
-__all__ = ["FINAIS", "Despertar", "DoTema", "Final", "Joia", "criar"]
+__all__ = ["FINAIS", "Despertar", "DoTema", "Final", "Joia", "JoiaDespertar", "criar"]

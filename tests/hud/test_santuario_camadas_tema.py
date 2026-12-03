@@ -358,7 +358,7 @@ def test_o_final_padrao_e_o_de_hoje(raiz):
     assert t.troca.tcham == ts.santuario_troca.TCHAM
 
 
-@pytest.mark.parametrize("final", ["a", "b", "c", "c:neon", "c:petalas", "c:folhas", "c:morcegos"])
+@pytest.mark.parametrize("final", ["a", "b", "ab", "c", "c:neon", "c:petalas", "c:folhas", "c:morcegos"])
 def test_cada_final_acaba_na_montagem_limpa(raiz, final):
     t = _tela()
     t.final_magia = final
@@ -427,6 +427,25 @@ def test_o_final_do_tema_solta_com_os_bracos_em_cima(comeca, solta):
         if soltou is None and k >= f.solta:
             soltou = k
     assert soltou == f.solta == solta  # e não muda depois de solto
+
+
+@pytest.mark.parametrize(("comeca", "estoura"), [(3, 18), (12, 20), (17, 25), (30, 18), (None, 18)])
+def test_a_joia_do_final_juntado_estoura_com_os_bracos_em_cima_e_acaba_na_pose_do_b(comeca, estoura):
+    from types import SimpleNamespace
+
+    from wired import santuario_finais
+
+    pedidos = []
+    pl = SimpleNamespace(tag="idle", loop_atual="idle", ocupado=lambda: False,
+                         pedir=lambda nome, **k: pedidos.append(nome))
+    tr = SimpleNamespace(tam=QHD, origem=(0.5, 0.6), cfg=None, frentes=None)
+    f = santuario_finais.JoiaDespertar(tr, SimpleNamespace(player=pl), lambda: (1, (0, 0)))
+    for k in range(f.passos):
+        if comeca is not None and k >= comeca:
+            pl.tag = "pulinho"
+        f.avancar(k)
+    assert f.joia.ESTOURA == estoura and f.joia.DESMANCHA == estoura + 7 and f.passos >= estoura + 20
+    assert pedidos == (["pulinho"] if comeca is None else ["pulinho", "happy"])
 
 
 def test_o_final_nao_tira_ela_de_outra_pose(raiz):
