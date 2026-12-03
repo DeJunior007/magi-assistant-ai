@@ -63,14 +63,15 @@ def test_gata_troca_de_andar_pela_esquerda_sem_a_escada():
     # sai andando para a esquerda até a borda e some lá; o andar muda só invisível, na borda
     for (x0, p0, t0), (x1, p1, _t1) in zip(vistos, vistos[1:], strict=False):
         if p0 != p1:
-            assert t0 == "gato:fora" and x0 == BORDA and abs(x1 - BORDA) < 5
+            # (entra até uma volta antes da borda, escondida, para o caminho dar um número inteiro de voltas)
+            assert t0 == "gato:fora" and x0 == BORDA and BORDA - g.marcha.volta * g._k <= x1 < BORDA + 5
         if t0 == "gato:andar":
-            assert x1 <= x0 and p0 == "baixo"
+            assert x1 <= max(x0, BORDA) and p0 == "baixo"
         if t0 == "gato:andar-d":
             assert x1 >= x0 and p0 == "cima"
     # nunca passa pela escada: no andar de baixo não vai além do lugar dela em casa
     assert max(x for x, p, _ in vistos if p == "baixo") <= SANT.gata_pontos["casa"][0]
-    assert min(x for x, _p, _t in vistos) == BORDA
+    assert BORDA - g.marcha.volta * g._k <= min(x for x, _p, _t in vistos) <= BORDA
 
 
 def test_gata_no_mesmo_andar_continua_no_dissolve():

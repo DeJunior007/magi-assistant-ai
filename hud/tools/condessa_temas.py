@@ -5,6 +5,7 @@ Uso::
 
     .venv/bin/python hud/tools/condessa_temas.py [--origem ~/Documentos/condessa-pet/pixel-art/aseprite]
     .venv/bin/python hud/tools/condessa_temas.py --so-comer2   # só o comer novo; as outras folhas não mudam
+    .venv/bin/python hud/tools/condessa_temas.py --so-gato     # só a gata
 
 Lê cada tema exportado do Aseprite (formatos diferentes: json-array do Aseprite na fogueira; ``quadro``/
 ``tags``/``quadros`` com tira horizontal nos outros; folha em grade na gata) e grava, para cada um, um
@@ -774,14 +775,16 @@ def comer2(org: Path, of, oft) -> dict:
 
 
 def gato(org: Path) -> dict:
-    d = json.loads((org / "gato" / "gato.json").read_text(encoding="utf-8"))
+    """A gata. A folha de 8 fases com giro (``gato8.json``, condessa-pets) vale mais que a primeira
+    (``gato.json``); ela traz o ``magi`` que o passeio usa (``avanco`` e ``eixo``)."""
+    nome = "gato8.json" if (org / "gato" / "gato8.json").exists() else "gato.json"
+    d = json.loads((org / "gato" / nome).read_text(encoding="utf-8"))
     im = _rgba(org / "gato" / d["imagem"])
     qs = [im[q["y"]:q["y"] + q["h"], q["x"]:q["x"] + q["w"]].copy() for q in d["quadros"]]
     tags = {k: (v["de"], v["ate"]) for k, v in d["tags"].items()}
     refs = [tuple(q["apoio"]) for q in d["quadros"]]
-    extra = {"origem": "gato/gato-sheet.png + gato.json (a gata Ayanami)", "repousos": d["repousos"],
-             "nota": "o andar (gato-andar*) ainda vai ser refeito: o HUD não usa",
-             "sha256": {n: _sha(org / "gato" / n) for n in ("gato.json", d["imagem"])}}
+    extra = {"origem": f"gato/{d['imagem']} + {nome} (a gata Ayanami)", "repousos": d["repousos"],
+             **d.get("magi", {}), "sha256": {n: _sha(org / "gato" / n) for n in (nome, d["imagem"])}}
     _gravar("gato", qs, [q["ms"] for q in d["quadros"]], refs, tags, extra)
     return {"ref": refs[0]}
 
@@ -885,7 +888,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--origem", type=Path, default=ORIGEM)
     ap.add_argument("--so-comer2", action="store_true", help="só o comer novo; as outras folhas não mudam")
+    ap.add_argument("--so-gato", action="store_true", help="só a gata; as outras folhas não mudam")
     a = ap.parse_args()
+    if a.so_gato:
+        print(f"gato      {gato(a.origem)}")
+        return
     of, oft = _oficial()
     if a.so_comer2:
         print(f"comer2    {comer2(a.origem, of, oft)}")

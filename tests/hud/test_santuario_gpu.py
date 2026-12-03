@@ -14,7 +14,7 @@ import pytest
 from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from wired import condessa_ator as ca
-from wired import geometria, santuario, santuario_luz
+from wired import geometria, pet_vivo, santuario, santuario_luz
 from wired import santuario_gpu as gpu
 from wired import santuario_gpu_horas as horas
 from wired import santuario_gpu_luz as gl
@@ -363,9 +363,9 @@ def test_falha_volta_a_pintura_de_sempre_pixel_a_pixel():
     for x in (t, base):  # o mesmo quadro dela e da gata, sem as pétalas (cada tela sorteia as suas)
         x.palco.elementos = [e for e in x.palco.elementos if type(e).__module__ == "wired.condessa_pontos"]
         x.palco.ator.player.tocar("idle", 0.0, loop=True)
-        next(e for e in x.palco.elementos if type(e).__name__ == "Gata").player.tocar(
-            "gato:sentado", 0.0, loop=True
-        )
+        gata = next(e for e in x.palco.elementos if type(e).__name__ == "Gata")
+        gata.player.tocar("gato:sentado", 0.0, loop=True)
+        gata.vida.e = pet_vivo.QUIETO  # o rabo, as orelhas e a piscada também no mesmo ponto
         x.palco.ator._origem = (0.0, 0.0)
     assert _pintar(t) == _pintar(base)
 

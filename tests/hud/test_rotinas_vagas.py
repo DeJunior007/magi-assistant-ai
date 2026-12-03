@@ -168,11 +168,12 @@ def test_gata_da_licenca_levantando_e_andando_ate_1791(loop):
     _rodar([g], t, 10.0)
     assert (g.x, g.piso) == SANT.gata_pontos["teclado"] and g.estado == "gato:sentado"
     tags = [k for k, _ in itertools.groupby(n for n, _ in vistos)]
-    espera = ["gato:levantar", "gato:partir-d", "gato:andar-d", "gato:chegar-d", "gato:em-pe", "gato:sentar",
-              "gato:sentado"]
+    espera = ["gato:levantar", "gato:virar-d", "gato:em-pe-d", "gato:partir-d", "gato:andar-d", "gato:chegar-d",
+              "gato:em-pe-d", "gato:virar", "gato:em-pe", "gato:sentar", "gato:sentado"]
     i = tags.index("gato:levantar")
     assert [x for x in tags[i:] if x not in ("gato:em-pe-l",)] == espera  # nada de dissolve nem salto
-    assert all(abs(b - a) <= cp.GATA_VEL * DT + 1e-6 for (_, a), (_, b) in itertools.pairwise(vistos))
+    passo = 1.1 * sp.base(max(g.marcha.pesos["andar"]))  # o x anda por quadro
+    assert all(abs(b - a) <= passo for (_, a), (_, b) in itertools.pairwise(vistos))
 
 
 def test_quem_nao_esta_no_caminho_nao_se_mexe():
@@ -235,7 +236,7 @@ def test_gata_voltando_para_casa_da_meia_volta():
         assert t < cp.GATA_VOLTA_S + 60
     assert not lic.pedir("teclado")  # ia parar em 1562
     tags: set[str] = set()
-    t = _rodar([g], t, 0.5, cada=lambda _t: tags.add(g.player.tag))
+    t = _rodar([g], t, 2.0, cada=lambda _t: tags.add(g.player.tag))  # acaba a volta, para e gira
     assert lic.livre("teclado") == (not SANT.conflita("gata", g.x, g.piso, "teclado"))
     ator.ir("teclado")
     _rodar([g], t, 15.0)

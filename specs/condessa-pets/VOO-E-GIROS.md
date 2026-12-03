@@ -3,6 +3,9 @@
 > **Estado:** proposta, para depois da arte. Nada aqui foi implementado e nenhuma prévia foi aprovada. Nasce da reprovação da
 > onda 0 (`ANDAR-2026-12-02.md`, seção 9). Guias, pedidos e montador: `ARTE/fonte/pets-andar/LEIA.md` (fora do repo).
 
+> **2026-12-03, manhã:** o Pedro aprovou as prévias do lobo e da gata (35, 37 a 42). As seções 2, 3 e 5 estão no código para
+> os dois (`pet_vivo.Marcha`; seção 9), com G1 (b), G2 (a) e G4 (a) **provisórias**, sem resposta dele. O corvo (seção 4) não.
+
 ## 1. Por que a P/36 funciona
 
 Medido nas 8 células e no próprio GIF aprovado (px do sprite):
@@ -120,6 +123,24 @@ um rig próprio: perna curta, duas posturas. Cinco folhas, depois do corvo e com
 
 O risco maior é a folha 3: as duas posturas têm alturas muito diferentes. Vale o manequim, com a cabeça oficial colada.
 
+## A vida da folha (2026-12-03)
+
+> **2026-12-03, depois:** só a folha da gata, com a vida, é a que vale. A do lobo será redesenhada: até lá ele fica com a folha de 4
+> quadros e anda pelo passeio de antes. O código da `Marcha` para o lobo já está pronto para a folha nova.
+
+O Pedro achou o corpo travado ao andar: sem rabo, orelha, pelo nem piscada. `pet_vivo.Vida` mexe nisso por código
+sobre os quadros que já existem, só com px inteiros, e não toca nas patas, no x nem no ritmo. Ela só existe se a folha trouxer
+`meta.magi.vida`; sem isso o pet fica como era (`Parado`: respirar e piscar nas poses de 1 quadro).
+
+- `pecas`: `{canal, caixa [x0, y0, x1, y1], linhas (1: as linhas andam na horizontal; 0: as colunas, na vertical), amp (px),
+  de (1: a base parada é a última linha ou coluna), fase}`. Canais: `rabo`, `orelha`, `pelo`, `vento`, `passo` (ombro e anca),
+  `cabeca`, `respiro`, `pendulo`. Rabo com `amp` negativa só levanta (o que está no chão).
+- `quadros`: por quadro, `"peça dx dy,..."` (a caixa anda com a cabeça ou o rabo daquele desenho).
+- `olhos` (opcional): `"dx dy"` (cola a `palpebra`), `"auto"`, `"fechado"` ou `""`.
+- Andando, a onda (8 passos) é presa ao quadro do ciclo; parado, 1 passo a cada 0,4 s. A piscada é de 3 a 6 s; nos pets sem `vida`, segue de 3 a 7 s (`Parado`).
+- O quadro precisa de margem para o que mexe. Folha nova (o corvo, por exemplo) pode trazer a sua; o gerador da do lobo, da gata e
+  do Pikachu fica com a arte, fora do repositório.
+
 ## 7. Decisões para ele (a recomendação vem primeiro)
 
 - **G1. A segunda metade do giro:** (a) desenhos próprios nos dois (2 folhas a mais); (b) os 3/4 virados, já na primeira versão.
@@ -133,3 +154,20 @@ O risco maior é a folha 3: as duas posturas têm alturas muito diferentes. Vale
   real. No giro, no deitar e no voo, o corpo também é manequim.
 - Os tempos, a altura do arco e a velocidade do voo são proposta, sem prévia em cena.
 - Os arquivos do HUD foram lidos, e nada foi rodado com as folhas novas.
+
+## 9. Como ficou no código (lobo e gata)
+
+A folha que traz `<pre>-em-pe`, `-partir`, `-andar`, `-parar` e `-virar`, com `meta.magi.avanco` para o partir, o andar e o parar, anda
+pela `Marcha`. Faltando um deles, vale o passeio da onda 0, sem mudança (o corvo e o Pikachu estão aí).
+
+- **Partir** acaba na fase 8 (já dentro da tag) e o ciclo entra na 1. **Parar** começa na fase 1 e acaba em pé. O x só anda na troca de
+  quadro, também nessas duas tags. O `meta.magi.eixo` é a distância do `ref` ao meio do corpo: o giro e o espelho são em volta dele.
+- **Passos esticados:** o caminho é partir + n voltas + parar, e os passos esticam para acabar no ponto. Quem entra pela borda começa até
+  uma volta antes dela, escondido, e não estica nada; quem sai por ela também não.
+- **Alvo perto:** a menos de uma volta, quem só segue a Condessa fica onde está; a licença vai assim mesmo, com passos curtos.
+- **Sentar e deitar** do lobo são as tags `lb-sentar` e `lb-deitar` (a volta é ao contrário). Quem está sentado levanta antes de partir.
+  Parado, sentado, deitado e dormindo usam o mesmo corpo dos desenhos do meio. Os da gata são `gato-sentar`, `-levantar`, `-deitar` e
+  `-erguer`, com dois desenhos próprios no meio.
+  Do deitado ao sono é a tag `lb-adormecer`, pelo mesmo caminho. O tiro que está em `meta.magi.desenhados` (`lb-uivar`) não leva dissolve.
+- `LARGURAS_SANTUARIO["lobo"]` segue em 30 à esquerda: é a da folha instalada. A folha de 8 fases do lobo pedia 39 (deitado), e o lobo
+  vai ser redesenhado.

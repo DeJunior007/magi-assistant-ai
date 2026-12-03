@@ -47,9 +47,14 @@ from .pet_vivo import (
     Passeio,
     desvio_do_corpo,
     espelhar_no_corpo,
+    fase_do_andar,
     fechar_olhos,
     ler_avanco,
+    ler_desenhados,
+    ler_marcha,
+    ler_vida,
     respirar,
+    tags_da_marcha,
 )
 from .sprites import Folha, Player
 
@@ -77,30 +82,47 @@ PONTE_TIRO = {"pulo": "fora", "faisca": "fora", "uivar": "dentro"}
 VIVOS_MAX = 24  # imagens da respiração e da piscada guardadas
 
 
+#: trocas de pose desenhadas (a tag da folha, se houver, entra no lugar do dissolve; a volta é ela ao
+#: contrário)
+TROCAS = {"sentar": ("em-pe", "sentado"), "deitar": ("sentado", "deitado"),
+          "adormecer": ("deitado", "dormindo")}
+
+
 def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
-           extras: tuple[str, ...] = ("pulo", "faisca")) -> Folha:
+           extras: tuple[str, ...] = ("pulo", "faisca"), marcha=None) -> Folha:
     """A folha montada de um pet de chão: ``<pre>-<pose>`` de cada pose parada e ``<pre>-andar`` viram
     ``<pre>:<pose>``, ``<pre>:andar`` e o espelho ``<pre>:andar-d``, com dissolves curtos entre todas
-    (``<pre>:a>b``); os ``extras`` (um tiro só) entram como ``<pre>:<extra>``."""
+    (``<pre>:a>b``); os ``extras`` (um tiro só) entram como ``<pre>:<extra>``. Com ``marcha`` (``pet_vivo``),
+    nada de dissolve de ou para o andar: entram o partir, o parar e o giro da folha. ``TROCAS``: sentar,
+    deitar e adormecer desenhados. Os tiros em ``meta.magi.desenhados`` não levam dissolve."""
     m = Montador()
     m.add_folha(json_path, "")
     T = m.tag
+    prontos = ler_desenhados(json_path)
     um = {p: T(f"{pre}-{p}")[0] for p in poses}
     for p in poses:
         m.add_tag(f"{pre}:{p}", T(f"{pre}-{p}"))
-    andar = T(f"{pre}-andar")
-    m.add_tag(f"{pre}:andar", andar)
-    desvio = desvio_do_corpo(andar)  # o espelho gira no meio do corpo, e não no rosto (onda 0 do andar)
-    m.add_tag(f"{pre}:andar-d", [espelhar_no_corpo(q, desvio) for q in andar])
-    um["andar"], um["andar-d"] = andar[0], espelhar_no_corpo(andar[0], desvio)
+    if marcha is not None:
+        tags_da_marcha(m, pre, pre, marcha.eixo)
+        nos = poses
+    else:
+        andar = T(f"{pre}-andar")
+        m.add_tag(f"{pre}:andar", andar)
+        desvio = desvio_do_corpo(andar)  # o espelho gira no meio do corpo, e não no rosto (onda 0 do andar)
+        m.add_tag(f"{pre}:andar-d", [espelhar_no_corpo(q, desvio) for q in andar])
+        um["andar"], um["andar-d"] = andar[0], espelhar_no_corpo(andar[0], desvio)
+        nos = (*poses, "andar", "andar-d")
+    for t, (a, b) in TROCAS.items():
+        if f"{pre}-{t}" in m.tags and {a, b} <= set(poses):
+            m.add_tag(f"{pre}:{a}>{b}", T(f"{pre}-{t}"))
+            m.add_tag(f"{pre}:{b}>{a}", T(f"{pre}-{t}")[::-1])
     # dissolves curtos entre as poses paradas e o andar (a ponte + o 1º quadro do destino)
-    nos = (*poses, "andar", "andar-d")
     for a in nos:
         for b in nos:
-            if a != b:
+            if a != b and f"{pre}:{a}>{b}" not in m.tags:
                 m.add_tag(f"{pre}:{a}>{b}", ponte(um[a], um[b], PONTE_PASSOS, PONTE_MS))
     for x in extras:
-        qs, como = T(f"{pre}-{x}"), PONTE_TIRO.get(x)
+        qs, como = T(f"{pre}-{x}"), None if f"{pre}-{x}" in prontos else PONTE_TIRO.get(x)
         cru = qs
         if como == "fora":
             # as pontes saem da espera do 1º e do último quadro: o tiro não fica mais comprido (a licença espera)
@@ -113,7 +135,8 @@ def _folha(json_path: Path, pre: str = "pk", poses: tuple[str, ...] = POSES,
             qs = [q for i, b in enumerate(qs)
                   for q in ((ponte(qs[i - 1], b, PONTE_PASSOS, PONTE_MS) if i else []) + [b])]
         m.add_tag(f"{pre}:{x}", qs)
-        if como != "dentro":  # chegou andando: um dissolve só, do andar para o 1º quadro do tiro
+        if PONTE_TIRO.get(x) != "dentro" and marcha is None:
+            # chegou andando: um dissolve só, do andar para o 1º quadro do tiro
             resto = qs[PONTE_PASSOS:] if como == "fora" else cru
             for a in ("andar", "andar-d"):
                 m.add_tag(f"{pre}:{a}>{x}", ponte(um[a], cru[0], PONTE_PASSOS, PONTE_MS) + resto)
@@ -147,14 +170,18 @@ class Pikachu(Passeio, cp.ComLicenca):
             raise ValueError(f"{self.NOME}: borda {self.borda.tipo!r} (só 'bastidor' ou 'esquerda')")
         self.gata = gata
         self.rng = rng or random.Random()
-        self.folha = _folha(json_path, self.PRE, self.POSES, self.EXTRAS)
+        self.marcha = ler_marcha(json_path, self.PRE)
+        self.folha = _folha(json_path, self.PRE, self.POSES, self.EXTRAS, self.marcha)
         self.quadros = Quadros(self.folha, cache=16)
         self.player = Player(self.folha, regras={}, loop_inicial=f"{self.PRE}:em-pe")
         self.player.iniciar(0.0)
         self._preparar_passeio(self.VEL, (f"{self.PRE}:andar", f"{self.PRE}:andar-d"),
                                ler_avanco(json_path, f"{self.PRE}-andar"))
         self._tiro: tuple[str, str] | None = None  # (tag, loop de volta) esperando o dissolve acabar
-        self.parado = Parado(random.Random(), self.PISCA)  # (sorteio à parte: não mexe no do cérebro)
+        #: (folha com ``meta.magi.vida``) o rabo, as orelhas, o pelo e a piscada em todos os quadros; sem ela,
+        #: a ``Parado`` de sempre. (sorteio à parte: não mexe no do cérebro)
+        self.vida = ler_vida(json_path, self.folha, random.Random(), self.PISCA)
+        self.parado = Parado(random.Random(), self.PISCA)
         self._fase = (False, False)  # (respirando para baixo, olhos fechados)
         self._vivos: dict = {}
         self.visivel = False
@@ -162,6 +189,8 @@ class Pikachu(Passeio, cp.ComLicenca):
         self.pose = "em-pe"  # pose parada atual (ou "andar"/"andar-d")
         self._rota: list[tuple[float, str]] = []  # pontos (x, piso) a percorrer; troca de piso no bastidor
         self._saindo = False
+        self._oculto = False  # (marcha) acabou de aparecer na borda, escondido: entra já andando
+        self._forcado = False  # (marcha) tem de ir, mesmo que seja perto (a licença)
         self._chegou_cb = False
         self._prox = 0.0
         self._levanta_em = 0.0  # (licença) quando dá para o próximo passo do levantar
@@ -274,8 +303,8 @@ class Pikachu(Passeio, cp.ComLicenca):
         """Faixas de outros pets parados no ``piso`` (os do Witcher se evitam); o Pikachu não tem."""
         return []
 
-    def _andar(self, rota: list[tuple[float, str]], ms: float) -> None:
-        self._rota = list(rota)
+    def _andar(self, rota: list[tuple[float, str]], ms: float, forcado: bool = False) -> None:
+        self._rota, self._forcado = list(rota), forcado
         self._passo_rota(ms)
 
     def _passo_rota(self, ms: float) -> None:
@@ -285,7 +314,16 @@ class Pikachu(Passeio, cp.ComLicenca):
                 self.piso, self.x = piso, x
                 self._frear()
                 self._rota.pop(0)
+                self._oculto = True
                 continue
+            if self.marcha is not None:
+                if self._oculto:
+                    self._oculto = False
+                    self._entrar_marchando(x, ms, self.borda.tipo == "esquerda")
+                else:  # no fim da rota de quem sai, ou antes de trocar de piso, ninguém vê: some andando
+                    some = self._rota[1][1] != piso if len(self._rota) > 1 else self._saindo
+                    self._marchar(x, some, self._forcado)
+                return
             if abs(x - self.x) < 0.5:
                 self._rota.pop(0)
                 continue
@@ -322,6 +360,10 @@ class Pikachu(Passeio, cp.ComLicenca):
     def _mover(self, mono: float, dt: float) -> None:
         # (onda 0) na 2ª metade do dissolve da partida já vai acelerando; noutro tiro ou dissolve, espera
         p = self.player
+        if self.marcha is not None:
+            if self._rota:
+                self._mover_marchando(mono)
+            return
         if not self._rota or p.loop_atual not in self._loops_andar or (p.ocupado() and p.pos_na_tag == 0):
             return
         if self._passear(self._rota[0][0], mono, dt):
@@ -330,6 +372,21 @@ class Pikachu(Passeio, cp.ComLicenca):
             else:
                 self._frear()  # (casado ao quadro) o alvo mudou no meio do passo: decide o rumo de novo
             self._passo_rota(mono * 1000.0)
+
+    def _mover_marchando(self, mono: float) -> None:
+        if self.pose in LEVANTA:  # sentado, deitado: levanta antes, pose por pose
+            if not self.player.ocupado():
+                self._levantar(mono, mono * 1000.0)
+            return
+        sumiu = self.marcha.sumiu
+        if self._passo_da_marcha(mono):
+            self.pose = "em-pe"
+            x, _ = self._rota.pop(0)
+            if sumiu:
+                self.x = x
+            self._passo_rota(mono * 1000.0)
+        elif self.player.loop_atual in self._loops_andar:
+            self.pose = self.player.loop_atual.split(":")[1]
 
     # -- cérebro
     def _pontos(self):
@@ -367,7 +424,7 @@ class Pikachu(Passeio, cp.ComLicenca):
                 piso, rota = self._entrada(self._alvo())
                 self.visivel, self._saindo, self._chegou_cb = True, False, False
                 self.x, self.piso = self.borda.x, piso
-                self.pose = "andar"
+                self.pose, self._oculto = "andar", True
                 self._frear()
                 self.player.tocar(f"{self.PRE}:andar", ms, loop=True)
                 self._andar(rota, ms)
@@ -383,7 +440,7 @@ class Pikachu(Passeio, cp.ComLicenca):
             if self._no_caminho(lic):  # ia parar onde ela vai ficar: muda o destino
                 alvo = self._ceder(lic)
                 if alvo is not None:
-                    self._andar(self._rota_ate(alvo), ms)
+                    self._andar(self._rota_ate(alvo), ms, forcado=True)
             return
         # seguir a Condessa: ela parada num ponto novo há SEGUE_S (com vagas: SEGUE_LONGE_S)
         lugar = self.ator.lugar
@@ -397,12 +454,12 @@ class Pikachu(Passeio, cp.ComLicenca):
             alvo = self._ceder(cede)
             if alvo is not None:
                 if self._levantar(mono, ms):
-                    self._andar(self._rota_ate(alvo), ms)
+                    self._andar(self._rota_ate(alvo), ms, forcado=True)
                 return
         alvo = self._alvo()
         segue = SEGUE_LONGE_S if self.NOME in self.geo.larguras else SEGUE_S
         if lic is None and lugar is not None and ha >= segue and (
-                abs(alvo[0] - self.x) > 0.5 or alvo[1] != self.piso):
+                abs(alvo[0] - self.x) > self._perto or alvo[1] != self.piso):
             self._andar(self._rota_ate(alvo), ms)
             return
         if mono < self._prox:
@@ -454,7 +511,10 @@ class Pikachu(Passeio, cp.ComLicenca):
         self._mover(mono, dt)
         self.player.avancar(mono * 1000.0)
         self._soltar_tiro(mono * 1000.0)
-        vivo = self._parado_vivo()
+        vida_ate = float("inf")
+        if self.vida is not None and self.visivel:
+            vida_ate = self.vida.tick(mono, self.player.indice, fase_do_andar(self.player))
+        vivo = self.vida is None and self._parado_vivo()
         if vivo:
             self._fase = self.parado.fase(mono)
         else:
@@ -462,7 +522,8 @@ class Pikachu(Passeio, cp.ComLicenca):
             self._fase = (False, False)
         s, o = self.ator.escala_atual
         r = cp.rect_base(self.disp(s, o), s, o) if self.visivel else None
-        visto = (self.visivel, self.player.indice, round(self.x, 1), self.piso, self._fase)
+        visto = (self.visivel, self.player.indice, round(self.x, 1), self.piso, self._fase,
+                 self.vida and self.vida.e)
         mudou = visto != self._visto
         self._visto = visto
         rs = [x for x in (self._rect_antes, r) if x is not None]
@@ -475,6 +536,7 @@ class Pikachu(Passeio, cp.ComLicenca):
                 prazo = min(prazo, mono + 1 / 30)  # andando: ~30 quadros por segundo de posição
             if vivo:
                 prazo = min(prazo, self.parado.prazo(mono))
+            prazo = min(prazo, vida_ate)
         return mudou, prazo
 
     def rects(self) -> list[QRectF]:
@@ -499,13 +561,30 @@ class Pikachu(Passeio, cp.ComLicenca):
             y0, x0, y1, x1 = int(ys.min()), int(xs.min()), int(ys.max()), int(xs.max())
             if (14 <= len(ys) <= 45 and 3 <= y1 - y0 <= 8 and 3 <= x1 - x0 <= 8
                     and x1 < a.shape[1] // 2 and a[y0 + 1:y1, x0 + 1:x1, :3].max() > 200):
+                # (andando, a beira do olho é mais clara: vermelho 143, e o da bochecha é 147)
+                if self.vida is not None:
+                    r = a[..., 2] < 145
+                    x0 -= int(x0 > 0 and r[y0:y1 + 1, x0 - 1].sum() > 1)
+                    x1 += int(r[y0:y1 + 1, x1 + 1].sum() > 1)
+                    y1 += int(r[y1 + 1, x0:x1 + 1].sum() > 1)
                 out.append((y0, x0, y1, x1))
         return out
 
+    def _olhar(self, a: np.ndarray, fechados: bool) -> np.ndarray:
+        """(``vida``) O quadro com os olhos no ponto (gancho: o lobo acende os dele)."""
+        return fechar_olhos(a, self._olhos(a)) if fechados else a
+
+    def _chave_viva(self):
+        """(``vida``) O que, além do estado dela, muda o ``_olhar``."""
+        return None
+
     def _imagem(self):
-        """O quadro atual, com a respiração e a piscada da pose parada (gancho: o lobo acende os olhos)."""
+        """O quadro atual, com o movimento da folha (``vida``) ou a respiração e a piscada da pose parada
+        (gancho: o lobo acende os olhos)."""
         i = self.player.indice
         img = self.quadros.imagem(i)
+        if self.vida is not None:
+            return self.vida.imagem(i, img, self.folha.quadros[i].espelho, self._olhar, self._chave_viva())
         if self._fase == (False, False):
             return img
         chave = (i, self._fase)

@@ -17,8 +17,8 @@ No santuário os dois também **dão licença** e só a seguem depois de ``pikac
   acendem quase brancos com um halo âmbar de 2 px, entrando e saindo em ``OLHOS_FADE_S`` (de olhos fechados, nada).
 
 Arte de jogo: as folhas ficam **fora do repo**, em ``$MAGI_ACESSORIOS_DIR/pets/{lobo,corvo}/``
-(``condessa-pet/pixel-art/witcher_folha.py``); sem elas, nada aparece. As folhas de 2026-11-30 são
-provisórias (as poses dos protótipos aprovados, sem pernas novas no andar).
+(``condessa-pet/pixel-art/witcher_folha.py``); sem elas, nada aparece. A do lobo com o
+partir, o parar e o giro anda pela ``pet_vivo.Marcha``; sem eles, e no corvo, pelo passeio de antes.
 """
 
 from __future__ import annotations
@@ -182,10 +182,22 @@ class Lobo(_PetDoJogo):
             mudou = True
         return mudou, prazo
 
+    def _chave_viva(self):
+        return round(self.brilho * OLHOS_NIVEIS)
+
+    def _olhar(self, a, fechados):
+        n = self._chave_viva()
+        if fechados or n == 0:
+            return super()._olhar(a, fechados)
+        out = acender(a[..., [2, 1, 0, 3]], n / OLHOS_NIVEIS)[..., [2, 1, 0, 3]]  # (o quadro vem em BGRA)
+        fora = a[..., 3] == 0  # o halo no ar: aqui os px são premultiplicados
+        out[fora, :3] = np.round(out[fora, :3] * (out[fora, 3:] / 255.0)).astype(np.uint8)
+        return out
+
     def _imagem(self):
         img = super()._imagem()
-        n = round(self.brilho * OLHOS_NIVEIS)
-        if n == 0:
+        n = self._chave_viva()
+        if n == 0 or (self.vida is not None and self.player.indice in self.vida.pecas):
             return img
         chave = (self.player.indice, n, self._fase)
         r = self._acesos.get(chave)
