@@ -1,7 +1,7 @@
 # Decisões para o Pedro: a voz sintetizada
 
 **Ligada no PC em 2026-12-03 (D9 e D10, no fim), com o timbre 32 instalado em 60431d6.** As outras foram respondidas em 2026-12-03 e estão no fim. Uma pergunta por vez, com o
-som. A primeira opção é a recomendada. Os arquivos estão em `VOZ/amostras/`. **Ninguém que escreveu isto ouviu os sons:** a recomendação vem de
+som. A primeira opção é a recomendada. Os sons estão em `aprovacao/voz/`, fora do repositório. **Ninguém que escreveu isto ouviu os sons:** a recomendação vem de
 medida e de estilo, então o ouvido do Pedro manda.
 
 ## De agora
