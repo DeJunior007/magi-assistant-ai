@@ -112,7 +112,7 @@ class Escada:
     """``medir(medida, mono)`` move o degrau; ``forcas(mono)`` = (raios e brilho, relevo), já em rampa."""
 
     def __init__(self, fixa: bool = False) -> None:
-        self.fixa = fixa  # S7, opção 2: sempre 15 quadros, sem baixar
+        self.fixa = fixa  # nunca se mexe (ferramentas)
         self.i = 0
         self._ruins = 0
         self._bom_desde: float | None = None
@@ -137,6 +137,10 @@ class Escada:
     def _ir(self, i: int, mono: float) -> None:
         self._de, self._t0 = self.forcas(mono), mono
         self.i, self._ruins, self._bom_desde = i, 0, None
+
+    def segurar(self) -> None:
+        """Fica no degrau de agora; as medidas de antes não contam depois (S7: com jogo aberto)."""
+        self._ruins, self._bom_desde = 0, None
 
     def medir(self, m: Medida, mono: float) -> bool:
         """True se o degrau mudou."""

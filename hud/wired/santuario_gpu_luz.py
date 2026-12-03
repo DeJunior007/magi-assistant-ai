@@ -24,8 +24,13 @@ junta isso com o chão de cada um. No pulo o chão fica e o pé sobe; sentada no
 o assento.
 
 Provisório, à espera do Pedro (DECISOES.md): **S4** ``luz_ceu`` (``"shader"`` | ``"noite"``), **S7**
-``luz_jogo`` (``"baixa"`` | ``"igual"`` | ``"cpu"``). **S5**: ninguém liga a chuva (``chuva`` fica
-em 0). **S8**: os painéis não mudam.
+``luz_jogo``: com jogo aberto, ``"igual"`` (o padrão) não mexe nos quadros nem nos efeitos, ``"baixa"``
+deixa a ``Escada`` agir e ``"cpu"`` volta à pintura de sempre; sem jogo a ``Escada`` sempre vale, pelos
+tetos. O disjuntor e a queda por erro valem em todos. **S8**: os painéis não mudam.
+
+**S5**: com ``clima`` (``santuario_clima.Clima``, posto pelo ``ligar_luz``), quem diz o quanto
+chove é ele, a ``RampaChuva`` anima e o ``Clarao`` faz a trovoada; a thread dele só existe enquanto a placa
+está ligada. Sem ele vale ``tempo``, à mão.
 """
 
 from __future__ import annotations
@@ -45,7 +50,7 @@ from PySide6.QtCore import QCoreApplication, QRect, QSize, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 
 from . import condessa_pontos as cp
-from . import santuario, santuario_luz
+from . import santuario, santuario_clima, santuario_luz
 from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
 from . import santuario_gpu_vigia as vg
@@ -76,7 +81,7 @@ ALCANCE = 160.0  # px: até onde uma lanterna de poste puxa a sombra
 class Config:
     luz: str = "cpu"
     estilo: str = "suave"  # S1
-    jogo: str = "baixa"  # S7
+    jogo: str = "igual"  # S7
     ceu: str = "shader"  # S4
 
 
@@ -199,12 +204,14 @@ class LuzGpu:
         self._criar = motor
         self.motor = None
         self.vigia = vigia or vg.Vigia()
-        self.escada = vg.Escada(fixa=cfg.jogo == "igual")
+        self.escada = vg.Escada()
         self.disjuntor = disjuntor or vg.Disjuntor()
         self.transicao = horas.Transicao()
         self.jogo_aberto: Callable[[], bool] = lambda: False
         self.hora: Callable[[], santuario_luz.Hora | None] = lambda: tela._agora_luz
-        self.chuva = 0.0  # S5
+        self.tempo = horas.SEM_CHUVA  # à mão, só sem ``clima``
+        self.clima: santuario_clima.Clima | None = None  # S5
+        self.rampa, self.clarao = horas.RampaChuva(), horas.Clarao()
         self.morta = ""  # o motivo, quando a GPU falhou nesta sessão
         self.k = 0.0  # 0 = a pintura de sempre, 1 = só a GPU
         self.quadros = 0
@@ -255,6 +262,8 @@ class LuzGpu:
         m, self.motor = self.motor, None
         if m is not None:
             m.fechar()
+        if self.clima is not None:
+            self.clima.fechar()
         self._camadas = {}
 
     def fechar(self) -> None:
@@ -278,6 +287,8 @@ class LuzGpu:
         for n in gpu.CAMADAS:
             self._camadas[n] = QImage(TEX.size(), QImage.Format.Format_ARGB32_Premultiplied)
             self._camadas[n].fill(0)
+        if self.clima is not None:
+            self.clima.iniciar()
         log.info("luz na GPU ligada (%s)", getattr(self.motor, "placa", "?"))
 
     # ------------------------------------------------------------ o relógio
@@ -360,15 +371,21 @@ class LuzGpu:
 
     def _vigiar(self, mono: float) -> None:
         med = self.vigia.olhar(mono)
+        if self.cfg.jogo == "igual" and self.jogo_aberto():
+            self.escada.segurar()
+            return
         if med is not None and self.escada.medir(med, mono) and self.escada.cpu:
             self.falhar(f"não coube no teto nem no último degrau ({med.gpu:.2f}% de GPU, {med.vram:.0f} MB)")
 
     def _desenhar(self, mono: float) -> None:
         self._t0 = mono if self._t0 is None else self._t0
         hora = self.hora()
+        tempo = self.tempo if self.clima is None else self.rampa.andar(self.clima.agora(), mono)
         if hora is not None:
-            self.transicao.para(horas.alvo(hora, self.chuva, self.cfg.ceu), mono)
-        r = self.transicao.receita(mono)
+            self.transicao.para(horas.alvo(hora, self.cfg.ceu), mono)
+        r = self.transicao.receita(mono, tempo)
+        if tempo.raio > 0 and (self.clima is None or self.clima.clarao):
+            r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
         t = mono - self._t0
         lanternas = []
         for n, (lt, forca) in enumerate(zip(sp.LANTERNAS.values(), r["lanternas"], strict=True)):

@@ -12,7 +12,7 @@
 - [x] **T3. Horas.** Receitas e mistura por minuto a partir de `hora_em`, sem Qt. Transição de 2 s no salto. Depende de S3 e S4.
   Feita. A S4 está provisória (o shader recolore o céu; `luz_ceu`).
 - [x] **T4. Vigia, escada e disjuntor**, com relógio e medidas injetados nos testes. Depende de S7.
-  Feita. A S7 está provisória (`luz_jogo = "baixa"`).
+  Feita. S7, por enquanto: `luz_jogo = "igual"`; decide-se no teste com jogo (T10).
 - [x] **T5. Na `TelaSantuario`**, atrás da chave `[hud] luz`, com padrão `"cpu"`. Aceite: em `"cpu"`, pixel a pixel igual a
   hoje; em `"gpu"`, clique, balão, escada e andar de cima certos. Desligar `santuario_luz.aplicar` e `iluminar` com a GPU.
   Feita. Balão, área de clique (com a câmera no extremo), escada e varanda conferidos em imagem, não com o mouse de verdade.
@@ -23,7 +23,8 @@
 - [ ] **T7. Câmera nova:** amplitude da S2, no ritmo da luz. Rever a D3 do `santuario-vivo`.
   Quase: já anda assim com a GPU; falta o Pedro ver e rever a D3.
 - [ ] **T8. Troca de tema:** mapa novo bloco a bloco na varredura; sem mapa, duas profundidades.
-- [ ] **T9. Clima** (S5) com transição animada.
+- [x] **T9. Clima** (S5) com transição animada.
+  Feita sem rede de verdade e sem a placa: falta conferir a chamada e medir a transição na GPU.
 - [ ] **T10. Medida com jogo**, com o Pedro olhando: quadros do jogo com e sem, p95 do HUD, fila da leitura de volta, log do
   amdgpu. Só depois disto a chave passa a `"gpu"` por padrão.
 - [ ] **T11. Arte** da seção 8 do design, na ordem da S9.

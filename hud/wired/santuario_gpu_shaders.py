@@ -132,6 +132,7 @@ uniform vec4 ator[6];    // x do meio, y da sola mais baixa no chão, meia largu
 // y da sola mais alta, altura do pé no ar (px), x do meio dos pés, meia largura deles
 uniform vec4 pes[6];
 uniform vec2 sol;        // px
+uniform float nuvens, clarao, teto;  // o céu fechado e a trovoada
 uniform float t, pixel, molhado, nevoa, deslav, frestas, contorno, min_ela, vidro, ceu_k, relevo, tem_vivo;
 const vec3 L3 = vec3(0.299, 0.587, 0.114);
 float prof_em(vec2 p) { return texture(cena, p / tam).a; }
@@ -151,6 +152,17 @@ void main() {
         nv *= 0.65 + 0.35 * vnoise(c / vec2(170.0, 46.0) + vec2(t * 0.05, 0.0));
         cor = mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8));
         cor *= mix(ceu_k, 1.0, smoothstep(0.52, 0.80, lum(cor)));  // a lua não apaga
+        if (nuvens > 0.0 || clarao > 0.0) {  // nuvens só no vão de cima: no de baixo há cidade
+            float alto = smoothstep(380.0, 250.0, c.y);
+            vec2 q = vec2(c.x / 210.0 + t * 0.013, c.y / 62.0);
+            float n = 0.62 * vnoise(q) + 0.38 * vnoise(q * 2.3 + vec2(t * 0.011, 5.0));
+            float l = max(lum(cor), 0.01), por_tras = min(l, teto + (l - teto) * 0.18);  // a lua e o sol
+            vec3 nuvem = nevoa_cor / max(lum(nevoa_cor), 0.01);  // o disco perde a cor dele atrás da nuvem
+            vec3 baco = por_tras * mix(cor / l, nuvem, smoothstep(teto * 0.9, teto * 1.5, l));
+            cor = mix(cor, baco, min(nuvens * 1.1, 1.0) * alto);
+            cor *= 1.0 + nuvens * alto * degrau((n - 0.5) * 0.62, 14.0);
+            cor += vec3(0.80, 0.88, 1.0) * clarao * (0.035 + 0.055 * alto * smoothstep(0.35, 0.75, n));
+        }
         if (tem_vivo > 0.5) {
             vec4 v = texture(vivo, (p + M) / (tam + 2.0 * M));
             cor = cor * (1.0 - v.a) + v.rgb;
@@ -284,7 +296,8 @@ void main() {
         vec4 e = texture(cena, vec2(p.x + o, 2.0 * 775.0 - p.y - 2.0) / tam);
         if (abs(e.a - DELA) < 0.002)  // ela tem o reflexo dela, mais embaixo: aqui vai o fundo do lado
             e = texture(cena, vec2(p.x - 135.0, 2.0 * 775.0 - p.y - 2.0) / tam);
-        vec3 r = e.rgb * (amb_cor * 0.7 + 0.35);
+        // a água quase não pega a cor do quarto (de dia ela puxaria para o verde)
+        vec3 r = e.rgb * (mix(amb_cor, vec3(lum(amb_cor)), 0.8) * 0.7 + 0.35);
         for (int i = 0; i < 6; i++) {
             vec2 q = vec2(p.x + o, 2.0 * pes[i].x - p.y);
             if (ator[i].z > 0.0 && p.y > pes[i].x && abs(q.x - ator[i].x) < ator[i].z && ela_em(q) >
@@ -359,13 +372,15 @@ flat in vec4 po[9];
 uniform float pixel, forca, t, chuva, poeira;
 uniform vec2 cam;
 uniform vec3 tom;
+// ``chuva`` 0,85 é a chuva aprovada; mais rala, menos riscos e mais curtos. Nada muda a fase: não há salto
 float gotas(vec2 p, float larg, float alt, float vel) {
     p.x += p.y * 0.10;
     float c = floor(p.x / larg);
     float y = p.y / alt + t * vel * (0.85 + 0.3 * ruido(vec2(c, 7.0))) * -1.0 + ruido(vec2(c, 1.0)) * 9.0;
     float k = ruido(vec2(c, floor(y)));
-    return step(0.72, k) * step(fract(p.x / larg), 0.5) * smoothstep(0.0, 0.35, fract(y)) * step(fract(y),
-        0.38);
+    float corte = mix(0.95, 0.68, chuva), risco = mix(0.16, 0.42, chuva);
+    return smoothstep(corte, corte + 0.04, k) * step(fract(p.x / larg), 0.5) * smoothstep(0.0, risco * 0.92,
+        fract(y)) * step(fract(y), risco);
 }
 void main() {
     vec2 p = uv * tam;
@@ -376,8 +391,9 @@ void main() {
     vec3 c = 1.0 - (1.0 - clamp(s.rgb, 0.0, 1.0)) * (1.0 - clamp(g, 0.0, 1.0));
     if (chuva > 0.0 && s.a < 0.2) {  // só do lado de fora, em duas distâncias
         vec2 q = pixel > 0.5 ? (floor(p / 3.0) + 0.5) * 3.0 : p;
-        c += vec3(0.55, 0.62, 0.85) * chuva * (gotas(q + cam * 0.5, 6.0, 110.0, 5.0) * 0.16 + gotas(q
-            + cam * 0.3, 14.0, 190.0, 6.5) * 0.30);
+        float g1 = gotas(q + cam * 0.5, 6.0, 110.0, 5.0) * 0.16;
+        float g2 = gotas(q + cam * 0.3, 14.0, 190.0, 6.5) * 0.30;
+        c += vec3(0.55, 0.62, 0.85) * (g1 + g2) * min(chuva * 1.6, 0.25 + 0.88 * chuva);
     }
     if (poeira > 0.0) for (int i = 0; i < 18; i++) {  // poeira nos raios, três distâncias
         float z = float(i % 3);

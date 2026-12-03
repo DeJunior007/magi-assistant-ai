@@ -1,29 +1,40 @@
 """As receitas de luz por hora do santuário na GPU e a mistura entre elas (SDD ``specs/santuario-luz``,
 T3). Sem Qt.
 
-- ``RECEITAS``: ``dia``, ``tarde``, ``noite`` e ``chuva``, as quatro aprovadas pelo Pedro em
-  2026-12-03 (a ``noite`` é a variante com mais contraste, prévia 11). ``amb`` 1 = a arte de hoje;
-  ``deslav``: quanto da luz pintada sai antes.
+- ``RECEITAS``: ``dia``, ``tarde``, ``noite`` e ``chuva_noite``, as quatro aprovadas pelo Pedro em
+  2026-12-03 (a ``noite`` é a variante com mais contraste, prévia 11; a ``chuva_noite`` agora entra
+  misturada com ela, ``NOITE_K``), mais ``chuva_dia`` e ``chuva_tarde``. ``amb`` 1 = a arte de hoje;
+  ``deslav``: quanto da luz pintada sai antes; ``teto``: a partir de que brilho a lua e o sol somem
+  atrás das nuvens.
 - ``alvo(hora)``: os pesos e as lanternas da ``santuario_luz.Hora`` (quem manda na hora continua
   sendo o ``hora_em``).
-- ``misturar(alvo)``: a receita pronta, com todo número misturado. Nada é trocado de uma vez.
+- ``misturar(alvo, tempo)``: a receita pronta, com a chuva da hora e todo número misturado. Nada é
+  trocado de uma vez.
 - ``Transicao``: anda do que está na tela até o alvo em ``TRANSICAO_S`` (o degrau de minutos e o
   salto de hora).
 
 Provisório (perguntas ainda abertas em DECISOES.md): **S4**, o céu de dia e de tarde é o de hoje
 recolorido pelo shader (``ceu="noite"`` deixa a receita da noite o dia todo, até a arte nova);
-**S5**, nada aqui decide que chove: quem quiser chuva passa ``chuva`` de 0 a 1.
+**S5**, quem decide o quanto chove é o ``santuario_clima``; aqui a ``RampaChuva`` anima e o ``Clarao`` faz
+a trovoada.
 """
 
 from __future__ import annotations
 
+import math
+import random
 from dataclasses import dataclass
+from typing import NamedTuple
 
 TRANSICAO_S = 2.0
 CEUS = ("shader", "noite")  # S4
 NOMES = ("dia", "tarde", "noite")  # a ordem de ``santuario_luz.CEUS``
 NIVEL_CHEIO = 5  # o nível da madrugada já é a lanterna acesa inteira: a imagem aprovada é uma noite só
 N_LANTERNAS = 6
+#: segundos para ir de 0 a 1 e de 1 a 0, na ordem do ``Tempo``: céu, gotas, piso, escuro, raio
+RITMO_S = ((40.0, 40.0), (30.0, 25.0), (30.0, 90.0), (40.0, 40.0), (10.0, 6.0))
+MACIO_S = 2.5
+PESO_RAIO = 0.2  # a trovoada pesa mais no céu que a mesma chuva sem ela
 Receita = dict[str, float | tuple[float, ...]]
 
 _SOL = dict(raio_sol=40.0, sol_k=1.0, sol_em=(786.0, 67.0))
@@ -35,6 +46,7 @@ _LUA = dict(raio_sol=40.0, sol_k=0.0, sol_em=(815.0, 73.0))  # o centro da lua d
 #: escuro)
 RECEITAS: dict[str, Receita] = {
     "dia": dict(
+        teto=1.0,
         mistura=1.0,
         topo=(0.30, 0.55, 0.90),
         horizonte=(0.80, 0.90, 0.96),
@@ -53,8 +65,6 @@ RECEITAS: dict[str, Receita] = {
         raios=0.30,
         frestas=0.62,
         contorno=0.50,
-        molhado=0.0,
-        chuva=0.0,
         tom=(1.02, 1.0, 0.97),
         brilho=0.55,
         limiar=0.95,
@@ -65,6 +75,7 @@ RECEITAS: dict[str, Receita] = {
         **_SOL,
     ),
     "tarde": dict(
+        teto=1.0,
         mistura=1.0,
         topo=(0.36, 0.28, 0.58),
         horizonte=(1.0, 0.62, 0.42),
@@ -83,8 +94,6 @@ RECEITAS: dict[str, Receita] = {
         raios=0.62,
         frestas=0.80,
         contorno=0.95,
-        molhado=0.0,
-        chuva=0.0,
         tom=(1.04, 0.99, 0.94),
         brilho=0.75,
         limiar=0.80,
@@ -95,6 +104,7 @@ RECEITAS: dict[str, Receita] = {
         **_SOL,
     ),
     "noite": dict(
+        teto=1.0,
         mistura=0.0,
         topo=(0.12, 0.10, 0.30),  # só contam no meio da mistura com a tarde: a noite é a arte
         horizonte=(0.40, 0.33, 0.66),
@@ -113,8 +123,6 @@ RECEITAS: dict[str, Receita] = {
         raios=0.62,
         frestas=0.34,
         contorno=1.0,
-        molhado=0.0,
-        chuva=0.0,
         tom=(1.0, 0.99, 1.03),
         brilho=1.0,
         limiar=0.78,
@@ -124,7 +132,68 @@ RECEITAS: dict[str, Receita] = {
         ceu_k=0.70,
         **_LUA,
     ),
-    "chuva": dict(
+    # a chuva de cada hora (o Pedro em 2026-12-03: conforme a intensidade e o horário). O quanto cai e o piso
+    # molhado vêm do ``Tempo``; a de noite é a aprovada na S3
+    "chuva_dia": dict(
+        teto=0.62,
+        mistura=1.0,
+        topo=(0.50, 0.55, 0.66),
+        horizonte=(0.71, 0.74, 0.84),
+        predio=(0.46, 0.50, 0.61),
+        disco=(0.70, 0.74, 0.79),
+        janela=(0.96, 0.84, 0.64),
+        amb=(1.08, 1.42, 1.04),
+        ela=(0.96, 0.98, 1.0),
+        piso=(1.04, 1.26, 1.04),
+        sol=(0.62, 0.68, 0.76),
+        lamp=(1.0, 0.66, 0.36),
+        forca=0.30,
+        deslav=0.62,
+        nevoa=0.30,
+        ncor=(0.68, 0.71, 0.82),
+        raios=0.0,
+        frestas=0.0,
+        contorno=0.25,
+        tom=(0.99, 0.99, 1.03),
+        brilho=0.55,
+        limiar=0.95,
+        min_ela=0.95,
+        vidro=0.94,
+        poeira=0.0,
+        ceu_k=1.0,
+        **_SOL,
+    ),
+    "chuva_tarde": dict(
+        teto=0.42,
+        mistura=1.0,
+        topo=(0.34, 0.32, 0.46),
+        horizonte=(0.68, 0.52, 0.52),
+        predio=(0.36, 0.30, 0.42),
+        disco=(0.58, 0.48, 0.54),
+        janela=(1.0, 0.78, 0.50),
+        amb=(0.92, 0.94, 0.84),
+        ela=(0.92, 0.86, 0.86),
+        piso=(0.98, 0.96, 0.84),
+        sol=(0.58, 0.44, 0.46),
+        lamp=(1.0, 0.62, 0.30),
+        forca=0.75,
+        deslav=0.35,
+        nevoa=0.38,
+        ncor=(0.60, 0.48, 0.54),
+        raios=0.0,
+        frestas=0.0,
+        contorno=0.45,
+        tom=(1.0, 0.99, 1.0),
+        brilho=0.70,
+        limiar=0.82,
+        min_ela=0.90,
+        vidro=1.02,
+        poeira=0.0,
+        ceu_k=1.0,
+        **_SOL,
+    ),
+    "chuva_noite": dict(
+        teto=0.27,
         mistura=0.85,
         topo=(0.17, 0.19, 0.33),
         horizonte=(0.40, 0.42, 0.58),
@@ -143,8 +212,6 @@ RECEITAS: dict[str, Receita] = {
         raios=0.0,
         frestas=0.0,
         contorno=0.60,
-        molhado=1.0,
-        chuva=1.0,
         tom=(0.97, 1.0, 1.04),
         brilho=0.85,
         limiar=0.78,
@@ -156,27 +223,60 @@ RECEITAS: dict[str, Receita] = {
     ),
 }
 
+#: o peso das nuvens em que cada receita chuvosa vale como está na tabela
+REF_CHUVA = {"dia": 0.45, "tarde": 0.45, "noite": 0.85}
+NOITE_FICA, NOITE_K = ("amb", "ela", "piso", "forca", "contorno", "deslav"), 0.8
+#: quanto cada coisa muda por ponto de ``escuro`` acima disso
+ESCURECE = (
+    (("topo", "horizonte", "predio", "disco", "teto"), -0.50),
+    (("amb", "ela", "piso", "sol"), -0.32),
+    (("ncor",), -0.40),
+    (("nevoa", "forca"), 0.50),
+)
+
+
+class Tempo(NamedTuple):
+    """A chuva que está na tela, 0 a 1 cada. ``gotas``: quanto cai; ``piso``: quanto molhou; ``escuro``: o
+    peso das nuvens; ``raio``: se é trovoada."""
+
+    ceu: float = 0.0
+    gotas: float = 0.0
+    piso: float = 0.0
+    escuro: float = 0.0
+    raio: float = 0.0
+
+
+SEM_CHUVA = Tempo()
+
+
+def molhado(gotas: float) -> float:
+    """O piso que uma chuva deixa: a garoa rala só umedece, a forte enche as poças."""
+    return min(1.0, 0.06 + gotas * 1.25) if gotas > 0.01 else 0.0
+
+
+def cheio(forca: float, trovoada: bool = False) -> Tempo:
+    """A chuva já assentada (prévias e testes)."""
+    return Tempo(1.0, forca, molhado(forca), forca + PESO_RAIO * trovoada, float(trovoada))
+
 
 @dataclass(frozen=True)
 class Alvo:
-    """Os pesos (dia, tarde, noite; somam 1), a chuva (0 a 1) e cada lanterna à noite (0 a 1)."""
+    """Os pesos (dia, tarde, noite; somam 1) e cada lanterna à noite (0 a 1)."""
 
     pesos: tuple[float, float, float] = (0.0, 0.0, 1.0)
-    chuva: float = 0.0
     lanternas: tuple[float, ...] = (1.0,) * N_LANTERNAS
 
 
-def alvo(hora, chuva: float = 0.0, ceu: str = "shader") -> Alvo:
+def alvo(hora, ceu: str = "shader") -> Alvo:
     """O alvo de uma ``santuario_luz.Hora`` (só lê ``ceu`` e ``lampadas``)."""
-    chuva = min(1.0, max(0.0, chuva))
     if ceu == "noite":
-        return Alvo(chuva=chuva)
+        return Alvo()
     de, para, t = hora.ceu
     pesos = [0.0, 0.0, 0.0]
     pesos[de] += 1 - t / 16
     pesos[para] += t / 16
     lanternas = tuple(min(1.0, n / NIVEL_CHEIO) for n in hora.lampadas)
-    return Alvo((pesos[0], pesos[1], pesos[2]), chuva, lanternas)
+    return Alvo((pesos[0], pesos[1], pesos[2]), lanternas)
 
 
 def _media(partes: list[tuple[float, float | tuple[float, ...]]]) -> float | tuple[float, ...]:
@@ -185,16 +285,38 @@ def _media(partes: list[tuple[float, float | tuple[float, ...]]]) -> float | tup
     return sum(p * v for p, v in partes)
 
 
-def misturar(a: Alvo) -> Receita:
-    """A receita do alvo, mais ``lanternas``: a força de cada uma. De dia e de tarde elas são as da
-    receita; as da noite acendem e apagam uma a uma, com a ``Hora``."""
-    partes = [(p * (1 - a.chuva), n) for p, n in zip(a.pesos, NOMES, strict=True)] + [(a.chuva, "chuva")]
-    partes = [(p, n) for p, n in partes if p > 0]
-    out = {k: _media([(p, RECEITAS[n][k]) for p, n in partes]) for k in RECEITAS["noite"]}
+def _vezes(v, k: float):
+    return tuple(x * k for x in v) if isinstance(v, tuple) else v * k
+
+
+def chuvosa(nome: str, escuro: float) -> Receita:
+    """A receita de chuva daquela hora com o peso das nuvens; em ``REF_CHUVA`` é a da tabela."""
+    r, d = dict(RECEITAS[f"chuva_{nome}"]), escuro - REF_CHUVA[nome]
+    if nome == "noite":  # a chuva da S3 clareava o quarto: ele fica quase o da noite variante
+        r |= {c: _media([(1 - NOITE_K, r[c]), (NOITE_K, RECEITAS[nome][c])]) for c in NOITE_FICA}
+        d *= 0.5
+    for chaves, k in ESCURECE:
+        for c in chaves:
+            r[c] = _vezes(r[c], 1 + k * d)
+    return r
+
+
+def misturar(a: Alvo, tempo: Tempo = SEM_CHUVA) -> Receita:
+    """A receita do alvo, mais ``lanternas``: a força de cada uma. As da noite acendem e apagam uma a
+    uma, com a ``Hora``; as do dia, da tarde e da chuva são as da receita. A chuva é a da hora: cada
+    peso (dia, tarde, noite) vai para a receita chuvosa dele."""
+    partes = []  # (peso, receita, as lanternas seguem a Hora?)
+    for p, n in zip(a.pesos, NOMES, strict=True):
+        if p > 0 and tempo.ceu < 1:
+            partes.append((p * (1 - tempo.ceu), RECEITAS[n], n == "noite"))
+        if p > 0 and tempo.ceu > 0:
+            partes.append((p * tempo.ceu, chuvosa(n, tempo.escuro), False))
+    out = {k: _media([(p, r[k]) for p, r, _ in partes]) for k in RECEITAS["noite"]}
     out["lanternas"] = tuple(
-        sum(p * RECEITAS[n]["forca"] * (aceso if n == "noite" else 1.0) for p, n in partes)
-        for aceso in a.lanternas
+        sum(p * r["forca"] * (aceso if segue else 1.0) for p, r, segue in partes) for aceso in a.lanternas
     )
+    out["chuva"], out["molhado"] = tempo.gotas, tempo.piso
+    out["nuvens"], out["clarao"] = tempo.ceu * (0.55 + 0.45 * tempo.escuro), 0.0
     return out
 
 
@@ -202,7 +324,80 @@ def _entre(a: Alvo, b: Alvo, t: float) -> Alvo:
     def m(x, y):
         return tuple(u + (v - u) * t for u, v in zip(x, y, strict=True))
 
-    return Alvo(m(a.pesos, b.pesos), a.chuva + (b.chuva - a.chuva) * t, m(a.lanternas, b.lanternas))
+    return Alvo(m(a.pesos, b.pesos), m(a.lanternas, b.lanternas))
+
+
+class RampaChuva:
+    """Leva a chuva da tela até a pedida (``santuario_clima.Chuva``), sem salto e em ordem. Chegando, em cerca
+    de 1 min: o céu fecha, as gotas engrossam, o piso molha. Indo embora, em quase 2: as gotas rareiam, o
+    céu abre, o piso seca. Entre dois níveis, cada coisa anda direto para o novo."""
+
+    def __init__(self) -> None:
+        self._v = [0.0] * 5  # o passo reto, na ordem do ``Tempo``
+        self._s = [0.0] * 5  # o mesmo, com as pontas macias: é o que aparece
+        self._mono: float | None = None
+
+    def andar(self, chuva, mono: float) -> Tempo:
+        dt = 0.0 if self._mono is None else max(0.0, mono - self._mono)
+        self._mono = mono
+        dt = min(dt, 600.0)  # a tela ficou escondida: 10 min bastam para qualquer caminho
+        while dt > 0:
+            passo = min(dt, 0.5)  # um passo grande não pula a ordem
+            dt -= passo
+            self._passo(chuva, passo)
+        return Tempo(*self._s)
+
+    def _passo(self, chuva, dt: float) -> None:
+        ceu, gotas = self._v[:2]
+        alvos = (
+            1.0 if chuva.fechado or gotas > 0.05 else 0.0,
+            chuva.forca if chuva.fechado and ceu >= 0.5 else 0.0,
+            molhado(gotas),
+            chuva.forca + PESO_RAIO * chuva.trovoada if chuva.fechado else 0.0,
+            1.0 if chuva.fechado and chuva.trovoada and gotas > 0.5 else 0.0,
+        )
+        macio = 1 - math.exp(-dt / MACIO_S)
+        for i, (alvo_i, (sobe, desce)) in enumerate(zip(alvos, RITMO_S, strict=True)):
+            v = self._v[i]
+            v = min(alvo_i, v + dt / sobe) if alvo_i > v else max(alvo_i, v - dt / desce)
+            s = self._s[i] + (v - self._s[i]) * macio
+            self._v[i], self._s[i] = v, v if v == alvo_i and abs(v - s) < 0.001 else s
+
+
+class Clarao:
+    """O clarão da trovoada, feito para não fazer mal a quem é fotossensível: um só por vez, que cresce em
+    ``SOBE_S`` e some em ``DESCE_S``, com pelo menos ``ESPERA_S[0]`` de descanso. Nunca pisca duas vezes."""
+
+    SOBE_S, DESCE_S = 0.9, 2.6
+    ESPERA_S = (30.0, 100.0)
+
+    def __init__(self, rng: random.Random | None = None) -> None:
+        self.rng = rng or random.Random()
+        self._em: float | None = None  # quando começa o próximo
+        self._forca = 0.0
+
+    def agora(self, raio: float, mono: float) -> float:
+        """0 a 1. ``raio``: o do ``Tempo``."""
+        if self._em is None or mono > self._em + self.SOBE_S + self.DESCE_S:
+            self._em = mono + self.rng.uniform(*self.ESPERA_S)
+            self._forca = self.rng.uniform(0.6, 1.0)
+        t = mono - self._em
+        if t <= 0:
+            return 0.0
+        k = t / self.SOBE_S if t < self.SOBE_S else 1 - (t - self.SOBE_S) / self.DESCE_S
+        k = min(1.0, max(0.0, k))
+        return self._forca * k * k * (3 - 2 * k) * raio
+
+
+def com_clarao(r: Receita, k: float) -> Receita:
+    """``r`` com o clarão ``k`` (0 a 1): o céu pelo shader, o quarto só um pouco."""
+    if k <= 0:
+        return r
+    out = dict(r, clarao=k)
+    for c in ("amb", "piso", "ela"):
+        out[c] = _vezes(r[c], 1 + 0.08 * k)
+    out["sol"] = tuple(v + u * 0.10 * k for v, u in zip(r["sol"], (0.8, 0.9, 1.0), strict=True))
+    return out
 
 
 class Transicao:
@@ -226,8 +421,9 @@ class Transicao:
         self._de = a if self._para is None else self.agora(mono)
         self._para, self._t0 = a, mono
 
-    def receita(self, mono: float) -> Receita:
-        a = self.agora(mono)
-        if self._receita is None or self._receita[0] != a:
-            self._receita = (a, misturar(a))
+    def receita(self, mono: float, tempo: Tempo = SEM_CHUVA) -> Receita:
+        """``tempo``: a chuva da ``RampaChuva``, que tem o próprio passo e não espera esta transição."""
+        chave = (self.agora(mono), tempo)
+        if self._receita is None or self._receita[0] != chave:
+            self._receita = (chave, misturar(*chave))
         return self._receita[1]

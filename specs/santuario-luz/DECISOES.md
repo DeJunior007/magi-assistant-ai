@@ -27,14 +27,52 @@ repinta mais a tela na CPU, então a câmera poderia andar no ritmo da luz. Vale
 - **S2: assim**, 34 px entre o céu e a frente.
 - **S3: aprovadas as quatro horas, e a noite é a variante com mais contraste** (`11-noite-variante.png`).
 - **S6: pintar na GPU e trazer a imagem de volta.**
-- Continuam em aberto: S4, S5, S7, S8 e S9. Com jogo aberto ainda não foi medido.
+- Continuam em aberto: S4, S8 e S9 (a S5 e a S7 foram respondidas, abaixo). Com jogo aberto ainda não foi medido.
 
 ## Provisório na integração (T1 a T5b, 2026-12-03)
 
 O Pedro ainda não respondeu estas; o código usa a opção recomendada e cada uma é trocável:
 
 - **S4:** o shader recolore o céu de hoje (`luz_ceu = "shader"`); `"noite"` deixa a luz da noite o dia todo.
-- **S5:** nada liga a chuva. A receita e a transição existem (`LuzGpu.chuva`, 0 a 1).
-- **S7:** `luz_jogo = "baixa"` (15 → 10 → sem raios e brilho → sem relevo → CPU); `"igual"` nunca baixa; `"cpu"` usa a pintura de
-  hoje com jogo aberto.
 - **S8:** os painéis não mudam. **S9:** nenhuma arte nova.
+
+## S5 respondida pelo Pedro (2026-12-03): quando chove
+
+Nas palavras dele, sem o nome da cidade: "por clima da cidade […] se for facil ou por sorteio, dai nublado ja chove".
+
+E depois, sobre a receita única de chuva: "chuva a dependner da intesidade do clima e do horario do dia".
+
+Às 11:20, depois das prévias 21, ele respondeu "Instalar assim", com a luz ainda desligada. As três respostas:
+
+- a grade 21 (hora por intensidade) vale como está;
+- só nublado fica quase sem gotas;
+- o clarão da trovoada vem a cada 30 a 100 s.
+
+Segue sem conferir: a chamada de rede de verdade, o custo na placa e o efeito com jogo aberto (T10).
+
+Como ficou no código (`santuario_clima.py` e `santuario_gpu_horas.py`):
+
+- **Lugar:** só uma coordenada no `config.toml` de cada um (`[hud] clima`). A cidade não entra no repositório, em teste nem em log.
+- **Quando:** Open-Meteo de 30 em 30 min, só a coordenada com 2 casas. Começa com precipitação, código de chuva, garoa, pancada ou
+  trovoada, ou 70% de nuvens. Para com duas leituras seguidas secas e com menos de 55% de nuvens.
+- **Intensidade, contínua de 0 a 1:** o maior entre os mm/h (0,2 = 0,15; 1 = 0,28; 2,5 = 0,42; 10 = 0,75; 30 = 1) e o código (garoa 0,15
+  a 0,30; fraca 0,35; moderada 0,60; forte 0,85). Só nublado é 0,08: céu fechado e quase sem gotas. Ela manda nas gotas, no piso
+  molhado e no escuro do céu.
+- **Hora:** a chuva tem receita própria de dia, de tarde e de noite, misturada pela hora. A de noite é a da S3 com o quarto quase na luz
+  da noite variante (antes a chuva clareava o quarto).
+- **Trovoada** (códigos 95, 96 e 99): céu mais pesado e um clarão suave a cada 30 a 100 s. Cresce em 0,9 s, some em 2,6 s, nunca
+  pisca duas vezes. `clima_clarao = false` desliga.
+- **Sorteio** (sem a chave, ou 3 h sem resposta): 20 a 45 min de chuva, 3 a 8 h de descanso, uma força por chuva: nublado 25%,
+  garoa 20%, fraca 25%, moderada 15%, forte 10%, trovoada 5%.
+- **Transição:** chega em cerca de 1 min (céu, gotas, piso) e sai em quase 2 (gotas, céu, piso). Entre níveis anda direto, sem salto.
+
+## S7 respondida pelo Pedro (2026-12-03), por enquanto: com jogo aberto
+
+Nas palavras dele: "vamos testar com the witcher depois, por enquanto vmaos manter os quadros".
+
+- O padrão passou a `luz_jogo = "igual"`: com jogo aberto a luz não baixa os quadros nem os efeitos.
+- `luz_jogo = "baixa"` liga a escada também com jogo (15 → 10 → sem raios e brilho → sem relevo → CPU), para o teste; `"cpu"`
+  usa a pintura de hoje com jogo aberto.
+- **Sem jogo aberto a escada continua**, por causa dos tetos dele (2% e 400 MB). Um jogo que o HUD não reconhece conta como sem jogo.
+- O disjuntor e a volta à pintura de hoje por erro (inclusive a placa 3 s sem entregar um quadro) valem em todos os modos.
+- O teste com The Witcher é com ele, depois; aí se decide. Com jogo aberto nada foi medido.

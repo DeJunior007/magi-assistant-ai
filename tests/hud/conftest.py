@@ -51,6 +51,12 @@ def _reacoes_isoladas(tmp_path, monkeypatch):
 
     monkeypatch.setattr(det_tempo, "GIT", lambda: None)  # nunca o git do repositório real
     monkeypatch.setattr(det_tempo, "_CACHE", {})
+    from wired import santuario_clima
+
+    def _sem_rede(*_a, **_k):
+        raise AssertionError("teste não usa a rede (santuario_clima)")
+
+    monkeypatch.setattr(santuario_clima, "_abrir_url", _sem_rede)
     from wired import overlay
 
     for name, rel in (

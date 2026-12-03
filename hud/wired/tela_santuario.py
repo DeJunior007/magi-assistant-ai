@@ -66,6 +66,7 @@ from . import (
     fonts,
     palco,
     santuario,
+    santuario_clima,
     santuario_estado,
     santuario_gpu_luz,
     santuario_letreiro,
@@ -281,9 +282,11 @@ class TelaSantuario(MainScreen):
     def ligar_luz(self, caminho: Path | None = None, jogo_aberto=None) -> None:
         """Lê ``[hud] luz``; com ``"gpu"``, a placa é ligada no primeiro ``scene_tick``. ``jogo_aberto``:
         () -> bool."""
-        cfg = santuario_gpu_luz.ler_config(caminho or config_path())
+        caminho = caminho or config_path()
+        cfg = santuario_gpu_luz.ler_config(caminho)
         if cfg.luz == "gpu" and self.luz is None:
             self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
+            self.luz.clima = santuario_clima.criar(caminho)  # S5: quando chove
             if jogo_aberto is not None:
                 self.luz.jogo_aberto = jogo_aberto
 

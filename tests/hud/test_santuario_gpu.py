@@ -6,6 +6,7 @@ disjuntor, a tela com um motor de mentira e a sombra por quadro. O OpenGL de ver
 from __future__ import annotations
 
 import os
+import random
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -15,6 +16,7 @@ from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from wired import condessa_ator as ca
 from wired import geometria, pet_vivo, santuario, santuario_luz
+from wired import santuario_clima as clima
 from wired import santuario_gpu as gpu
 from wired import santuario_gpu_horas as horas
 from wired import santuario_gpu_luz as gl
@@ -88,8 +90,6 @@ def test_horas_puras_dao_a_receita_aprovada():
         r = horas.misturar(horas.alvo(_hora(h)))
         assert {k: r[k] for k in horas.RECEITAS[nome]} == pytest.approx(horas.RECEITAS[nome])
         assert r["lanternas"] == pytest.approx((horas.RECEITAS[nome]["forca"],) * 6), nome
-    r = horas.misturar(horas.alvo(_hora(12), chuva=1.0))
-    assert r["molhado"] == 1.0 and r["amb"] == pytest.approx(horas.RECEITAS["chuva"]["amb"])
 
 
 def test_a_noite_e_a_variante_com_mais_contraste():
@@ -116,9 +116,8 @@ def test_o_dia_inteiro_sem_salto_de_um_minuto_para_o_outro():
         antes = v
 
 
-def test_ceu_noite_e_chuva_provisorios():
+def test_ceu_noite_provisorio():
     assert horas.alvo(_hora(12), ceu="noite").pesos == (0.0, 0.0, 1.0)
-    assert horas.alvo(_hora(12)).chuva == 0.0  # S5: ninguém decide que chove
 
 
 def test_transicao_leva_dois_segundos_e_muda_de_rumo_sem_pulo():
@@ -232,7 +231,7 @@ def test_processo_nao_quebra_sem_placa():
 def test_config(tmp_path, monkeypatch):
     monkeypatch.delenv("MAGI_HUD_LUZ", raising=False)
     f = tmp_path / "c.toml"
-    assert gl.ler_config(f) == gl.Config("cpu", "suave", "baixa", "shader")  # o padrão é desligada
+    assert gl.ler_config(f) == gl.Config("cpu", "suave", "igual", "shader")  # o padrão é desligada
     f.write_text('[hud]\nluz = "gpu"\nluz_estilo = "pixel"\nluz_jogo = "cpu"\nluz_ceu = "xis"\n')
     assert gl.ler_config(f) == gl.Config("gpu", "pixel", "cpu", "shader")
     monkeypatch.setenv("MAGI_HUD_LUZ", "cpu")
@@ -482,6 +481,61 @@ def test_escada_da_tela_baixa_os_quadros():
     assert t.luz.escada.cpu and "teto" in t.luz.morta and t.luz.k == 0
 
 
+def _luz_cara(t):
+    """A placa sempre acima do teto (4% de GPU)."""
+    ns = [0.0]
+
+    def ler():
+        ns[0] += 0.2e9
+        return ns[0], 80.0
+
+    t.luz.vigia = vg.Vigia(ler)
+
+
+def test_com_jogo_o_padrao_mantem_os_quadros(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAGI_HUD_LUZ", "gpu")
+    assert gl.ler_config(tmp_path / "sem.toml").jogo == gl.Config().jogo == "igual"
+    t = _tela()
+    _luz_cara(t)
+    t.luz.jogo_aberto = lambda: True
+    mono = _ate(t, 0.0, 57.0)
+    assert t.luz.escada.i == 0 and not t.luz.morta and t.luz.k == 1.0
+    n = len(t.falso.desenhos)
+    mono = _ate(t, mono, mono + 3.0)
+    assert 44 <= len(t.falso.desenhos) - n <= 47
+    t.luz.jogo_aberto = lambda: False  # o jogo fechou: os tetos voltam a valer, com a conta do zero
+    mono = _ate(t, mono, mono + 4.8)
+    assert t.luz.escada.i == 0
+    _ate(t, mono, mono + 6.0)
+    assert t.luz.escada.i == 1
+
+
+def test_com_jogo_a_chave_baixa_liga_a_escada(tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[hud]\nluz_jogo = "baixa"\n', encoding="utf-8")
+    assert gl.ler_config(cfg).jogo == "baixa"
+    t = _tela(jogo="baixa")
+    _luz_cara(t)
+    t.luz.jogo_aberto = lambda: True
+    _ate(t, 0.0, 10.4)
+    assert t.luz.escada.i == 1
+
+
+def test_com_jogo_e_quadros_mantidos_as_protecoes_valem():
+    t = _tela()
+    t.luz.jogo_aberto = lambda: True
+    mono = _ate(t, 0.0, 1.5)
+    assert vg.marca_path().exists()  # o disjuntor armou
+    t.falso.pronta = False
+    _ate(t, mono, mono + 4.0)
+    assert "não entrega" in t.luz.morta and t.luz.k == 0
+    t = _tela(erro="desenhar")
+    vg.marca_path().unlink(missing_ok=True)
+    t.luz.jogo_aberto = lambda: True
+    _ate(t, 0.0, 1.0)
+    assert "desenhar falhou" in t.luz.morta
+
+
 def test_disjuntor_na_tela(tmp_path):
     marca = vg.marca_path()
     t = _tela()
@@ -666,3 +720,60 @@ def test_os_testes_nunca_abrem_a_placa():
     t.luz = gl.LuzGpu(t, gl.Config("gpu"))
     _ate(t, 0.0, 0.3)
     assert "offscreen" in t.luz.morta and not os.path.exists(vg.marca_path())
+
+
+# ---------------------------------------------------------------- S5: a chuva
+
+
+class _ClimaFalso:
+    def __init__(self) -> None:
+        self.v, self.inicios, self.fins, self.clarao = clima.SECO, 0, 0, False
+
+    def agora(self):
+        return self.v
+
+    def iniciar(self) -> None:
+        self.inicios += 1
+
+    def fechar(self) -> None:
+        self.fins += 1
+
+
+def test_chuva_do_clima_chega_ao_motor_devagar():
+    t = _tela()
+    t.luz.clima = c = _ClimaFalso()
+    mono = _ate(t, 0.0, 3.0)
+    assert c.inicios == 1 and t.falso.desenhos[-1][0]["chuva"] == 0.0
+    c.v = clima.Chuva(True, 0.85)
+    n = len(t.falso.desenhos)
+    mono = _ate(t, mono, mono + 90.0)
+    vem = [d[0]["chuva"] for d in t.falso.desenhos[n:]]
+    assert vem[0] == 0.0 and vem[-1] == 0.85 and vem == sorted(vem)
+    assert max(b - a for a, b in zip(vem, vem[1:], strict=False)) < 0.02
+    t.luz.falhar("teste")
+    assert c.fins == 1 and c.inicios == 1
+
+
+def test_a_trovoada_chega_ao_motor_e_a_chave_desliga():
+    for ligado in (True, False):
+        t = _tela()
+        t.luz.clima = c = _ClimaFalso()
+        c.v, c.clarao = clima.Chuva(True, 0.95, True), ligado
+        t.luz.clarao = horas.Clarao(random.Random(2))
+        _ate(t, 0.0, 190.0)
+        luzes = [d[0]["clarao"] for d in t.falso.desenhos]
+        assert (max(luzes) > 0.5) is ligado
+        assert max(abs(b - a) for a, b in zip(luzes, luzes[1:], strict=False)) < 0.15
+
+
+def test_ligar_luz_cria_o_clima_so_na_gpu(tmp_path, monkeypatch):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[hud]\nclima = { lat = 12.34, lon = -56.78 }\n", encoding="utf-8")
+    t = _tela(gpu=False)
+    t.ligar_luz(cfg)
+    assert t.luz is None  # MAGI_HUD_LUZ=cpu nos testes: nem a luz, nem o clima
+    monkeypatch.setenv("MAGI_HUD_LUZ", "gpu")
+    t.ligar_luz(cfg)
+    assert t.luz.clima._lugar == (12.34, -56.78)
+    assert t.luz.clima._thread is None  # a thread só nasce com a placa ligada
+    t.fechar_luz()

@@ -373,7 +373,19 @@ class Motor:
         }
         vals |= {
             k: h[k]
-            for k in ("molhado", "nevoa", "deslav", "frestas", "contorno", "min_ela", "vidro", "ceu_k")
+            for k in (
+                "molhado",
+                "nuvens",
+                "clarao",
+                "teto",
+                "nevoa",
+                "deslav",
+                "frestas",
+                "contorno",
+                "min_ela",
+                "vidro",
+                "ceu_k",
+            )
         }
         for n, v in enumerate([*lanternas, fogo]):
             vals[f"lamp[{n}]"] = v

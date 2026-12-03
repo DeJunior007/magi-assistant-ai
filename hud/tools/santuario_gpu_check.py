@@ -74,12 +74,12 @@ def trava(desde: str) -> None:
 
 
 def hora(nome: str):
-    """A ``santuario_luz.Hora`` no meio de cada hora (a chuva é a noite com ``chuva`` = 1)."""
+    """A ``santuario_luz.Hora`` no meio de cada hora (a chuva é a noite com chuva forte)."""
     from datetime import datetime
 
     from wired import santuario_luz
 
-    h = {"dia": 12, "tarde": 18.25, "noite": 22, "chuva": 22}[nome]
+    h = {"manha": 7, "dia": 12, "tarde": 18.25, "noite": 22, "chuva": 22}[nome]
     return santuario_luz.hora_em(datetime(2026, 12, 3, int(h), round(h % 1 * 60)))
 
 
@@ -93,6 +93,7 @@ class Tela:
         self.tela, self.ator = check.montar()
         self.tela.ligar_luz()
         self.luz = self.tela.luz
+        self.luz.clima = None  # aqui a chuva é pedida à mão
         self.luz.pbo = pbo
         self.luz.escada.fixa = True  # aqui ninguém baixa os efeitos (por software a conta do tempo não vale)
         self.luz.cfg = type(self.luz.cfg)("gpu", estilo)
@@ -100,10 +101,13 @@ class Tela:
         self.img = QImage(TAM, QImage.Format.Format_RGB32)
         self.ms: list[tuple[float, float]] = []  # (tick, pintura)
 
-    def por(self, nome: str, chuva: float | None = None) -> None:
+    def por(self, nome: str, forca: float | None = None) -> None:
         h = hora(nome)
         self.luz.hora = lambda: h
-        self.luz.chuva = (1.0 if nome == "chuva" else 0.0) if chuva is None else chuva
+        from wired import santuario_gpu_horas as horas
+
+        forca = 1.0 if nome == "chuva" and forca is None else forca
+        self.luz.tempo = horas.SEM_CHUVA if forca is None else horas.cheio(forca)
 
     def pintar(self, r: QRect | None = None, mono: float = 0.0) -> None:
         p = QPainter(self.img)

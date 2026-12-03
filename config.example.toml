@@ -272,7 +272,12 @@ graficos_animados = true
 # "gpu" só vale em 2560x1440 com o quarto de sempre, e volta sozinha para "cpu" se algo falhar. MAGI_HUD_LUZ sobrepõe.
 # luz = "cpu"
 # luz_estilo = "suave"           # ou "pixel"
-# luz_jogo = "baixa"             # com a placa cheia: "baixa" os quadros e os efeitos, "igual" (nunca baixa) ou "cpu"
+# luz_jogo = "igual"             # com jogo aberto: "igual" mantém os quadros, "baixa" quadros e efeitos se a placa encher, ou "cpu"
 # luz_ceu = "shader"             # dia e tarde com o céu de hoje recolorido; "noite": a luz da noite o dia todo
+# Quando chove no santuário (só com luz = "gpu"). Com a coordenada (2 casas bastam), o HUD pergunta o tempo ao
+# Open-Meteo de 30 em 30 min e manda só ela; a força da chuva é a de lá (só nublado, 70% de nuvens: garoa rala). Sem a
+# chave, ou mais de 3 h sem resposta: por sorteio, de vez em quando. O exemplo é um ponto qualquer do mapa.
+# clima = { lat = 51.48, lon = 0.00 }
+# clima_clarao = true            # o clarão da trovoada: raro, um só e devagar. false: nenhum (fotossensíveis)
 # [hud.santuario_pecas]          # troca só uma peça ou um grupo, por cima do tema do cenário
 # lanternas = "futurista"
