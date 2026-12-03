@@ -31,7 +31,7 @@ A1 regra dos bichos ─ A2 som e ações      P1 converter ─ P2 tocar
 - [ ] **T5 — Aula, idioma e Kokoro fora da memória.** · Depende: T3 (D3 respondida) · Escreve: `i18n` por contexto, `registry.warm`, descarregar o modelo
   - **Pronto:** com `pt-br` + `listen = "auto"`, a aula continua em inglês, com as frases fixas dela também; fora da aula o Kokoro não carrega;
     memória do núcleo medida antes e depois.
-- [ ] **T6 — Ligar no PC.** · Depende: T4, T5 (D4b, D5 e D8 respondidas) · Escreve: o config do Pedro, **com ele**, e o
+- [x] **T6 — Ligar no PC.** (ligada em 2026-12-03, D9 e D10; falta o `celular = "off"` na nuvem e o dia de uso) · Depende: T4, T5 (D4b, D5 e D8 respondidas) · Escreve: o config do Pedro, **com ele**, e o
   `celular = "off"` no PC e na nuvem (R19b)
   - Backup do config, as três linhas, reinício combinado, "tcham". **Pronto:** um dia de uso; a volta ensaiada; um turno do celular termina em texto, sem travar.
 - [ ] **T7 — Mudo, volume, noite e jogo.** · Depende: T3 · Escreve: bandeja, intenções "fica muda" e "pode falar", R11, R13 a R15.

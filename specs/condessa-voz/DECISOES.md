@@ -1,6 +1,6 @@
 # Decisões para o Pedro: a voz sintetizada
 
-**Abertas de agora: só D1 (terceira rodada) e D6c.** As outras foram respondidas em 2026-12-03 e estão no fim. Uma pergunta por vez, com o
+**Ligada no PC em 2026-12-03 (D9 e D10, no fim), com o timbre 32 instalado em 60431d6.** As outras foram respondidas em 2026-12-03 e estão no fim. Uma pergunta por vez, com o
 som. A primeira opção é a recomendada. Os arquivos estão em `VOZ/amostras/`. **Ninguém que escreveu isto ouviu os sons:** a recomendação vem de
 medida e de estilo, então o ouvido do Pedro manda.
 
@@ -62,3 +62,8 @@ O uivo e os miados imitados foram recusados duas vezes. Ronronar, corvo e coruja
 - **D7, Pokémon: "Baixar o conjunto".** Já baixado, fora deste SDD. Uso privado, fora do repositório.
 - **D8, microfone: continua igual.** Decidida.
 - **E1, velocidade: o ritmo do balão** (0,11 s por sílaba). Decidida.
+- **D9, instalar e ligar: "Instalar e ligar".** Ligada no PC em 2026-12-03, às 16:09: `[voz] modo = "sintetizador"`, `celular = "off"`,
+  `[speech] language = "pt-br"` e `listen = "auto"`. Cópia de antes em `config.toml.bak-voz-sintetizada-20261203`. A volta: `modo = "ia"` e
+  `language = "en-gb"`.
+- **D10, bichos com jogo aberto** (ao pé da letra): "soam com jogo baixinho, mas bem de vez em quando". Ficou `[voz.animais] mudo = false`,
+  `com_jogo = true` e `por_hora = 1`.
