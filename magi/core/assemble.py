@@ -470,6 +470,7 @@ async def assemble(
     speech_cfg = config.raw.get("speech") or {}
     i18n.configure(speech_cfg.get("language", i18n.DEFAULT))
     i18n.configure_listen(speech_cfg.get("listen"))
+    i18n.configure_aula(None)
     budget = SwitchBudget(NullBudget(config.budget.monthly_usd))
     core = Core(deps=TurnDeps(save_audio=utterance_saver(config)), budget=budget)
     _espera(config, core)
@@ -619,11 +620,69 @@ def _wire_casa(core: Core, config: Config, found: list[ActionHandler]) -> list[A
     return [*found, core.casa]
 
 
+AULA_SOLTA_S = 20.0  # a aula fechou: a última fala dela termina antes de o modelo sair da memória
+
+
+def _voz_cfg(config: Config, core: Core | None = None) -> Any:
+    """``[voz]``; valor inválido = padrão (a voz de IA) com aviso."""
+    from magi.core.sintese.config import VozCfg
+
+    try:
+        return VozCfg.from_raw((config.raw or {}).get("voz"))
+    except ConfigError as e:
+        if core is not None:
+            core.warn(f"{e}; fico com a voz de IA")
+        return VozCfg()
+
+
+def _wire_sintese(core: Core, config: Config) -> None:
+    """Voz sintetizada (specs/condessa-voz): fora do padrão, ``VozRoteada`` entra na frente da voz de IA.
+    Não precisa de TTS configurado; sem ``[voz]``, o ``speaker`` fica como está."""
+    from magi.core.sintese.config import IA, OFF, SINTETIZADOR
+    from magi.core.sintese.speaker import VozRoteada
+
+    voz, ia = _voz_cfg(config), core.deps.speaker
+    if isinstance(ia, VozRoteada):
+        return
+    if voz.modo == SINTETIZADOR or (ia is not None and voz.celular == OFF):
+        def em_aula() -> bool:
+            return learning_voice.session_active(core.deps)
+
+        core.deps.speaker = VozRoteada(voz, ia, em_aula)
+        if voz.modo != SINTETIZADOR:
+            return
+        ia_na_aula = voz.aula == IA and ia is not None
+        i18n.configure_aula(em_aula if ia_na_aula else None)
+        if callable(getattr(core.providers, "warm", None)):  # o modelo da voz de IA só com a aula aberta
+            core.deps.prewarm = lambda: core.providers.warm(
+                tts=voz.celular == IA or (ia_na_aula and em_aula()))
+
+
+def aula_mudou(core: Core, ativa: bool) -> None:
+    """A aula abriu ou fechou (``LearningSession.ao_mudar``): com o sintetizador, a voz de IA entra na memória
+    ao abrir e sai ao fechar. Com a voz de IA de sempre, nada."""
+    from magi.core.sintese.config import IA, SINTETIZADOR
+
+    cfg = getattr(core.deps.speaker, "cfg", None)
+    if getattr(cfg, "modo", "") != SINTETIZADOR or cfg.aula != IA or core.providers is None:
+        return
+    if ativa:
+        core.tasks.append(asyncio.create_task(core.providers.warm(), name="aula-voz"))
+    elif cfg.celular != IA:  # o celular ainda fala com ela: fica
+        asyncio.get_running_loop().call_later(AULA_SOLTA_S, _soltar_voz, core)
+
+
+def _soltar_voz(core: Core) -> None:
+    if not learning_voice.session_active(core.deps):  # reabriu: fica
+        asyncio.get_running_loop().run_in_executor(None, core.providers.unload_tts)
+
+
 async def _wire_brain(core: Core, config: Config, catalog: GameCatalog, agent: Any) -> None:
     """STT, TTS e agente (com as ferramentas dele). Chamado na subida e de novo por
     ``Core.revive`` quando o keyring estava trancado e algum deles ficou de fora."""
     if core.providers is not None and (core.deps.stt is None or core.deps.speaker is None):
         _wire_voice(core, config, catalog)
+    _wire_sintese(core, config)
     if core.deps.stt is None:
         core.warn("STT indisponível: toda fala responde 'não peguei'")
     if core.deps.speaker is None:
@@ -1218,10 +1277,11 @@ def _wire_suggest(core: Core, config: Config, picker: Any) -> None:
 
 
 def _wire_voice(core: Core, config: Config, catalog: GameCatalog) -> None:
+    from magi.core.sintese.config import IA
     from magi.core.stt import HintedStt
     from magi.core.tts import PhraseCache, PhraseSpeaker
 
-    p = core.providers
+    p, voz = core.providers, _voz_cfg(config, core)
     if callable(getattr(p, "warm", None)):
         core.deps.prewarm = p.warm  # a cada ativação abre as conexões de STT/TTS/agente (1.23)
     why = _check(p, "stt")
@@ -1234,7 +1294,8 @@ def _wire_voice(core: Core, config: Config, catalog: GameCatalog) -> None:
     why = _check(p, "tts")
     if why is None:
         # A voz vem de ``GuardedTts.voice`` a cada fala: recarga da config troca a voz a quente (1.22).
-        core.deps.speaker = PhraseSpeaker(p.tts, cache=PhraseCache(config.paths.cache_dir / "tts"))
+        core.deps.speaker = PhraseSpeaker(
+            p.tts, cache=PhraseCache(config.paths.cache_dir / "tts"), auto_warm=voz.modo == IA)
     else:
         core.warn(f"TTS: {why}")
 

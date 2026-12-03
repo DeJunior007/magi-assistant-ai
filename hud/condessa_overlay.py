@@ -38,6 +38,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # wired/ e hud_bridge ao lado
 
+import fala_texto  # noqa: E402
+from speech_caption import atraso_da_voz  # noqa: E402
 from wired import fonts, kit, overlay, theme  # noqa: E402
 from wired.overlay import (  # noqa: E402
     ANCORAS,
@@ -252,6 +254,7 @@ class OverlayWindow(QWidget):
 
         self.magui = "sleeping"
         self.mouth_level = 0.0
+        self._pulso: tuple[str, float, float] | None = None  # voz sintetizada: (frase, começo, ritmo)
         self.mood: int | None = None
         self.turn_tag: str | None = None
         self.gaming = False
@@ -286,11 +289,13 @@ class OverlayWindow(QWidget):
 
         bridge.stateChanged.connect(self.on_state)
         bridge.mouth.connect(self.on_mouth)
+        bridge.speech.connect(self.on_speech)
         bridge.mood.connect(self.on_mood)
         bridge.turnTag.connect(self.on_turn_tag)
         bridge.connectedChanged.connect(self.on_connected)
 
         self._t_quadro = self._timer(True, self.quadro)
+        self._t_boca = self._timer(True, self._passo_boca)
         self._t_laco = self._timer(False, self.passo, LACO_MS)
         self._t_lugar = self._timer(False, self.checar_lugar, LUGAR_MS)
         self._t_pausa = self._timer(True, self._fim_pausa, PAUSA_MS)
@@ -561,6 +566,9 @@ class OverlayWindow(QWidget):
     def on_state(self, s: str) -> None:
         mudou = estado_curto(s) != estado_curto(self.magui)
         self.magui = s
+        if self._pulso is not None and s in ("sleeping", "listening", "thinking"):
+            self._pulso = None  # acabou ou foi interrompida: a boca fecha
+            self._boca(0.0)
         self.portrait.set_expression(s)
         if self.viva is not None:  # atores e placa do estado: só o que mudou
             for r in self.viva.estado(s, self.clock()):
@@ -570,8 +578,27 @@ class OverlayWindow(QWidget):
             self.update()  # placa
 
     def on_mouth(self, v: float) -> None:
+        if self._pulso is None:
+            self._boca(v)
+
+    def _boca(self, v: float) -> None:
         self.mouth_level = v
         self.portrait.set_level(v)
+
+    def on_speech(self, texto: str, _dur: float, _i: int, ritmo: float = -1.0) -> None:
+        """Voz sintetizada (``ritmo`` > 0): a boca segue as sílabas da lista, não o volume do som."""
+        self._pulso = (texto, self.clock() + atraso_da_voz(), ritmo) if ritmo > 0 else None
+        self._passo_boca()
+
+    def _passo_boca(self) -> None:
+        if self._pulso is None:
+            return
+        texto, em, ritmo = self._pulso
+        t = (self.clock() - em) / ritmo
+        self._boca(fala_texto.boca(texto, t))
+        prox = fala_texto.proxima_boca(texto, t)
+        if prox is not None:  # no fim ela fica fechada: o resto do som é eco, o volume dele não conta
+            self._t_boca.start(max(1, int((prox - t) * ritmo * 1000) + 1))
 
     def on_mood(self, v: int) -> None:
         self.mood = v

@@ -248,6 +248,12 @@ def wiring_of(deps: Any) -> LearningWiring | None:
     return owner if isinstance(owner, LearningWiring) else None
 
 
+def session_active(deps: Any) -> bool:
+    """Há uma aula aberta agora."""
+    wiring = wiring_of(deps)
+    return wiring is not None and wiring.session.active
+
+
 def enabled(config: Any) -> bool:
     """``[learning] enabled`` (config inválida = desligado, como no ``wiring.install``)."""
     from magi.learning.config import learning_config

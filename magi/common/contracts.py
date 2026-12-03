@@ -740,17 +740,21 @@ class SpeechMsg(_HudMsg):
     """núcleo -> HUD ``{"t":"speech","text":"…","dur":1.84,"i":0}``: a frase ``i`` do turno
     começa a tocar agora e dura ``dur`` segundos (legenda que se escreve conforme ela fala).
     ``dur`` omitido quando ``None`` (TTS em streaming: o HUD estima pela velocidade da fala).
+    ``ritmo`` só na voz sintetizada: a tela segue ``fala_texto.pulsos(text)`` com o tempo vezes ``ritmo``.
     Não substitui ``subtitle``: ele continua levando a legenda inteira e a resposta completa."""
 
     T: ClassVar[str] = "speech"
     text: str
     dur: float | None = None
     i: int = 0
+    ritmo: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"t": self.T, "text": self.text, "i": self.i}
         if self.dur is not None:
             d["dur"] = round(float(self.dur), 3)
+        if self.ritmo is not None:
+            d["ritmo"] = round(float(self.ritmo), 3)
         return d
 
 

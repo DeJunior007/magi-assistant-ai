@@ -27,14 +27,21 @@ letra, no tempo de ``fala_texto`` (a mesma lista de sílabas que a boca segue e 
 seguir). ``escrevendo(now)`` diz se ela está "falando" assim e ``boca(now)`` a abertura da boca. Havendo voz,
 vale a voz.
 
+Com a voz **sintetizada** (``speech`` com ``ritmo``), a frase se escreve letra a letra e a boca abre nas
+vogais pela lista de ``fala_texto``, com o tempo vezes ``ritmo``, desde o aviso mais ``atraso`` (``[voz]
+atraso_ms``, para fone Bluetooth). O volume do som não conta. Interrompida, o que falta corre em ``CORRE_S``.
+
 ``deadline(now)`` diz quando a legenda muda de novo (próxima palavra), no máximo
 ``MAX_FPS`` vezes por segundo; ``None`` = parada, nada a redesenhar.
 """
 
 from __future__ import annotations
 
+import os
 import re
+import tomllib
 from functools import lru_cache
+from pathlib import Path
 
 import fala_texto
 
@@ -46,6 +53,7 @@ MAX_FPS = 30.0
 MUDO_S = 0.12  # silêncio maior que isso é pausa na fala, não o vão entre duas sílabas
 MUDO_MAX_S = 0.8  # mais que isso sem som: o volume parou de valer (segue só pelo tempo)
 BOCA_MIN = 0.02  # nível de boca que conta como som (o do ``turn_phase``)
+CORRE_S = 0.2  # interrompida no pulso: o resto do texto corre
 _WORD = re.compile(r"\S+")
 
 
@@ -83,11 +91,26 @@ def _next_word_frac(text: str, frac: float) -> float | None:
     return None
 
 
+def atraso_da_voz(caminho: Path | None = None) -> float:
+    """``[voz] atraso_ms`` do ``config.toml``, em segundos; ausente ou estranho → 0."""
+    if caminho is None:
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+        caminho = Path(os.environ.get("MAGI_CONFIG") or Path(base) / "magi" / "config.toml").expanduser()
+    try:
+        v = tomllib.loads(caminho.read_text(encoding="utf-8"))["voz"]["atraso_ms"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0.0
+    return min(400, max(0, v)) / 1000 if isinstance(v, (int, float)) else 0.0
+
+
 class SpeechCaption:
     """Estado da legenda sincronizada. Chame os ``on_*`` com o relógio monotônico do HUD e
     leia ``text(now)``/``deadline(now)`` para desenhar."""
 
-    def __init__(self, ritmo: bool = False) -> None:
+    def __init__(self, ritmo: bool = False, atraso: float = 0.0) -> None:
+        self.atraso = atraso  # s entre o aviso da frase e o som no ouvido (voz sintetizada)
+        self._pulso: float | None = None  # o ``ritmo`` da frase atual (``None`` = não é a sintetizada)
+        self._corre: tuple[int, float] | None = None  # interrompida: (letras já mostradas, quando)
         self.texto_manda = False  # a resposta sem voz se escreve letra a letra (ver o topo do módulo)
         self._texto_em: float | None = None  # ela começou a se escrever aqui
         self._teve_voz = False  # este turno já falou: a legenda que sobra não se escreve de novo
@@ -111,7 +134,7 @@ class SpeechCaption:
     def _promote(self, now: float) -> None:
         if self._pending is not None:
             nova = not (self._teve_voz and self._pending[0] == self.full)
-            self.full = self._pending[0]
+            self.full, self._corre = self._pending[0], None
             self._spoken, self._cur, self._pending = [], None, None
             self._texto_em = now if self.texto_manda and nova else None
 
@@ -120,10 +143,15 @@ class SpeechCaption:
             if not self.speaking:  # fala nova: começa do zero
                 self._promote(now)
                 self.speaking, self._teve_voz, self._texto_em = True, True, None
+                self._pulso = self._corre = None
                 self._spoken, self._cur, self._floor = [], None, ""
                 self._speak_at, self._mouth_at = now, None
                 self._som_em, self._parado, self._parado_base = None, 0.0, 0.0
             return
+        if self.speaking and self._pulso is not None:
+            dito = self.text(now)
+            self._corre = (len(dito), now) if self.full.startswith(dito) and dito != self.full else None
+        self._pulso = None
         self._promote(now)  # resposta só em texto
         if expr in ("listening", "thinking"):  # o turno é outro
             self._texto_em, self._teve_voz = None, False
@@ -153,8 +181,9 @@ class SpeechCaption:
         if not self.speaking:
             self._spoken, self._cur = [], None  # resposta só em texto ou aviso: vale o subtitle
 
-    def on_speech(self, text: str, dur: float | None, now: float) -> None:
-        """A frase ``text`` começa a tocar agora. ``dur`` em segundos (``None``/negativo = sem)."""
+    def on_speech(self, text: str, dur: float | None, now: float, ritmo: float | None = None) -> None:
+        """A frase ``text`` começa a tocar agora. ``dur`` em segundos (``None``/negativo = sem). ``ritmo``: é
+        a voz sintetizada, e a tela segue a lista de sílabas com o tempo vezes ele."""
         if not self.speaking or not text.strip():
             return  # aviso atrasado de uma fala que já acabou
         if self._cur is not None:
@@ -162,6 +191,11 @@ class SpeechCaption:
         elif not self._spoken:  # 1º aviso: o que a estimativa já escreveu não some
             self._floor = self.text(now)
         text = " ".join(text.split())
+        self._pulso = ritmo if ritmo and ritmo > 0 else None
+        if self._pulso is not None:
+            self._estimada = False
+            self._cur = (text, now + self.atraso, dur or fala_texto.duracao(text) * ritmo)
+            return
         if dur is None or dur <= 0:
             dur = len(text) / FALLBACK_CPS
             self._estimada = True
@@ -222,8 +256,18 @@ class SpeechCaption:
         return (not self.speaking and self._texto_em is not None
                 and now - self._texto_em < fala_texto.duracao(self.full))
 
+    def no_pulso(self) -> bool:
+        """Ela está falando com a voz sintetizada: a boca segue a lista, e não o volume do som."""
+        return self.speaking and self._pulso is not None and self._cur is not None
+
+    def _t(self, now: float) -> float:
+        """O instante na lista da frase atual (só com ``no_pulso``)."""
+        return (now - self._cur[1]) / self._pulso
+
     def boca(self, now: float) -> float:
-        """A abertura da boca (0..1) na fala por texto."""
+        """A abertura da boca (0..1) na fala por texto ou com a voz sintetizada."""
+        if self.no_pulso():
+            return fala_texto.boca(self._cur[0], self._t(now))
         return fala_texto.boca(self.full, now - self._texto_em) if self.escrevendo(now) else 0.0
 
     def inicio_do_texto(self) -> float | None:
@@ -236,6 +280,11 @@ class SpeechCaption:
         if not self.speaking:
             if self.escrevendo(now):
                 return self.full[:fala_texto.letras(self.full, now - self._texto_em)].rstrip()
+            if self._corre is not None:
+                n, em = self._corre
+                if now < em + CORRE_S:
+                    return self.full[:n + int((len(self.full) - n) * (now - em) / CORRE_S)].rstrip()
+                self._corre = None
             if self.full:
                 return self.full
             return " ".join([*self._spoken, *([self._cur[0]] if self._cur else [])])
@@ -243,7 +292,10 @@ class SpeechCaption:
         if prog is None:
             return " ".join(self._spoken)
         text, frac = prog
-        part = self._revelar(text, frac)
+        if self.no_pulso():
+            part = text[:fala_texto.letras(text, self._t(now))].rstrip()
+        else:
+            part = self._revelar(text, frac)
         if self._cur is None:
             return part
         out = " ".join(x for x in (*self._spoken, part) if x)
@@ -261,6 +313,14 @@ class SpeechCaption:
             prox = [x for x in (fala_texto.proxima(self.full, t), fala_texto.proxima_boca(self.full, t),
                                 fala_texto.duracao(self.full)) if x is not None and x > t]
             return max(now + 1 / MAX_FPS, self._texto_em + min(prox) + 1e-6)
+        if self._corre is not None and not self.speaking:
+            return now + 1 / MAX_FPS
+        if self.no_pulso():
+            text, start, _ = self._cur
+            t = self._t(now)
+            prox = [x for x in (fala_texto.proxima(text, t), fala_texto.proxima_boca(text, t),
+                                fala_texto.duracao(text)) if x is not None and x > t]
+            return max(now + 1 / MAX_FPS, start + min(prox) * self._pulso + 1e-6) if prox else None
         prog = self._progress(now)
         if prog is None:
             return None

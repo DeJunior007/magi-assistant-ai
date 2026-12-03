@@ -31,6 +31,7 @@ import math
 import os
 import random
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -500,12 +501,17 @@ class Lobo(_PetDoJogo):
         super().__init__(*a, **kw)
         self._desde: float | None = None     # quando o medalhão apareceu
         self._atraso = _atraso_lobo(self.rng)
+        self.ao_uivar: Callable[[float], None] | None = None  # (mono) começou a uivar (``sons_bichos``)
+        self._uivo_ate = 0.0                  # com som, a boca fica para cima até o uivo acabar
         self.brilho = 0.0                     # os olhos acesos (0…1, com fade)
         self._acesos: OrderedDict = OrderedDict()
 
     def tick(self, mono, sky):
-        antes = self._t
+        antes, uivava = self._t, self.player.tag == "lb:uivar"
+        self._segurar_uivo()
         mudou, prazo = super().tick(mono, sky)
+        if not uivava and self.player.tag == "lb:uivar" and self.ao_uivar is not None:
+            self.ao_uivar(mono)
         dt = 0.0 if antes is None else max(0.0, min(0.5, mono - antes))
         alvo = 1.0 if _peso_noite(sky) >= NOITE_OLHOS else 0.0
         nivel = round(self.brilho * OLHOS_NIVEIS)
@@ -516,6 +522,18 @@ class Lobo(_PetDoJogo):
         if self.visivel and round(self.brilho * OLHOS_NIVEIS) != nivel:
             mudou = True
         return mudou, prazo
+
+    def uivo_com_som(self, ate: float) -> None:
+        """O uivo soa até ``ate`` (mono): a pose do meio espera por ele. Sem som, o uivo é o de sempre."""
+        self._uivo_ate = ate
+
+    def _segurar_uivo(self) -> None:
+        c, p = self.player._clipe, self.player
+        if c is None or c.tag != "lb:uivar":
+            return
+        durs = [p.folha.quadros[i].dur for i in c.seq]
+        if c.pos == durs.index(max(durs)):  # o quadro da boca para cima
+            c.inicio = max(c.inicio, self._uivo_ate * 1000 - durs[c.pos])
 
     def _chave_viva(self):
         return round(self.brilho * OLHOS_NIVEIS)

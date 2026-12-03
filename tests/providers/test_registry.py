@@ -329,6 +329,20 @@ async def test_warm_opens_each_voice_backend_once(env) -> None:
     assert not any(e.startswith("record") for e in env.log)  # sem gasto registrado
 
 
+async def test_warm_sem_a_voz_e_unload(env) -> None:
+    feitos: list[str] = []
+    env.reg.stt()
+    env.reg.tts()
+    pedidos: list[str] = []
+    reg_tts = env.reg.tts
+    env.reg.tts = lambda: pedidos.append("tts") or reg_tts()
+    await env.reg.warm(tts=False)
+    assert pedidos == []
+    reg_tts()._backend.unload = lambda: feitos.append("unload")
+    env.reg.unload_tts()
+    assert feitos == ["unload"]
+
+
 async def test_warm_never_raises(env) -> None:
     async def boom(key, ctx):
         raise RuntimeError("sem rede")

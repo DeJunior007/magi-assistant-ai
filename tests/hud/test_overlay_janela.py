@@ -120,6 +120,23 @@ def test_falando_muda_a_boca(janela):
     assert p.mouth_id(60.0) != "C1"
 
 
+def test_com_a_voz_sintetizada_a_boca_segue_as_silabas(janela, monkeypatch):
+    monkeypatch.setattr(co, "atraso_da_voz", lambda: 0.0)
+    w = janela
+    w.bridge.stateChanged.emit("speaking")
+    w.bridge.speech.emit("Boa noite.", 1.0, 0, 1.0)
+    vistas = []
+    for k in range(40):
+        w.relogio[0] = 100.0 + k / 40
+        w.bridge.mouth.emit(0.33)  # o volume do som não manda
+        w._passo_boca()
+        vistas.append(w.mouth_level)
+    assert 0.33 not in vistas and max(vistas) > .7 and vistas[-1] == 0.0
+    w.bridge.speech.emit("Boa noite.", 1.0, 1, 1.0)
+    w.bridge.stateChanged.emit("listening")  # interrompida: fecha
+    assert w.mouth_level == 0.0 and w._pulso is None
+
+
 def test_nucleo_fora_glitch_e_dorme(janela):
     w = janela
     w.bridge.stateChanged.emit("speaking")

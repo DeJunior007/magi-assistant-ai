@@ -76,6 +76,8 @@ class LearningSession:
         self._n_you = 0
         self._last_msg_at: datetime | None = None
         self.speak_replies = cfg.speak_replies
+        #: Avisado com ``True`` ao abrir ou retomar a sessão e ``False`` ao fechar (a voz da aula, T5).
+        self.ao_mudar: Callable[[bool], None] | None = None
         self._info: SessionInfo | None = None
         self._last_activity: datetime | None = None
         self._n_msgs = 0
@@ -163,6 +165,7 @@ class LearningSession:
                 self._n_you = stats.n_you if stats is not None else 0
                 self._last_msg_at = stats.last_msg_at if stats is not None else None
                 log.info("learning: sessão %s retomada", last.id)
+                self._avisar(True)
                 return last, True
             log.info("learning: sessão %s ficou aberta ociosa; fechando", last.id)
             await self.repo.end_session(last.id, "idle", at=now)
@@ -175,7 +178,15 @@ class LearningSession:
         self._n_you = 0
         self._last_msg_at = None
         log.info("learning: sessão %s aberta", info.id)
+        self._avisar(True)
         return info, False
+
+    def _avisar(self, ativa: bool) -> None:
+        if self.ao_mudar is not None:
+            try:
+                self.ao_mudar(ativa)
+            except Exception:
+                log.exception("learning: aviso de sessão falhou")
 
     async def end(self, reason: str) -> SessionInfo | None:
         """Fecha a sessão aberta (``reason`` em ``END_REASONS``). Sem sessão: ``None``."""
@@ -190,6 +201,7 @@ class LearningSession:
         self._last_msg_at = None
         if info is None:
             return None
+        self._avisar(False)
         ended = self.clock()
         await self.repo.end_session(info.id, reason, at=ended)
         log.info("learning: sessão %s fechada (%s)", info.id, reason)

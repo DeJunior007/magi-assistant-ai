@@ -105,3 +105,14 @@ async def test_mensagem_fora_da_sessao_e_ignorada(tmp_path, clock) -> None:
 async def test_speak_replies_vem_do_config(tmp_path, clock) -> None:
     assert _session(tmp_path, clock).speak_replies is True
     assert _session(tmp_path, clock, speak_replies=False).speak_replies is False
+
+
+async def test_avisa_quando_abre_retoma_e_fecha(tmp_path, clock) -> None:
+    avisos: list[bool] = []
+    s = _session(tmp_path, clock)
+    s.ao_mudar = avisos.append
+    await s.start()
+    await s.start()  # já aberta: sem aviso de novo
+    await s.end("button")
+    await s.end("button")
+    assert avisos == [True, False]

@@ -283,9 +283,17 @@ def from_event(event: Event) -> WireMessage:
     return decoder(event)
 
 
-def audio_start(fmt: PcmFormat = CAPTURE_FORMAT, timestamp: int | None = None) -> Event:
-    """Evento ``audio-start`` no formato dado (§5)."""
-    return AudioStart(rate=fmt.rate, width=fmt.width, channels=fmt.channels, timestamp=timestamp).event()
+def audio_start(
+    fmt: PcmFormat = CAPTURE_FORMAT, timestamp: int | None = None, *, duck: bool = True, suave: bool = False
+) -> Event:
+    """Evento ``audio-start`` no formato dado (§5). ``duck=False``: o satélite não abaixa música nem jogo.
+    ``suave``: interrompida, a fala sai em 10 ms em vez de cortar seco. Só vão no fio fora do padrão."""
+    ev = AudioStart(rate=fmt.rate, width=fmt.width, channels=fmt.channels, timestamp=timestamp).event()
+    if not duck:
+        ev.data["duck"] = False
+    if suave:
+        ev.data["suave"] = True
+    return ev
 
 
 def audio_chunk(pcm: bytes, fmt: PcmFormat = CAPTURE_FORMAT, timestamp: int | None = None) -> Event:
@@ -337,7 +345,11 @@ def _hud_speech(d: Mapping[str, Any]) -> SpeechMsg:
     i = _h(d, "i", int, 0)
     if (dur is not None and dur < 0) or i < 0:
         raise HudDecodeError(f"fala com dur/i negativo: {dur!r}/{i!r}")
-    return SpeechMsg(text=_h(d, "text", str), dur=None if dur is None else float(dur), i=i)
+    ritmo = _h(d, "ritmo", _NUM, None)
+    if ritmo is not None and ritmo <= 0:
+        raise HudDecodeError(f"fala com ritmo inválido: {ritmo!r}")
+    return SpeechMsg(text=_h(d, "text", str), dur=None if dur is None else float(dur), i=i,
+                     ritmo=None if ritmo is None else float(ritmo))
 
 
 def _hud_mouth(d: Mapping[str, Any]) -> MouthMsg:

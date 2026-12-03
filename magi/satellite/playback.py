@@ -7,10 +7,12 @@ O núcleo manda a resposta na mesma conexão Wyoming: ``audio-start`` (formato d
   "magi"`` para não ser abaixado pelo próprio ducking);
 - a cada ``MOUTH_INTERVAL_MS`` (50 ms) manda ``magi-mouth`` com o RMS normalizado do trecho que
   o dispositivo consumiu nesse intervalo (o núcleo repassa ao HUD);
-- abaixa Spotify e jogo durante a fala (``Ducker``) e restaura ao fim;
+- abaixa Spotify e jogo durante a fala (``Ducker``) e restaura ao fim; ``duck: false`` no ``audio-start``
+  (voz sintetizada) não abaixa nada;
 - ao terminar de tocar tudo manda ``magi-mouth`` 0 e ``playback-done``;
 - ``interrupt()`` (wake word/atalho durante a fala, ou ``magi-stop`` do núcleo) corta o som na
-  hora, descarta o resto e NÃO manda ``playback-done`` (contrato de ``EventType``).
+  hora, descarta o resto e NÃO manda ``playback-done`` (contrato de ``EventType``). Com ``suave: true``, o
+  que falta vira uma saída de ``SAIDA_MS`` (sem estalo).
 
 O dispositivo fica atrás de ``AudioOutput``; os testes usam um falso (nunca abrem áudio real).
 """
@@ -47,6 +49,8 @@ log = logging.getLogger("magi.satellite.playback")
 MOUTH_FULL_RMS = 0.25
 #: A cada quantos segundos de fala o ducking é reaplicado (fluxos novos, S1 item 3).
 DUCK_REFRESH_S = 1.0
+#: Saída de uma fala ``suave`` interrompida, e quanto se espera o dispositivo tocá-la antes de fechar.
+SAIDA_MS, FECHA_S = 10, 0.06
 
 Sender = Callable[[SatelliteToCore], Awaitable[bool]]
 
@@ -94,6 +98,8 @@ class SoundDeviceOutput:
         self._buf = bytearray()
         self._lock = threading.Lock()
         self._stream: Any = None
+        self._fmt: PcmFormat | None = None
+        self.suave = False  # ``abort`` baixa em ``SAIDA_MS`` em vez de cortar seco
 
     def _callback(self, outdata, frames, time_info, status) -> None:  # thread do PortAudio
         n = len(outdata)
@@ -107,6 +113,7 @@ class SoundDeviceOutput:
     def start(self, fmt: PcmFormat) -> None:
         if fmt.width != 2:
             raise ValueError(f"formato de TTS não suportado: width={fmt.width} (só int16)")
+        self._fmt = fmt
         # sem target.object: esse é o microfone; a saída vai para o sink padrão
         os.environ["PIPEWIRE_ALSA"] = pipewire_alsa_props(self.app_name)
         try:
@@ -140,12 +147,26 @@ class SoundDeviceOutput:
             s.close()
 
     def abort(self) -> None:
-        with self._lock:
-            self._buf.clear()
         s, self._stream = self._stream, None
+        with self._lock:
+            if self.suave and s is not None and self._fmt is not None and self._buf:
+                canais = self._fmt.channels
+                n = self._fmt.rate * SAIDA_MS // 1000
+                x = np.frombuffer(bytes(self._buf[: n * 2 * canais]), dtype="<i2")
+                x = x[: len(x) // canais * canais].reshape(-1, canais)
+                self._buf[:] = (x * np.linspace(1, 0, len(x))[:, None]).astype("<i2").tobytes()
+                fecha = threading.Timer(FECHA_S, _cortar, (s,))
+                fecha.daemon = True
+                fecha.start()
+                return
+            self._buf.clear()
         if s is not None:
-            s.abort()
-            s.close()
+            _cortar(s)
+
+
+def _cortar(stream: Any) -> None:
+    stream.abort()
+    stream.close()
 
 
 @dataclass(eq=False)
@@ -155,6 +176,7 @@ class _Utterance:
     unplayed: bytearray = field(default_factory=bytearray)  # cópia do que o dispositivo não consumiu
     ended: bool = False
     started: bool = False
+    duck: bool = True
     task: asyncio.Task[None] | None = None
 
 
@@ -208,7 +230,9 @@ class Player:
         if isinstance(msg, StopPlayback):
             self.interrupt()
         elif event.type == "audio-start":
-            await self._start(PcmFormat(msg.rate, msg.width, msg.channels))
+            data = event.data or {}
+            await self._start(PcmFormat(msg.rate, msg.width, msg.channels),
+                              duck=data.get("duck") is not False, suave=data.get("suave") is True)
         elif event.type == "audio-chunk":
             self._chunk(msg)
         else:  # audio-stop
@@ -216,13 +240,15 @@ class Player:
                 self._utt.ended = True
         return True
 
-    async def _start(self, fmt: PcmFormat) -> None:
+    async def _start(self, fmt: PcmFormat, *, duck: bool = True, suave: bool = False) -> None:
         if self._utt is not None:
             log.info("nova fala antes do fim da anterior: corto a anterior")
             self.interrupt()
-        utt = _Utterance(fmt, self.output_factory())
+        utt = _Utterance(fmt, self.output_factory(), duck=duck)
+        if suave:
+            utt.output.suave = True
         self._utt = utt
-        if self.ducker is not None:
+        if self.ducker is not None and duck:
             self._spawn(self.ducker.duck(), "duck")
         loop = asyncio.get_running_loop()
         try:
@@ -261,7 +287,7 @@ class Player:
             if utt.ended and pending == 0:
                 break
             tick += 1
-            if self.ducker is not None and tick % self.duck_refresh_ticks == 0:
+            if self.ducker is not None and utt.duck and tick % self.duck_refresh_ticks == 0:
                 self._spawn(self.ducker.duck(), "duck-refresh")
         await asyncio.get_running_loop().run_in_executor(None, utt.output.drain)
         if self._utt is not utt:

@@ -12,12 +12,15 @@ Config::
 ``voice`` aceita uma voz do arquivo (``bf_isabella``, ``pf_dora``…) ou uma mistura
 ``"bf_isabella:0.7,pf_dora:0.3"``. ``speed`` (padrão 1.0). A síntese roda numa thread (cerca de 3×
 mais rápida que o tempo real numa CPU de mesa) e sai em PCM 24 kHz 16 bits mono, o mesmo formato
-do TTS da OpenAI. O modelo carrega uma vez (``warm``) e fica na memória.
+do TTS da OpenAI. O modelo carrega uma vez (``warm``) e fica na memória até ``unload``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import ctypes
+import gc
 import logging
 import threading
 from collections.abc import AsyncIterator
@@ -55,6 +58,17 @@ class KokoroBackend:
                 self._model = Kokoro(str(onnx), str(voices))
                 log.info("kokoro: modelo carregado de %s", self.dir)
             return self._model
+
+    def unload(self) -> None:
+        """Solta o modelo (uma síntese em curso termina com o dela) e devolve a memória ao sistema."""
+        with self._lock:
+            if self._model is None:
+                return
+            self._model = None
+        gc.collect()
+        with contextlib.suppress(OSError, AttributeError):  # só na glibc
+            ctypes.CDLL(None).malloc_trim(0)
+        log.info("kokoro: modelo fora da memória")
 
     def _voice(self, model: Any, spec: str) -> Any:
         if ":" not in spec:

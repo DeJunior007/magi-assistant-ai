@@ -207,3 +207,37 @@ def test_lobo_chega_logo_depois_do_corvo(folhas, monkeypatch):
     assert corvo.visivel and not lobo.visivel
     rodar([lobo, corvo], 0.2, pw.ATRASO_LOBO[1] + 0.5)
     assert lobo.visivel
+
+
+def test_uivo_avisa_uma_vez_e_segura_a_pose_so_com_som(folhas, monkeypatch):
+    def uivar(ate):
+        ator, _, lobo, _ = _pets(folhas, gm.SANTUARIO, monkeypatch, atraso="0")
+        ator.acessorio = "witcher"
+        avisos: list[float] = []
+
+        def ocioso(mono, ms):
+            if lobo.pose == "sentado":
+                lobo.player.tocar("lb:uivar", ms, loop=False, destino="lb:sentado")
+                lobo._prox = 1e9
+            else:
+                lobo._para("sentado", ms)
+                lobo._prox = mono + 2
+
+        def avisar(mono):
+            avisos.append(mono)
+            if ate:
+                lobo.uivo_com_som(mono + ate)
+
+        lobo._ocioso, lobo.ao_uivar = ocioso, avisar
+        t = 0.0
+        while not avisos or lobo.player.tag == "lb:uivar":
+            lobo.tick(t, None)
+            t += 0.05
+            assert t < 120
+        rodar([lobo], t, t + 5)
+        assert len(avisos) == 1
+        return t - avisos[0]
+
+    mudo = uivar(0)
+    assert mudo < 1.5  # a folha de teste: o uivo de sempre
+    assert 2.9 <= uivar(2.9) <= 2.9 + mudo + 0.1

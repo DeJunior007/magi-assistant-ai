@@ -107,8 +107,12 @@ def _m_speech(d: dict[str, Any]) -> dict[str, Any]:
     i = _field(d, "i", int, 0)
     if (dur is not None and dur < 0) or i < 0:
         raise DecodeError(f"fala com dur/i negativo: {dur!r}/{i!r}")
+    ritmo = _field(d, "ritmo", (int, float), None)
+    if ritmo is not None and ritmo <= 0:
+        raise DecodeError(f"fala com ritmo inválido: {ritmo!r}")
     out = {"t": "speech", "text": _field(d, "text", str), "i": i}
-    return _opt(out, dur=None if dur is None else round(float(dur), 3))
+    return _opt(out, dur=None if dur is None else round(float(dur), 3),
+                ritmo=None if ritmo is None else round(float(ritmo), 3))
 
 
 def _m_mouth(d: dict[str, Any]) -> dict[str, Any]:
@@ -328,7 +332,8 @@ class HudBridge(QObject):
       message(dict)          toda mensagem válida, já normalizada
       stateChanged(str)      expressão do rosto: sleeping, listening, thinking, ...
       subtitle(str, str)     legenda curta e resposta completa
-      speech(str, float, int) frase começando a tocar: texto, duração em s (-1 = sem) e índice
+      speech(str, float, int, float) frase começando a tocar: texto, duração em s (-1 = sem), índice e o
+                             ritmo da lista de sílabas (-1 = não é a voz sintetizada)
       mouth(float)           nível da boca 0..1 (~20/s enquanto fala)
       mood(int)              termômetro 0..4
       turnTag(str)           tag local do turno do Pedro (elogio, zoeira, correcao, sussurro)
@@ -342,7 +347,7 @@ class HudBridge(QObject):
     message = Signal(dict)
     stateChanged = Signal(str)
     subtitle = Signal(str, str)
-    speech = Signal(str, float, int)
+    speech = Signal(str, float, int, float)
     mouth = Signal(float)
     mood = Signal(int)
     turnTag = Signal(str)
@@ -386,7 +391,8 @@ class HudBridge(QObject):
         self._dispatch: dict[str, Callable[[dict[str, Any]], None]] = {
             "state": lambda m: self.stateChanged.emit(m["v"]),
             "subtitle": lambda m: self.subtitle.emit(m["text"], m.get("full") or ""),
-            "speech": lambda m: self.speech.emit(m["text"], float(m.get("dur", -1.0)), int(m.get("i", 0))),
+            "speech": lambda m: self.speech.emit(m["text"], float(m.get("dur", -1.0)), int(m.get("i", 0)),
+                                                   float(m.get("ritmo", -1.0))),
             "mouth": lambda m: self.mouth.emit(float(m["v"])),
             "mood": lambda m: self.mood.emit(int(m["v"])),
             "turn_tag": lambda m: self.turnTag.emit(m["v"]),

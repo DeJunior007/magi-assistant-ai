@@ -481,12 +481,22 @@ class Registry:
     def search(self) -> GuardedSearch:
         return self._get(GuardedSearch, ProviderTask.SEARCH)
 
-    async def warm(self) -> int:
+    def unload_tts(self) -> None:
+        """Solta o modelo de voz local, se houver um na memória; a próxima fala carrega de novo."""
+        try:
+            unload = getattr(self.tts()._backend, "unload", None)
+        except Exception:  # noqa: BLE001 - sem TTS configurado: nada a soltar
+            return
+        if unload is not None:
+            unload()
+
+    async def warm(self, *, tts: bool = True) -> int:
         """Pré-aquece as conexões do caminho de voz (STT, TTS, agente) em paralelo (1.23).
         Chamado a cada ativação: o TLS fica pronto enquanto o usuário fala. Backends repetidos
-        (mesmo provedor) são aquecidos uma vez. Devolve quantos aqueceram; nunca levanta."""
+        (mesmo provedor) são aquecidos uma vez. Devolve quantos aqueceram; nunca levanta. ``tts=False``: a voz
+        de IA não vai falar agora (sintetizador), e o modelo local não é carregado."""
         picks: dict[int, _Guarded] = {}
-        for get in (self.stt, self.tts, self.chat):
+        for get in (self.stt, *((self.tts,) if tts else ()), self.chat):
             try:
                 g = get()
             except Exception:  # noqa: BLE001 - tarefa sem provedor/chave: nada a aquecer

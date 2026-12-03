@@ -9,6 +9,8 @@ Algoritmo de ``tr``: com ``pt-br`` devolve igual. Senão tenta o texto inteiro (
 frases seguidas que casar, da esquerda para a direita. ``{nome}`` de um template casa qualquer
 trecho e volta igual, ou traduzido se estiver em ``values``. Frase sem tradução volta igual e vai
 ao log uma vez. Texto que já veio em inglês (resposta do agente) simplesmente não casa.
+
+``configure_aula`` (voz sintetizada): com a aula aberta o idioma é o dela, e fora dela, o do config.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -107,8 +110,22 @@ def configure(lang: str | None) -> None:
     _language = lang
 
 
+AULA = "en-gb"
+_em_aula: Callable[[], bool] | None = None
+
+
+def configure_aula(em_aula: Callable[[], bool] | None) -> None:
+    """``em_aula()`` verdadeiro: ela fala ``AULA`` e entende qualquer idioma. ``None`` = só o config vale."""
+    global _em_aula
+    _em_aula = em_aula
+
+
+def _na_aula() -> bool:
+    return _em_aula is not None and _em_aula()
+
+
 def language() -> str:
-    return _language
+    return AULA if _na_aula() else _language
 
 
 _listen = "pt"
@@ -122,19 +139,21 @@ def configure_listen(listen: str | None) -> None:
 
 
 def listen_language() -> str:
-    return _listen
+    return "auto" if _listen == "pt" and _na_aula() else _listen
 
 
 def language_name() -> str:
     """Nome do idioma para instruções a modelos ("inglês britânico (en-GB)")."""
-    return NAMES.get(_language, _language)
+    lang = language()
+    return NAMES.get(lang, lang)
 
 
 def tr(text: str) -> str:
     """``text`` no idioma da fala (ver docstring do módulo). Linha a linha."""
-    if _language == DEFAULT or not text or not text.strip():
+    lang = language()
+    if lang == DEFAULT or not text or not text.strip():
         return text
-    table = load_table(_language)
+    table = load_table(lang)
     return "\n".join(_line(table, line) for line in text.split("\n"))
 
 
@@ -173,7 +192,7 @@ def _miss(sentence: str) -> None:
 
 def tr_result(result: ActionResult) -> ActionResult:
     """``result`` com ``speech`` e ``full_text`` traduzidos."""
-    if _language == DEFAULT:
+    if language() == DEFAULT:
         return result
     speech = tr(result.speech)
     full = tr(result.full_text) if result.full_text else result.full_text

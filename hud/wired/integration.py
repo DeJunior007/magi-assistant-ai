@@ -19,7 +19,16 @@ from collections import deque
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QPainter
 
-from . import acessorio_hud, acessorio_regra, condessa_ator, condessa_estado, geometria, kit, tela_santuario
+from . import (
+    acessorio_hud,
+    acessorio_regra,
+    condessa_ator,
+    condessa_estado,
+    geometria,
+    kit,
+    sons_bichos,
+    tela_santuario,
+)
 from . import data as _data
 from .data import (
     ClaudeStats,
@@ -240,6 +249,8 @@ class WiredUI:
             condessa = condessa_ator.criar(geo=geometria.SANTUARIO if santo else geometria.PALCO_PIXEL)
         self.condessa = condessa
         self.main.palco.ator = condessa
+        self.sons = sons_bichos.Sons()  # (condessa-voz A2) sons raros dos animais; nascem mudos no config
+        self._falando = False
         self.standby = StandbyScreen(self.mascot)
         # view idle: Modo Discreto / Cartão Noturno (tela_discreta); sem a arte, fica a tela de espera
         self.discreta = criar_tela_discreta(self.mascot)
@@ -343,6 +354,7 @@ class WiredUI:
         self._poll_extra(mono)
         self.atualizar_condessa()  # 1 Hz: a rotina (noite, cochilos) e o sinal de vida do arquivo
         self._pikachu_tick(mono, wall)
+        self._sons_tick(mono, wall)
         if game != self._game:
             if game:
                 self.events.add(f"jogo detectado: {game}")
@@ -451,6 +463,27 @@ class WiredUI:
                 and self.reactor.rng.random() < PK_SORRISO_CHANCE):
             if self.reactor.rosto("pikachu_sorriso", PK_ROSTO_SORRISO, mono, "pikachu:sorriso"):
                 self.pikachu_rotina.sorriu(wall)
+
+    def _sons_tick(self, mono: float, wall: float) -> None:
+        if self.condessa is None or not hasattr(self.condessa, "elementos"):
+            return
+        try:
+            elementos = self.condessa.elementos()
+            for e in elementos:
+                if getattr(e, "NOME", "") == "lobo" and e.ao_uivar is None:
+                    e.ao_uivar = lambda agora, lobo=e: self._lobo_uivou(lobo, agora)
+            self.sons.olhar(self.condessa, elementos, mono, sons_bichos.hora_local(wall), self.jogo_aberto())
+        except Exception:  # noqa: BLE001 - som é enfeite: nunca derruba o poll
+            import logging
+            logging.getLogger(__name__).exception("sons dos animais: falhou")
+
+    def _lobo_uivou(self, lobo, mono: float) -> None:
+        try:
+            self.sons.pedir("lobo:uivo", mono, sons_bichos.hora_local(time.time()), self.jogo_aberto(),
+                            tocou=lambda atraso: lobo.uivo_com_som(mono + atraso + sons_bichos.UIVO_S))
+        except Exception:  # noqa: BLE001 - som é enfeite: nunca derruba o palco
+            import logging
+            logging.getLogger(__name__).exception("uivo do lobo: falhou")
 
     def _poll_extra(self, mono: float) -> None:
         """Dados novos do painel; fonte que falha fica sem dado (nunca derruba o poll)."""
@@ -576,6 +609,7 @@ class WiredUI:
         if self.magui_state == "sleeping" and expr != "sleeping":
             self.events.add("magui ativada")
         self.magui_state = expr
+        self.sons.ocupar(expr != "sleeping")  # ela ouve, pensa ou fala: animal nenhum por cima (R23)
         self.snap.magui_state = expr
         self.mascot.set_expression(expr)
         self.atualizar_condessa()
@@ -596,6 +630,9 @@ class WiredUI:
         d = self.condessa_diretor
         if d is not None:
             d.fala(bool(ativa))
+        if ativa != self._falando:  # fala por texto: o estado do núcleo continua "sleeping"
+            self._falando = ativa
+            self.sons.ocupar(ativa or self.magui_state != "sleeping")
 
     @property
     def condessa_diretor(self):
@@ -621,6 +658,7 @@ class WiredUI:
         o fim."""
         if hasattr(self.main, "fechar_luz"):
             self.main.fechar_luz()
+        self.sons.fechar()
         for r in (self.volume, self.notif, self.ventoinha, self.reinicio, self.capturas):
             stop = getattr(r, "stop", None)
             if stop is not None:

@@ -36,7 +36,7 @@ sys.path.insert(0, HERE)
 import orgb  # noqa: E402
 import hud_bridge  # noqa: E402
 from face import Face  # noqa: E402
-from speech_caption import SpeechCaption  # noqa: E402
+from speech_caption import SpeechCaption, atraso_da_voz  # noqa: E402
 from turn_phase import TurnPhase  # noqa: E402
 from wired import fonts as wfonts  # noqa: E402
 from wired import learning_topic as wtopic  # noqa: E402
@@ -1183,7 +1183,7 @@ class HUD(QWidget):
         self.face_press = None        # (monotônico, posição, na metade de cima, arrastou)
         self.face_hover = False
         # legenda que se escreve conforme ela fala: timer próprio, só enquanto revela
-        self.speech_caption = SpeechCaption(ritmo=True)
+        self.speech_caption = SpeechCaption(ritmo=True, atraso=atraso_da_voz())
         self.turn_phase = TurnPhase()   # fase do turno: chip estável e "falando" da legenda
         self.fala_texto = False         # ela está falando por texto (sem voz)
         self.caption_timer = QTimer(self, timeout=self.caption_tick)
@@ -1266,7 +1266,8 @@ class HUD(QWidget):
         elif lm_input and self.view == "learning":
             self.learning_refresh()   # onda de áudio do grupo input
         if self.wired:
-            self.wired.set_mouth(level)
+            if not self.speech_caption.no_pulso():   # voz sintetizada: a boca segue as sílabas (caption_tick)
+                self.wired.set_mouth(level)
             self.wired.set_fala(self.turn_phase.speaking)
         self.face_tick()
 
@@ -1279,10 +1280,12 @@ class HUD(QWidget):
             self.wired_refresh()
         self.face_tick()
 
-    def on_face_speech(self, text, dur=-1.0, index=0):
-        """Frase começando a tocar no satélite: a legenda passa a revelá-la no tempo do áudio."""
+    def on_face_speech(self, text, dur=-1.0, index=0, ritmo=-1.0):
+        """Frase começando a tocar no satélite: a legenda passa a revelá-la no tempo do áudio. ``ritmo``: é a
+        voz sintetizada, e letra e boca seguem a lista de sílabas."""
         self.turn_phase.on_speech(time.monotonic())
-        self.speech_caption.on_speech(text, dur if dur and dur > 0 else None, time.monotonic())
+        self.speech_caption.on_speech(text, dur if dur and dur > 0 else None, time.monotonic(),
+                                      ritmo if ritmo > 0 else None)
         self.learning_model.on_speech(text, dur if dur and dur > 0 else None, time.monotonic())
         if self.wired:
             self.wired.set_fala(self.turn_phase.speaking)
@@ -1297,8 +1300,11 @@ class HUD(QWidget):
         # no santuário a resposta sem voz também é fala: letra a letra, e a boca segue as sílabas
         sc.texto_manda = bool(self.wired) and hasattr(self.wired.main, "por_fala")
         txt = sc.text(now)
-        if self.wired and (sc.escrevendo(now) or self.fala_texto):
-            self.fala_texto, boca = sc.escrevendo(now), sc.boca(now)
+        no_texto = sc.escrevendo(now) or sc.no_pulso()
+        if self.wired and (no_texto or self.fala_texto):
+            self.fala_texto, boca = no_texto, sc.boca(now)
+            if sc.no_pulso():   # muda, o satélite só manda boca 0: quem diz que ela fala é a lista
+                self.turn_phase.on_mouth(boca, now)
             self.wired.set_fala(self.fala_texto or self.turn_phase.speaking)
             if boca != self.wired.mouth_level:
                 self.wired.set_mouth(boca)
@@ -1345,7 +1351,7 @@ class HUD(QWidget):
         if not up:   # núcleo fora do ar: a Magui dorme e a legenda some
             self.face.set_state("sleeping")
             self.face.set_subtitle("")
-            self.speech_caption = SpeechCaption(ritmo=True)
+            self.speech_caption = SpeechCaption(ritmo=True, atraso=atraso_da_voz())
             self.turn_phase = TurnPhase()
             if self.wired:
                 self.wired.snap.chip = self.wired.snap.chip_tool = None

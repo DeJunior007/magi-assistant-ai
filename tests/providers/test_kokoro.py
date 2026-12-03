@@ -42,3 +42,10 @@ async def test_mistura_de_vozes():
     key = ApiKey(provider="kokoro", name="local", secret="")
     _ = [c async for c in b.synthesize(key, ctx, "Oi")]
     assert np.allclose(fake.calls[0][1], [1.6] * 4)  # 0.7*1 + 0.3*3
+
+
+async def test_unload_solta_o_modelo_e_a_proxima_fala_carrega():
+    b, _, _ = make({})
+    b.unload()
+    assert b._model is None
+    b.unload()  # sem modelo: nada

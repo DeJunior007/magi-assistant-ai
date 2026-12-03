@@ -8,7 +8,7 @@ from pathlib import Path
 
 import fala_texto as ft
 import pytest
-from speech_caption import PENDING_S, SpeechCaption
+from speech_caption import PENDING_S, SpeechCaption, atraso_da_voz
 
 from .test_wired_integration import make_hud  # noqa: F401 - fixture do HUD real
 
@@ -38,6 +38,21 @@ def test_serve_ao_nucleo_sem_hud_nem_qt():
               "import fala_texto; print(*(m.split('.')[0] for m in set(sys.modules) - antes))")
     r = subprocess.run([sys.executable, "-I", "-c", codigo], capture_output=True, text=True, check=True)
     assert set(r.stdout.split()) - {"fala_texto"} <= set(sys.stdlib_module_names)
+
+
+def test_o_hud_e_o_nucleo_usam_a_mesma_lista():
+    from magi.common import fala_texto
+
+    assert ft is fala_texto  # um módulo só: a boca e o som nunca divergem
+
+
+def test_o_calco_do_hud_acha_o_nucleo_sozinho():
+    """Só ``hud/`` no caminho e nada instalado, como o HUD aberto pelo Python do sistema."""
+    hud = Path(__file__).resolve().parents[2] / "hud"
+    codigo = (f"import sys; sys.path.insert(0, {str(hud)!r}); import fala_texto; "
+              "print(fala_texto.__name__, len(fala_texto.pulsos('Oi, tudo bem?')))")
+    r = subprocess.run([sys.executable, "-I", "-S", "-c", codigo], capture_output=True, text=True, check=True)
+    assert r.stdout.split() == ["magi.common.fala_texto", "6"]
 
 
 def test_lista_em_ordem_com_o_indice_da_letra():
@@ -169,3 +184,72 @@ def test_gamerhud_a_boca_segue_o_texto_no_santuario(make_hud, monkeypatch):  # n
     assert w.fala_texto and w.wired.mouth_level > 0
     w.on_bridge_connected(False)
     assert not w.fala_texto and w.wired.mouth_level == 0.0
+
+
+# -- a voz sintetizada (``speech`` com ``ritmo``) ----------------------------------------------
+
+
+@pytest.mark.parametrize("ritmo, atraso", [(1.0, 0.0), (1.2, 0.15)])
+def test_no_pulso_letra_e_boca_seguem_a_lista_e_nao_o_volume(ritmo, atraso):
+    frase, sc = "Oi, Pedro! Quer jogar?", SpeechCaption(ritmo=True, atraso=atraso)
+    sc.on_state("speaking", 9.9)
+    sc.on_speech(frase, 3.0, 10.0, ritmo)
+    assert sc.no_pulso() and sc.text(10.0 + atraso - .001) == ""
+    for p in ft.pulsos(frase):
+        agora = 10.0 + atraso + p.t * ritmo + 1e-3
+        sc.on_mouth(agora, 0.0)  # mudo: o volume não manda
+        assert sc.text(agora) == frase[:ft.letras(frase, p.t + 1e-3 / ritmo)].rstrip()
+        assert sc.boca(agora) == ft.boca(frase, p.t + 1e-3 / ritmo)
+        assert (sc.boca(agora) > 0) == bool(p.silaba)
+        if p.t < ft.duracao(frase):  # na pausa do fim não há mais nada a mudar
+            assert agora < sc.deadline(agora) < agora + .5
+    fim = 10.0 + atraso + ft.duracao(frase) * ritmo + .01
+    assert sc.text(fim) == frase and sc.boca(fim) == 0.0 and sc.deadline(fim) is None
+
+
+def test_no_pulso_interrompida_o_resto_corre():
+    sc = SpeechCaption(ritmo=True)
+    sc.on_subtitle(FALA, 9.8)
+    sc.on_state("speaking", 9.9)
+    sc.on_speech(FALA, 6.0, 10.0, 1.0)
+    antes = sc.text(11.0)
+    sc.on_state("listening", 11.0)
+    meio = sc.text(11.1)
+    assert len(antes) < len(meio) < len(FALA) and sc.deadline(11.1) is not None
+    assert sc.text(11.21) == FALA and sc.deadline(11.21) is None and not sc.no_pulso()
+
+
+def test_atraso_vem_do_config(tmp_path):
+    f = tmp_path / "config.toml"
+    for texto, s in (("", 0.0), ("[voz]\natraso_ms = 150\n", .15), ("[voz]\natraso_ms = 9000\n", .4),
+                     ("[voz]\natraso_ms = 'a'\n", 0.0), ("[voz", 0.0)):
+        f.write_text(texto, encoding="utf-8")
+        assert atraso_da_voz(f) == s
+    assert atraso_da_voz(tmp_path / "nada.toml") == 0.0
+
+
+def test_gamerhud_com_a_voz_sintetizada_a_boca_segue_a_lista(make_hud, monkeypatch):  # noqa: F811 - fixture
+    import gamerhud
+
+    clock = [100.0]
+    monkeypatch.setattr(gamerhud.time, "monotonic", lambda: clock[0])
+    w = make_hud()
+    w.on_face_state("thinking")
+    w.on_face_subtitle("Cheguei agora.", "")
+    w.on_face_state("speaking")
+    w.on_face_speech("Cheguei agora.", 1.2, 0, 1.0)
+    bocas, textos = [], []
+    for _ in range(30):
+        clock[0] += 1 / 30
+        w.on_face_mouth(.6)  # o RMS do satélite não vale
+        w.caption_tick()
+        bocas.append(w.wired.mouth_level)
+        textos.append(w.wired.snap.caption or "")
+    assert .6 not in bocas and max(bocas) > .7 and bocas[-1] == 0.0
+    assert len(set(textos)) > 8 and textos[-1] == "Cheguei agora."
+    w.on_face_state("sleeping")
+    assert w.wired.mouth_level == 0.0 and not w.fala_texto
+    w.on_face_state("speaking")
+    w.on_face_speech("Voz de sempre.", 1.2, 0)
+    w.on_face_mouth(.6)
+    assert w.wired.mouth_level == .6  # sem ``ritmo``, como antes

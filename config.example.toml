@@ -115,6 +115,21 @@ followup_s = 3.0
 # Ajuste também tasks.tts.instructions (sotaque/idioma da voz). Exige reiniciar o núcleo.
 language = "pt-br"
 
+# [voz]
+# A voz da Condessa (specs/condessa-voz). Sem esta seção, tudo como sempre (voz de IA). Exige reiniciar o núcleo.
+# modo = "ia"              # "ia" | "sintetizador" (um som por sílaba; o texto diz o conteúdo)
+# aula = "ia"              # com modo = "sintetizador": a voz da aula de inglês ("ia" | "sintetizador")
+# celular = "ia"           # "off" = nenhum som de voz vai ao celular; o turno termina em texto
+# ritmo = 1.0              # multiplica o tempo das sílabas (0.75 a 1.3)
+# volume = 0.5             # 0 a 1
+# mudo = false             # o texto e a boca continuam
+# abaixar_musica = false   # baixa Spotify e jogo enquanto ela fala com o sintetizador
+# atraso_ms = 0            # atrasa a tela (fone Bluetooth), 0 a 400; quem lê é o HUD
+# [voz.animais]
+# mudo = true              # sons raros dos animais do santuário, com o HUD aberto; lido na hora de cada som
+# com_jogo = false         # toca também com jogo aberto (o lobo, o corvo e a coruja só aparecem com o jogo deles)
+# por_hora = 4             # somando todos (0 a 4)
+
 # [espera]
 # Espera viva (specs/espera-viva): o que ela faz enquanto pensa numa resposta demorada.
 # frase = true                 # frase de espera local, do catálogo magi/core/espera.yaml (R3)

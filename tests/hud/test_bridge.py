@@ -158,7 +158,7 @@ def test_delivers_every_message_type(bridge, sock_path):
     assert rec.of("message") == [(m.to_dict(),) for m in msgs]
     assert rec.of("stateChanged") == [("listening",)]
     assert rec.of("subtitle") == [("Oi", "Oi, tudo bem?"), ("Só curta", "")]
-    assert rec.of("speech") == [("Oi, tudo bem?", 1.5, 0), ("Sem duração.", -1.0, 1)]
+    assert rec.of("speech") == [("Oi, tudo bem?", 1.5, 0, -1.0), ("Sem duração.", -1.0, 1, -1.0)]
     assert rec.of("mouth") == [(pytest.approx(0.42),)]
     assert rec.of("mood") == [(3,)]
     assert rec.of("vote") == [("pending", "Fechar Elden Ring"), ("approved", "")]
@@ -264,6 +264,7 @@ VALID = [
     '{"t":"subtitle","text":"oi","full":null}',
     '{"t":"speech","text":"oi.","dur":1.23456,"i":2}',
     '{"t":"speech","text":"oi.","dur":2}',
+    '{"t":"speech","text":"oi.","dur":2,"ritmo":1.0}',
     '{"t":"speech","text":"oi.","dur":null,"i":0}',
     '{"t":"mouth","v":0.4242}',
     '{"t":"mouth","v":3}',
@@ -286,6 +287,7 @@ INVALID = [
     "", "nada", "[]", '"state"', '{"t":1}', '{"t":"x"}',
     '{"t":"state"}', '{"t":"state","v":"bravo"}', '{"t":"state","v":1}',
     '{"t":"subtitle"}', '{"t":"subtitle","text":1}',
+    '{"t":"speech","text":"a","ritmo":0}',
     '{"t":"speech"}', '{"t":"speech","text":"a","dur":-1}', '{"t":"speech","text":"a","i":true}',
     '{"t":"mouth","v":"0.4"}', '{"t":"mouth","v":true}',
     '{"t":"mood","v":5}', '{"t":"mood","v":-1}', '{"t":"mood","v":2.0}', '{"t":"mood","v":true}',

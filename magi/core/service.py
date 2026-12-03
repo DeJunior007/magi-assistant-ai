@@ -41,7 +41,7 @@ from magi.common.contracts import (
     SatelliteLink,
 )
 from magi.common.events import EventDecodeError, audio_chunk, audio_start, from_event, to_event
-from magi.core.assemble import Core, assemble
+from magi.core.assemble import Core, assemble, aula_mudou
 from magi.core.hud_client import HudServer, NullHud
 from magi.core.turn import (
     CONFIRM_GRACE_MS,
@@ -73,9 +73,11 @@ class WyomingLink:
     async def send(self, msg: CoreToSatellite) -> None:
         await self.write_event(to_event(msg))
 
-    async def play(self, audio: AsyncIterable[bytes], fmt: PcmFormat) -> None:
+    async def play(
+        self, audio: AsyncIterable[bytes], fmt: PcmFormat, *, duck: bool = True, suave: bool = False
+    ) -> None:
         """``audio-start``, ``audio-chunk``..., ``audio-stop``. Volta ao fim do envio."""
-        await self.write_event(audio_start(fmt))
+        await self.write_event(audio_start(fmt, duck=duck, suave=suave))
         async for pcm in audio:
             if pcm:
                 await self.write_event(audio_chunk(pcm, fmt))
@@ -345,12 +347,15 @@ def _install_learning(
     conn = getattr(repos, "conn", None)
     budget = _learning_budget(config, core)
     try:
-        return install(config, hud, service.pipeline, conn=conn,
+        found = install(config, hud, service.pipeline, conn=conn,
                        speak=speak_via(lambda: service.satellites.values()),
                        engine_factory=lambda cfg, repo: _learning_engine(config, core, service, cfg, repo,
                                                                          runtime=runtime, budget=budget),
                        runtime=runtime,
                        job_model=_learning_job_model(config, core, budget))
+        if found is not None and core is not None:
+            found.session.ao_mudar = lambda ativa: aula_mudou(core, ativa)  # a voz da aula (T5)
+        return found
     except Exception:
         log.exception("learning: falha ao ligar o Learning Mode; seguindo sem ele")
         return None

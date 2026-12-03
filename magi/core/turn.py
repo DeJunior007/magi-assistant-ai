@@ -677,7 +677,8 @@ class TurnMachine:
         self._offer = offer
         await self._go(TurnState.SPEAKING, expression)
         # A volta a ``sleeping`` vem com ``playback-done`` (ou erro, via ``_guard``).
-        self._start(speaker.say(said.speech, self.link, personal=False, **self._captions(speaker.say)))
+        self._start(speaker.say(said.speech, self.link, personal=False,
+                                **self._captions(speaker.say, expression)))
         return True
 
     async def close(self) -> None:
@@ -1082,29 +1083,34 @@ class TurnMachine:
         if result.speech and speaker is not None:
             await self._go(TurnState.SPEAKING, result.expression)
             # Último passo da tarefa: a continuação vem com ``playback-done`` (ou nova ativação).
-            await speaker.say(result.speech, self.link, personal=True, **self._captions(speaker.say))
+            await speaker.say(result.speech, self.link, personal=True,
+                              **self._captions(speaker.say, result.expression))
             return
         await self._after_speaking()
 
-    def _captions(self, speak: Callable[..., Any]) -> dict[str, Any]:
+    def _captions(self, speak: Callable[..., Any], expression: Expression | None = None) -> dict[str, Any]:
         """``on_sentence`` para o ``say``/``say_stream`` do speaker, se ele aceitar: cada frase,
         ao começar a tocar, vai ao HUD como ``speech`` (texto, duração, índice) e a legenda se
-        escreve conforme ela fala. Speaker sem o parâmetro (fakes, antigos): nada muda."""
+        escreve conforme ela fala. Speaker sem o parâmetro (fakes, antigos): nada muda. A expressão do
+        turno vai junto para a voz que a aceita (a sintetizada, ``expression``)."""
         try:
-            if "on_sentence" not in inspect.signature(speak).parameters:
-                return {}
+            pode = inspect.signature(speak).parameters
         except (TypeError, ValueError):
             return {}
+        extra = {"expression": expression.value} if expression is not None and "expression" in pode else {}
+        if "on_sentence" not in pode:
+            return extra
         gen = self._speech_gen
 
-        def on_sentence(text: str, dur: float | None, index: int) -> None:
+        def on_sentence(text: str, dur: float | None, index: int, ritmo: float | None = None) -> None:
             if gen != self._speech_gen:
                 return  # fala interrompida: o aviso agendado ficou para trás
-            task = asyncio.get_running_loop().create_task(self.hud.send(SpeechMsg(text, dur, index)))
+            task = asyncio.get_running_loop().create_task(
+                self.hud.send(SpeechMsg(text, dur, index, ritmo)))
             self._hud_tasks.add(task)
             task.add_done_callback(self._hud_tasks.discard)
 
-        return {"on_sentence": on_sentence}
+        return {"on_sentence": on_sentence, **extra}
 
     def _cancel_timer(self) -> None:
         if self._timer is not None and self._timer is not asyncio.current_task():
