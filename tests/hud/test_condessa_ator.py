@@ -80,8 +80,9 @@ def test_memoria_dos_quadros():
     a = ator()
     assert a.quadros.distintos < len(a.folha.quadros)
     # a folha oficial decodificada teria 50 MB (~4 MB comprimida); com os temas da onda 2 (fogueira,
-    # costas2, terreno, comer, expr2), >100 MB decodificados e ~10 MB comprimidos
-    assert a.quadros.bytes_comprimidos() < 12 * 1024 * 1024
+    # costas2, terreno, comer, expr2), >100 MB decodificados e ~10 MB comprimidos.
+    # Teto decidido pelo Pedro em 2026-12-03: 48 MB para os quadros (era 12)
+    assert a.quadros.bytes_comprimidos() < 48 * 1024 * 1024
     for i in range(0, len(a.folha.quadros), 3):
         a.quadros.imagem(i)
     assert len(a.quadros._cache) <= ca.CACHE_QUADROS
