@@ -20,3 +20,11 @@ conforme a distância. A "frente perto da câmera" da S9 seria uma peça nova, p
 
 **Conflito com a D3 do santuário-vivo** (câmera em passos de 1 px, no máximo 10 por segundo): com a GPU o passo não
 repinta mais a tela na CPU, então a câmera poderia andar no ritmo da luz. Vale se a S6 for aprovada.
+
+## Respondidas pelo Pedro (2026-12-03, de manhã)
+
+- **S1: suave.** (A recomendada era pixel em degraus; vale a resposta dele.)
+- **S2: assim**, 34 px entre o céu e a frente.
+- **S3: aprovadas as quatro horas, e a noite é a variante com mais contraste** (`11-noite-variante.png`).
+- **S6: pintar na GPU e trazer a imagem de volta.**
+- Continuam em aberto: S4, S5, S7, S8 e S9. Com jogo aberto ainda não foi medido.

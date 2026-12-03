@@ -77,3 +77,10 @@ aprovada. Nada instalado: o retoque e o GIF no quarto (V/28 e V/29) ainda vão p
 ## Assentos (V/31): aprovados (2026-12-02, noite)
 
 Os sete assentos na cena estão aprovados. Entram junto com a sentada, depois que ele vir o GIF dela no quarto (V/33).
+
+## Sentada, comer novo e pets (2026-12-03, de manhã)
+
+- **Sentada no PC com os desenhos do meio (V/34): aprovada e instalada** (`176ba5b`), com os sete assentos da V/31.
+- **Comer novo (V/47): aprovado e instalado** junto. As luvas do Pokémon ficaram para uma pergunta à parte.
+- **Lobo (P/37, 38, 40, 42) e gata (P/35, 39, 41): aprovados como estão.**
+- **Corvo (P/43, 44): quer o planar antes** de aprovar o conjunto.
