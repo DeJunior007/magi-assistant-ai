@@ -229,6 +229,7 @@ class WiredUI:
         self.main = tela_santuario.TelaSantuario(self.mascot) if santo else MainScreen(self.mascot)
         if santo:
             self.main.ligar_temas()  # os temas do config.toml (fundo, cenário, gráficos) e a vigia dele
+            self.main.ligar_luz(jogo_aberto=self.jogo_aberto)  # ``[hud] luz = "gpu"``; o padrão é "cpu"
         # a Condessa em pixel art no palco (condessa_ator; o diretor dela, ``diretor.py``, recebe os
         # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga. A
         # geometria (pisos, pontos, troca de piso, bordas dos pets) é a do palco desta tela: o antigo
@@ -609,7 +610,10 @@ class WiredUI:
 
     def stop_readers(self) -> None:
         """Fecha os leitores em thread das reações (volume, notificações, ventoinha, reinício,
-        capturas). Chamado no fechamento do HUD; as threads são daemon, isto só adianta o fim."""
+        capturas) e solta a luz na GPU. Chamado no fechamento do HUD; as threads são daemon, isto só adianta
+        o fim."""
+        if hasattr(self.main, "fechar_luz"):
+            self.main.fechar_luz()
         for r in (self.volume, self.notif, self.ventoinha, self.reinicio, self.capturas):
             stop = getattr(r, "stop", None)
             if stop is not None:

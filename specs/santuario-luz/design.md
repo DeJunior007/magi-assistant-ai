@@ -172,6 +172,29 @@ VRAM igual (79 e 81 MB). As tabelas de 10, 20 e 30 quadros acima são de **antes
 Antes de otimizar (poeira calculada no vértice, cena guardada com a câmera parada, brilho quadro sim, quadro não), o pixel a 20
 quadros com leitura dava 2,00% numa rodada.
 
+### Medido no HUD (2026-12-03, 07:19 a 07:25)
+
+`hud/tools/santuario_gpu_check.py medir`, com a `TelaSantuario` de verdade fora da tela, estilo suave, chuva, 5 s por linha, um
+processo por linha, carga da máquina de 0,8 a 1,7. "Luz" é o que a thread da interface gasta no quadro (camadas, envio,
+desenho e leitura); "pintura" é colar o quarto e repintar as molduras por cima.
+
+| câmera e ela | leitura | quadros | GPU | VRAM | CPU de um núcleo | luz p50 / p95 | pintura p95 | juntos p95 |
+|---|---|---|---|---|---|---|---|---|
+| andando | síncrona | 10 | 0,78% | 85 MB | 7,0% | 3,5 / 4,4 ms | 2,5 ms | 6,8 ms |
+| andando | PBO | 10 | 0,75% | 85 MB | 7,6% | 3,3 / 3,9 ms | 2,3 ms | 6,2 ms |
+| andando | síncrona | 15 | 1,27 e 1,29% | 85 MB | 8,8 e 9,0% | 3,4 / 4,3 ms | 2,3 ms | 6,6 ms |
+| andando | PBO | 15 | 1,40 e 1,52% | 85 MB | 8,9 e 9,7% | 3,1 / 3,8 ms | 2,5 ms | 6,3 ms |
+| parada | síncrona | 15 | 1,24% | 85 MB | 9,0% | 3,3 / 4,4 ms | 2,3 ms | 6,7 ms |
+| parada | PBO | 15 | 1,29% | 85 MB | 9,0% | 2,6 / 3,3 ms | 2,3 ms | 5,6 ms |
+
+- **Tudo dentro do teto** (2% e 400 MB).
+- **O PBO ganha pouco sem jogo:** 0,5 a 1,1 ms no p95 da luz, com a GPU de 0,03 ponto a menos até 0,23 a mais (perto da
+  variação entre rodadas). Ele é o padrão porque nunca espera a placa: se o quadro não chegou, fica o anterior. Esse ganho só aparece com jogo.
+- **A CPU sobe:** a mesma cena com a pintura de hoje gasta 6,1% (andando) e 2,8% (parada) de um núcleo; com a GPU, 9%. Em troca, a
+  pintura de hoje tem picos de 15 a 17 ms quando a câmera dá um passo, e com a GPU 95% dos quadros
+  ficam abaixo de 7 ms.
+- **Com jogo aberto NÃO foi medido** (T10).
+
 ### Com um jogo usando a placa
 
 **A medida sem jogo não prova o caso com jogo.** O que muda:
@@ -224,7 +247,10 @@ Olhados também em 2× os quatro cantos (`09-camera-extremos.png`). Não vi bura
 
 | arquivo | papel |
 |---|---|
-| `hud/wired/santuario_gpu.py` | contexto, texturas, passes, vigia e disjuntor |
+| `hud/wired/santuario_gpu.py` | contexto, texturas, passes e leitura de volta (`Motor`) |
+| `hud/wired/santuario_gpu_luz.py` | a ponte com a tela: config, camadas, solas, ritmo e queda para a CPU (`LuzGpu`) |
+| `hud/wired/santuario_gpu_vigia.py` | vigia, escada e disjuntor, sem Qt |
+| `hud/tools/santuario_gpu_check.py` | imagens, GIF da sombra e medida, sem janela |
 | `hud/wired/santuario_gpu_shaders.py` | o GLSL |
 | `hud/wired/santuario_gpu_horas.py` | as receitas por hora e a mistura, sem Qt (testável) |
 | `hud/images/santuario/mapa-*.png` | os dois mapas, só depois de aprovados |
@@ -238,6 +264,8 @@ Olhados também em 2× os quatro cantos (`09-camera-extremos.png`). Não vi bura
 - Com a chave em `"cpu"`, a tela tem de ser **igual pixel a pixel** à de hoje.
 
 ## 7. O que o protótipo não tem
+
+(Na integração entraram o braseiro, os dois andares, a escada, a mistura entre horas, o PBO e a proteção.)
 
 Braseiro aceso como luz, ela no andar de cima e na escada, Pikachu e pets do Witcher, acessórios com brilho, elementos vivos do fundo,
 troca de tema, mistura entre horas, clima, leitura por PBO, a escada de proteção.

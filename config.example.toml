@@ -268,5 +268,11 @@ graficos_animados = true
 # santuario_graficos = "base"    # as molduras dos cards, a placa e o musgo
 # santuario_tema = "base"        # atalho: vale para a camada que não tiver a chave dela
 # MAGI_SANTUARIO_TEMA sobrepõe as quatro.
+# Luz do santuário na placa de vídeo (specs/santuario-luz), lida ao abrir o HUD. "cpu" (padrão) é a pintura de sempre;
+# "gpu" só vale em 2560x1440 com o quarto de sempre, e volta sozinha para "cpu" se algo falhar. MAGI_HUD_LUZ sobrepõe.
+# luz = "cpu"
+# luz_estilo = "suave"           # ou "pixel"
+# luz_jogo = "baixa"             # com a placa cheia: "baixa" os quadros e os efeitos, "igual" (nunca baixa) ou "cpu"
+# luz_ceu = "shader"             # dia e tarde com o céu de hoje recolorido; "noite": a luz da noite o dia todo
 # [hud.santuario_pecas]          # troca só uma peça ou um grupo, por cima do tema do cenário
 # lanternas = "futurista"

@@ -1222,6 +1222,8 @@ class HUD(QWidget):
         now = time.monotonic()
         if self.wired:
             screen = self.wired.screen(self.view)
+            if hasattr(screen, "a_vista"):   # a luz na GPU só desenha com a tela aparecendo
+                screen.a_vista = self.isVisible() and not self.trans
             rect, deadline = screen.mascot_tick(now, self.size())
             rects, scene_deadline = screen.scene_tick(now, self.size())  # cenário animado
             if self.detail and self.view not in ("idle", "learning"):

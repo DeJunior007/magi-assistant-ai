@@ -1,0 +1,641 @@
+"""A luz na GPU dentro da ``TelaSantuario`` (SDD ``specs/santuario-luz``, T5 e T5b): desligada por
+padrão.
+
+``[hud] luz = "gpu"`` no ``config.toml`` (ou ``MAGI_HUD_LUZ``) liga; com ``"cpu"``, o padrão, nada
+daqui é criado e a tela pinta como sempre. Ligada, a GPU pinta o retângulo do quarto
+(``santuario_gpu.REC``) e a tela cola a imagem no lugar do fundo e da cena; molduras, textos, balão
+e cartões continuam pintados por cima, sem a luz.
+
+``LuzGpu`` é dona do motor, das duas camadas e do ritmo:
+
+- **camadas**: ``ela`` (a Condessa, os pets, o assento, o braseiro sem fogo: recebem a luz) e
+  ``vivo`` (o fogo, os vagalumes e as pétalas, que vão por cima). São pintadas pelos mesmos
+  ``paint`` do palco, só no retângulo que mudou;
+- **ritmo**: até 15 quadros por segundo (a ``Escada`` baixa), só com a tela à vista. O que se mexe
+  no palco aparece no próximo quadro da luz, não antes;
+- **mistura**: entrar, sair e falhar levam ``MISTURA_S`` (a pintura de sempre por baixo, o último
+  quadro bom por cima);
+- **só QHD e o quarto de sempre**: noutro tamanho, com outro tema de fundo ou de cenário, ou durante
+  a magia da troca, a tela volta para a pintura de sempre (e a luz volta depois);
+- **falha**: qualquer erro desliga a GPU até o HUD reabrir.
+
+Sombra (T5b): ``solas`` acha, no quadro atual, a sola mais baixa, a mais alta e os pés; ``atores``
+junta isso com o chão de cada um. No pulo o chão fica e o pé sobe; sentada no PC, quem toca o chão é
+o assento.
+
+Provisório, à espera do Pedro (DECISOES.md): **S4** ``luz_ceu`` (``"shader"`` | ``"noite"``), **S7**
+``luz_jogo`` (``"baixa"`` | ``"igual"`` | ``"cpu"``). **S5**: ninguém liga a chuva (``chuva`` fica
+em 0). **S8**: os painéis não mudam.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+import time
+import tomllib
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NamedTuple
+
+import numpy as np
+from PySide6.QtCore import QCoreApplication, QRect, QSize, Qt
+from PySide6.QtGui import QGuiApplication, QImage, QPainter
+
+from . import condessa_pontos as cp
+from . import santuario, santuario_luz
+from . import santuario_gpu as gpu
+from . import santuario_gpu_horas as horas
+from . import santuario_gpu_vigia as vg
+from . import santuario_pontos as sp
+
+log = logging.getLogger(__name__)
+
+ENV = "MAGI_HUD_LUZ"
+TAMANHO = QSize(*santuario.REF)
+RECT = QRect(*gpu.REC)
+TEX = QRect(*gpu.TEX)
+MISTURA_S = 0.5
+MISTURA_FPS = 30.0
+PARADA_S = 0.5  # sem quadro por mais que isto (outra tela, HUD escondido): a leitura pedida é velha
+ATRASO_S = 3.0  # a placa sem entregar o quadro por isto: falhou
+TAMPADO = 247  # a moldura com este alfa já esconde o quarto: o que muda embaixo dela não se vê
+OPACO = 216  # o mesmo corte de alfa dos shaders (0,85)
+SOLTA = (
+    4  # px: até aqui a sola mais alta que o ponto do chão é só o desenho (andar = 3); acima, o pé está no ar
+)
+ALCANCE = 160.0  # px: até onde uma lanterna de poste puxa a sombra
+
+
+# ---------------------------------------------------------------- configuração
+
+
+@dataclass(frozen=True)
+class Config:
+    luz: str = "cpu"
+    estilo: str = "suave"  # S1
+    jogo: str = "baixa"  # S7
+    ceu: str = "shader"  # S4
+
+
+_VALORES = {
+    "luz": ("cpu", "gpu"),
+    "estilo": ("suave", "pixel"),
+    "jogo": ("baixa", "igual", "cpu"),
+    "ceu": horas.CEUS,
+}
+
+
+def ler_config(caminho: Path) -> Config:
+    """``[hud] luz``, ``luz_estilo``, ``luz_jogo`` e ``luz_ceu``; valor desconhecido = o padrão, com aviso."""
+    try:
+        hud = tomllib.loads(caminho.read_text(encoding="utf-8")).get("hud")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        hud = None
+    hud = dict(hud) if isinstance(hud, dict) else {}
+    if os.environ.get(ENV):
+        hud["luz"] = os.environ[ENV]
+    out = {}
+    for nome, aceitos in _VALORES.items():
+        chave = "luz" if nome == "luz" else f"luz_{nome}"
+        v = hud.get(chave)
+        if v in aceitos:
+            out[nome] = v
+        elif v is not None:
+            log.warning("[hud] %s = %r desconhecido: fica o padrão", chave, v)
+    return Config(**out)
+
+
+# ---------------------------------------------------------------- a sombra por quadro (T5b)
+
+
+class Solas(NamedTuple):
+    """px da imagem: y (logo abaixo) da sola mais baixa e da mais alta, os lados do desenho e os dos pés."""
+
+    baixa: int
+    alta: int
+    x0: int
+    x1: int
+    pe0: int
+    pe1: int
+
+
+def solas(alfa: np.ndarray) -> Solas | None:
+    """As solas de um quadro (alfa, h × w); ``None`` se não há nada opaco. Cada pé é um grupo de
+    colunas que chega perto do ponto mais baixo; com um grupo só (pés juntos), a mais alta é o
+    degrau da bota."""
+    m = alfa > OPACO
+    colunas = np.nonzero(m.any(0))[0]
+    if not len(colunas):
+        return None
+    fundo = np.where(m.any(0), m.shape[0] - m[::-1].argmax(0), 0)
+    baixa = int(fundo.max())
+    perto = np.nonzero(fundo > baixa - 9)[0]
+    grupos = [g for g in np.split(perto, np.nonzero(np.diff(perto) > 1)[0] + 1) if len(g) >= 4]
+    altas = [int(fundo[g].max()) for g in grupos] or [baixa]
+    alta = min(altas)
+    if len(altas) == 1:
+        alta = baixa - 3
+    return Solas(baixa, alta, int(colunas[0]), int(colunas[-1]) + 1, int(perto[0]), int(perto[-1]) + 1)
+
+
+def chao_e_altura(sola: float) -> tuple[float, float]:
+    """(linha do chão, altura do pé no ar) pela sola mais baixa, as duas em px a partir do ponto dos
+    pés (para baixo é +). Até ``SOLTA`` px acima o desenho está no chão; daí em diante a linha volta
+    ao ponto e o resto é altura."""
+    if sola >= -SOLTA:
+        return sola, 0.0
+    chao = -SOLTA * (1 - min(1.0, (-sola - SOLTA) / 6))
+    return chao, chao - sola
+
+
+def _alfa(img: QImage) -> np.ndarray:
+    a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine())
+    return a[:, 3 : 4 * img.width() : 4]
+
+
+def inclinacao(x: float, sol_x: float, forca: float) -> float:
+    """Para que lado a sombra cai: longe das lanternas de poste (a mais perto pesa mais, sem troca
+    brusca quando quem anda passa do meio) ou, com elas apagadas, longe do sol. ``x`` em px do
+    recorte."""
+    postes = [v["chama"][0] - gpu.REC[0] for k, v in sp.LANTERNAS.items() if k.startswith("poste")]
+    pesos = [math.exp(-(((x - lx) / ALCANCE) ** 2)) + 1e-6 for lx in postes]
+    lanterna = sum(p * max(-2.0, min(2.0, (x - lx) / 45)) for p, lx in zip(pesos, postes, strict=True)) / sum(
+        pesos
+    )
+    k = min(1.0, max(0.0, (forca - 0.1) / 0.4))
+    return lanterna * k + max(-2.0, min(2.0, (x - sol_x) / 45)) * (1 - k)
+
+
+def _uniformes(s: Solas, canto: tuple[int, int], k: int, chao_y: int, incl: Callable[[float], float]):
+    """(``ator``, ``pes``) de uma silhueta colada em ``canto`` (px do recorte); os pés em ``chao_y``."""
+    cx, cy = canto
+    chao, alto = chao_e_altura(cy + s.baixa * k - chao_y)
+    y = chao_y + chao
+    meio, pes = cx + (s.x0 + s.x1) / 2 * k, cx + (s.pe0 + s.pe1) / 2 * k
+    ator = (meio, y, (s.x1 - s.x0) / 2 * k + 3, incl(pes))
+    return ator, (y - min(8, (s.baixa - s.alta) * k), alto, pes, (s.pe1 - s.pe0) / 2 * k)
+
+
+# ---------------------------------------------------------------- a luz
+
+
+class LuzGpu:
+    """Ver o topo do módulo. A tela chama ``tick`` a cada ``scene_tick`` e ``colar`` a cada pintura.
+    ``motor``, ``vigia``, ``escada`` e ``disjuntor`` são injetáveis (testes)."""
+
+    def __init__(
+        self,
+        tela,
+        cfg: Config,
+        motor: Callable[..., object] = gpu.Motor,
+        vigia: vg.Vigia | None = None,
+        disjuntor: vg.Disjuntor | None = None,
+        pbo: bool = True,
+    ) -> None:
+        self.tela, self.cfg, self.pbo = tela, cfg, pbo
+        self._criar = motor
+        self.motor = None
+        self.vigia = vigia or vg.Vigia()
+        self.escada = vg.Escada(fixa=cfg.jogo == "igual")
+        self.disjuntor = disjuntor or vg.Disjuntor()
+        self.transicao = horas.Transicao()
+        self.jogo_aberto: Callable[[], bool] = lambda: False
+        self.hora: Callable[[], santuario_luz.Hora | None] = lambda: tela._agora_luz
+        self.chuva = 0.0  # S5
+        self.morta = ""  # o motivo, quando a GPU falhou nesta sessão
+        self.k = 0.0  # 0 = a pintura de sempre, 1 = só a GPU
+        self.quadros = 0
+        self.img: QImage | None = None  # o último quadro bom
+        self._sujos = [QRect(0, 0, TEX.width(), TEX.height())]  # o que repintar nas camadas, px da textura
+        self._camadas: dict[str, QImage] = {}
+        self._tem_vivo = False
+        self._ceu_visto = None
+        self._mono: float | None = None  # o último ``tick``
+        self._proximo = 0.0
+        self._esperando: float | None = None
+        self._t0: float | None = None
+        self._solas: dict[tuple, Solas | None] = {}
+        self._visivel: tuple[int | None, list[QRect]] = (None, [RECT])
+        app = QCoreApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.fechar)
+
+    # ------------------------------------------------------------ estado
+
+    @property
+    def manda(self) -> bool:
+        """Só a GPU está na tela: o deslocamento da câmera na CPU fica em (0, 0)."""
+        return self.k >= 1.0
+
+    def pode(self, size: QSize) -> bool:
+        """A tela de agora cabe no que a GPU sabe pintar?"""
+        m = santuario.montagem()
+        return (
+            not self.morta
+            and size == TAMANHO
+            and self.tela.troca is None
+            and m.ceu is None
+            and not m.ceus
+            and m.pilha is None
+            and not m.luz
+            and not (self.cfg.jogo == "cpu" and self.jogo_aberto())
+        )
+
+    def falhar(self, motivo: str) -> None:
+        """Desliga a GPU até o HUD reabrir; o último quadro bom esmaece sobre a pintura de sempre."""
+        if not self.morta:
+            log.warning("luz na GPU desligada nesta sessão: %s", motivo)
+            self.morta = motivo or "?"
+        self._soltar()
+
+    def _soltar(self) -> None:
+        m, self.motor = self.motor, None
+        if m is not None:
+            m.fechar()
+        self._camadas = {}
+
+    def fechar(self) -> None:
+        """O HUD fechou: solta a placa e tira a marca do disjuntor."""
+        self.morta = self.morta or "fechada"
+        self._soltar()
+        self.disjuntor.fechar()
+
+    def _abrir(self) -> None:
+        if QGuiApplication.platformName() == "offscreen" and self._criar is gpu.Motor:
+            self.falhar("plataforma sem OpenGL (offscreen)")
+            return
+        if not self.disjuntor.abrir():
+            self.morta = "disjuntor"
+            return
+        ceu, amb = (santuario._original(santuario.caminhos()[n]) for n in ("ceu", "ambiente"))
+        if ceu is None or amb is None or ceu.size() != TAMANHO or amb.size() != TAMANHO:
+            self.falhar("as camadas do santuário não são as de sempre")
+            return
+        self.motor = self._criar(ceu, amb, santuario.SANTUARIO_DIR)
+        for n in gpu.CAMADAS:
+            self._camadas[n] = QImage(TEX.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            self._camadas[n].fill(0)
+        log.info("luz na GPU ligada (%s)", getattr(self.motor, "placa", "?"))
+
+    # ------------------------------------------------------------ o relógio
+
+    def tick(self, mono: float, size: QSize, sujos: list) -> tuple[list[QRect], float, bool]:
+        """``sujos``: o que mudou no palco (base 1920). Devolve (o que repintar, o próximo prazo, a
+        pintura de sempre ainda aparece?)."""
+        if not self.tela.a_vista:  # HUD escondido: nada de GPU; o que se mexeu fica anotado
+            self._sujar(sujos)
+            return [], math.inf, self.k < 1
+        parada = self._mono is None or mono - self._mono > PARADA_S
+        dt = 0.0 if self._mono is None else min(0.1, max(0.0, mono - self._mono))
+        self._mono = mono
+        try:
+            self._sujar(sujos)
+            pode = self.pode(size)
+            if pode and self.motor is None:
+                self._abrir()
+                pode = self.pode(size)
+            if parada:
+                self.vigia.parar()
+                if self.motor is not None and self.motor.pendente:
+                    self.motor.descartar()
+                self._esperando = None
+            novo = False
+            if pode and mono >= self._proximo:
+                novo = self._quadro(mono, parada or self.img is None)
+                self._proximo = max(mono + 0.004, self._proximo + 1 / self.escada.degrau.fps)
+                if self._proximo < mono:
+                    self._proximo = mono
+            if pode:
+                self._vigiar(mono)
+                pode = self.pode(size)
+        except Exception as e:  # noqa: BLE001 - nada da GPU derruba a tela
+            self.falhar(f"{type(e).__name__}: {e}")
+            pode = novo = False
+        alvo = 1.0 if pode and self.img is not None else 0.0
+        antes = self.k
+        if self.k != alvo:
+            passo = dt / MISTURA_S
+            self.k = min(alvo, self.k + passo) if alvo > self.k else max(alvo, self.k - passo)
+        if self.k <= 0 and self.morta:
+            self.img = None
+        prazo = math.inf
+        if pode:
+            prazo = self._proximo
+        if self.k != alvo:
+            prazo = min(prazo, mono + 1 / MISTURA_FPS)
+        mudou = novo or antes != self.k
+        return (self.regioes() if mudou and (self.k > 0 or antes > 0) else []), prazo, self.k < 1
+
+    def _quadro(self, mono: float, sincrono: bool) -> bool:
+        """Recebe o quadro anterior e desenha o próximo. True = há imagem nova."""
+        t0 = time.perf_counter()
+        m, novo = self.motor, False
+        if self.img is None:
+            self.img = QImage(gpu.W, gpu.H, QImage.Format.Format_RGB32)
+        if m.pendente and not sincrono:
+            novo = m.receber(self.img)
+            if not novo:  # a placa está ocupada (um jogo?): fica o último quadro, ninguém espera
+                self._esperando = mono if self._esperando is None else self._esperando
+                if mono - self._esperando > ATRASO_S:
+                    raise gpu.Falhou("a placa não entrega o quadro")
+                self.vigia.quadro((time.perf_counter() - t0) * 1000)
+                m.soltar()
+                return False
+        self._esperando = None
+        self._pintar_camadas(mono)
+        self._desenhar(mono)
+        if sincrono or not self.pbo:
+            m.ler(self.img)
+            novo = True
+        else:
+            m.pedir()
+        m.soltar()
+        self.quadros += 1
+        self.disjuntor.quadro_bom(mono)
+        self.vigia.quadro((time.perf_counter() - t0) * 1000)
+        return novo
+
+    def _vigiar(self, mono: float) -> None:
+        med = self.vigia.olhar(mono)
+        if med is not None and self.escada.medir(med, mono) and self.escada.cpu:
+            self.falhar(f"não coube no teto nem no último degrau ({med.gpu:.2f}% de GPU, {med.vram:.0f} MB)")
+
+    def _desenhar(self, mono: float) -> None:
+        self._t0 = mono if self._t0 is None else self._t0
+        hora = self.hora()
+        if hora is not None:
+            self.transicao.para(horas.alvo(hora, self.chuva, self.cfg.ceu), mono)
+        r = self.transicao.receita(mono)
+        t = mono - self._t0
+        lanternas = []
+        for n, (lt, forca) in enumerate(zip(sp.LANTERNAS.values(), r["lanternas"], strict=True)):
+            x, y = lt["chama"]
+            treme = 1 + 0.06 * math.sin(t * 7.3 + n * 2.1) + 0.04 * math.sin(t * 12.7 + n)
+            lanternas.append((x - gpu.REC[0], y - gpu.REC[1], 320.0, forca * treme))
+        raios, relevo = self.escada.forcas(mono)
+        self.motor.desenhar(
+            r,
+            t,
+            self.tela.camera_normal(mono),
+            self.atores(r),
+            self._fogo(t),
+            lanternas,
+            pixel=self.cfg.estilo == "pixel",
+            raios=raios,
+            relevo=relevo,
+            tem_vivo=self._tem_vivo,
+        )
+
+    def _fogo(self, t: float) -> tuple[float, float, float, float]:
+        """O braseiro aceso, a 7ª lanterna: a chama fica um pouco acima das brasas."""
+        for e in self.tela.palco.elementos:
+            if isinstance(e, cp.Braseiro) and e.nivel > 0:
+                x, y = sp.BRASEIRO_CHAMA
+                treme = 1 + 0.09 * math.sin(t * 9.1) + 0.06 * math.sin(t * 15.3 + 1)
+                return (x - gpu.REC[0], y - 26 - gpu.REC[1], 250.0, 0.9 * e.nivel / cp.FOGO_PASSOS * treme)
+        return (0.0, 0.0, 1.0, 0.0)
+
+    # ------------------------------------------------------------ as sombras
+
+    def _solas_de(self, dono, i: int) -> Solas | None:
+        chave = (id(dono.quadros), i)
+        if chave not in self._solas:
+            self._solas[chave] = solas(_alfa(dono.quadros.imagem(i)))
+        return self._solas[chave]
+
+    def atores(self, receita: dict) -> list[tuple[tuple[float, ...], tuple[float, ...]]]:
+        """Quem faz sombra no piso de baixo, pelo quadro de agora: ela, o assento e os pets."""
+        pc, s = self.tela.palco, 1 / sp.BASE_K
+        o = (-float(RECT.x()), -float(RECT.y()))
+        chao = cp.disp(0, sp.base(sp.PISO_BAIXO), s, o)[1]
+        forca = max(receita["lanternas"])
+
+        def incl(x: float) -> float:
+            return inclinacao(x, receita["sol_em"][0], forca)
+
+        out = []
+
+        def por(dono, dst: QRect) -> None:
+            i = dono.player.indice
+            so = self._solas_de(dono, i)
+            if so is not None:
+                k = max(1, dst.width() // max(1, dono.folha.quadros[i].w))
+                out.append(_uniformes(so, (dst.x(), dst.y()), k, chao, incl))
+
+        a = pc.ator
+        if a is not None and hasattr(a, "rect_dispositivo") and a.posicao[1] == "baixo" and not a.na_escada:
+            por(a, a.rect_dispositivo(s, o))
+        cadeira = getattr(a, "assento", None)
+        if cadeira is not None and cadeira.visivel and cadeira.arte is not None and cadeira.piso == "baixo":
+            chave = ("assento", id(cadeira.arte))
+            if chave not in self._solas:
+                self._solas[chave] = solas(_alfa(cadeira.arte.inteira))
+            if self._solas[chave] is not None:
+                x, y, k = cadeira._canto(s, o)
+                out.append(_uniformes(self._solas[chave], (x, y), k, chao, incl))
+        for e in pc.elementos:
+            if len(out) >= gpu.N_ATORES:
+                break
+            if (
+                hasattr(e, "disp")
+                and hasattr(e, "player")
+                and hasattr(e, "quadros")
+                and getattr(e, "piso", None) == "baixo"
+                and getattr(e, "visivel", True)
+            ):
+                por(e, e.disp(s, o))
+        return out
+
+    # ------------------------------------------------------------ as camadas
+
+    def _sujar(self, rects: list) -> None:
+        """Anota o que repintar nas camadas (``rects`` na base 1920)."""
+        s = 1 / sp.BASE_K
+        for r in rects:
+            q = QRect(
+                math.floor(r.x() * s) - 2,
+                math.floor(r.y() * s) - 2,
+                math.ceil(r.width() * s) + 5,
+                math.ceil(r.height() * s) + 5,
+            ).translated(-TEX.topLeft())
+            q = q.intersected(QRect(0, 0, TEX.width(), TEX.height()))
+            if q.isEmpty():
+                continue
+            # o que se toca vira um só; o resto fica separado: uma pétala longe dela não repinta o quarto
+            while True:
+                juntos = [v for v in self._sujos if v.intersects(q)]
+                if not juntos:
+                    break
+                self._sujos = [v for v in self._sujos if not v.intersects(q)]
+                for v in juntos:
+                    q = q.united(v)
+            self._sujos.append(q)
+
+    def _pintar_camadas(self, mono: float) -> None:
+        ceu = self.tela.sky.key if getattr(self.tela, "sky", None) is not None else None
+        if ceu != self._ceu_visto:  # o tom da hora dos vivos mudou
+            self._ceu_visto = ceu
+            self._sujar([self.tela.quarto])
+        sujos, self._sujos = self._sujos, []
+        mudou_vivo = False
+        for r in sujos:
+            antes = {n: self._ha(n, r) for n in gpu.CAMADAS}
+            self._pintar(mono, r)
+            for n in gpu.CAMADAS:  # só sobe a camada em que há ou havia algo ali
+                if antes[n] or self._ha(n, r):
+                    self.motor.enviar(n, self._camadas[n], r)
+                    mudou_vivo |= n == "vivo"
+        if mudou_vivo:
+            self._tem_vivo = self._ha("vivo", QRect(0, 0, TEX.width(), TEX.height()))
+
+    def _ha(self, camada: str, r: QRect) -> bool:
+        return bool(_alfa(self._camadas[camada])[r.y() : r.y() + r.height(), r.x() : r.x() + r.width()].any())
+
+    def _pintar(self, mono: float, r: QRect) -> None:
+        """Repinta ``r`` (px da textura) nas duas camadas, na ordem do palco."""
+        tela, pc = self.tela, self.tela.palco
+        s, a = 1 / sp.BASE_K, pc.ator
+        ps = {}
+        for n, img in self._camadas.items():
+            p = ps[n] = QPainter(img)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+            p.fillRect(r, Qt.GlobalColor.transparent)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+            p.setClipRect(r)
+            p.translate(-TEX.x(), -TEX.y())
+            p.scale(s, s)
+            p.setClipPath(tela._clip_palco, Qt.ClipOperation.IntersectClip)
+        if a is not None and hasattr(a, "cobertura"):
+            a.cobertura = tela._clip_palco
+        janela = ps["ela"].clipBoundingRect()
+        sem_frente = _SemFrente(a)
+        try:
+            for e in tela.ordem_do_palco():
+                if e is a:
+                    if any(q.intersects(janela) for q in a.rects()):
+                        a.paint(ps["ela"], mono)
+                    continue
+                if getattr(e, "plano", "ambiente") != "ambiente" or not any(
+                    q.intersects(janela) for q in e.rects()
+                ):
+                    continue
+                if isinstance(e, cp.Braseiro):
+                    self._braseiro(e, ps, mono)
+                elif tela._tem_luz_propria(e):
+                    e.paint(ps["vivo"], mono, pc.sky)
+                else:
+                    e.paint(ps["ela"], mono, pc.sky)
+        finally:
+            sem_frente.repor()
+            for p in ps.values():
+                p.end()
+
+    def _braseiro(self, e: cp.Braseiro, ps: dict[str, QPainter], mono: float) -> None:
+        """A bacia recebe a luz do quarto; a chama vai na camada que brilha (a luz dela é a 7ª lanterna)."""
+        nivel, e.nivel = e.nivel, 0
+        try:
+            e.paint(ps["ela"], mono, self.tela.palco.sky)
+        finally:
+            e.nivel = nivel
+        if nivel <= 0:
+            return
+        p = ps["vivo"]
+        s, o = cp._sem_transformar(p)
+        try:
+            it = e.itens
+            chama = it.rect("fogueira_chama", e.ponto, s, o)
+            q = it.indice("fogueira_chama", e._ms)
+            p.drawImage(
+                chama.topLeft(),
+                it.dispositivo("fogueira_chama", q, e.ponto, s, o, self.tela.palco.sky, nivel, graduar=False),
+            )
+            frente = e._disp(e.frente, s, o)
+            if frente is not None:  # a borda da frente da bacia tampa a base da chama
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
+                p.drawImage(frente[1].topLeft(), frente[0])
+        finally:
+            p.restore()
+
+    # ------------------------------------------------------------ na tela
+
+    def regioes(self) -> list[QRect]:
+        """O que repintar a cada quadro: o quarto, menos o que as molduras tampam nos lados e a placa."""
+        mold = santuario.no_dispositivo("molduras", TAMANHO)
+        chave = None if mold is None else mold.cacheKey()
+        if chave != self._visivel[0]:
+            rects = [RECT]
+            if mold is not None:
+                img = mold.copy(RECT).toImage().convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+                rects = _descoberto(_alfa(img) >= TAMPADO, self.tela.caixas_texto())
+            self._visivel = (chave, rects)
+        return self._visivel[1]
+
+    def cobre(self, r: QRect) -> bool:
+        """Só a GPU aparece em ``r``: não precisa pintar o fundo nem a cena por baixo."""
+        return self.k >= 1 and self.img is not None and RECT.contains(r)
+
+    def colar(self, p: QPainter, dev: QRect) -> None:
+        """O quadro da GPU em ``dev`` (painter sem transformação), com a força da mistura."""
+        r = dev.intersected(RECT)
+        if self.k <= 0 or self.img is None or r.isEmpty():
+            return
+        p.save()
+        p.setOpacity(self.k)
+        p.drawImage(r.topLeft(), self.img, r.translated(-RECT.topLeft()))
+        p.restore()
+
+
+class _SemFrente:
+    """Enquanto a camada é pintada, o recorte do guarda-corpo de cima não vai por cima de ninguém: quem
+    tampa é a profundidade, no shader (senão ele receberia a luz dela)."""
+
+    def __init__(self, ator) -> None:
+        geo = getattr(ator, "geo", None)
+        w, h = TAMANHO.width(), TAMANHO.height()
+        self._antes = {}
+        for fr in geo.frentes.values() if geo is not None else ():
+            k = (fr, w, h)
+            self._antes[k] = cp._FRENTES.get(k, False)
+            cp._FRENTES[k] = None
+
+    def repor(self) -> None:
+        for k, v in self._antes.items():
+            if v is False:
+                cp._FRENTES.pop(k, None)
+            else:
+                cp._FRENTES[k] = v
+
+
+def _descoberto(opaco: np.ndarray, textos: list[QRect]) -> list[QRect]:
+    """Os retângulos de ``RECT`` que as molduras não tampam: corta os lados, abre um buraco na placa e
+    separa a tira da direita, para quase nunca tocar numa caixa de texto (redesenhar texto é o que
+    mais custa na CPU)."""
+    xs, ys = np.nonzero(~opaco.all(0))[0], np.nonzero(~opaco.all(1))[0]
+    if not len(xs):
+        return []
+    x0, x1, y0, y1 = int(xs[0]), int(xs[-1]) + 1, int(ys[0]), int(ys[-1]) + 1
+    px, py, pw, ph = sp.PLACA
+    bx0, by0, bx1, by1 = px - RECT.x(), py - RECT.y(), px - RECT.x() + pw, py - RECT.y() + ph
+    meio = (bx0 + bx1) // 2
+    direita = [
+        t.x() - RECT.x() for t in textos if t.intersected(RECT).height() > 20
+    ]  # o relógio só encosta em 1 px
+    corte = min([x for x in direita if x > bx1] + [x1])
+    while bx1 - bx0 > 40 and by1 - by0 > 20 and not opaco[by0:by1, bx0:bx1].all():
+        bx0, by0, bx1, by1 = bx0 + 2, by0 + 2, bx1 - 2, by1 - 2
+    if opaco[by0:by1, bx0:bx1].all() and x0 <= bx0 < meio < bx1 <= corte and y0 <= by0 < by1 <= y1:
+        partes = [(x0, y0, corte, by0), (x0, by0, bx0, by1), (bx1, by0, corte, by1), (x0, by1, corte, y1)]
+    else:
+        partes = [(x0, y0, corte, y1)]
+    tira = np.nonzero(~opaco[:, corte:x1].all(1))[
+        0
+    ]  # à direita do corte, só as faixas abertas entre os cards
+    for g in np.split(tira, np.nonzero(np.diff(tira) > 8)[0] + 1) if len(tira) else ():
+        partes.append((corte, int(g[0]), x1, int(g[-1]) + 1))
+    return [QRect(a + RECT.x(), b + RECT.y(), c - a, d - b) for a, b, c, d in partes if c > a and d > b]
+
+
+__all__ = ["Config", "ENV", "LuzGpu", "RECT", "Solas", "chao_e_altura", "inclinacao", "ler_config", "solas"]

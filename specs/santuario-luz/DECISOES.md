@@ -28,3 +28,13 @@ repinta mais a tela na CPU, então a câmera poderia andar no ritmo da luz. Vale
 - **S3: aprovadas as quatro horas, e a noite é a variante com mais contraste** (`11-noite-variante.png`).
 - **S6: pintar na GPU e trazer a imagem de volta.**
 - Continuam em aberto: S4, S5, S7, S8 e S9. Com jogo aberto ainda não foi medido.
+
+## Provisório na integração (T1 a T5b, 2026-12-03)
+
+O Pedro ainda não respondeu estas; o código usa a opção recomendada e cada uma é trocável:
+
+- **S4:** o shader recolore o céu de hoje (`luz_ceu = "shader"`); `"noite"` deixa a luz da noite o dia todo.
+- **S5:** nada liga a chuva. A receita e a transição existem (`LuzGpu.chuva`, 0 a 1).
+- **S7:** `luz_jogo = "baixa"` (15 → 10 → sem raios e brilho → sem relevo → CPU); `"igual"` nunca baixa; `"cpu"` usa a pintura de
+  hoje com jogo aberto.
+- **S8:** os painéis não mudam. **S9:** nenhuma arte nova.

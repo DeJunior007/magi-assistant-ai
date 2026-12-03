@@ -41,6 +41,10 @@ vez; um salto grande (o HUD ficou parado) vem com a magia. Aí ela e os pets sã
 parte, que
 recebe o véu e a luz das lanternas (``_pintar_iluminado``).
 
+Luz na GPU (SDD ``santuario-luz``): ``ligar_luz()`` lê ``[hud] luz``; só com ``"gpu"`` existe ``self.luz``
+(``santuario_gpu_luz.LuzGpu``), que cola o quarto iluminado no lugar do fundo e da cena. Com ``"cpu"`` (o
+padrão) ou se a GPU falhar, a pintura é a de sempre.
+
 A escolha da tela (``escolher_tela``) vem de ``[hud] tela`` no ``config.toml`` (``"santuario"`` |
 ``"pixel"``, padrão ``"santuario"``) ou de ``MAGI_HUD_TELA``; sem as camadas cai na ``"pixel"``.
 """
@@ -63,6 +67,7 @@ from . import (
     palco,
     placa_momento,
     santuario,
+    santuario_gpu_luz,
     santuario_luz,
     santuario_particulas,
     santuario_player,
@@ -222,6 +227,9 @@ def plano(e) -> str:
 class TelaSantuario(MainScreen):
     """A tela principal no santuário (ver o topo do módulo)."""
 
+    quarto = QUARTO
+    a_vista = True  # o HUD põe False quando está escondido ou no meio de uma transição de tela
+
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.vento = vivo_tecnica.Vento()  # V6: um vento só por tela (as pétalas; depois o W1)
@@ -239,6 +247,7 @@ class TelaSantuario(MainScreen):
         self.player = santuario_player.Player()  # a capa viva do NOW PLAYING (hud-graficos, D7)
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
 
+        self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
         self.final_magia: str | None = "ab"  # ``santuario_finais``; None = o clarão com estrelas
         self._hora_falha: tuple[PC.Montagem, int, float] | None = None  # (montagem, falhas, até quando)
@@ -251,6 +260,25 @@ class TelaSantuario(MainScreen):
         self._vigia_em = 0.0
         self._caminho_cfg: Path | None = None
         self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
+
+    # ---------------------------------------------------------------- luz na GPU (santuario-luz)
+
+    def ligar_luz(self, caminho: Path | None = None, jogo_aberto=None) -> None:
+        """Lê ``[hud] luz``; com ``"gpu"``, a placa é ligada no primeiro ``scene_tick``. ``jogo_aberto``:
+        () -> bool."""
+        cfg = santuario_gpu_luz.ler_config(caminho or config_path())
+        if cfg.luz == "gpu" and self.luz is None:
+            self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
+            if jogo_aberto is not None:
+                self.luz.jogo_aberto = jogo_aberto
+
+    def caixas_texto(self) -> list[QRect]:
+        """As caixas de texto, em px desta tela."""
+        return [dev_rect(r, self._larg / W) for r in CAIXAS_RECT.values()]
+
+    def fechar_luz(self) -> None:
+        if self.luz is not None:
+            self.luz.fechar()
 
     # ---------------------------------------------------------------- temas (santuario-pecas)
 
@@ -578,9 +606,15 @@ class TelaSantuario(MainScreen):
         nxt = min(nxt, prazo)
         capa, prazo = self.player.tick(self._snap, mono, size.width())
         tema, nxt = tema + capa, min(nxt, prazo)
+        so_gpu = False
+        if self.luz is not None:
+            da_luz, prazo, por_baixo = self.luz.tick(mono, size, self.palco.sujos())
+            nxt, so_gpu = min(nxt, prazo), not por_baixo
+            tema = tema + da_luz
         if self._camera_tick(mono, size):  # um passo da câmera: a tela inteira, uma vez
             return [QRect(0, 0, size.width(), size.height())], min(nxt, self.camera.prazo(mono))
-        nxt = min(nxt, self.camera.prazo(mono))
+        if not so_gpu:  # com a GPU quem anda é o shader, no ritmo da luz
+            nxt = min(nxt, self.camera.prazo(mono))
         if rects and santuario.deslocamento() != (0, 0):
             # os sujos do palco estão no plano de quem os deu; sem saber de quem é cada um, vão nos
             # planos que existem (quase sempre só o do ambiente)
@@ -588,7 +622,10 @@ class TelaSantuario(MainScreen):
             full = QRect(0, 0, size.width(), size.height())
             rects = [dev_rect(self.no_plano(r, pl, s), s).intersected(full)
                      for r in self.palco.sujos() for pl in planos]
-        if rects and self.balao_visivel(self._snap):
+        balao = bool(rects)
+        if so_gpu:  # o que se mexeu no quarto chega no quadro da luz
+            rects = []
+        if balao and self.balao_visivel(self._snap):
             b = self.balao_area()
             if self._balao_pintado is not None and b != self._balao_pintado:
                 rects += [dev_rect(self._balao_pintado, s), dev_rect(b, s)]
@@ -611,10 +648,19 @@ class TelaSantuario(MainScreen):
             v = 2 * (y - y0) / (y1 - y0) - 1 if y1 > y0 else 0.0
             cam.condessa(u, v, mono)
         mudou = cam.tick(mono)
+        if self.luz is not None and self.luz.manda:  # a câmera anda no shader; o plano dela não sai do lugar
+            parado = santuario.deslocamento() == (0, 0)
+            santuario.definir_deslocamento(0, 0)
+            return not parado
         if cam.desl != santuario.deslocamento():
             santuario.definir_deslocamento(*cam.desl)
             return True
         return mudou
+
+    def camera_normal(self, mono: float) -> tuple[float, float]:
+        """Onde a câmera está, −1 a 1 por eixo, sem o passo inteiro (a luz na GPU usa)."""
+        x, y = self.camera._real(mono)
+        return x / max(1, self.camera.ax), y / max(1, self.camera.ay)
 
     def ponteiro(self, pos: QPoint | QPointF | None, size: QSize, mono: float) -> float:
         """O mouse sobre o HUD (px do widget; ``None`` = saiu). Devolve o prazo do próximo passo."""
@@ -676,6 +722,12 @@ class TelaSantuario(MainScreen):
                 e.paint(p, mono, pc.sky)
         p.restore()
 
+    def ordem_do_palco(self) -> list:
+        """Os elementos e ela, de trás para a frente."""
+        pc, a = self.palco, self.palco.ator
+        ordem = [e for c in ("fundo", "frente") for e in pc.elementos if e.camada == c]
+        return ordem + ([a] if a is not None else []) + [e for e in pc.elementos if e.camada == "cima"]
+
     @staticmethod
     def _tem_luz_propria(e) -> bool:
         from . import condessa_pontos as cp
@@ -688,8 +740,7 @@ class TelaSantuario(MainScreen):
         véu e a
         luz das lanternas só onde há alguém; o fogo, as pétalas e os vagalumes pintam direto."""
         pc, a = self.palco, self.palco.ator
-        ordem = [e for c in ("fundo", "frente") for e in pc.elementos if e.camada == c]
-        ordem += ([a] if a is not None else []) + [e for e in pc.elementos if e.camada == "cima"]
+        ordem = self.ordem_do_palco()
         janela = t0.mapRect(p.clipBoundingRect()).toAlignedRect()
         dx, dy = santuario.deslocamento()
         tam = santuario.tamanho_dispositivo(s)
@@ -826,7 +877,9 @@ class TelaSantuario(MainScreen):
         toca = {n: any(dev.intersects(dev_rect(r, s)) for r in rs) for n, rs in grupos.items()}
         p.save()
         p.setClipRect(dev)
-        p.drawPixmap(dev, fundo, dev)
+        so_gpu = self.luz is not None and self.luz.cobre(dev)
+        if not so_gpu:
+            p.drawPixmap(dev, fundo, dev)
         if self.troca is not None:
             self.troca.brilho(p, ("fundo", "cenario"), dev)
             if self.troca.final is not None and self.troca.passo >= 0:
@@ -834,8 +887,13 @@ class TelaSantuario(MainScreen):
         self._por_frentes(size)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.scale(s, s)
-        if toca["scene"]:
+        if toca["scene"] and not so_gpu:
             self.paint_scene(p, snap, mono, s)
+        if self.luz is not None:
+            p.save()
+            p.resetTransform()
+            self.luz.colar(p, dev)
+            p.restore()
         mold = santuario.no_dispositivo("molduras", santuario.tamanho_dispositivo(s))
         if mold is not None:
             p.save()
