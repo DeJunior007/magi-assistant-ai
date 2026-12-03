@@ -313,6 +313,134 @@ def test_degrau_da_hora_entra_sem_magia_e_so_quando_muda(raiz):
     t.troca.pronta.wait(20)
 
 
+def test_degrau_da_hora_que_falha_espera_em_vez_de_repetir(raiz, monkeypatch):
+    t = _tela()
+    m = pc.resolver(pc.ConfigPecas(TEMA), [raiz])
+    t.definir_montagem(m)
+    _pintar(t, "18:20")
+    velha, criadas, original = santuario.hora(), [], ts.santuario_troca.Troca
+
+    def troca(*a, **k):
+        tr = original(*a, **{**k, "sincrona": True})
+        criadas.append(tr)
+        return tr
+
+    def quebra(*a, **k):
+        raise OSError("arte ruim")
+
+    monkeypatch.setattr(ts.santuario_troca, "Troca", troca)
+    imagens = santuario.imagens
+    monkeypatch.setattr(santuario, "imagens", quebra)
+    t.set_time(datetime(2026, 12, 2, 18, 22))
+    em = []
+    for i in range(0, 3000):  # 5 min de ticks de 0,1 s
+        n = len(criadas)
+        t.scene_tick(10 + i / 10, QHD)
+        em += [i / 10] * (len(criadas) - n)
+    assert len(criadas) == 3 and all(c.erro for c in criadas)
+    assert 55 < em[1] - em[0] < 65 and 115 < em[2] - em[1] < 125  # 1 min, 2 min…
+    assert t.troca is None and santuario.hora() == velha and santuario.montagem() == m
+    monkeypatch.setattr(santuario, "imagens", imagens)  # a arte voltou: a próxima tentativa entra
+    for i in range(0, 3000):
+        t.scene_tick(310 + i / 10, QHD)
+    assert len(criadas) == 4 and santuario.hora() == luz.hora_em(datetime(2026, 12, 2, 18, 22))
+    assert t._hora_falha is None
+
+
+# ---------------------------------------------------------------- os protótipos do final da magia
+
+
+def test_o_final_padrao_e_o_de_hoje(raiz):
+    t = _tela()
+    _pintar(t)
+    t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
+    assert t.final_magia is None and t.troca.final is None
+    assert t.troca.tcham == ts.santuario_troca.TCHAM
+
+
+@pytest.mark.parametrize("final", ["a", "b", "c", "c:neon", "c:petalas", "c:folhas", "c:morcegos"])
+def test_cada_final_acaba_na_montagem_limpa(raiz, final):
+    t = _tela()
+    t.final_magia = final
+    _pintar(t, "21:00")
+    t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
+    mono, ultimo = 100.0, ts.santuario_troca._N_VARREDURA + len(ts.santuario_troca.BRILHO) - 1
+    vistos = set()
+    while t.troca is not None:
+        t.scene_tick(mono, QHD)
+        mono += 0.05
+        if t.troca is not None and t.troca.passo - ultimo in (6, 14, 24):
+            vistos.add(_pintar(t, "21:00", mono)[::4, ::4].tobytes())
+    assert len(vistos) == 3  # o final anda
+    fim = _pintar(t, "21:00", mono)
+    santuario.limpar_cache()
+    novo = _tela()
+    novo.definir_montagem(pc.resolver(pc.ConfigPecas(TEMA), [raiz]))
+    novo.palco.elementos = t.palco.elementos
+    assert (np.abs(fim.astype(int) - _pintar(novo, "21:00", mono)) <= 1).all()
+
+
+def test_no_despertar_a_chama_antiga_so_some_quando_a_varredura_passa(raiz):
+    t = _tela()
+    t.final_magia = "b"
+    _pintar(t, "21:00")
+    t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
+    f, n = t.troca.final, range(len(sp.LANTERNAS))
+    assert f.aceso is not None and not any(f.dorme(i) for i in n)  # carregou, mas a magia nem saiu dela
+    ultimo = ts.santuario_troca._N_VARREDURA + len(ts.santuario_troca.BRILHO) - 1
+    t.scene_tick(100.0, QHD)
+    assert not any(f.dorme(i) for i in n)
+    t.scene_tick(100.0 + (ultimo - 1) * 0.05 + 0.001, QHD)
+    assert all(f.dorme(i) for i in n)
+
+
+def test_no_despertar_um_quadro_atrasado_nao_apaga_a_lanterna_acesa(raiz):
+    t = _tela()
+    t.final_magia = "b"
+    _pintar(t, "21:00")
+    t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
+    f = t.troca.final
+    ultimo = ts.santuario_troca._N_VARREDURA + len(ts.santuario_troca.BRILHO) - 1
+    t.scene_tick(100.0, QHD)
+    t.scene_tick(100.0 + (ultimo + f.ONDA) * 0.05 + 0.001, QHD)  # pulou a varredura inteira
+    assert f._acesas == set(sp.LANTERNAS) and f.trechos
+    b = santuario.borda_ambiente(QHD.width())
+    img, r = f.trechos[f.ordem[-1]]  # a última: ninguém pinta por cima dela
+    tem = santuario._EM_TROCA["ambiente"].copy(r.translated(b, 0)).toImage().convertToFormat(img.format())
+    assert tem == img
+
+
+@pytest.mark.parametrize(("comeca", "solta"), [(-7, 3), (0, 8), (6, 14), (12, 9), (None, 9)])
+def test_o_final_do_tema_solta_com_os_bracos_em_cima(comeca, solta):
+    from types import SimpleNamespace
+
+    from wired import santuario_finais
+
+    pl = SimpleNamespace(tag="idle", loop_atual="idle", ocupado=lambda: False, pedir=lambda *a, **k: None)
+    tr = SimpleNamespace(tam=QHD, origem=(0.5, 0.6), cfg=None)
+    f = santuario_finais.DoTema(tr, SimpleNamespace(player=pl), lambda: (1, (0, 0)), "petalas")
+    soltou = None
+    for k in range(-10, f.passos):
+        if comeca is not None and k >= comeca:
+            pl.tag = "pulinho"
+        f.avancar(k)
+        if soltou is None and k >= f.solta:
+            soltou = k
+    assert soltou == f.solta == solta  # e não muda depois de solto
+
+
+def test_o_final_nao_tira_ela_de_outra_pose(raiz):
+    t = _tela()
+    t.final_magia = "a"
+    pl = t.palco.ator.player
+    pl.tocar("acenar", 0.0)
+    pedidos = []
+    pl.pedir = lambda *a, **k: pedidos.append(a)
+    t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
+    _ate_o_fim(t)
+    assert pedidos == []
+
+
 def test_ela_escurece_de_leve_na_madrugada(raiz):
     t = _tela()
     t.definir_montagem(pc.resolver(pc.ConfigPecas(cenario=TEMA), [raiz]))

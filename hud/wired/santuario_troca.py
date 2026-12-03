@@ -82,6 +82,9 @@ class Troca:
         origem: tuple[float, float] = (0.5, 0.6),
         hora=None,
         suave: bool = False,
+        final: str | None = None,
+        ator=None,
+        escala=None,
     ) -> None:
         self.cfg, self.tam, self._pastas = (
             cfg,
@@ -118,6 +121,13 @@ class Troca:
         }
         self._passos = np.array([[self._quando[c, j] for c in range(COLUNAS)] for j in range(LINHAS)])
         self._mapas: dict[tuple, np.ndarray] = {}
+        self.refazer: list[QRect] | None = None  # o que mudou no fundo em cache; None = tudo o que ficou sujo
+        self.final = None  # um protótipo de ``santuario_finais``; o padrão é o clarão com as estrelas
+        if final and not suave:
+            from . import santuario_finais
+
+            self.final = santuario_finais.criar(final, self, ator, escala)
+        self.tcham = self.final.passos if self.final else TCHAM
         if sincrona:
             self._carregar()
         else:
@@ -151,6 +161,8 @@ class Troca:
                 self._masc["cenario"] = mascara(self._imgs["ambiente"], borda=b)
             if "graficos" in mudam:
                 self._masc["graficos"] = mascara(self._imgs["molduras"])
+            if self.final:
+                self.final.carregar()
         except Exception:  # noqa: BLE001 - arte ruim não derruba o HUD: fica o tema de agora
             log.exception("santuário: a troca de tema falhou; fica o de agora")
             self.erro = True
@@ -187,13 +199,18 @@ class Troca:
         antes, self.passo = self.passo, alvo
         tela = QRect(0, 0, self.tam.width(), self.tam.height())
         ultimo = _N_VARREDURA + len(BRILHO) - 1
+        self.refazer = None
         if antes < ultimo:
             self._colar([b for b, q in self._quando.items() if antes < q <= alvo])
-        if alvo >= ultimo + TCHAM:
+        if self.final and alvo < ultimo + self.tcham:  # depois dos blocos: o final pinta por cima deles
+            mudou = self.final.avancar(alvo - ultimo)
+            if antes >= ultimo:
+                self.refazer = mudou
+        if alvo >= ultimo + self.tcham:
             self._terminar()
             return [tela]
         if alvo >= ultimo:
-            return [tela]
+            return [self.final.sujo() if self.final and antes >= ultimo else tela]
         sujos = [b for b, q in self._quando.items() if antes - len(BRILHO) < q <= alvo]
         m = round(16 * self.tam.width() / 2560) + 1  # o plano pode estar deslocado (parallax)
         r = self._roda().adjusted(-m, -m, m, m) if alvo <= ABRE + len(ESTRELA) else QRect()
@@ -224,6 +241,8 @@ class Troca:
             santuario.frentes(self.para, self.tam, self._imgs.get("ambiente"), self.hora)  # no cache
             self._frentes_novas = self._frentes_de(self.para, self.tam, self.hora)
         self._imgs = {}
+        if self.final:
+            self.final.comecar()
 
     def _bloco(self, c: int, j: int) -> QRect:
         w, h = self.tam.width(), self.tam.height()
@@ -259,6 +278,8 @@ class Troca:
 
     def _terminar(self) -> None:
         self.fim = True
+        if self.final:
+            self.final.terminar()
         self.frentes = None
         w, h = self.tam.width(), self.tam.height()
         for nome, pm in self._novas.items():  # o que já está na memória vira o cache da montagem nova
@@ -280,7 +301,7 @@ class Troca:
         if self.fim or self.passo < 0:
             return
         k = self.passo - (_N_VARREDURA + len(BRILHO) - 1)
-        if k >= len(CLARAO) or not any(c in self._masc for c in camadas):
+        if k >= (0 if self.final else len(CLARAO)) or not any(c in self._masc for c in camadas):
             return
         if camadas not in self._mapas:  # (LINHAS, COLUNAS): onde a camada aparece; e o passo de cada bloco
             onde = np.zeros((LINHAS, COLUNAS), bool)
@@ -327,6 +348,9 @@ class Troca:
                         CORES_ESTRELA[n % 3],
                         dev,
                     )
+            return
+        if self.final:
+            self.final.frente(p, dev)
             return
         blocos = sorted(set().union(*self._masc.values()))
         rnd = random.Random(11)

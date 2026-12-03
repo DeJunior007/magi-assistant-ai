@@ -56,7 +56,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QTransform
+from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
 
 from . import (
     fonts,
@@ -199,6 +199,7 @@ def quebrar(txt: str, fm: QFontMetrics, larg: int) -> list[str]:
 
 
 PLANOS = ("ambiente", "molduras")
+HORA_ESPERA_S, HORA_TETO_S = 60.0, 3600.0  # a luz da hora que não monta: tenta de novo em 1, 2, 4… 60 min
 VIGIA_S = 2.0  # de quanto em quanto a escolha gravada é olhada (só um ``stat``)
 
 
@@ -228,6 +229,8 @@ class TelaSantuario(MainScreen):
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
 
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
+        self.final_magia: str | None = None  # protótipo do final (``santuario_finais``); None = o de hoje
+        self._hora_falha: tuple[PC.Montagem, int, float] | None = None  # (montagem, falhas, até quando)
         self._proxima: PC.ConfigPecas | None = None  # pedida com outra em andamento
         self._cfg_temas = PC.ConfigPecas()
         self._vigia: tuple[Path, int | None] | None = None  # (a escolha gravada, mtime); None = não vigia
@@ -284,7 +287,8 @@ class TelaSantuario(MainScreen):
         self._cfg_temas = cfg
         size = size or QSize(self._larg, round(self._larg * H / W))
         self.troca = santuario_troca.Troca(cfg, size, self._frentes_de, pastas, sincrona, self._origem(size),
-                                           self._agora_luz)
+                                           self._agora_luz, final=self.final_magia, ator=self.palco.ator,
+                                           escala=lambda: self._escala_ator(size))
 
     def _origem(self, size: QSize) -> tuple[float, float]:
         """De onde a magia sai: o peito dela (fração da tela)."""
@@ -292,13 +296,27 @@ class TelaSantuario(MainScreen):
         x, y = min(W, max(0.0, r.center().x())) / W, min(H, max(0.0, r.y() + r.height() * .4)) / H
         return x, y
 
-    def _hora_tick(self, size: QSize) -> None:
-        """A luz mudou de degrau (só tema com luz): monta noutra thread. Um salto grande vira magia."""
+    def _escala_ator(self, size: QSize) -> tuple[float, tuple[float, float]]:
+        dx, dy = santuario.deslocamento()
+        return self.scale(size), (float(dx), float(dy))
+
+    def _hora_tick(self, size: QSize, mono: float) -> None:
+        """A luz mudou de degrau (só tema com luz): monta noutra thread. Um salto grande vira magia. Se a
+        montagem falha, fica a luz de agora e a próxima tentativa espera (``_anotar_hora``)."""
         h, m = self._agora_luz, santuario.montagem()
         if h is None or not m.usa_hora or self._static is None or h == santuario.hora():
             return
+        if self._hora_falha is not None and self._hora_falha[0] == m and mono < self._hora_falha[2]:
+            return
         self.troca = santuario_troca.Troca(None, size, self._frentes_de, origem=self._origem(size), hora=h,
                                            suave=not santuario_luz.salto(santuario.hora(), h))
+
+    def _anotar_hora(self, t: santuario_troca.Troca, mono: float) -> None:
+        if not t.erro:
+            self._hora_falha = None
+            return
+        falhas = self._hora_falha[1] if self._hora_falha is not None and self._hora_falha[0] == t.de else 0
+        self._hora_falha = (t.de, falhas + 1, mono + min(HORA_TETO_S, HORA_ESPERA_S * 2 ** min(falhas, 9)))
 
     def _vigiar(self, mono: float) -> None:
         if self._vigia is None or mono < self._vigia_em:
@@ -316,7 +334,7 @@ class TelaSantuario(MainScreen):
     def _troca_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
         self._vigiar(mono)
         if self.troca is None:
-            self._hora_tick(size)
+            self._hora_tick(size, mono)
         t = self.troca
         if t is None:
             return [], float("inf")
@@ -326,9 +344,11 @@ class TelaSantuario(MainScreen):
             t._terminar()
             rects = [QRect(0, 0, size.width(), size.height())]
         if rects:
-            self._refazer_static(rects, size)
+            self._refazer_static(rects if t.refazer is None or t.fim else t.refazer, size)
         if t.fim:
             self.troca = None
+            if t.cfg is None:
+                self._anotar_hora(t, mono)
             self._por_chamas()
             if self._proxima is not None:
                 cfg, self._proxima = self._proxima, None
@@ -613,7 +633,11 @@ class TelaSantuario(MainScreen):
         def no(pl: str) -> None:  # px inteiros do dispositivo: quem pinta lê a origem do painter
             p.setWorldTransform(transf.get(pl, t0))
 
+        final = self.troca.final if self.troca is not None else None
+
         def toca(e) -> bool:
+            if final is not None and isinstance(e, santuario_luz.Chama) and final.dorme(e.i):
+                return False
             pl = plano(e)
             return any(self.no_plano(r, pl, s).intersects(janela) for r in e.rects())
 
@@ -780,6 +804,8 @@ class TelaSantuario(MainScreen):
         p.drawPixmap(dev, fundo, dev)
         if self.troca is not None:
             self.troca.brilho(p, ("fundo", "cenario"), dev)
+            if self.troca.final is not None and self.troca.passo >= 0:
+                self.troca.final.fundo(p, dev)
         self._por_frentes(size)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.scale(s, s)
@@ -789,7 +815,18 @@ class TelaSantuario(MainScreen):
         if mold is not None:
             p.save()
             p.resetTransform()
-            p.drawPixmap(dev, mold, dev)
+            placa = self._placa_dy(s)
+            if placa:  # (protótipo do final) a placa quica: ela sai do lugar e o texto vai junto
+                r, dy = placa
+                p.save()
+                p.setClipRegion(QRegion(dev) - QRegion(r), Qt.ClipOperation.IntersectClip)
+                p.drawPixmap(dev, mold, dev)
+                p.restore()
+                p.drawPixmap(r.translated(0, dy), mold, r)
+                if dy > 0:  # desceu: as correntes esticam
+                    p.drawPixmap(r.x(), r.y(), mold, r.x(), r.y() - dy, r.width(), dy)
+            else:
+                p.drawPixmap(dev, mold, dev)
             if self.troca is not None:
                 self.troca.brilho(p, ("graficos",), dev)
                 self.troca.estrelas(p, dev)
@@ -797,7 +834,15 @@ class TelaSantuario(MainScreen):
         caixas = [n[3:] for n in grupos if n.startswith("cx:") and toca[n]]
         if caixas:
             dados = self.dados(snap, now)
-            ST.desenhar(p, s, dados, caixas)
+            placa = self._placa_dy(s)
+            if placa and "placa" in caixas:
+                ST.desenhar(p, s, dados, [c for c in caixas if c != "placa"])
+                p.save()
+                p.translate(0, placa[1] / s)
+                ST.desenhar(p, s, dados, ["placa"])
+                p.restore()
+            else:
+                ST.desenhar(p, s, dados, caixas)
             if "player" in caixas:
                 self._capa(p, snap, s)
         bp = self._balao_pintado
@@ -816,6 +861,13 @@ class TelaSantuario(MainScreen):
             if toca[nome] and all(dev.contains(dev_rect(r, s).intersected(full)) for r in rs):
                 self._keys[nome] = self.group_key(nome, snap, now)
         p.restore()
+
+    def _placa_dy(self, s: float) -> tuple[QRect, int] | None:
+        f = self.troca.final if self.troca is not None else None
+        dy = f.placa_dy() if f is not None else 0
+        if not dy:
+            return None
+        return dev_rect(QRectF(*(SP.base(v) for v in SP.PLACA)), s).adjusted(0, 0, 0, round(6 * s)), dy
 
     def _capa(self, p: QPainter, snap: Snapshot, s: float) -> None:
         t = snap.track
