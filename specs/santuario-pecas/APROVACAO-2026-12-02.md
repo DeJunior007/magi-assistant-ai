@@ -88,3 +88,19 @@ coberta pela D24 (três céus). O padrão continua o quarto de hoje até ele ver
 - **Luz por hora (S/04):** aprovada.
 - **Troca de tema (S/03):** o começo, "comendo em pixel", ficou excelente e não muda. O **final** pode ser mais criativo:
   três opções (S/05 a S/07) ainda vão para ele aprovar.
+
+## Final da magia, luz com shaders e profundidade (2026-12-02, 23:00, por perguntas)
+
+- **Final da magia (S/05 a S/07):** "se juntar o a e o b fica ótimo, com a pose do b somado a um pulinho". Ou seja: um
+  final só com a joia (a) e o despertar (b), com a pose do **b** (`happy`) mais um **pulinho**. O **c** não foi escolhido; fica no
+  código como protótipo. O GIF do final juntado (S/08) ainda vai para ele aprovar antes de virar padrão.
+- **Luz com shaders, como nos mods de Stardew Valley:** quer os quatro grupos de efeitos: sombras e luz dinâmica, cor e
+  brilho (bloom), raios e névoa, reflexos e água.
+- **Motor:** GPU **sempre**, inclusive com jogo aberto, com teste de desempenho. Teto: **2% de GPU e 400 MB de VRAM**
+  (ele escreveu "nao deve usar mais q 2% da gpu e mais de 400mb de vram").
+- **Aparência:** fazer os dois estilos (pixel em degraus e suave) e comparar também o desempenho.
+- **Luz nela e nos pets:** iluminação completa (ela muda de cor com a cena).
+- **Cenário:** shaders no **quarto de hoje primeiro**. Muda a ordem anterior (ruína primeiro) só para a luz.
+- **Profundidade:** "quero que o efeito 3D do cenário seja ampliado […] uma sensação maior de profundidade que hoje não tem
+  apesar de bonito". Marcou mapa de profundidade, luz e névoa por distância e desfoque leve no fundo; **não** marcou mais
+  camadas no parallax. Também: talvez melhorar as artes do cenário buscando isso, "não só algo bonito".

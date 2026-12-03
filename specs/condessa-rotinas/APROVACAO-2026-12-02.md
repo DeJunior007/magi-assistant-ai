@@ -65,3 +65,11 @@ aprovada. Nada instalado: o retoque e o GIF no quarto (V/28 e V/29) ainda vão p
 - **Mão no rosto (A/127):** aprovada; pode trocar na folha oficial, com cópia de segurança.
 - **Braço na frente do cachecol e do lenço, com as pontas animadas (A/128):** aprovado. Para depois: lenço ao virar
   dormindo e medalhão do Witcher flutuando ao sentar, levantar e deitar.
+
+## Cor da sentada, cabelo e roupas (2026-12-02, 23:00, por perguntas)
+
+- **Cor do cabelo sentada (V/32):** aprovada. A instalação ainda espera o GIF no quarto (V/33).
+- **Cabelo:** ele pensa em trocar inteiro, mas **mantém o de hoje** por enquanto e quer planejar bem a mudança, porque
+  refaz tudo. A arte nova da sentada e do comer segue com o cabelo de hoje.
+- **Roupas:** preparar por clima e hora, por jogo aberto e por tema do cenário, como camada por cima. Ideias e prévias passam
+  por ele antes da arte final.
