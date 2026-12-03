@@ -1,6 +1,7 @@
 # Tarefas: gráficos, letras e cores da tela principal
 
-> **PROPOSTA.** Nenhuma começa antes de a pergunta dela ser respondida em [DECISOES.md](DECISOES.md).
+> Feitas em 2026-12-03 com a D1 = A, a D3 = 26 px e a D7 = alternar por música; o resto é
+> **PROPOSTA** e nenhuma começa antes de a pergunta dela ser respondida em [DECISOES.md](DECISOES.md).
 
 Cada tarefa é pequena e independente, e deixa a tela funcionando sozinha. Valem as regras da rodada: prévia em
 `ARTE/aprovacao/graficos/`, testes em `tests/hud/`, `ruff`, o import com o Python do sistema (sem scipy), commit com
@@ -21,16 +22,16 @@ T0 ── T1 ─┬─ T2 paleta ─┬─ A1 molduras das unidades
 ## Base
 
 - [x] **T0 — Levantamento, prévias e PRD.** `hud/tools/graficos_proto.py`, este SDD e as imagens 01 a 21 (2026-12-02).
-- [ ] **T1 — A medida vira teste.** · Depende: nada · Escreve: `tests/hud/test_graficos_medidas.py`
+- [x] **T1 — A medida vira teste.** · Depende: nada · Escreve: `tests/hud/test_graficos_medidas.py`
   - Leva `contraste`, `dist` e `ocupacao` do protótipo para um módulo que o teste importa. Cada R que a tela de hoje não cumpre
     entra como `xfail` com o número do item (G1, G3…).
   - **Pronto:** passa hoje; tirar um `xfail` é o critério das tarefas seguintes. Sem arte de terceiros (`MAGI_SANTUARIO_DIR` vazia).
 
 ## Cor e letra
 
-- [ ] **T2 — Paleta.** · Depende: D1, T1 · Escreve: `santuario_layout.PALETA`, `santuario_textos`
+- [x] **T2 — Paleta.** · Depende: D1, T1 · Escreve: `santuario_layout.PALETA`, `santuario_textos`
   - **Pronto:** R12 e R13 passam nos textos e nas barras; `vi`, `gr` e `bl` só aparecem nas unidades e nas séries delas.
-- [ ] **T3 — Letras e caixas.** · Depende: D2, D3, T1 · Escreve: `santuario_layout` (`CAIXAS`, `TEXTOS`, `BARRAS`, `GRAFICOS`,
+- [x] **T3 — Letras e caixas.** (2026-12-03; o relógio espera a D2) · Depende: D2, D3, T1 · Escreve: `santuario_layout` (`CAIXAS`, `TEXTOS`, `BARRAS`, `GRAFICOS`,
   `desce`), `santuario_textos` (`bloco`, `radio`, `grafico`)
   - Uma subtarefa e um commit por caixa: a) unidades; b) SYSTEM ACTIVITY; c) NETWORK; d) LOAD HISTORY; e) UNIT SPEC e PILOTS;
     f) NOW PLAYING; g) RÁDIO; h) cabeçalho, centro, LEARNING, LED e placa; i) rodapé.
@@ -46,7 +47,7 @@ T0 ── T1 ─┬─ T2 paleta ─┬─ A1 molduras das unidades
 
 ## Arte das molduras
 
-- [ ] **A1 — Molduras das unidades.** · Depende: D1, T2 · Escreve: ferramenta que grava a cópia; `molduras.webp` só depois da
+- [x] **A1 — Molduras das unidades.** (ferramenta e as duas versões; a camada só entra com a escolha do Pedro) · Depende: D1, T2 · Escreve: ferramenta que grava a cópia; `molduras.webp` só depois da
   aprovação, com a antiga guardada
   - **Pronto:** R12 nas molduras; fora das três caixas, nenhum pixel muda.
 - [ ] **A2 — Placa do NETWORK e chapas da rádio.** · Depende: D4 (1 imagem de cota) · Escreve: idem
@@ -66,9 +67,9 @@ T0 ── T1 ─┬─ T2 paleta ─┬─ A1 molduras das unidades
 
 ## Spotify
 
-- [ ] **P1 — Capa na grade.** · Depende: D7, V0 · Escreve: `hud/wired/santuario_player.py`, sai o `_capa`
+- [x] **P1 — Capa na grade.** · Depende: D7, V0 · Escreve: `hud/wired/santuario_player.py`, sai o `_capa`
   - **Pronto:** R21 com capa, sem capa e com capa transparente; redução fora da linha do desenho; teste sem rede.
-- [ ] **P2 — Tocando, troca e pausa.** · Depende: P1 · **Pronto:** R22 e R23; ≤ 0,5% tocando; pausado, zero.
+- [x] **P2 — Tocando, troca e pausa.** · Depende: P1 · **Pronto:** R22 e R23; ≤ 0,5% tocando; pausado, zero.
 - [ ] **P3 — Botões e ícone.** · Depende: D9, P1, T6 · **Pronto:** R24; o clique continua igual.
 
 ## Cartaz da Ayanami

@@ -257,6 +257,9 @@ proton_avisa_abaixo = "gold"
 # Se as camadas do santuário (hud/images/santuario/) faltarem, o HUD abre na "pixel" e avisa no log.
 # A variável MAGI_HUD_TELA sobrepõe esta chave.
 tela = "santuario"
+# Movimento dos gráficos do santuário (padrão: ligado): a capa do Spotify, a troca de música e a pausa. Com
+# um jogo aberto tudo para, com ou sem isto. Lida ao abrir o HUD.
+graficos_animados = true
 # Temas do santuário, um por camada (padrão "base": o quarto de sempre), lidos ao abrir o HUD. O que for
 # escolhido no menu da bandeja (Santuário) vale por cima, e troca na hora, com a magia dela. Um tema mora em ~/.local/share/magi/santuario/temas/<tema>/ ou em
 # hud/images/santuario/temas/<tema>/ e é feito por hud/tools/santuario_pecas_tema.py.

@@ -28,7 +28,11 @@ from . import main_screen as ms
 from . import santuario_layout as L
 
 NA = ms.NA
+MIOLO = "#1a1245"  # o azul-noite do miolo das molduras: o anel do ponto de agora
+CHIP_CEDE = 13  # (placa) com o momento mais comprido que "· PEDRO SUMIU", o chip dá o lugar a ele
 VS15 = "︎"  # seletor de texto: o ⚡ sai da MAGI Pixel, não da fonte de emoji
+
+ROT_FPS = {"fps_min": "MÍN", "fps_avg": "MÉD", "fps_max": "MÁX"}
 
 
 @dataclass
@@ -37,6 +41,9 @@ class Registro:
     rect: QRect  # tinta, em px de tela (sem a translação do painter)
     texto: str  # "" para barra e gráfico
     tipo: str = "texto"
+    px: int = 0  # o tamanho da fonte, a cor e o texto pedido (antes do corte): só nos textos
+    cor: str = ""
+    pedido: str = ""
 
 
 trocas: list[str] = []  # caracteres trocados na última pintura (sem glifo)
@@ -102,14 +109,18 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         m = ms.momento_nome(snap.momento)
         return (f"· {m}" if m else ""), None
     if nome == "chip":
+        if len(valor("momento", snap, dados, agora)[0]) > CHIP_CEDE:
+            return "", None
         lbl, _, lit = ms.chip_label(snap)
-        return lbl.partition(" · ")[0], "pk" if lit else ("gr" if snap.gaming else "mu")
+        return lbl.partition(" · ")[0], "pk" if lit else "ok"
+    if nome == "led_luz":
+        return "●", snap.led_rgb if ms.led_lit(snap) else None
     if nome == "led":
-        if ms.led_lit(snap):
-            return "● 点灯 LED ON", snap.led_rgb
-        return "● 消灯 LED OFF", None
+        return ("点灯 LED ON", "tx") if ms.led_lit(snap) else ("消灯 LED OFF", None)
     if nome == "fps":
         return (ms.num(snap.fps), None) if snap.fps is not None else (NA, L.NA_COR)
+    if nome in ROT_FPS:
+        return f"{ROT_FPS[nome]} {ms.num(getattr(snap, nome))}", None
     if nome == "taxas":
         return f"↓ {ms.rate(snap.net_down)}  ↑ {ms.rate(snap.net_up)}", None
     if nome in ("sinal", "sinal_jp"):
@@ -126,6 +137,11 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
     if nome in ("net_ip", "net_gateway", "net_dns", "net_mac", "net_ping"):
         v = getattr(snap, nome, None) if nome in ("net_ip", "net_gateway", "net_dns") else dados.get(nome)
         return (str(v), None) if v else (NA, L.NA_COR)
+    if nome == "pico_rede":
+        vs = [v for v in snap.net_series if v is not None]
+        return (f"PICO {ms.rate(max(vs))}" if vs else ""), None
+    if nome == "agora":  # a legenda do LOAD HISTORY, com o valor
+        return f"{resto} {ms.num(getattr(snap, resto), suffix='%')}", None
     if nome == "eixo":
         axis = snap.history_axis
         i = int(resto)
@@ -143,7 +159,7 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         i, campo = resto.split(".")
         pls = snap.pilots
         if int(i) >= len(pls):
-            return ("○", "mu") if campo == "bateria" else ("未接続 · EMPTY", "mu")
+            return ("○", "mu") if campo == "bateria" else ("VAZIO", "mu")
         pl = pls[int(i)]
         if campo == "nome":
             return pl.name + (f" {pl.conn}" if pl.conn else ""), None
@@ -152,13 +168,16 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         except (TypeError, ValueError):
             low = False
         raio = "⚡" + VS15 if pl.charging else ""
-        return f"{raio}{ms.num(pl.battery, suffix='%')} ●", "pk" if (pl.charging or low) else None
+        return f"{raio}{ms.num(pl.battery, suffix='%')} ●", "alerta" if low and not pl.charging else None
     if nome == "unidade":
         u, j, campo = (int(x) if x.isdigit() else x for x in resto.split("."))
         k, pct, _warn, val = ms.unit_rows(snap)[u][j]
         if campo == "k":
             return k, None
         return val, None if pct is not None else L.NA_COR
+    if nome == "rotulo":  # o rótulo da linha sem o japonês
+        u, j = (int(x) for x in resto.split("."))
+        return ms.unit_rows(snap)[u][j][0].split()[-1], None
     if nome == "proprio":
         rows = ms.self_rows(snap)
         return (rows[int(resto.split(".")[0])][1], None) if rows else (NA, L.NA_COR)
@@ -166,14 +185,6 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
     ativo = t is not None and bool(t.title)
     if nome == "spotify":
         return "♫ SPOTIFY", None if ativo else "mu"
-    if nome == "musica":
-        return (t.title, None) if ativo else (NA, "mu")
-    if nome == "artista":
-        if not ativo:
-            return "NADA TOCANDO", "tx"
-        return " · ".join(str(v) for v in (t.artist, t.album) if v) or NA, None
-    if nome == "tempo":
-        return (f"{ms.mmss(t.position)} / {ms.mmss(t.length)}" if ativo else "0:00 / 0:00"), None
     if nome == "eventos":
         return " · ".join(snap.events), None
     raise KeyError(chave)
@@ -240,10 +251,7 @@ class _Tela:
             return
         cx = L.CAIXAS[it.caixa]
         x0, _y0, x1, _y1 = self.caixa(it.caixa)
-        px = L.px_fonte(it.pontos, self.w)
-        f = fonts.font("pixel", px)
-        fm = QFontMetrics(f)
-        s = limpar(s.upper())
+        pedido = s = limpar(s.upper())
         ax = L.grade_x(it.x if x is None else x, self.w)
         lim = None if it.ate is None else (L.tela_x(it.ate, self.w))
         if it.alinha == "l":
@@ -252,6 +260,11 @@ class _Tela:
             larg = ax - max(x0, -int(-lim) if lim is not None else x0)
         else:
             larg = x1 - x0
+        px = L.px_fonte(it.pontos, self.w)
+        fm = QFontMetrics(fonts.font("pixel", px))
+        if it.pontos > L.PONTOS_MIN and fm.horizontalAdvance(s) > larg:
+            px = L.px_fonte(L.PONTOS_MIN, self.w)
+            fm = QFontMetrics(fonts.font("pixel", px))
         s = _cortar(s, fm, larg)
         if not s:
             return
@@ -264,11 +277,49 @@ class _Tela:
             xx = min(max(round(ax - adv / 2), x0), x1 - adv)
         dot = px / L.PX_PONTO
         base = round(L.tela_y(it.y, self.h) + 9 * dot / 2)
-        self.p.setFont(f)
-        self.p.setPen(QColor(L.cor(cor or it.cor, cx)))
+        self.p.setFont(fonts.font("pixel", px))
+        hexa = L.cor(cor or it.cor, cx)
+        self.p.setPen(QColor(hexa))
         self.p.drawText(QPoint(xx, base), s)
         tinta = fm.tightBoundingRect(s).translated(xx, base)
-        self.regs.append(Registro(it.caixa, tinta, s))
+        self.regs.append(Registro(it.caixa, tinta, s, px=px, cor=hexa, pedido=pedido))
+
+    def bloco(self, caixa: str, x: float, ys: tuple[float, ...], ate: float, s: str, cor: str) -> int:
+        """``s`` quebrado em até ``len(ys)`` linhas de 26 px (``ys`` em px QHD). Se não couber: "…" ou, com
+        ``PONTOS_MIN = 1``, 13 px a cada 17 px na mesma altura. Devolve o número de linhas."""
+        s = limpar(s.upper())
+        larg = int(L.tela_x(L.qx(ate), self.w)) - L.grade_x(L.qx(x), self.w)
+        for pontos in (2, 1):
+            px = L.px_fonte(pontos, self.w)
+            yy = ys if pontos == 2 else tuple(range(round(ys[0]) - 5, round(ys[-1]) + 6, 17))
+            linhas = _quebrar(s, QFontMetrics(fonts.font("pixel", px)), larg, len(yy))
+            if not linhas[-1].endswith("…") or px == L.px_fonte(L.PONTOS_MIN, self.w):
+                break
+        for y, v in zip(yy, linhas, strict=False):
+            self.texto(L._t(caixa, x, y, pontos, cor=cor, ate=ate), v, None)
+        return len(linhas)
+
+    def player(self, t) -> None:
+        """NOW PLAYING: o título (até 2 linhas), o artista, a barra de progresso e os tempos."""
+        c = L.PLAYER
+        x, ate, direita = c["x"], c["ate"], c["ate"] - 8
+        if t is None or not t.title:
+            self.texto(L._t("player", x, c["titulo"][0] + 24, 2), "NADA TOCANDO", None)
+            self.texto(L._t("player", x, c["titulo"][0] + 58, 2, cor="mu", ate=ate), "ABRA O SPOTIFY", None)
+            return
+        n = self.bloco("player", x, c["titulo"], ate, t.title, "tx")
+        self.texto(L._t("player", x, c["artista"][n > 1], 2, cor="mu", ate=ate), t.artist or NA, None)
+        cel = max(2, round(self.w / L.GRADE_W))
+        bx0, bx1 = L.grade_x(L.qx(x), self.w), L.grade_x(L.qx(direita), self.w)
+        r = QRect(bx0, round(L.tela_y(L.qy(c["barra"]), self.h)), bx1 - bx0, 2 * cel)
+        self.p.fillRect(r, QColor(L.PALETA["fundo"]))
+        f = min(1.0, max(0.0, (t.position or 0) / t.length)) if t.length else 0.0
+        cheio = min(r.width(), round(r.width() * f / cel) * cel)
+        if cheio:
+            self.p.fillRect(QRect(bx0, r.y(), cheio, 2 * cel), QColor(L.PALETA["pk"]))
+        self.regs.append(Registro("player", r, "", "barra"))
+        self.texto(L._t("player", x, c["tempos"], 2, cor="mu"), ms.mmss(t.position), None)
+        self.texto(L._t("player", direita, c["tempos"], 2, cor="mu", alinha="r"), ms.mmss(t.length), None)
 
     def barra(self, b: L.Barra, v: float | None) -> None:
         cx = L.CAIXAS[b.caixa]
@@ -286,27 +337,35 @@ class _Tela:
         self.regs.append(Registro(b.caixa, trilho, "", "barra"))
 
     def grafico(self, g: L.Grafico, series: list[tuple[list, str]]) -> None:
+        """Linhas de 3 px, grade pontilhada na célula da arte e o ponto de agora marcado."""
         cx = L.CAIXAS[g.caixa]
         x0, x1 = L.grade_x(g.x, self.w), L.grade_x(g.x + g.w, self.w)
         y0, y1 = round(L.tela_y(g.y, self.h)), round(L.tela_y(g.y + g.h, self.h))
         r = QRect(x0, y0, x1 - x0, y1 - y0)
+        cel = max(2, round(self.w / L.GRADE_W))
         p = self.p
         p.save()
-        p.setClipRect(r)
+        p.setClipRect(r, Qt.ClipOperation.IntersectClip)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        for i in range(g.grade + 1):
-            p.fillRect(QRect(x0, y0 + round(i * (r.height() - 1) / g.grade), r.width(), 1),
-                       QColor(L.cor("grade", cx)))
+        for i in range(g.grade + 1):  # 0, 50 e 100% contínuas; as outras, pontilhadas
+            cheia = i in (0, g.grade) or i * 2 == g.grade
+            yy = y0 + round(i * (r.height() - 2) / g.grade)
+            if cheia:
+                p.fillRect(QRect(x0, yy, r.width(), 2), QColor(L.cor("grade", cx)))
+                continue
+            for xx in range(x0, x1, 3 * cel):
+                p.fillRect(QRect(xx, yy, cel, 1), QColor(L.cor("grade", cx)))
         hist = g.caixa == "historico"
         vmax = 100.0 if hist else max([1.0] + [v for vs, _ in series for v in vs if v is not None]) * 1.1
-        lw = max(1, round(2 * L.fator(self.w)))
+        folga = 2 * cel  # para o ponto de agora caber inteiro
         for vals, c in series:
             n = max(120 if hist else 60, len(vals))
             if len([v for v in vals if v is not None]) < 2:
                 continue
-            dx = (r.width() - 1) / (n - 1)
-            xs = r.right() - dx * (len(vals) - 1)
-            pen = QPen(QColor(L.cor(c, cx)), lw)
+            dx = (r.width() - 1 - folga) / (n - 1)
+            xs = r.right() - folga - dx * (len(vals) - 1)
+            cor = QColor(L.cor(c, cx))
+            pen = QPen(cor, max(2, round(3 * L.fator(self.w))))
             pen.setCapStyle(Qt.PenCapStyle.SquareCap)
             pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
             p.setPen(pen)
@@ -318,7 +377,14 @@ class _Tela:
                     trecho = []
                     continue
                 frac = max(0.0, min(1.0, float(v) / vmax))
-                trecho.append(QPointF(round(xs + i * dx), round(r.bottom() - frac * (r.height() - 1))))
+                trecho.append(QPointF(round(xs + i * dx), round(r.bottom() - 2 - frac * (r.height() - 6))))
+            if vals[-1] is not None:
+                frac = max(0.0, min(1.0, float(vals[-1]) / vmax))
+                y = round(r.bottom() - 2 - frac * (r.height() - 6))
+                y = max(r.top() + cel, min(y, r.bottom() + 1 - cel))
+                q = QRect(r.right() + 1 - 2 * cel, y - cel, 2 * cel, 2 * cel)
+                p.fillRect(q.adjusted(-2, -2, 0, 2), QColor(MIOLO))
+                p.fillRect(q, cor)
         p.restore()
         self.regs.append(Registro(g.caixa, r, "", "grafico"))
 
@@ -327,20 +393,14 @@ class _Tela:
             for it in L.RADIO_VAZIO:
                 self.texto(it, it.fixo, None)
             return
-        px = L.px_fonte(1, self.w)
-        fm = QFontMetrics(fonts.font("pixel", px))
-        for k, (hhmm, ttl) in enumerate(news[:2]):
-            conf = L.RADIO_NOVA if k == 0 else L.RADIO_SEGUNDA
-            larg = int(L.tela_x(conf["ate"], self.w)) - L.grade_x(conf["x"], self.w)
-            ys = list(conf["y"])
-            cor = "tx" if k == 0 else "mu"
-            if k == 0:
-                self.texto(L.Texto("radio", conf["x"], ys.pop(0), 1, cor="pk"), hhmm, None)
-                linhas = _quebrar(limpar(ttl.upper()), fm, larg, len(ys))
-            else:
-                linhas = _quebrar(limpar(f"{hhmm} {ttl}".upper()), fm, larg, len(ys))
-            for y, s in zip(ys, linhas, strict=False):
-                self.texto(L.Texto("radio", conf["x"], y, 1, cor=cor, ate=conf["ate"]), s, None)
+        x, y = L.RADIO_HORA
+        hhmm, ttl = news[0]
+        self.texto(L._t("radio", x, y, 2), hhmm, None)
+        x, ate, ys = L.RADIO_NOVA
+        self.bloco("radio", x, ys, ate, ttl, "tx")
+        if len(news) > 1:
+            x, ate, ys = L.RADIO_SEGUNDA
+            self.bloco("radio", x, ys, ate, " ".join(news[1]), "mu")
 
 
 def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
@@ -366,7 +426,7 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
         s_, c = valor(it.chave, snap, dados, agora)
         x = None
         if it.chave.startswith("eixo.") and snap.history_axis and s_:
-            g = L.GRAFICOS[0]
+            g = next(g for g in L.GRAFICOS if g.caixa == "historico")
             x = g.x + snap.history_axis[int(it.chave.split(".")[1])][0] * g.w
         tela.texto(it, s_, c, x)
     for b in L.BARRAS:
@@ -377,6 +437,8 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
             tela.grafico(g, [(serie(k, snap, dados), c) for k, c in g.series])
     if so is None or "radio" in so:
         tela.radio(list(snap.news))
+    if so is None or "player" in so:
+        tela.player(snap.track)
     p.restore()
     return regs
 

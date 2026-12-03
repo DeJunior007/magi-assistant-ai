@@ -15,29 +15,22 @@ valores que não cabem são cortados com "…" no ``ate`` do item (ou na borda d
 **Tamanho** em *pontos* da MAGI Pixel: o texto sai com ``13 × pontos`` px de tela em QHD (um ponto da
 fonte = ``pontos`` px; nítida só em múltiplos de 13). Em outras telas: ``pontos × largura/2560``
 arredondado para baixo abaixo do QHD (nada cresce além do proporcional) e para o mais perto acima
-dele, nunca menos de 1. Escolhas: 1 ponto (13 px, maiúscula de 9 px) para rótulos e valores, que é o
-mais perto dos 10–11 do mockup; 2 pontos (26 px) para títulos das caixas, nomes das unidades e o
-japonês de destaque; 3 pontos (39 px) para o título japonês, o FPS e os segundos; 6 pontos (78 px)
-para a hora. 13 px com ponto de 1 px fica fino perto da célula da arte (5,33 px), mas o miolo das
-caixas não comporta 26 px nas linhas de dados (o UNIT SPEC tem 5 linhas em 23 px de passo).
+dele, nunca menos de 1. Escolha do Pedro (SDD ``hud-graficos``, D3): **2 pontos (26 px) em tudo**, com o
+japonês só em título, dia e estado; 3 pontos (39 px) nos nomes das unidades, no título japonês e nos
+segundos; 6 pontos (78 px) na hora e no FPS. O que não cabe desce até ``PONTOS_MIN`` e, só então, é cortado
+com "…". Com ``PONTOS_MIN = 1``, o que não couber em 26 px sai inteiro em 13 px em vez de cortado.
 
-**Cores** (``PALETA``): só da própria arte, amostradas em ``molduras.webp`` (QHD; posição no mockup):
+**Cores** (``PALETA``): a paleta "brejo e gelo" (D1), fria e pastel; quente só no que já é quente na arte e no
+que está ruim. As medidas (contraste, distância, daltonismo) estão no ``specs/hud-graficos`` e em
+``tests/hud/test_graficos_medidas.py``.
 
-- ``tx`` #f8f0f8: o branco-lilás dos ícones pintados (livro do LEARNING em 1112,48; setas do player;
-  olhos do gato do topo). Texto principal sobre a pedra.
-- ``mu`` #b080c0: o lilás claro do aro das molduras (placa do LEARNING, 1076,12). Rótulos e japonês
-  de apoio.
-- ``pk`` #e070c0: o rosa do gato do topo (65,42) e dos losangos (588,40). Destaques, LIVE, upload.
-- ``vi`` #b080d0: o lilás do aro do player (1441,133). MELCHIOR e a linha da CPU.
-- ``gr`` #b0b070: o musgo claro das molduras (375,668): é o "verde" da arte (ela não tem verde vivo).
-  Estados bons (正常, SIGNAL OK, conectado) e a GPU.
-- ``bl`` #7070d0: o azul do aro do CASPER (#4848b8, 20,420) um passo mais claro (a arte não tem azul
-  claro; puro ele some no fundo). CASPER e a RAM.
-- ``cr`` #f0c0a0: o creme quente dos brilhos da pedra e da madeira (312,375). Texto principal sobre a
-  madeira (placa da Condessa, card da rádio): lá ``tx`` vira ``cr``.
-- ``dr`` #d0b090: o dourado claro das mesmas pedras (243,375). Rótulos sobre a madeira (``mu`` → ``dr``).
-- ``fundo`` #281858 e ``grade`` #382868: os roxos do disco pintado no player (1420,230): trilho das
-  barras e linhas de grade dos gráficos.
+- ``vi`` lilás, ``gr`` verde-brejo e ``bl`` azul-gelo são **só** do MELCHIOR (CPU), do BALTHASAR (GPU) e do
+  CASPER (memória): nome, barra, legenda e linha do LOAD HISTORY. Exceção: o download na rede usa ``bl``.
+- ``tx`` valor; ``mu`` rótulo (lavanda, longe do lilás do MELCHIOR); ``ti`` título das caixas.
+- ``pk`` rosa-pastel: segundos, LIVE, progresso, upload (enfeite, nunca estado).
+- ``ok`` estado bom (calmo, a cor dos rótulos); ``alerta`` âmbar e ``perigo`` coral, só para o que está ruim.
+- ``cr`` e ``dr``: valor e rótulo sobre a madeira (placa da Condessa, card da rádio).
+- ``fundo`` o trilho das barras e ``grade`` as linhas dos gráficos.
 """
 
 from __future__ import annotations
@@ -46,16 +39,19 @@ import math
 from dataclasses import dataclass
 
 MOCK_W, MOCK_H = 1672, 941
-QHD_W = 2560
+QHD_W, QHD_H = 2560, 1440
 GRADE_W = 480  # células da arte na largura da tela
+PONTOS_MIN = 2  # o menor tamanho a que um texto desce para não ser cortado
 PX_PONTO = 13  # a MAGI Pixel tem 13 pontos por em: nítida em múltiplos de 13 px
 
 PALETA = {
-    "tx": "#f8f0f8", "mu": "#b080c0", "pk": "#e070c0", "vi": "#b080d0", "gr": "#b0b070",
-    "bl": "#7070d0", "cr": "#f0c0a0", "dr": "#d0b090", "fundo": "#281858", "grade": "#382868",
+    "tx": "#f4f2fb", "mu": "#b8b4d8", "ti": "#f0b8dc", "pk": "#f0a0d0",
+    "vi": "#c690db", "gr": "#68be83", "bl": "#a2dbff",
+    "ok": "#b8b4d8", "alerta": "#f4c078", "perigo": "#ff9a8c",
+    "cr": "#ffe2c4", "dr": "#ecc8a4", "fundo": "#352c6c", "grade": "#443c80",
 }
 NA_COR = "mu"  # valor sem dado ("– –") sai na cor de rótulo
-MADEIRA = {"tx": "cr", "mu": "dr"}  # troca de cor nas caixas de madeira
+MADEIRA = {"tx": "cr", "mu": "dr", "ok": "dr"}  # troca de cor nas caixas de madeira
 
 
 @dataclass(frozen=True)
@@ -105,164 +101,246 @@ class Grafico:
     grade: int  # nº de faixas da grade (linhas = grade + 1)
 
 
-CAIXAS = {c.nome: c for c in (
-    Caixa("cabecalho", 108, 8, 578, 96),
-    Caixa("centro", 622, 22, 1043, 86),
-    Caixa("learning", 1136, 22, 1312, 82),  # o livro pintado fica em 1095–1130
-    Caixa("relogio", 1322, 9, 1668, 97),
-    Caixa("placa", 695, 177, 954, 203, madeira=True),
-    Caixa("magi", 22, 137, 148, 175),
-    Caixa("led", 324, 140, 469, 169),
-    Caixa("melchior-nome", 28, 193, 162, 263), Caixa("melchior", 172, 193, 460, 263),
-    Caixa("balthasar-nome", 28, 292, 162, 368), Caixa("balthasar", 175, 292, 461, 368),
-    Caixa("casper-nome", 29, 386, 162, 468), Caixa("casper", 174, 386, 467, 468),
-    Caixa("atividade", 41, 511, 461, 634),
-    Caixa("rede-titulo", 34, 684, 470, 708),
-    Caixa("rede", 43, 715, 461, 851),
-    Caixa("historico", 512, 684, 1024, 849),
-    Caixa("spec", 1072, 680, 1402, 868),
-    Caixa("player", 1367, 140, 1642, 289),
-    Caixa("radio", 1364, 395, 1653, 589, madeira=True),
-    Caixa("rodape", 70, 910, 1668, 940),
-    Caixa("rodape-meio", 310, 910, 1460, 940),  # o log de eventos, entre os textos fixos do rodapé
-)}
+def qx(px: float) -> float:
+    """``x`` em px QHD no quadro do mockup."""
+    return px * MOCK_W / QHD_W
 
-# ------------------------------------------------------------------ textos fixos e dados
 
-_T: list[Texto] = [
-    # cabeçalho
-    Texto("cabecalho", 127, 38, 3, "汎用監視システム"),
-    Texto("cabecalho", 127, 74, 1, "MAGI GAMER // GENERAL PURPOSE MONITORING SYSTEM", cor="mu"),
-    Texto("centro", 832, 43, 2, "私は、ここにいる。", alinha="c"),
-    Texto("centro", 832, 69, 1, "// I AM HERE. · NODE 01 ONLINE", cor="mu", alinha="c"),
-    Texto("learning", 1145, 42, 2, chave="learning"),
-    Texto("learning", 1214, 43, 1, "学習", cor="mu"),
-    Texto("learning", 1145, 66, 1, chave="learning_sub", cor="mu"),
+def qy(px: float) -> float:
+    return px * MOCK_H / QHD_H
+
+
+# ------------------------------------------------------------------ as tabelas
+#
+# Uma seção por caixa (ou grupo de caixas): as caixas, os textos, as barras e os gráficos dela, juntos, para
+# mexer numa caixa sem tocar nas outras.
+
+
+
+def _cx(nome: str, x0: float, y0: float, x1: float, y1: float, madeira: bool = False) -> Caixa:
+    """Uma caixa em px QHD (a tabela guarda no quadro do mockup)."""
+    return Caixa(nome, qx(x0), qy(y0), qx(x1), qy(y1), madeira)
+
+
+def _t(caixa: str, x: float, y: float, pontos: int, fixo: str = "", chave: str | None = None, cor: str = "tx",
+       alinha: str = "l", ate: float | None = None) -> Texto:
+    """Um texto em px QHD."""
+    lim = None if ate is None else qx(ate)
+    return Texto(caixa, qx(x), qy(y), pontos, fixo, chave, cor, alinha, lim)
+
+
+_C: list[Caixa] = []
+_T: list[Texto] = []
+_B: list[Barra] = []
+_G: list[Grafico] = []
+
+
+# ====================================================================
+# relógio
+# ====================================================================
+
+_C += [Caixa("relogio", 1322, 9, 1668, 97)]
+_T += [
     Texto("relogio", 1490, 40, 2, chave="dia_jp", alinha="r"),
     Texto("relogio", 1490, 67, 1, chave="data", cor="mu", alinha="r"),
     Texto("relogio", 1500, 54, 6, chave="hora"),
     Texto("relogio", 1662, 63, 3, chave="segundos", cor="pk", alinha="r"),
-    # placa da Condessa (madeira)
-    Texto("placa", 706, 190, 2, "CONDESSA", cor="pk"),
-    Texto("placa", 776, 191, 1, chave="momento", cor="mu", ate=900),
-    Texto("placa", 946, 191, 1, chave="chip", cor="gr", alinha="r"),
-    # MAGI SYSTEM
-    Texto("magi", 36, 155, 2, "MAGI SYSTEM"),
-    Texto("led", 396, 155, 1, chave="led", cor="mu", alinha="c"),
-    # unidades: nome e papel
-    Texto("melchior-nome", 37, 218, 2, "MELCHIOR", cor="vi"),
-    Texto("melchior-nome", 37, 244, 1, "CPU", cor="mu"),
-    Texto("balthasar-nome", 37, 318, 2, "BALTHASAR", cor="gr"),
-    Texto("balthasar-nome", 37, 344, 1, "GPU", cor="mu"),
-    Texto("casper-nome", 37, 415, 2, "CASPER", cor="bl"),
-    Texto("casper-nome", 37, 441, 1, "MEMORY", cor="mu"),
-    # SYSTEM ACTIVITY
-    Texto("atividade", 52, 524, 2, "SYSTEM ACTIVITY"),
-    Texto("atividade", 178, 525, 1, "システム動作状況", cor="mu", ate=262),
-    Texto("atividade", 52, 548, 1, "FPS", cor="mu"),
-    Texto("atividade", 52, 573, 3, chave="fps", ate=262),
-    Texto("atividade", 52, 597, 1, chave="taxas", ate=262),
-    Texto("atividade", 52, 620, 2, chave="sinal", cor="gr"),
-    Texto("atividade", 130, 621, 1, chave="sinal_jp", cor="mu", ate=262),
-    Texto("atividade", 270, 548, 1, "MAGI 自己 · USO PRÓPRIO", cor="mu"),
-    # NETWORK (título na placa de cima)
-    Texto("rede-titulo", 40, 696, 2, "NETWORK"),
-    Texto("rede-titulo", 112, 697, 1, "ネットワーク接続", cor="mu"),
-    Texto("rede-titulo", 458, 697, 1, chave="rede_estado", cor="gr", alinha="r"),
-    Texto("rede", 270, 735, 1, chave="rede_down", cor="gr"),
-    Texto("rede", 455, 735, 1, chave="rede_up", cor="pk", alinha="r"),
-    # LOAD HISTORY
-    Texto("historico", 522, 698, 2, "LOAD HISTORY"),
-    Texto("historico", 624, 699, 1, "負荷履歴", cor="mu"),
-    Texto("historico", 880, 698, 1, "■ CPU", cor="vi"),
-    Texto("historico", 933, 698, 1, "■ GPU", cor="gr"),
-    Texto("historico", 986, 698, 1, "■ RAM", cor="bl"),
-    Texto("historico", 522, 718, 1, "100%", cor="mu"),
-    Texto("historico", 522, 770, 1, "50%", cor="mu"),
-    Texto("historico", 522, 822, 1, "0%", cor="mu"),
-    # UNIT SPEC + PILOTS
-    Texto("spec", 1082, 694, 2, "UNIT SPEC"),
-    Texto("spec", 1160, 695, 1, "動作情報", cor="mu"),
-    Texto("spec", 1082, 801, 2, "PILOTS"),
-    Texto("spec", 1136, 802, 1, "操縦者", cor="mu"),
-    # NOW PLAYING
-    Texto("player", 1380, 157, 2, "NOW PLAYING"),
-    Texto("player", 1632, 158, 1, chave="spotify", cor="gr", alinha="r"),
-    Texto("player", 1488, 200, 1, chave="musica", ate=1632),
-    Texto("player", 1488, 220, 1, chave="artista", cor="mu", ate=1632),
-    Texto("player", 1488, 240, 1, chave="tempo", cor="mu", ate=1632),
-    # RÁDIO AYANAMI (madeira): as manchetes saem em ``RADIO``
-    Texto("radio", 1378, 414, 2, "RÁDIO AYANAMI"),
-    Texto("radio", 1640, 414, 1, chave="live", cor="pk", alinha="r"),
-    Texto("radio", 1378, 450, 1, "◆ ÚLTIMAS", cor="pk"),
-    # rodapé
-    Texto("rodape", 84, 924, 2, "MAGI"),
-    Texto("rodape", 128, 925, 1, "// MULTI AGENT GUIDANCE INTERFACE", cor="mu"),
-    Texto("rodape-meio", 885, 925, 1, chave="eventos", cor="mu", alinha="c"),
-    Texto("rodape", 1640, 925, 1, "META+M · CONDESSA · PIXEL EDITION", cor="mu", alinha="r"),
 ]
 
-# rede: rótulo + valor (MAC e PING ainda não vêm do data.py: saem "– –")
+
+# ====================================================================
+# unidades: MELCHIOR (CPU), BALTHASAR (GPU) e CASPER (memória)
+# ====================================================================
+
+_C += [
+    _cx("melchior-nome", 46, 296, 240, 410), _cx("melchior", 264, 298, 708, 408),
+    _cx("balthasar-nome", 46, 450, 240, 566), _cx("balthasar", 264, 450, 706, 562),
+    _cx("casper-nome", 46, 596, 240, 716), _cx("casper", 264, 594, 708, 714),
+]
+# 3 linhas de (rótulo, barra, valor), com o mesmo passo nas três; o 正常 / NORMAL continua fixo (D6)
+UNIDADES = (("melchior", 353, "CPU", "vi"), ("balthasar", 505, "GPU", "gr"), ("casper", 655, "MEMÓRIA", "bl"))
+for _u, (_nome, _y0, _papel, _cor) in enumerate(UNIDADES):
+    _T += [_t(f"{_nome}-nome", 58, _y0 - 20, 3, _nome.upper(), cor=_cor),
+           _t(f"{_nome}-nome", 58, _y0 + 24, 2, _papel),
+           _t(_nome, 662, _y0 - 16, 2, "正常", cor="ok", alinha="c"),
+           _t(_nome, 662, _y0 + 18, 2, "NORMAL", cor="ok", alinha="c")]
+    for _j in range(3):
+        _y = _y0 + 33 * (_j - 1)
+        _T += [_t(_nome, 278, _y, 2, chave=f"rotulo.{_u}.{_j}", cor="mu"),
+               _t(_nome, 612, _y, 2, chave=f"unidade.{_u}.{_j}.v", alinha="r", ate=464)]
+        _B.append(Barra(_nome, qx(346), qy(_y), qx(112), f"unidade.{_u}.{_j}.barra", _cor, 3, .02))
+
+
+# ====================================================================
+# SYSTEM ACTIVITY (o FPS e o uso da própria MAGI)
+# ====================================================================
+
+_C += [_cx("atividade", 72, 784, 692, 966)]
+_T += [
+    _t("atividade", 92, 808, 2, "SYSTEM ACTIVITY", cor="ti"),
+    _t("atividade", 90, 882, 6, chave="fps", ate=242),
+    _t("atividade", 92, 945, 2, chave="sinal", cor="ok"),
+    _t("atividade", 250, 846, 2, "FPS", cor="mu"),
+    _t("atividade", 418, 808, 2, "USO DA MAGI", cor="ti"),
+]
+for _i, _ch in enumerate(("fps_min", "fps_avg", "fps_max")):
+    _T.append(_t("atividade", 250, 879 + 33 * _i, 2, chave=_ch, cor="mu"))
+for _i, _rot in enumerate(("CPU", "GPU", "RAM", "VRAM")):
+    _y = 846 + 33 * _i
+    _T += [_t("atividade", 418, _y, 2, _rot, cor="mu"),
+           _t("atividade", 682, _y, 2, chave=f"proprio.{_i}.v", alinha="r", ate=600)]
+    _B.append(Barra("atividade", qx(480), qy(_y), qx(112), f"proprio.{_i}.barra", "mu", 3, .02))
+
+
+# ====================================================================
+# NETWORK (o título fica na placa de cima)
+# ====================================================================
+
+_C += [Caixa("rede-titulo", 34, 684, 470, 708), _cx("rede", 80, 1096, 698, 1298)]
+_T += [
+    _t("rede-titulo", 62, 1066, 2, "NETWORK", cor="ti"),
+    _t("rede-titulo", 394, 1066, 2, chave="rede_estado", ate=520),  # no vão liso da placa (a arte é da D4)
+    _t("rede", 410, 1122, 2, chave="rede_down"),
+    _t("rede", 684, 1122, 2, chave="rede_up", alinha="r"),
+    _t("rede", 410, 1278, 2, "60 S", cor="mu"),
+    _t("rede", 684, 1278, 2, chave="pico_rede", cor="mu", alinha="r"),
+]
+# rótulo + valor (MAC e PING ainda não vêm do data.py e saem "– –": a D11 decide se ficam)
 for _i, (_rot, _ch) in enumerate((("IP", "net_ip"), ("GATEWAY", "net_gateway"), ("DNS", "net_dns"),
                                   ("MAC", "net_mac"), ("PING", "net_ping"))):
-    _y = 735 + 20 * _i
-    _T += [Texto("rede", 54, _y, 1, _rot, cor="mu"), Texto("rede", 118, _y, 1, chave=_ch, ate=262)]
+    _y = 1122 + 39 * _i
+    _T += [_t("rede", 92, _y, 2, _rot, cor="mu"), _t("rede", 188, _y, 2, chave=_ch, ate=392)]
+# os últimos 60 s no lado direito da caixa (↓ em azul-gelo, ↑ em rosa)
+_G += [Grafico("rede", qx(410), qy(1144), qx(274), qy(112),
+               (("net_series", "bl"), ("net_series_up", "pk")), 2)]
 
-# eixo x do LOAD HISTORY (``history_axis``: até 5 marcas), centradas, presas à caixa
+
+# ====================================================================
+# LOAD HISTORY
+# ====================================================================
+
+_C += [_cx("historico", 790, 1044, 1560, 1294)]
+_T += [
+    _t("historico", 804, 1066, 2, "LOAD HISTORY", cor="ti"),
+    _t("historico", 964, 1068, 2, "負荷履歴", cor="mu"),
+    _t("historico", 804, 1100, 2, "100%", cor="mu"),
+    _t("historico", 804, 1172, 2, "50%", cor="mu"),
+    _t("historico", 804, 1244, 2, "0%", cor="mu"),
+]
+for _i, (_n, _cor) in enumerate((("cpu", "vi"), ("gpu", "gr"), ("ram", "bl"))):  # a legenda
+    _T += [_t("historico", 1195 + 122.67 * _i, 1066, 2, "■", cor=_cor),
+           _t("historico", 1216 + 122.67 * _i, 1066, 2, chave=f"agora.{_n}")]
+# eixo x (``history_axis``: até 5 marcas), centradas, presas à caixa
 for _i in range(5):
-    _T.append(Texto("historico", 0, 839, 1, chave=f"eixo.{_i}", cor="mu", alinha="c"))
+    _T.append(_t("historico", 0, 1277, 2, chave=f"eixo.{_i}", cor="mu", alinha="c"))
+# RAM atrás, GPU, CPU na frente
+_G += [Grafico("historico", qx(864), qy(1100), qx(676), qy(146),
+               (("history.ram", "bl"), ("history.gpu", "gr"), ("history.cpu", "vi")), 4)]
 
-# UNIT SPEC: até 5 linhas (``specs[:5]``)
-for _i in range(5):
-    _y = 714 + 15 * _i
-    _T += [Texto("spec", 1082, _y, 1, chave=f"spec.{_i}.k", cor="mu", ate=1126),
-           Texto("spec", 1130, _y, 1, chave=f"spec.{_i}.v", ate=1392)]
 
-# PILOTS: 2 linhas; a bateria (direita) vem antes para o nome cortar nela
-for _i, _y in enumerate((826, 848)):
-    _T += [Texto("spec", 1082, _y, 1, f"{_i + 1:02d}", cor="mu"),
-           Texto("spec", 1392, _y, 1, chave=f"piloto.{_i}.bateria", cor="gr", alinha="r",
-                 ate=1360),
-           Texto("spec", 1106, _y, 1, chave=f"piloto.{_i}.nome", ate=1356)]
+# ====================================================================
+# UNIT SPEC e PILOTS
+# ====================================================================
 
-# unidades MAGI: 3 linhas de (rótulo, barra, valor) e o 正常 / NORMAL, como o STATS do layout.js
-UNIDADES = (("melchior", 193, 263, "vi"), ("balthasar", 292, 366, "gr"), ("casper", 386, 466, "bl"))
-_B: list[Barra] = []
-for _u, (_nome, _y0, _y1, _cor) in enumerate(UNIDADES):
-    _passo = (_y1 - _y0) / 3.6
-    for _j in range(3):
-        _y = _y0 + _passo * (0.9 + _j)
-        _T += [Texto(_nome, 184, _y, 1, chave=f"unidade.{_u}.{_j}.k", cor="mu", ate=262),
-               Texto(_nome, 398, _y, 1, chave=f"unidade.{_u}.{_j}.v", alinha="r", ate=334)]
-        _B.append(Barra(_nome, 266, _y, 64, f"unidade.{_u}.{_j}.barra", _cor, minimo=0.08))
-    _m = (_y0 + _y1) / 2
-    _T += [Texto(_nome, 432, _m - 9, 2, "正常", cor="gr", alinha="c"),
-           Texto(_nome, 432, _m + 13, 1, "NORMAL", cor="gr", alinha="c")]
+_C += [_cx("spec", 1650, 1042, 2130, 1328)]
+_T += [
+    _t("spec", 1662, 1064, 2, "UNIT SPEC", cor="ti"),
+    _t("spec", 1782, 1067, 2, "動作情報", cor="mu"),
+    _t("spec", 1662, 1248, 2, "PILOTS", cor="ti"),
+    _t("spec", 1746, 1249, 2, "操縦者", cor="mu"),
+]
+for _i in range(5):  # até 5 linhas (``specs[:5]``)
+    _T += [_t("spec", 1662, 1097 + 29 * _i, 2, chave=f"spec.{_i}.k", cor="mu", ate=1708),
+           _t("spec", 1712, 1097 + 29 * _i, 2, chave=f"spec.{_i}.v", ate=2118)]
+for _i, _y in enumerate((1280, 1309)):  # a bateria (direita) vem antes para o nome cortar nela
+    _T += [_t("spec", 1662, _y, 2, f"{_i + 1:02d}", cor="mu"),
+           _t("spec", 2112, _y, 2, chave=f"piloto.{_i}.bateria", alinha="r", ate=2000),
+           _t("spec", 1700, _y, 2, chave=f"piloto.{_i}.nome", ate=1996)]
 
-# MAGI 自己 · USO PRÓPRIO: 4 linhas
-for _i, _rot in enumerate(("CPU", "GPU", "RAM", "VRAM")):
-    _y = 568 + 19 * _i
-    _T += [Texto("atividade", 270, _y, 1, _rot, cor="mu"),
-           Texto("atividade", 455, _y, 1, chave=f"proprio.{_i}.v", alinha="r", ate=410)]
-    _B.append(Barra("atividade", 315, _y, 92, f"proprio.{_i}.barra", "vi", celulas=2, minimo=0.04))
 
-# RÁDIO: a manchete nova em 3 linhas na coluna à esquerda do papel; a segunda em 2 linhas por baixo
-# dele, na largura toda. Sem notícia: o recado do layout.js.
-RADIO_NOVA = dict(x=1378, ate=1492, y=(472, 488, 504, 520))  # hora + 3 linhas
-RADIO_SEGUNDA = dict(x=1378, ate=1640, y=(560, 576))  # abaixo da ponta enrolada do papel
-RADIO_VAZIO = (Texto("radio", 1378, 472, 1, "NENHUMA"), Texto("radio", 1378, 488, 1, "NOTÍCIA AINDA"),
-               Texto("radio", 1378, 560, 1, "DIGA", cor="mu"),
-               Texto("radio", 1378, 576, 1, '"NOVIDADES"', cor="mu"))
+# ====================================================================
+# NOW PLAYING
+# ====================================================================
 
+_C += [_cx("player", 2106, 222, 2504, 430)]
+_T += [
+    _t("player", 2114, 241, 2, "NOW PLAYING", cor="ti"),
+    _t("player", 2496, 241, 2, chave="spotify", cor="ok", alinha="r"),
+]
+# (px QHD) a faixa (``_Tela.player``): o ``x`` e o ``ate`` do texto, as linhas do título, o ``y`` do artista
+# (com o título em 1 e em 2 linhas), o da barra de progresso e o dos tempos
+PLAYER = dict(x=2268, ate=2496, titulo=(296, 324), artista=(330, 354), barra=380, tempos=412)
+
+
+# ====================================================================
+# RÁDIO AYANAMI (madeira)
+# ====================================================================
+
+_C += [_cx("radio", 2122, 608, 2520, 896, True)]
+_T += [
+    _t("radio", 2134, 637, 2, "RÁDIO AYANAMI", cor="ti"),
+    _t("radio", 2508, 637, 2, chave="live", cor="pk", alinha="r"),
+]
+# (px QHD) a manchete nova na coluna à esquerda do papel (a hora e 5 linhas); a segunda em 2 linhas por baixo
+# dele, na largura toda. ``x``, ``ate`` e o ``y`` de cada linha
+RADIO_HORA = (2134, 676)
+RADIO_NOVA = (2134, 2290, (706, 734, 762, 790, 818))
+RADIO_SEGUNDA = (2134, 2508, (853, 879))
+RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "NOTÍCIA"),
+               _t("radio", 2134, 762, 2, "AINDA"), _t("radio", 2134, 864, 2, 'DIGA "NOVIDADES"', cor="mu"))
+
+
+# ====================================================================
+# cabeçalho, centro, LEARNING, placa da Condessa, MAGI SYSTEM e LED
+# ====================================================================
+
+_C += [
+    _cx("cabecalho", 166, 12, 880, 148),
+    Caixa("centro", 622, 22, 1043, 86),
+    Caixa("learning", 1136, 22, 1312, 82),  # o livro pintado fica em 1095–1130
+    Caixa("placa", 695, 177, 954, 203, madeira=True),
+    Caixa("magi", 22, 137, 148, 175),
+    Caixa("led", 324, 140, 469, 169),
+]
+_T += [
+    _t("cabecalho", 194, 56, 3, "汎用監視システム"),
+    _t("cabecalho", 194, 112, 2, "MAGI GAMER // GENERAL PURPOSE MONITORING SYSTEM", cor="mu"),
+    _t("centro", 1274, 60, 2, "私は、ここにいる。", alinha="c"),
+    _t("centro", 1274, 104, 2, "I AM HERE. · NODE 01 ONLINE", cor="mu", alinha="c"),
+    _t("learning", 1754, 62, 2, chave="learning", cor="ti"),
+    _t("learning", 1864, 62, 2, "学習", cor="mu"),
+    _t("learning", 1754, 100, 2, chave="learning_sub", cor="mu"),
+    _t("placa", 1080, 291, 2, "CONDESSA", cor="pk"),
+    _t("placa", 1184, 291, 2, chave="momento"),
+    _t("placa", 1448, 291, 2, chave="chip", cor="ok", alinha="r", ate=1336),
+    _t("magi", 56, 237, 2, "MAGI SYSTEM", cor="ti"),
+    _t("led", 522, 239, 2, chave="led_luz", cor="mu"),  # só a bolinha leva a cor do LED: ela pode ser escura
+    _t("led", 548, 239, 2, chave="led", cor="mu"),
+]
+
+
+# ====================================================================
+# rodapé
+# ====================================================================
+
+_C += [
+    Caixa("rodape", 70, 910, 1668, 940),
+    _cx("rodape-meio", 600, 1394, 2100, 1438),  # o log de eventos, entre os textos fixos do rodapé
+]
+_T += [
+    _t("rodape", 128, 1416, 2, "MAGI"),
+    _t("rodape", 190, 1416, 2, "// MULTI AGENT GUIDANCE INTERFACE", cor="mu"),
+    _t("rodape-meio", 1350, 1416, 2, chave="eventos", alinha="c"),
+    _t("rodape", 2512, 1416, 2, "META+M · CONDESSA · PIXEL EDITION", cor="mu", alinha="r"),
+]
+
+
+# ====================================================================
+
+CAIXAS: dict[str, Caixa] = {c.nome: c for c in _C}
 TEXTOS: tuple[Texto, ...] = tuple(_T)
 BARRAS: tuple[Barra, ...] = tuple(_B)
-GRAFICOS: tuple[Grafico, ...] = (
-    # LOAD HISTORY: RAM atrás, GPU, CPU na frente (cores do layout.js trocadas pelas da arte)
-    Grafico("historico", 556, 718, 452, 104, (("history.ram", "bl"), ("history.gpu", "gr"),
-                                              ("history.cpu", "vi")), 2),
-    # rede: a sparkline no lado direito da caixa (↓ em musgo, ↑ em rosa)
-    Grafico("rede", 270, 752, 185, 84, (("net_series", "gr"), ("net_series_up", "pk")), 1),
-)
+GRAFICOS: tuple[Grafico, ...] = tuple(_G)
 
 
 def cor(nome: str, caixa: Caixa) -> str:

@@ -1,5 +1,8 @@
 """Prévia dos gráficos do santuário (SDD specs/hud-graficos): mede a tela de hoje e desenha propostas.
 
+**É o protótipo de 2026-12-02.** As medidas moram em ``graficos_medidas.py``; o que foi aprovado está em
+``hud/wired``, e o "hoje" daqui passa a ser a tela já refeita.
+
     QT_QPA_PLATFORM=offscreen .venv/bin/python hud/tools/graficos_proto.py medir  PASTA
     QT_QPA_PLATFORM=offscreen .venv/bin/python hud/tools/graficos_proto.py imagens PASTA
     QT_QPA_PLATFORM=offscreen .venv/bin/python hud/tools/graficos_proto.py gifs    PASTA
@@ -15,7 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -24,82 +27,16 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "hud" / "tools"), str(RAIZ / "hud")]
 
 import numpy as np  # noqa: E402
+import santuario_molduras_cor as molduras  # noqa: E402
 import santuario_tela_check as tc  # noqa: E402
+from graficos_medidas import array, hexa, imagem, lum, medir  # noqa: E402
 from PySide6.QtCore import QRect, QSize  # noqa: E402
 from PySide6.QtGui import QFontMetrics, QGuiApplication, QImage, QPainter  # noqa: E402
-from scipy import ndimage  # noqa: E402
 from wired import fonts  # noqa: E402
 from wired import santuario_layout as L  # noqa: E402
 from wired import santuario_textos as ST  # noqa: E402
 
 QHD = QSize(2560, 1440)
-
-# ------------------------------------------------------------------ cor (OKLab, WCAG, daltonismo)
-
-_M1 = np.array([[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566],
-                [.0883024619, .2817188376, .6299787005]])
-_M2 = np.array([[.2104542553, .7936177850, -.0040720468], [1.9779984951, -2.4285922050, .4505937099],
-                [.0259040371, .7827717662, -.8086757660]])
-#: Machado et al. 2009, severidade 1,0 (sobre RGB linear)
-CVD = {
-    "protanopia": np.array([[.152286, 1.052583, -.204868], [.114503, .786281, .099216],
-                            [-.003882, -.048116, 1.051998]]),
-    "deuteranopia": np.array([[.367322, .860646, -.227968], [.280085, .672501, .047413],
-                              [-.011820, .042940, .968881]]),
-    "tritanopia": np.array([[1.255528, -.076749, -.178779], [-.078411, .930809, .147602],
-                            [.004733, .691367, .303900]]),
-}
-
-
-def hexa(h: str) -> np.ndarray:
-    return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
-
-
-def linear(rgb: np.ndarray) -> np.ndarray:
-    c = np.asarray(rgb, float) / 255
-    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
-
-
-def srgb(lin: np.ndarray) -> np.ndarray:
-    lin = np.clip(lin, 0, 1)
-    return np.round(255 * np.where(lin <= .0031308, 12.92 * lin, 1.055 * lin ** (1 / 2.4) - .055))
-
-
-def oklab(rgb: np.ndarray) -> np.ndarray:
-    return np.cbrt(linear(rgb) @ _M1.T) @ _M2.T
-
-
-def de_oklab(lab: np.ndarray) -> np.ndarray:
-    return srgb((lab @ np.linalg.inv(_M2).T) ** 3 @ np.linalg.inv(_M1).T)
-
-
-def lum(rgb: np.ndarray) -> np.ndarray:
-    return linear(rgb) @ np.array([.2126, .7152, .0722])
-
-
-def contraste(a, b):
-    la, lb = lum(a), lum(b)
-    return (np.maximum(la, lb) + .05) / (np.minimum(la, lb) + .05)
-
-
-def dist(a: str, b: str, cvd: str | None = None) -> float:
-    """Distância OKLab × 100 entre dois hex, com daltonismo simulado se ``cvd``."""
-    pa, pb = hexa(a), hexa(b)
-    if cvd:
-        pa, pb = (srgb(linear(v) @ CVD[cvd].T) for v in (pa, pb))
-    return float(100 * np.linalg.norm(oklab(pa) - oklab(pb)))
-
-
-def array(img: QImage) -> np.ndarray:
-    img = img.convertToFormat(QImage.Format.Format_RGB888)
-    a = np.frombuffer(img.constBits(), np.uint8, img.sizeInBytes()).reshape(img.height(), img.bytesPerLine())
-    return a[:, :img.width() * 3].reshape(img.height(), img.width(), 3).copy()
-
-
-def imagem(a: np.ndarray) -> QImage:
-    a = np.ascontiguousarray(np.clip(a, 0, 255).astype(np.uint8))
-    return QImage(a.data, a.shape[1], a.shape[0], 3 * a.shape[1], QImage.Format.Format_RGB888).copy()
-
 
 # ------------------------------------------------------------------ a tela de verdade
 
@@ -124,115 +61,6 @@ def dados_cheios() -> dict:
     d["net_mac"] = d["net_ping"] = d["net_series_up"] = None  # o HUD ainda não preenche
     d["events"] = ["[16:41:07] magui ativada", "[16:52:10] jogo detectado: Hades II"]
     return d
-
-
-@dataclass
-class Medida:
-    caixa: str
-    texto: str
-    rect: QRect
-    pontos: int
-    cor: str
-    cortado: bool
-    pedido: str
-    tipo: str = "texto"
-    extra: dict = field(default_factory=dict)
-
-
-def desenhar_medindo(img: QImage, dados: dict) -> list[Medida]:
-    """Pinta os textos em ``img`` e devolve o que saiu, com a cor, o tamanho e o corte de cada um."""
-    out: list[Medida] = []
-    original = ST._Tela.texto
-
-    def texto(self, it, s, cor, x=None):
-        n = len(self.regs)
-        original(self, it, s, cor, x)
-        if len(self.regs) > n:
-            r = self.regs[-1]
-            out.append(Medida(it.caixa, r.texto, r.rect, it.pontos, L.cor(cor or it.cor, L.CAIXAS[it.caixa]),
-                              r.texto.endswith("…"), s))
-
-    ST._Tela.texto = texto
-    p = QPainter(img)
-    s = img.width() / 1920
-    p.scale(s, s)
-    try:
-        regs = ST.desenhar(p, s, dados)
-    finally:
-        ST._Tela.texto = original
-        p.end()
-    out += [Medida(r.caixa, "", r.rect, 0, "", False, "", r.tipo) for r in regs if r.tipo != "texto"]
-    return out
-
-
-def miolo(fundo: np.ndarray, nome: str) -> np.ndarray:
-    """A máscara do miolo pintado da moldura onde está a caixa: o liso perto da cor do meio dela."""
-    x0, y0, x1, y1 = L.caixa_tela(L.CAIXAS[nome], fundo.shape[1], fundo.shape[0])
-    lab = oklab(ndimage.uniform_filter(fundo.astype(float), (3, 3, 1)))
-    med = np.median(lab[y0:y1, x0:x1].reshape(-1, 3), axis=0)
-    m = np.linalg.norm(lab - med, axis=2) < .075
-    m = ndimage.binary_opening(m, iterations=2)
-    rot, _ = ndimage.label(m)
-    cont = np.bincount(rot[y0:y1, x0:x1].ravel())
-    cont[0] = 0
-    return ndimage.binary_closing(rot == int(cont.argmax()), iterations=2)
-
-
-def folgas(m: np.ndarray, r: QRect) -> dict[str, int]:
-    """Distância (px) da tinta até o miolo acabar em cada lado (≥ 25% da faixa fora do miolo)."""
-    x0, y0, x1, y1 = r.left(), r.top(), r.right(), r.bottom()
-    h, w = m.shape
-    out = {}
-    for lado in ("esq", "dir", "cima", "baixo"):
-        n = 0
-        while True:
-            if lado == "esq":
-                pos, f = x0 - n, m[y0:y1 + 1, max(0, x0 - n)]
-            elif lado == "dir":
-                pos, f = x1 + n, m[y0:y1 + 1, min(w - 1, x1 + n)]
-            elif lado == "cima":
-                pos, f = y0 - n, m[max(0, y0 - n), x0:x1 + 1]
-            else:
-                pos, f = y1 + n, m[min(h - 1, y1 + n), x0:x1 + 1]
-            lim = w if lado in ("esq", "dir") else h
-            if pos <= 0 or pos >= lim - 1 or (f.size and f.mean() < .75):
-                break
-            n += 1
-        out[lado] = n
-    return out
-
-
-def ocupacao(caixa: str, ms_: list[Medida], larg: int = 2560, alt: int = 1440) -> float:
-    """Área coberta pelos retângulos de tinta / área da caixa."""
-    x0, y0, x1, y1 = L.caixa_tela(L.CAIXAS[caixa], larg, alt)
-    m = np.zeros((alt, larg), bool)
-    for r in (x.rect for x in ms_ if x.caixa == caixa):
-        m[max(0, r.top()):r.bottom() + 1, max(0, r.left()):r.right() + 1] = True
-    return float(m[y0:y1, x0:x1].mean())
-
-
-def medir(dados: dict, fundo: QImage) -> tuple[list[Medida], dict]:
-    img = QImage(fundo)
-    ms_ = desenhar_medindo(img, dados)
-    base, com = array(fundo), array(img)
-    tinta = (base != com).any(axis=2)
-    miolos: dict[str, np.ndarray] = {}
-    caixas: dict[str, dict] = {}
-    for m in ms_:
-        if m.caixa not in miolos:
-            miolos[m.caixa] = miolo(base, m.caixa)
-        m.extra["folga"] = folgas(miolos[m.caixa], m.rect)
-        if m.tipo != "texto":
-            continue
-        r = m.rect.adjusted(-1, -1, 1, 1)
-        viz = base[r.top():r.bottom() + 1, r.left():r.right() + 1].reshape(-1, 3)
-        c = contraste(hexa(m.cor), viz)
-        m.extra["med"], m.extra["pior"] = float(np.median(c)), float(np.percentile(c, 5))
-    for n in L.CAIXAS:
-        x0, y0, x1, y1 = L.caixa_tela(L.CAIXAS[n], 2560, 1440)
-        caixas[n] = {"px": (x1 - x0, y1 - y0), "tinta": float(tinta[y0:y1, x0:x1].mean()),
-                     "ocupa": ocupacao(n, ms_)}
-    return ms_, caixas
 
 
 def cmd_medir(out: Path) -> None:
@@ -608,39 +436,13 @@ def pintar_extras(tela, snap, caixas=None) -> None:
 
 # ------------------------------------------------------------------ arte em memória (a partir da oficial)
 
-UNIDADES_RECT = ((20, 279, 742, 429), (20, 432, 742, 578), (20, 579, 742, 739))
+UNIDADES_RECT = tuple(r for r, _ in molduras.UNIDADES)
 
 
 def tingir(a: np.ndarray, rect: tuple, cor: str, forca: float = 1.) -> None:
-    """Recolore a moldura dentro de ``rect`` para o matiz de ``cor``: a luz de cada pixel da arte fica, o
-    musgo e os rebites também; o miolo escuro ganha só um fio do matiz."""
+    """A moldura dentro de ``rect`` na cor dada (``santuario_molduras_cor``)."""
     x0, y0, x1, y1 = rect
-    rec = a[y0:y1, x0:x1]
-    lab = oklab(rec.astype(float))
-    alvo = oklab(hexa(cor))
-    c = np.hypot(lab[..., 1], lab[..., 2])
-    hh = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
-    calvo = float(np.hypot(alvo[1], alvo[2]))
-    u = alvo[1:] / calvo
-    musgo = ndimage.binary_opening((hh > 95) & (hh < 150) & (c > .055) & (lab[..., 0] > .35))
-    # o croma sobe com a luz da pedra (sombra quase neutra, brilho na cor), para ficar pastel e caber no sRGB
-    brilho = np.clip(1.2 * lab[..., 0] / alvo[0], 0, 1)
-    novo_c = np.where(lab[..., 0] < .27, np.clip(c, 0, .075), .95 * calvo * brilho)
-    novo_c *= np.clip((lab[..., 0] - .08) / .12, 0, 1) * forca
-    out = np.dstack([lab[..., 0], u[0] * novo_c, u[1] * novo_c])
-    for _ in range(6):  # o que não cabe no sRGB perde croma, não muda de matiz
-        lin = (out @ np.linalg.inv(_M2).T) ** 3 @ np.linalg.inv(_M1).T
-        out[((lin < -.0005) | (lin > 1)).any(axis=2), 1:] *= .85
-    liso = lab[..., 0] < .27  # o miolo: 40% do matiz da unidade, o resto o azul-noite de hoje
-    out[liso, 1:] = .4 * out[liso, 1:] + .6 * lab[liso, 1:]
-    fica = musgo | (lab[..., 0] > .9)
-    r = 12
-    h, w = rec.shape[:2]
-    yy, xx = np.mgrid[:h, :w]
-    dx = np.maximum(np.maximum(r - xx, xx - (w - 1 - r)), 0)
-    dy = np.maximum(np.maximum(r - yy, yy - (h - 1 - r)), 0)
-    fica |= np.hypot(dx, dy) > r
-    rec[~fica] = de_oklab(out)[~fica]
+    molduras.tingir(a[y0:y1, x0:x1], cor, forca)
 
 
 def moldura_relogio(a: np.ndarray) -> None:

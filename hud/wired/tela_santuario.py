@@ -65,6 +65,7 @@ from . import (
     santuario,
     santuario_luz,
     santuario_particulas,
+    santuario_player,
     santuario_troca,
     vivo_tecnica,
 )
@@ -112,6 +113,16 @@ def tela_config(caminho: Path | None = None) -> str:
     return str(valor)
 
 
+def graficos_animados(caminho: Path | None = None) -> bool:
+    """``[hud] graficos_animados`` do config.toml (padrão: ligado). Desligado, o player vai direto ao fim."""
+    try:
+        bruto = tomllib.loads((caminho or config_path()).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return True
+    hud = bruto.get("hud")
+    return not isinstance(hud, dict) or hud.get("graficos_animados", True) is not False
+
+
 def escolher_tela(caminho: Path | None = None) -> str:
     """A tela principal a abrir: a do config, mas a ``"pixel"`` se as camadas do santuário faltarem."""
     tela = tela_config(caminho)
@@ -130,7 +141,6 @@ B_BTNS = {k: (1381.0 + i * 46.5, 318.0, 38.0, 36.0) for i, k in enumerate(("prev
 BTNS = {k: mq(*b) for k, b in B_BTNS.items()}
 LED_BTN = mq(300, 134, 172, 46)  # a placa do LED, com o parafuso
 LEARN_BTN = mq(1090, 14, 226, 76)  # o livro pintado + a caixa do LEARNING
-B_COVER = (1381.0, 186.0, 87.0, 87.0)  # o disco pintado do player: a capa vai por cima
 UNIDADES = {"card:cpu": ("melchior-nome", "melchior"), "card:gpu": ("balthasar-nome", "balthasar"),
             "card:ram": ("casper-nome", "casper")}
 #: tamanho do balão (base 1920): 480 px de largura em QHD; a altura sai das fontes (``balao_tam``)
@@ -226,6 +236,7 @@ class TelaSantuario(MainScreen):
         self._balao_pintado: QRectF | None = None
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
+        self.player = santuario_player.Player()  # a capa viva do NOW PLAYING (hud-graficos, D7)
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
 
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
@@ -250,6 +261,7 @@ class TelaSantuario(MainScreen):
         self._vigia = (escolha, self._mtime(escolha))
         self._cfg_temas = PC.ler_config(self._caminho_cfg)
         self.definir_montagem(PC.resolver(self._cfg_temas))
+        self.player.animado = graficos_animados(self._caminho_cfg)
 
     def definir_montagem(self, m: PC.Montagem) -> None:
         """Passa a pintar ``m`` já, sem animação (abrir o HUD, prévias)."""
@@ -429,6 +441,7 @@ class TelaSantuario(MainScreen):
     def dados(self, snap: Snapshot, now: datetime) -> dict:
         d = {f.name: getattr(snap, f.name) for f in fields(snap)}
         d["agora"] = now
+        d["track"] = self.player.faixa_texto(snap.track)
         d["placa"] = placa_momento.dados_placa(snap, condessa=self._condessa_estado())["momento"]
         return d
 
@@ -445,8 +458,10 @@ class TelaSantuario(MainScreen):
             out.append(tuple(snap.news[:2]))
         if nome == "historico":
             out.append(tuple(snap.history_axis))
-        if nome == "player" and snap.track is not None and snap.track.cover is not None:
-            out.append(snap.track.cover.cacheKey())
+        if nome == "player" and dados["track"] is not None:
+            t = dados["track"]  # durante a troca, o texto ainda é o da faixa que sai
+            out += [t.title, t.artist, ms.mmss(t.position), ms.mmss(t.length),
+                    t.cover.cacheKey() if t.cover is not None else None]
         return tuple(out)
 
     # ---------------------------------------------------------------- a Condessa (face) e o balão
@@ -519,10 +534,10 @@ class TelaSantuario(MainScreen):
 
     def balao_tam(self) -> tuple[float, float]:
         """(w, h) do balão na base 1920: a largura fixa e a altura do que cabe nele (cabeçalho + 2 linhas)
-        nas fontes desta tela (26 px de fala em QHD, 13 px em 1080p)."""
+        nas fontes desta tela (26 px em QHD, 13 px em 1080p)."""
         w = self._larg
         cel = max(2, round(w / L.GRADE_W))
-        ph, pf = L.px_fonte(1, w), L.px_fonte(2, w)
+        ph = pf = L.px_fonte(2, w)
         alto = 4 * cel + ph + cel + ms.CAPTION_VISIBLE * round(pf * 1.25)
         return BALAO_TAM[0], alto * W / w
 
@@ -561,6 +576,8 @@ class TelaSantuario(MainScreen):
         s = self.scale(size)
         tema, prazo = self._troca_tick(mono, size)
         nxt = min(nxt, prazo)
+        capa, prazo = self.player.tick(self._snap, mono, size.width())
+        tema, nxt = tema + capa, min(nxt, prazo)
         if self._camera_tick(mono, size):  # um passo da câmera: a tela inteira, uma vez
             return [QRect(0, 0, size.width(), size.height())], min(nxt, self.camera.prazo(mono))
         nxt = min(nxt, self.camera.prazo(mono))
@@ -794,6 +811,14 @@ class TelaSantuario(MainScreen):
         self._larg = size.width()
         full = QRect(0, 0, size.width(), size.height())
         dev = full if region is None else region.intersected(full)
+        if not self.player.visto:  # a primeira pintura: já com a faixa que está tocando
+            self.player.atualizar(snap, mono, self._larg)
+        elif self.troca is None and self.player.so_arte(dev, self._larg):  # um quadro da capa: só ela
+            p.save()
+            p.setClipRect(dev)
+            self.player.pintar(p, self._larg)
+            p.restore()
+            return
         fundo = self.static_pixmap(size)
         self.sync(snap)
         self._snap = snap
@@ -834,6 +859,9 @@ class TelaSantuario(MainScreen):
         caixas = [n[3:] for n in grupos if n.startswith("cx:") and toca[n]]
         if caixas:
             dados = self.dados(snap, now)
+            if "player" in caixas:
+                self._texto_player(p, s, dados, dev)
+                caixas.remove("player")
             placa = self._placa_dy(s)
             if placa and "placa" in caixas:
                 ST.desenhar(p, s, dados, [c for c in caixas if c != "placa"])
@@ -841,10 +869,9 @@ class TelaSantuario(MainScreen):
                 p.translate(0, placa[1] / s)
                 ST.desenhar(p, s, dados, ["placa"])
                 p.restore()
-            else:
+            elif caixas:
                 ST.desenhar(p, s, dados, caixas)
-            if "player" in caixas:
-                self._capa(p, snap, s)
+        self._player(p, dev, toca["cx:player"])
         bp = self._balao_pintado
         if bp is not None and not self.balao_visivel(snap) and dev.contains(
                 dev_rect(bp, s).intersected(full)):
@@ -869,16 +896,30 @@ class TelaSantuario(MainScreen):
             return None
         return dev_rect(QRectF(*(SP.base(v) for v in SP.PLACA)), s).adjusted(0, 0, 0, round(6 * s)), dy
 
-    def _capa(self, p: QPainter, snap: Snapshot, s: float) -> None:
-        t = snap.track
-        if t is None or t.cover is None:
-            return
-        r = dev_rect(mq(*B_COVER), s)
+    def _player(self, p: QPainter, dev: QRect, caixa: bool) -> None:
+        """A capa viva e o chanfro dela por cima das molduras e, no tubo, o visor do aparelho."""
+        pl, w = self.player, self._larg
         p.save()
         p.resetTransform()
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-        pm = t.cover if isinstance(t.cover, QPixmap) else QPixmap.fromImage(t.cover)
-        p.drawPixmap(r, pm, QRectF(pm.rect()).toRect())
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        if caixa:
+            pl.pintar_moldura(p, w)
+            pl.pintar(p, w)
+        if dev.intersects(pl.rect_visor(w)):
+            pl.pintar_visor(p, w)
+        p.restore()
+
+    def _texto_player(self, p: QPainter, s: float, dados: dict, dev: QRect) -> None:
+        """Os textos do player, sem o pedaço que a troca de faixa esconde agora."""
+        corte = self.player.corte_texto(self._larg)
+        if corte is None:
+            ST.desenhar(p, s, dados, ["player"])
+            return
+        p.save()
+        p.resetTransform()
+        p.setClipRegion(QRegion(dev) - QRegion(corte), Qt.ClipOperation.IntersectClip)
+        p.scale(s, s)
+        ST.desenhar(p, s, dados, ["player"])
         p.restore()
 
     def _g_balao(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
@@ -890,7 +931,7 @@ class TelaSantuario(MainScreen):
         r = dev_rect(b, s)
         en, _jp, fg, lit = ms.main_chip(snap)
         borda = QColor(L.PALETA["pk"] if lit else BALAO_BORDA)
-        ph, pf = L.px_fonte(1, w), L.px_fonte(2, w)
+        ph = pf = L.px_fonte(2, w)
         f1, f2 = fonts.font("pixel", ph), fonts.font("pixel", pf)
         p.save()
         p.resetTransform()
@@ -909,7 +950,7 @@ class TelaSantuario(MainScreen):
         p.setFont(f1)
         p.setPen(QColor(L.PALETA["pk"]))
         p.drawText(QPoint(x0, base), "◆ CONDESSA")
-        chip = ST.limpar(en.partition(" · ")[0].upper())
+        chip = ST.limpar(en.partition(" ·")[0].upper())
         p.setPen(QColor(L.PALETA["pk"] if lit else L.PALETA["mu"]))
         p.drawText(QPoint(x1 - QFontMetrics(f1).horizontalAdvance(chip), base), chip)
         # a fala: digitada, com rolagem; sem fala (ouvindo/pensando), a linha parada
