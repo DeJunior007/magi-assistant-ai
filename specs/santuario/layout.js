@@ -49,7 +49,7 @@
 
     // NETWORK (title on the plate above the box)
     [40, 695, 18, 't', 'NETWORK'], [130, 696, 10, 'j', 'ネットワーク接続', 'mu'], [458, 696, 10, 'j', '接続中 ●', 'gr', 'r'],
-    [54, 735, 11, 'm', 'IP', 'mu'], [118, 735, 11, 'm', '192.168.0.212'],
+    [54, 735, 11, 'm', 'IP', 'mu'], [118, 735, 11, 'm', '192.168.0.10'],
     [54, 755, 11, 'm', 'GATEWAY', 'mu'], [118, 755, 11, 'm', '192.168.0.1'],
     [54, 775, 11, 'm', 'DNS', 'mu'], [118, 775, 11, 'm', '100.100.100.100'],
     [54, 795, 11, 'm', 'MAC', 'mu'], [118, 795, 11, 'm', '3C:7C:3F:A1:09:52'],
@@ -205,8 +205,8 @@
     ['Jersey 10', 'Pixel condensada (Google)', 'px', 400, 1.3, 'MAGI SYSTEM · RÁDIO AYANAMI · <span>16:59</span> · Notícias 100%'],
     ['Pixelify Sans', 'Pixel arredondada (Google)', 'px', 500, .95, 'MAGI SYSTEM · RÁDIO AYANAMI · <span>16:59</span> · Notícias 100%'],
     ['Silkscreen', 'Pixel larga (Google)', 'px', 400, .78, 'MAGI SYSTEM · RÁDIO AYANAMI · <span>16:59</span>'],
-    ['JetBrains Mono', 'Textos do HUD hoje', 'now', 400, .62, 'IP 192.168.0.212 · nada tocando · diga "novidades" · ↓ 1.4 KB/s'],
-    ['VT323', 'Terminal pixel (Google)', 'px', 400, .85, 'IP 192.168.0.212 · nada tocando · diga "novidades" · ↓ 1.4 KB/s'],
+    ['JetBrains Mono', 'Textos do HUD hoje', 'now', 400, .62, 'IP 192.168.0.10 · nada tocando · diga "novidades" · ↓ 1.4 KB/s'],
+    ['VT323', 'Terminal pixel (Google)', 'px', 400, .85, 'IP 192.168.0.10 · nada tocando · diga "novidades" · ↓ 1.4 KB/s'],
     ['Zen Kaku Gothic New', 'Japonês do HUD hoje', 'now', 500, .8, '汎用監視システム · 私は、ここにいる。 · 正常'],
     ['DotGothic16', 'Japonês pixel (Google)', 'px', 400, .8, '汎用監視システム · 私は、ここにいる。 · 正常'],
   ];

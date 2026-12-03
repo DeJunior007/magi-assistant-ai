@@ -153,7 +153,7 @@ def preparar(rect: tuple[int, int, int, int] | None = None, tela: tuple[int, int
     fr = _escala_recorta(chroma(Image.open(frente)), rect, DY_FRENTE, tela)
     fr.save(saida / "frente.png", optimize=True)
     meta = {"versao": VERSAO, "rect": list(rect), "tela": list(tela),
-            "fundo": str(fundo), "frente": str(frente), "baixo": BAIXO, "alto": ALTO, "topo": TOPO}
+            "fundo": fundo.name, "frente": frente.name,  # só o nome: o caminho é pessoal "baixo": BAIXO, "alto": ALTO, "topo": TOPO}
     (saida / "camadas.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta
 

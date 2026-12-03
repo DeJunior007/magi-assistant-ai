@@ -45,7 +45,7 @@ def snapshot_do_mockup():
         ram=30.0, ram_txt="9.6/32G", swap_used_gb=0.0, swap_total_gb=16.0, disk_pct=59.0,
         fps=60.0, fps_series=[0, 0] + [55 + (i % 7) for i in range(40)] + [10, 5],
         net_down=3.3 * 1000, net_up=22.3 * 1000, net_series=[0] * 40 + [0, 90, 10, 30, 5, 0, 0, 0, 0, 0],
-        net_ip="192.168.0.212", net_gateway="192.168.0.1", net_dns="100.100.100.100",
+        net_ip="192.168.0.10", net_gateway="192.168.0.1", net_dns="100.100.100.100",
         self_usage=SelfView(cpu=40.0, cpu_total=7.0, ram_mb=1843.0, gpu=1.0, vram_mb=80.0),
         history={"cpu": _serie(27, 3), "gpu": _serie(28, 8, ph=1), "ram": _serie(47, 5, ph=2)},
         history_axis=[(0.0, "14:03"), (0.25, "14:18"), (0.5, "14:33"), (0.75, "14:47"), (1.0, "15:02")],
