@@ -62,7 +62,7 @@ PONTOS = {
     "terminal": (1690, "baixo"),  # quiosque x 1630–1745, base em ~984; ela digita de costas para nós
     #: (condessa-rotinas, M2) à esquerda do quiosque, para as poses novas do PC (R4: a mão cai no teclado, x
     #: 1622–1717 × y 834–860). O ``terminal`` continua em uso até a folha nova existir (R14)
-    "teclado": (1596, "baixo"),
+    "teclado": (1587, "baixo"),
     "parapeito": (930, "baixo"),  # ponta esquerda do guarda-corpo de baixo (poste com vaso em ~870)
     "escada-pe": (ESCADA_X, "baixo"),
     "escada-topo": (ESCADA_X, "cima"),

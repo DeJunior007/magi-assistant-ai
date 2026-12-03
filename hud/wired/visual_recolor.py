@@ -40,6 +40,9 @@ FONTE = {
     "rubi": ["b3262e", "b43c53"],                                              # brinco e brilho do broche
     "olho": ["2a2e70", "3d0116", "460f21", "7c1637", "b43c53", "d2566f", "f29aa8"],
 }
+# a folha ``pcsentada`` (arte própria, sentada de costas) tem quase-pretos que só existem nela; para o recolor valem como
+# o tom da folha oficial: a sombra do casaco e o traço do cabelo. Sem visual de jogo, nada muda nela
+IGUAIS = {"071319": "011213", "091a1f": "011213", "12020c": "1d0006", "160711": "1d0006", "19020f": "1d0006"}
 FAMILIA_DA_RAMPA = {"cabelo": "cabelo", "pele": "pele", "rubor": "rubor", "casaco": "verde",
                     "dourado": "dourado"}
 VERDE_MIN = 30                       # px: verde em pedaço menor que isto é contorno do cabelo, não casaco
@@ -57,8 +60,11 @@ TRACO_PELE = 2                        # px: traço cercado de pele (fechamento d
 SOMBRA_MIN = 40                       # px: pedaço solto cheio de tom de cabelo, a partir disto…
 SOMBRA_MIOLO = 0.25                   # …com ≥ 25 % de miolo (8 vizinhos do mesmo tom: não é traço)…
 SOMBRA_ALTURA = 0.7                   # …e o centro nos 70 % de cima da figura (as botas ficam) é cabelo
+LINGUA, LINGUA_MIN = "d2566f", 20     # px: a língua; em volta dela (5 px, 6 acima) tom de cabelo é boca
 IRIS_VERMELHA = ("b3262e", "b43c53", "d2566f")   # a íris entreaberta (sem as sementes) usa estes
 OLHO_BRANCO = ("e8e8cc", "fbf7ee")    # o branco do olho
+ARREGALADO = 4                        # px: de pé e com este tanto do branco mais claro em volta: bem aberto
+DE_PE_MIN = 215                       # px: a altura da figura em pé
 OLHO_MAX = 60                         # px: o olho entreaberto é pequeno
 ZONAS = ("gema", "emblema", "acabamento")
 RAMPAS = (*FONTE, *ZONAS, "olho_detalhe", "olho_disco", "olho_pupila", "luvas", "limpeza")
@@ -300,6 +306,7 @@ def _olho_entreaberto(onde, fam, hexes, olho: np.ndarray, tom_olho: np.ndarray) 
     branco = _dilatar(onde(lambda c: hexes[c] in OLHO_BRANCO), 3)
     iris = onde(lambda c: hexes[c] in IRIS_VERMELHA) & ~olho
     out = np.zeros((H, W), bool)
+    de_pe = np.ptp(np.nonzero(onde(lambda c: True).any(1))[0]) >= DE_PE_MIN
     for ys, xs in _componentes(_dilatar(iris, 1) & (tom_olho | iris)):
         so = np.zeros((H, W), bool)
         so[ys, xs] = True
@@ -309,6 +316,10 @@ def _olho_entreaberto(onde, fam, hexes, olho: np.ndarray, tom_olho: np.ndarray) 
         if not iris[ys, xs].any() or len(ys) > OLHO_MAX:
             continue
         out[ys, xs] = True
+        # bem aberto: a íris de cima também
+        if de_pe and (anel & onde(lambda c: hexes[c] == OLHO_BRANCO[1])).sum() >= ARREGALADO:
+            cx = np.s_[max(0, ys.min() - 7):ys.min() + 2, max(0, xs.min() - 1):xs.max() + 1]
+            out[cx] |= onde(lambda c: hexes[c] in (*TRACO, MECHA_MEDIA))[cx]
     return out
 
 
@@ -373,6 +384,9 @@ def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
     # RC1 (2026-11-30): os tons escuros do cabelo também são o traço da pele (dedos, boca); traço
     # cercado de pele não é cabelo, senão a mão ganha listras prata
     tom_cabelo = onde(lambda c: fam[c] == "cabelo") & ~olho
+    for ys, xs in _componentes(onde(lambda c: hexes[c] == LINGUA) & ~olho):   # a boca aberta não é cabelo
+        if len(ys) >= LINGUA_MIN:
+            tom_cabelo[max(0, ys.min() - 6):ys.max() + 3, max(0, xs.min() - 5):xs.max() + 4] = False
     pele = onde(lambda c: fam[c] in ("pele", "rubor"))
     traco_pele = _erodir(_dilatar(pele, TRACO_PELE), TRACO_PELE) & ~pele & onde(lambda c: hexes[c] in TRACO)
     claro_cab = onde(lambda c: hexes[c] == MECHA_CLARA)
@@ -441,9 +455,17 @@ MAO_CLARA = (0.72, 0.51)              # mão: > 50 % da pele com valor ≥ 0,72 
                                       # sozinhos são a barra da saia, o cabelo de costas, a orelha na sombra)
 
 
-def _pele(a: np.ndarray) -> np.ndarray:
+MAOS_PC = (20, 300, 0.62)             # sentada de costas: px da mão (o punho bordado tem menos; a mão erguida, mais) e
+                                      # até onde da figura (abaixo é a coxa)
+
+
+def _de_familia(a: np.ndarray, *quais: str) -> tuple[np.ndarray, list[bool]]:
     idx, cores = _indice_cores(a)
-    return _onde(idx, [familia(c) in ("pele", "rubor") for c in cores])
+    return idx, [familia(c) in quais for c in cores]
+
+
+def _pele(a: np.ndarray) -> np.ndarray:
+    return _onde(*_de_familia(a, "pele", "rubor"))
 
 
 def _meia(a: np.ndarray) -> np.ndarray:
@@ -460,9 +482,10 @@ def _meia(a: np.ndarray) -> np.ndarray:
     return m & (tam[np.maximum(lab, 0)] >= MEIA_MIN)
 
 
-def mascara_maos(a: np.ndarray) -> list[np.ndarray]:
+def mascara_maos(a: np.ndarray, pc: bool = False) -> list[np.ndarray]:
     """As mãos: pedaços de pele (``MAO_MIN``…``MAO_MAX`` px) que não são o rosto (o maior), não encostam
-    nele (orelha, pescoço) e não são o joelho (pele com a meia logo abaixo e a saia logo acima)."""
+    nele (orelha, pescoço) e não são o joelho (pele com a meia logo abaixo e a saia logo acima).
+    ``pc``: ela está sentada no PC, de costas (``IGUAIS``): não há rosto, e vale ``MAOS_PC``."""
     pm = _pele(a)
     if not pm.any():
         return []
@@ -470,16 +493,17 @@ def mascara_maos(a: np.ndarray) -> list[np.ndarray]:
     saia = (a[..., 3] > 0) & (a[..., :3].min(-1) > 150)
     lab = _rotulos(pm)
     tam = np.bincount(lab[pm])
-    rosto = int(np.argmax(tam))
+    menor, maior, baixo = MAOS_PC if pc else (MAO_MIN, MAO_MAX, MAOS_ALTURA[1])
+    rosto = -2 if pc else int(np.argmax(tam))
     perto_rosto = _dilatar(lab == rosto, ROSTO_LONGE)             # orelha, bochecha, pescoço
     fy = np.nonzero(a[..., 3] > 0)[0]
     alt = fy.max() - fy.min()
     base_fig = fy.min() + 0.65 * alt
-    faixa_maos = (fy.min() + MAOS_ALTURA[0] * alt, fy.min() + MAOS_ALTURA[1] * alt)
+    faixa_maos = (fy.min() + MAOS_ALTURA[0] * alt, fy.min() + baixo * alt)
     clara = a[..., :3].max(-1) >= MAO_CLARA[0] * 255
     vazio = a[..., 3] == 0
     out = []
-    for k in np.flatnonzero((tam >= MAO_MIN) & (tam <= MAO_MAX)):
+    for k in np.flatnonzero((tam >= menor) & (tam <= maior)):
         if k == rosto:
             continue
         m = lab == k
@@ -505,14 +529,15 @@ def mascara_maos(a: np.ndarray) -> list[np.ndarray]:
     return out
 
 
-def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str]) -> np.ndarray:
+def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str], pc: bool = False) -> np.ndarray:
     """Pinta as luvas sem dedos em ``out`` (a partir das mãos de ``a``): da manga até ``1 − DEDOS`` da mão;
     os dedos (o lado que dá para fora: fundo transparente ou saia clara) ficam pele."""
     fora = (a[..., 3] == 0) | (a[..., :3].min(-1) > 150)
     pm = _pele(a)
+    manga = _onde(*_de_familia(a, "verde")) if pc else pm
     from .visual_pokebola import achar_palido   # o Pochita desbotado (comer, chá) é pele no vestido, não mão
     palido = achar_palido(a)
-    for m in mascara_maos(a):
+    for m in mascara_maos(a, pc):
         if palido is not None and (m & palido[0]).any():
             continue
         ys, xs = np.nonzero(m)
@@ -520,6 +545,9 @@ def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str]) -> np.ndarray:
         fy, fx = np.nonzero(borda & fora)
         my, mx = np.nonzero(borda & ~fora & ~pm)
         d = np.array([fy.mean() - my.mean(), fx.mean() - mx.mean()]) if len(fy) and len(my) else np.zeros(2)
+        if pc:      # a mão erguida só tem traço e fundo em volta: quem diz onde é o pulso é a manga
+            vy, vx = np.nonzero(_dilatar(m, ROSTO_LONGE) & manga)
+            d = np.array([ys.mean() - vy.mean(), xs.mean() - vx.mean()]) if len(vy) else d
         n = float(np.hypot(*d))
         d = d / n if n >= 0.3 else np.array([1.0, 0.0])
         proj = (ys - ys.mean()) * d[0] + (xs - xs.mean()) * d[1]
@@ -527,6 +555,18 @@ def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str]) -> np.ndarray:
         for y, x in zip(ys[luva], xs[luva]):
             out[y, x, :3] = _h(_por_claridade(tuple(int(v) for v in a[y, x, :3]), rampa))
     return out
+
+
+def _iguais(a: np.ndarray) -> tuple[np.ndarray, bool]:
+    """``a`` com as cores de ``IGUAIS`` trocadas, e se havia alguma (é a folha ``pcsentada``, sentada)."""
+    c = (a[..., 0].astype(np.int32) << 16) | (a[..., 1].astype(np.int32) << 8) | a[..., 2]
+    onde = np.isin(c, [int(h, 16) for h in IGUAIS]) & (a[..., 3] > 0)
+    if not onde.any():
+        return a, False
+    a = a.copy()
+    for de, para in IGUAIS.items():
+        a[onde & (c == int(de, 16)), :3] = _h(para)
+    return a, True
 
 
 def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarray:
@@ -549,6 +589,7 @@ def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarra
         out[y0:y1, x0:x1] = recolorir(a[y0:y1, x0:x1].copy(), visual, nome)
         return out
     v = visual
+    a, pc = _iguais(a)
     precisa = any(k in v for k in ("cabelo", "olho", *ZONAS, "olho_detalhe"))
     idx, cores = _indice_cores(a)
     m = mascaras(a) if precisa else {"verde": mascara_casaco(a, idx, cores) if "casaco" in v else None}
@@ -598,7 +639,7 @@ def recolorir(a: np.ndarray, visual: dict, nome: str | None = None) -> np.ndarra
         from . import visual_olho
         visual_olho.pintar(a, out, idx, cores, m, v)
     if "luvas" in v:
-        luvas(a, out, v["luvas"])
+        luvas(a, out, v["luvas"], pc)
     if v.get("limpeza"):
         from . import visual_limpeza
         visual_limpeza.limpar(a, out, idx, cores, m, v)

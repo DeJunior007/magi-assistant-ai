@@ -503,6 +503,8 @@ def test_folha_com_mascara_propria(tmp_path, frente, monkeypatch):
     (tmp_path / "x.json").write_text(json.dumps({"frames": quadros, "meta": {"image": "x.png"}}))
     assert frente.mascara_da_folha("x.json") is None
     a[2:5, 12:16] = 255
+    a[7, 11] = (255, 255, 0, 255)            # o amarelo é símbolo
     Image.fromarray(a).save(tmp_path / "x-frente.png")
     m = frente.mascara_da_folha("x.json")
-    assert not m[0].any() and m[1][2:5, 2:6].all() and m[1].sum() == 12
+    assert not m[0][0].any() and m[1][0][2:5, 2:6].all() and m[1][0].sum() == 12
+    assert not m[0][1].any() and m[1][1][7, 1] and m[1][1].sum() == 1

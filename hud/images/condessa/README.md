@@ -100,3 +100,34 @@ das regras usa caixas no canvas do tema: se a arte de origem mudar de lugar, ref
 mudarem (cores inclusive), rode de novo e confira a prévia:
 
     .venv/bin/python hud/tools/condessa_frente.py --previa scratch/frente
+
+## Sentada no PC (`pcsentada/`, 2026-12-03)
+
+Arte própria dela sentada de costas no quiosque (redução C das folhas aprovadas, cor acertada com a dela em pé), com o
+contrato do M4 (`hud/wired/rotinas_vida.py`): `entrar`, `em-pe`, `sentar`, `sentada`, `levantar`, `sair`, `teclar` e
+`espreguicar`; `meta.magi.assento_dx` é do ponto `teclado` ao centro do tampo. Montada por
+`~/Documentos/condessa-pet/pixel-art/pcsentada/v5/folha5.py`; não passa pelo `condessa_temas.py`.
+
+- O `entrar` e o `sair` são o giro da `costas2` **já espelhado na folha**: a âncora traz `"espelho": true` e a
+  `acessorio_camada` vira a peça e as máscaras.
+- A âncora vem de fora (`pcsentada/v5/ancora5.py` e `retomada-2026-12-03/sentada/scripts/ancora6.py`); o
+  `condessa_ancora.py` a conserva.
+- Ela tem quase-pretos que nenhuma outra folha tem: `visual_recolor.IGUAIS` os liga aos tons oficiais.
+
+Conferência: `tests/hud/test_rotinas_pcsentada.py`.
+
+    ce1fc25f30a90d5864bf2fb3f7b49e7f7cc5b588c40c9b885f946b9bdba564c6  pcsentada/pcsentada-sheet.png
+    3637380870581a9db213a9180973fe2bd63e0cfa8916b13dc19aa931877d8e23  pcsentada/pcsentada-sheet.json
+
+## O onigiri novo (`comer2/`, V/46)
+
+`comer2/comer2-sheet.{png,json}` + `comer2-sheet-frente.png`: de frente, do idle 7 ao idle 7, 117 quadros (10,5 s), sem
+dissolve. Vem de `~/Documentos/condessa-pet/pixel-art/aseprite/comer2/`. A máscara da frente e o roteiro da cabeça
+(`meta.magi.roteiro`) vêm com a folha: a âncora e a `condessa-frente` não são medidas nela. Na ordem:
+
+    .venv/bin/python hud/tools/condessa_temas.py --so-comer2
+    .venv/bin/python hud/tools/condessa_ancora.py --so-tema comer2
+    .venv/bin/python hud/tools/condessa_frente.py
+
+Com a folha, a rotina `onigiri` usa a tag `comer2:comer-onigiri`; sem ela, a `comer:onigiri` de antes. O chá continua
+na `comer/`. Conferência: `tests/hud/test_comer2.py`.

@@ -46,6 +46,7 @@ VOLTA_ESPERA_S = (1.0, 3.0)  # parada em casa antes de voltar para a fogueira
 
 C, D = "costas2:costas", "costas2:digitando"
 S, DS, DD = "fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada"
+ONIGIRI = "comer2:comer-onigiri"  # o onigiri novo: de frente, do idle ao idle
 LOOPS_SONO = frozenset({"dormindo", DS, DD})
 
 # a folha ``pcsentada`` (M4). O contrato dela: as tags ``entrar`` (idle → em-pe), ``em-pe`` (loop, costas),
@@ -196,6 +197,8 @@ def petala(c: Contexto) -> list:
 
 
 def onigiri(c: Contexto) -> list:
+    if ONIGIRI in c.disponiveis:
+        return _com_ida(c, "onigiri", [("t", ONIGIRI, "idle"), ("ficar", (1.0, 3.0), [])])
     return _com_ida(c, "onigiri", _de_lado("comer:onigiri"))
 
 

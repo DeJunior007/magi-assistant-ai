@@ -482,7 +482,7 @@ BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["br
 #: parapeito à direita do braseiro; no pé da escada antes do quiosque (entre ele e a escada não cabem dois).
 #: Na casa 1315 (não 1330) e no terminal 1450: deitado ele vai 57 px à direita e precisa dos 8 px de folga
 PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
-    "casa": (1315, "baixo"), "terminal": (1450, "baixo"), "teclado": (1450, "baixo"),
+    "casa": (1315, "baixo"), "terminal": (1450, "baixo"), "teclado": (1430, "baixo"),
     "parapeito": (1290, "baixo"), "escada-pe": (1560, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
     "braseiro": (1000, "baixo")})  # (C3) do outro lado do fogo: à direita ficam ela e a gata
 
@@ -493,7 +493,7 @@ PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
 #: deitada e dormindo; o Pikachu nas quatro poses paradas)
 LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingProxyType({
     "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 82),
-            "teclado": (80, 70)},  # (M2) provisória, até as folhas das poses do PC: refazer com o ``--vagas``
+            "teclado": (92, 118)},  # medido na folha ``pcsentada`` (sentada, teclar e espreguicar)
     "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
     "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)
     # (W4) os pets do Witcher, folhas provisórias dos protótipos: o lobo andando (deitado: 30/60), o corvo
@@ -505,7 +505,7 @@ LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingPro
 #: (pousado perto do fogo) e sobe com ela, longe da gata; no parapeito (ela entre a gata e o braseiro) ele espera
 #: lá em cima. Nunca no palco junto com o Pikachu
 PETS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, str]]] = MappingProxyType({
-    "lobo": {"casa": (1270, "baixo"), "terminal": (1430, "baixo"), "teclado": (1430, "baixo"),
+    "lobo": {"casa": (1270, "baixo"), "terminal": (1430, "baixo"), "teclado": (1410, "baixo"),
              "parapeito": (1290, "baixo"), "escada-pe": (1530, "baixo"), "escada-topo": (1530, "baixo"),
              "varanda": (1530, "baixo"),
              "braseiro": (990, "baixo")},

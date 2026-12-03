@@ -32,7 +32,8 @@ Pedidos (tuplas):
 Pressa: ``tocar`` de qualquer tag fora de ``SEM_PRESSA`` e as saídas do sono e do andar vão com pressa
 (``sprites.Player.pedir(..., pressa=True)``): o loop corre até o quadro 7 pelo lado mais curto (≤ ~360
 ms no idle) e um gesto em curso é cortado só num quadro idêntico, pixel a pixel, ao idle (o fim das
-expressões). Um pedido com pressa descarta o que estava na fila e ainda não começou.
+expressões). Um pedido com pressa descarta o que estava na fila e ainda não começou. ``("apressar",)`` só faz
+correr a transição em curso, se a regra dela tem ``corre`` (o onigiri, quando a conversa começa).
 
 Desenho: **escala inteira, vizinho mais próximo, nos pixels do dispositivo.** O HUD pinta na base
 1920 escalada (2560×1440 → 4/3); o ator lê a escala do painter, faz ``resetTransform`` e desenha
@@ -59,7 +60,7 @@ deixa a troca seca.
 por 0,6 s a cada 40–120 s (parada durante a magia); ``vibrar(mono)`` dispara já.
 
 **Várias folhas** (2026-11-11): além da oficial, os temas de ``images/condessa/<tema>/`` (``TEMAS``:
-fogueira, costas2, terreno, comer, expr2; ``hud/tools/condessa_temas.py``) entram na mesma folha
+fogueira, costas2, terreno, comer, comer2, expr2; ``hud/tools/condessa_temas.py``) entram na mesma folha
 montada (``folhas.Montador``) com namespace ``tema:tag``; cada quadro tem canvas próprio e um **ponto
 de encaixe** (``ref``) que é colado na posição dela no palco, então trocar de folha não dá pulo (os
 repousos em comum com a oficial foram calibrados pixel a pixel). As regras de encadeamento dos temas
@@ -115,7 +116,7 @@ FOLHA_JSON = FOLHA_DIR / "condessa-sheet.json"
 BOCAS_JSON = FOLHA_DIR / "condessa-bocas.json"
 CABECA_JSON = FOLHA_DIR / "condessa-cabeca.json"
 ANCORA_JSON = FOLHA_DIR / "condessa-ancora.json"  # (K1/C1) a âncora dos acessórios por quadro
-TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada", "pcsentada")
+TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada", "pcsentada", "comer2")
 
 # coordenadas do mockup 1672×941 (docs/design/nova-ui/PIXEL.md): centro dos pés e linha do piso
 # (o pé do espaço dela, ``palco.B_ATOR``) e a altura dela no mockup (cabeça 363 → pés 553)
@@ -134,7 +135,8 @@ PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terr
 #: as rotinas que só entram por um dissolve (parapeito, pétala, onigiri, chá: as poses de entrada do
 #: terreno e do comer não têm quadro em comum com a folha oficial, e a escala da arte difere um pouco)
 #: ficam de fora do sorteio no palco antigo (``MAGI_CONDESSA_PONTES=1`` liga); no santuário estão ligadas
-#: (Pedro, 2026-12-02, depois de ver os GIFs; a animação de comer ainda vai ser refeita)
+#: (Pedro, 2026-12-02, depois de ver os GIFs). O onigiri da folha ``comer2`` começa e acaba no idle, sem
+#: dissolve, mas segue a mesma regra: a tela "pixel" não muda
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
 
@@ -318,16 +320,19 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
         R("terreno:sair", {"terreno:parapeito": "idle-virada"}, 0, 7)
         R("terreno:pegar-petala", {"idle-virada": "idle-virada"}, 7, 7)
     if tem("comer:comer-onigiri") and vir7 is not None:
-        on = T("comer:comer-onigiri")
-        m.add_tag("comer:onigiri", ponte(vir7, on[0], PONTE_PASSOS, PONTE_MS) + on
-                  + ponte(on[-1], vir7, PONTE_PASSOS, PONTE_MS))
-        R("comer:onigiri", {"idle-virada": "idle-virada"}, 7, 7)
+        if not tem(rv.ONIGIRI):  # com o onigiri novo, o antigo nunca toca: as pontes dele só ocupariam memória
+            on = T("comer:comer-onigiri")
+            m.add_tag("comer:onigiri", ponte(vir7, on[0], PONTE_PASSOS, PONTE_MS) + on
+                      + ponte(on[-1], vir7, PONTE_PASSOS, PONTE_MS))
+            R("comer:onigiri", {"idle-virada": "idle-virada"}, 7, 7)
         if tem("fogueira:sentada"):
             sent = T("fogueira:sentada")[0]
             cs, tc = T("comer:cha-segurar"), T("comer:tomar-cha")
             m.add_tag("comer:cha", ponte(sent, cs[0], PONTE_PASSOS, PONTE_MS) + cs + tc + cs
                       + ponte(cs[-1], sent, PONTE_PASSOS, PONTE_MS))
             R("comer:cha", {"fogueira:sentada": "fogueira:sentada"})
+    if tem(rv.ONIGIRI):  # o onigiri novo, de frente; com pressa, corre para o lado mais curto
+        regras[rv.ONIGIRI] = Regra(de={"idle": "idle"}, quadro_entrada=7, quadro_saida=7, corre=CORRE_ACAO_MS)
     for nome in [n for n in m.tags if n.startswith("expr2:")]:
         R(nome, {"idle": "idle"}, 7, 7)
     return regras, loops, pesos
@@ -569,6 +574,8 @@ class CondessaAtor:
             out.add("pc")
         if "terreno:chegar" in t:
             out |= {"parapeito", "petala"}
+        if rv.ONIGIRI in t:
+            out |= {"onigiri", rv.ONIGIRI}
         if "comer:onigiri" in t:
             out.add("onigiri")
         if "comer:cha" in t:
@@ -676,6 +683,8 @@ class CondessaAtor:
                     self.ir(str(ped[1]))
                 elif tipo == "interromper":
                     self.interromper()
+                elif tipo == "apressar":
+                    self.player.apressar()
                 else:
                     log.debug("pedido desconhecido: %r", ped)
             except (IndexError, TypeError, ValueError):

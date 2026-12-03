@@ -15,6 +15,7 @@ from PySide6.QtGui import QImage, QPainter
 from wired import condessa_ator as ca
 from wired import condessa_pontos as cp
 from wired import main_screen as ms
+from wired import rotinas_vida as rv
 from wired.diretor import Diretor
 from wired.main_screen import MainScreen, Snapshot
 
@@ -217,7 +218,8 @@ def test_rotina_inteira_sem_salto_e_volta_para_casa(rotina, hm):
     esperado = {"noite": {"fogueira:sentar", "fogueira:levantar", "andar~", "andar"},
                 "pc": {"costas2:virar-costas", "costas2:digitando", "costas2:desvirar-costas"},
                 "parapeito": {"terreno:chegar", "terreno:parapeito", "terreno:sair"},
-                "petala": {"terreno:pegar-petala"}, "onigiri": {"comer:onigiri"},
+                "petala": {"terreno:pegar-petala"},
+                "onigiri": {rv.ONIGIRI if rv.ONIGIRI in c.a.folha.tags else "comer:onigiri"},
                 "cha": {"comer:cha", "fogueira:sentar"}}[rotina]
     assert esperado <= v.vistas, esperado - v.vistas
 
@@ -507,7 +509,8 @@ def test_rotinas_com_dissolve_so_com_a_chave(monkeypatch):
     assert {"andar", "fogueira", "pc", "expr2"} <= r and not r & ca.ROTINAS_COM_DISSOLVE
     monkeypatch.setattr(ca, "PONTES_DISSOLVE", True)
     assert ca.ROTINAS_COM_DISSOLVE <= a.rotinas_disponiveis()
-    assert {"terreno:chegar", "terreno:pegar-petala", "comer:onigiri", "comer:cha"} <= set(a.player.regras)
+    onigiri = rv.ONIGIRI if rv.ONIGIRI in a.folha.tags else "comer:onigiri"
+    assert {"terreno:chegar", "terreno:pegar-petala", onigiri, "comer:cha"} <= set(a.player.regras)
 
 
 # ------------------------------------------------------------------ itens na grade e na paleta do cenário

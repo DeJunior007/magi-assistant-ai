@@ -257,9 +257,11 @@ class Ancoras:
                     ancs.append(None)
                     continue
                 esc = a.get("escala") or _escala_molde(moldes, a.get("molde"), a["vista"])
+                esp = bool(a.get("espelho"))      # a folha já traz o quadro virado (o giro da ``pcsentada``)
+                ms = {c: m[i] for c, m in masc.items()}
                 ancs.append(Ancora(a["vista"], tuple(a["cabeca"]), tuple(a["pescoco"]), a.get("tag", ""),
-                                   float(esc), False, int(a.get("inclina") or 0), sono=sonos[i],
-                                   **{c: m[i] for c, m in masc.items()}))
+                                   float(esc), esp, int(a.get("inclina") or 0), sono=sonos[i],
+                                   **(self._virar(ms, fr["w"]) if esp else ms)))
             self._trechos(ancs)
             for chave, an in zip(chaves, ancs, strict=True):
                 self._por_recorte.setdefault(chave, an)
@@ -322,9 +324,12 @@ class Ancoras:
         if an is None or not q.espelho:
             return an
         return replace(an, cabeca=(q.w - an.cabeca[0], an.cabeca[1]), pescoco=(q.w - an.pescoco[0], an.pescoco[1]),
-                       espelho=True, inclina=-an.inclina,
-                       **{c: (m[0], q.w - m[1] - self.frente.recortes[m[0]][2], m[2])
-                          for c in CANAIS if (m := getattr(an, c))})
+                       espelho=not an.espelho, inclina=-an.inclina,
+                       **self._virar({c: getattr(an, c) for c in CANAIS}, q.w))
+
+    def _virar(self, ms: dict, w: int) -> dict:
+        """As máscaras ``{campo: (máscara, x, y)}`` no quadro espelhado de largura ``w``."""
+        return {c: (m[0], w - m[1] - self.frente.recortes[m[0]][2], m[2]) for c, m in ms.items() if m}
 
     def do_indice(self, i: int) -> Ancora | None:
         if i not in self._cache:

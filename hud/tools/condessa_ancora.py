@@ -4,13 +4,14 @@ Uso::
 
     .venv/bin/python hud/tools/condessa_ancora.py            # grava hud/images/condessa/condessa-ancora.json
     .venv/bin/python hud/tools/condessa_ancora.py --so-chave # só os quadros-chave, sobre o json gravado (segundos)
+    .venv/bin/python hud/tools/condessa_ancora.py --so-tema comer2   # mede só esse tema, sobre o json gravado
     .venv/bin/python hud/tools/condessa_ancora.py --previa   # + folha de contato em scratch/condessa-acessorios/k1/
 
 Para cada quadro da folha oficial (``condessa-sheet.json``) e dos temas (``comer``, ``costas2``,
-``escada``, ``expr2``, ``fogueira``, ``terreno``) grava ``vista``, ``cabeca`` (alto da cabeça, de onde a
-franja nasce), ``pescoco`` (meio da base do pescoço), ``inclina`` (passos de 15°, só ``deitada``) e
-``frente_da_cabeca`` — ou ``null`` quando a cabeça não está lá para um acessório (transição, rosto
-escondido, pose torta).
+``escada``, ``expr2``, ``fogueira``, ``terreno``, ``comer2``; as que existirem) grava ``vista``, ``cabeca``
+(alto da cabeça, de onde a franja nasce), ``pescoco`` (meio da base do pescoço), ``inclina`` (passos de 15°,
+só ``deitada``) e ``frente_da_cabeca`` — ou ``null`` quando a cabeça não está lá para um acessório
+(transição, rosto escondido, pose torta).
 
 Como mede (plano B do design §4.1, os scripts de composição ficam fora do repo e são um por tema):
 
@@ -24,7 +25,8 @@ Como mede (plano B do design §4.1, os scripts de composição ficam fora do rep
 - **Roteiro onde existe:** na folha oficial, os quadros que a ``condessa-cabeca.json`` (o export da boca
   pelo ``bocas_camada.py``, que sabe a cabeça e o ``dy`` de cada quadro pelo roteiro) marca como
   ``frente``/``virada`` usam o ponto do molde + ``dy`` (``fonte: "roteiro"``); a medida nesses quadros dá o
-  erro do método, impresso no fim e gravado em ``meta.erro_px``.
+  erro do método, impresso no fim e gravado em ``meta.erro_px``. O tema que traz ``meta.magi.roteiro``
+  (comer2) é igual, e o pescoço dele segue o ``dy_tronco``: a cabeça inclina para morder e o tronco não.
 - Resíduo acima do limite → ``null`` (``motivo``). A ``vista`` vem do molde, ajustada pela tag (cabeça
   virada numa pose sentada é ``sentada``).
 - **Completar os null (RQ1, 2026-12-01):** sem isso o acessório some no topo da escada, no deitar e no
@@ -68,7 +70,9 @@ TEMAS = {
     "expr2": "expr2/expr2-sheet.json",
     "fogueira": "fogueira/fogueira-sheet.json",
     "terreno": "terreno/terreno-sheet.json",
+    "comer2": "comer2/comer2-sheet.json",
 }
+TEMAS = {n: r for n, r in TEMAS.items() if (PASTA / r).exists()}
 VISTAS = ("frente", "virada", "costas", "sentada", "deitada")
 LIMITE = 0.060          # resíduo médio por pixel do molde (RGBA 0..1, ao quadrado) acima do qual vira null
 
@@ -595,7 +599,8 @@ def ancoras_da_folha(nome: str, rel: str, folhas: dict, moldes, roteiro: list | 
             dy = rot.get("dy") or 0
             certo = [mo.cabeca[0], mo.cabeca[1] + dy]
             erros.append(max(abs(a["cabeca"][0] - certo[0]), abs(a["cabeca"][1] - certo[1])))
-            a.update(vista=rot["cabeca"], cabeca=certo, pescoco=[mo.pescoco[0], mo.pescoco[1] + dy],
+            pes = [mo.pescoco[0], mo.pescoco[1] + rot.get("dy_tronco", dy)]
+            a.update(vista=rot["cabeca"], cabeca=certo, pescoco=pes,
                      inclina=0, frente_da_cabeca=True, molde=mo.nome, fonte="roteiro")
         elif nome == "escada" and tags[i] in ESCADA_COSTAS and a["residuo"] > 0.002:
             a = _estimar_costas(q, tags[i], a["residuo"])
@@ -636,13 +641,9 @@ def gerar() -> dict:
     principal, erros = ancoras_da_folha("main", "condessa-sheet.json", folhas, moldes, roteiro)
     escalados = moldes_escalados(moldes)
     print("completados main:", completar(folhas["main"][0], folhas["main"][1], principal, escalados, False))
-    temas = {}
-    for nome, rel in TEMAS.items():
-        qs, _ = ancoras_da_folha(nome, rel, folhas, moldes, None)
-        print(f"completados {nome}:", completar(folhas[nome][0], folhas[nome][1], qs, escalados, True),
-              "null restantes:", sum(1 for a in qs if not a.get("vista")),
-              "quadros-chave:", quadros_chave(nome, folhas[nome][1], qs))
-        temas[nome] = {"folha": rel, "total": len(qs), "quadros": [_limpo(a) for a in qs]}
+    temas = {nome: _tema(nome, folhas, moldes, escalados) for nome in TEMAS}
+    if SAIDA.exists():   # as folhas que trazem a própria âncora (``pcsentada``, medida com a arte dela) ficam como estão
+        temas |= {n: v for n, v in json.loads(SAIDA.read_text())["temas"].items() if n not in TEMAS}
     erros = np.array(erros)
     meta = {"erro_px": {"quadros": int(len(erros)), "medio": round(float(erros.mean()), 3),
                         "max": int(erros.max()), "acima_de_1": int((erros > 1).sum())},
@@ -659,6 +660,16 @@ def gerar() -> dict:
                           "'rastreada' = cabeça do quadro vizinho, girada (inclina acumula); 'chave' = medida à mão. "
                           "Gerado por hud/tools/condessa_ancora.py.",
             "quadros": [_limpo(a) for a in principal], "temas": temas, "meta": meta}
+
+
+def _tema(nome: str, folhas: dict, moldes, escalados) -> dict:
+    roteiro = folhas[nome][2]["meta"].get("magi", {}).get("roteiro")
+    qs, erros = ancoras_da_folha(nome, TEMAS[nome], folhas, moldes, roteiro)
+    print(f"completados {nome}:", completar(folhas[nome][0], folhas[nome][1], qs, escalados, True),
+          "null restantes:", sum(1 for a in qs if not a.get("vista")),
+          "quadros-chave:", quadros_chave(nome, folhas[nome][1], qs),
+          *(("erro contra o roteiro:", max(erros), "px") if erros else ()))
+    return {"folha": TEMAS[nome], "total": len(qs), "quadros": [_limpo(a) for a in qs]}
 
 
 def _limpo(a: dict) -> dict:
@@ -739,8 +750,15 @@ def main() -> None:
     ap.add_argument("--previa", action="store_true")
     ap.add_argument("--so-previa", action="store_true", help="não regera; usa o json gravado")
     ap.add_argument("--so-chave", action="store_true", help="não mede: reaplica QUADROS_CHAVE sobre o json gravado")
+    ap.add_argument("--so-tema", choices=list(TEMAS), help="mede só este tema, sobre o json gravado")
     args = ap.parse_args()
-    if args.so_chave:
+    if args.so_tema:
+        dados = json.loads(SAIDA.read_text())
+        folhas = {"main": ler_folha("condessa-sheet.json"), **{n: ler_folha(r) for n, r in TEMAS.items()}}
+        moldes = preparar_moldes(folhas)
+        dados["temas"][args.so_tema] = _tema(args.so_tema, folhas, moldes, moldes_escalados(moldes))
+        gravar(dados)
+    elif args.so_chave:
         dados = json.loads(SAIDA.read_text())
         for nome, t in dados["temas"].items():
             print(nome, quadros_chave(nome, [a["tag"] for a in t["quadros"]], t["quadros"]))
@@ -763,8 +781,10 @@ def main() -> None:
             "fogueira": [0, 14, 30, 49, 95, 100, 145, 170],
             "escada": [0, 8, 15, 20, 30, 45, 52],
             "terreno": [0, 4, 10, 18, 25, 45],
+            "comer2": [0, 7, 19, 33, 42, 62, 75, 86, 100],
         }
-        for nome, idx in tiras.items():
+        for nome in ({"main", *TEMAS} & set(tiras)):
+            idx = tiras[nome]
             print(previa(dados, {nome: idx}, PREVIA / f"contato-{nome}.png"))
 
 

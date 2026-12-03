@@ -4,6 +4,7 @@
 Uso::
 
     .venv/bin/python hud/tools/condessa_temas.py [--origem ~/Documentos/condessa-pet/pixel-art/aseprite]
+    .venv/bin/python hud/tools/condessa_temas.py --so-comer2   # só o comer novo; as outras folhas não mudam
 
 Lê cada tema exportado do Aseprite (formatos diferentes: json-array do Aseprite na fogueira; ``quadro``/
 ``tags``/``quadros`` com tira horizontal nos outros; folha em grade na gata) e grava, para cada um, um
@@ -21,6 +22,9 @@ oficial; ``sprites.Folha.carregar`` lê direto), com:
 
   - fogueira: ``sentar[0]`` é o idle-virada 7 da oficial (só muda o RGB de pixels transparentes);
   - costas2: ``virar-costas[0]`` é a ``piscada[0]`` oficial; expr2: o fim de cada tag é o idle 6;
+  - comer2 (o onigiri novo): começa e acaba no idle 7. Traz ainda a máscara do que passa na frente do peito
+    (``comer2-sheet-frente.png``, lida pela ``condessa_frente``) e o roteiro da cabeça (``meta.magi.roteiro``,
+    lido pela ``condessa_ancora``);
   - terreno e comer não têm quadro em comum com a oficial (as poses de entrada são outras: o diretor
     passa por um dissolve pontilhado, ver ``condessa_ator``): o encaixe alinha a cabeça (centro dos
     pixels opacos nas 40 linhas de cima) com a do idle-virada 7 (ou, no chá, com a da ``sentada`` da
@@ -145,15 +149,17 @@ def _ref_pela_cabeca(q: np.ndarray, base: np.ndarray, ref_base: tuple[int, int])
 
 
 def _gravar(tema: str, quadros: list[np.ndarray], durs: list[int], refs: list[tuple[int, int]],
-            tags: dict[str, tuple[int, int]], extra: dict) -> Path:
+            tags: dict[str, tuple[int, int]], extra: dict, frentes: list[np.ndarray] | None = None) -> Path:
+    """``frentes``: a máscara da frente de cada quadro (``<tema>-sheet-frente.png``, os mesmos recortes)."""
     pasta = DESTINO / tema
     pasta.mkdir(parents=True, exist_ok=True)
     w = max(q.shape[1] for q in quadros)
     h = max(q.shape[0] for q in quadros)
     unicos: dict[bytes, int] = {}
     idx = []
-    for q in quadros:
+    for i, q in enumerate(quadros):
         k = _limpo(q).tobytes() + bytes(str(q.shape), "ascii")
+        k += b"" if frentes is None else frentes[i].tobytes()
         if k not in unicos:
             unicos[k] = len(unicos)
         idx.append(unicos[k])
@@ -170,6 +176,12 @@ def _gravar(tema: str, quadros: list[np.ndarray], durs: list[int], refs: list[tu
         pos[u] = (x, y)
     png = pasta / f"{tema}-sheet.png"
     Image.fromarray(folha).save(png, optimize=True)
+    if frentes is not None:
+        m = np.zeros_like(folha)
+        for f, u in zip(frentes, idx, strict=True):
+            x, y = pos[u]
+            m[y:y + f.shape[0], x:x + f.shape[1]] = f
+        Image.fromarray(m).save(png.with_name(f"{png.stem}-frente.png"), optimize=True)
     frames = []
     for q, u, d, r in zip(quadros, idx, durs, refs, strict=True):
         x, y = pos[u]
@@ -285,6 +297,9 @@ def bordado(tema: str, qs: list[np.ndarray], tags: dict[str, tuple[int, int]]) -
 # inclusive, no canvas do tema. A ordem e a lista estão em ``CORES``; quem aplica é ``cores``.
 
 OITO = np.ones((3, 3), bool)
+FIAPO_PX = 36
+RECUO = {74: (60, 107, 72, 119), 76: (60, 107, 72, 119)}   # quadro do comer2: a caixa (x0, y0, x1, y1) do vão
+RECUO_TRACO = (0x14, 0x0E, 0x1B)
 BOTA_HEX = "3c2627"
 SAIA_TECIDO = ("d3c4bd", "cac2ba", "c6b6ab", "968985", "747174", "ab9488", "806164", "65575f",
                "ac946f", "b8a575", "a98968")
@@ -718,6 +733,46 @@ def comer(org: Path, of, oft, fog: dict) -> dict:
     return {"ref_onigiri": ref_oni, "ref_cha": ref_cha}
 
 
+def _sem_fiapo(m: np.ndarray) -> np.ndarray:
+    """A máscara exportada sem os pedacinhos brancos soltos (a ponta da manga entre duas mechas)."""
+    from scipy import ndimage as nd
+    lab, _ = nd.label((m[..., 3] > 0) & (m[..., 2] > 0), OITO)
+    tam = np.bincount(lab.ravel())
+    m[(lab > 0) & (tam[lab] < FIAPO_PX)] = 0
+    return m
+
+
+def _recuo(q: np.ndarray, m: np.ndarray, caixa: tuple[int, int, int, int]) -> np.ndarray:
+    """A máscara sem o traço de 1 px da borda das mãos que dá para o vão entre elas: o pedaço do cachecol ali
+    fica do tamanho que tem nos quadros vizinhos e não pisca (o acessório repinta a borda de escuro)."""
+    x0, y0, x1, y1 = caixa
+    fora = np.pad(m[..., 3] == 0, 1)
+    vizinho = fora[:-2, 1:-1] | fora[2:, 1:-1] | fora[1:-1, :-2] | fora[1:-1, 2:]
+    tira = vizinho & (q[..., :3] == RECUO_TRACO).all(-1)
+    m = m.copy()
+    m[y0:y1, x0:x1][tira[y0:y1, x0:x1]] = 0
+    return m
+
+
+def comer2(org: Path, of, oft) -> dict:
+    d, qs, tags = _simples(org, "comer2", "comer2-sheet.json", "comer2-sheet.png")
+    frentes = _tira(org / "comer2" / "comer2-sheet-frente.png", d["quadro"][0], len(qs))
+    frentes = [_sem_fiapo(m) for m in frentes]
+    frentes = [_recuo(qs[i], m, RECUO[i]) if i in RECUO else m for i, m in enumerate(frentes)]
+    idle7 = of[oft["idle"][0] + 7]
+    dx, dy = _desloc_identico(idle7, qs[0])
+    if _desloc_identico(idle7, qs[-1]) != (dx, dy):
+        raise ValueError("comer2: o 1º e o último quadro não caem no mesmo lugar")
+    ref = (REF_OFICIAL[0] + dx, REF_OFICIAL[1] + dy)
+    nomes = ("comer2-sheet.json", "comer2-sheet.png", "comer2-sheet-frente.png")
+    extra = {"origem": "comer2/comer2-sheet.{png,json} + comer2-sheet-frente.png",
+             "repousos": {"idle7": "entra no lugar do idle 7 e devolve ao idle 7 (o 1º e o último quadro)"},
+             "roteiro": [{k: q[k] for k in ("cabeca", "dy", "dy_tronco")} for q in d["quadros"]],
+             "sha256": {n: _sha(org / "comer2" / n) for n in nomes}}
+    _gravar("comer2", qs, [q["ms"] for q in d["quadros"]], [ref] * len(qs), tags, extra, frentes)
+    return {"ref": ref}
+
+
 def gato(org: Path) -> dict:
     d = json.loads((org / "gato" / "gato.json").read_text(encoding="utf-8"))
     im = _rgba(org / "gato" / d["imagem"])
@@ -829,8 +884,12 @@ def _costas2_gravado() -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--origem", type=Path, default=ORIGEM)
+    ap.add_argument("--so-comer2", action="store_true", help="só o comer novo; as outras folhas não mudam")
     a = ap.parse_args()
     of, oft = _oficial()
+    if a.so_comer2:
+        print(f"comer2    {comer2(a.origem, of, oft)}")
+        return
     out = {"fogueira": fogueira(a.origem, of, oft)}
     out["costas2"] = costas2(a.origem, of, oft)
     out["expr2"] = expr2(a.origem, of, oft)
@@ -838,6 +897,7 @@ def main() -> None:
     out["comer"] = comer(a.origem, of, oft, out["fogueira"])
     out["gato"] = gato(a.origem)
     out["escada"] = escada(a.origem, of, oft, _costas2_gravado())
+    out["comer2"] = comer2(a.origem, of, oft)
     for k, v in out.items():
         print(f"{k:9s} {v}")
 

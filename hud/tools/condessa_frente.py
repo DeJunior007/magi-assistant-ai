@@ -24,7 +24,8 @@ Como mede (só a forma, nunca a cor de um visual: a folha lida é sempre a ofici
   fecho convexo dela sem a pele/cabelo que a mordida mostra, e o contorno).
 - **Folha com máscara própria** (``<folha>-frente.png`` ao lado do png da folha, mesmo tamanho e recortes, opaco = na
   frente do peito): quem monta a folha por camadas (o comer novo) exporta a camada dos braços e nada é medido; as
-  poses e o onigiri daqui não valem para ela.
+  poses e o onigiri daqui não valem para ela. O opaco amarelo (azul 0: o brilho do "tcham", os grãos que voam)
+  vai para os ``simbolos``: na frente de todas as peças, sem o contorno do braço.
 - **Quadros-chave** (``QUADROS_CHAVE``): onde o casamento erraria, a pose e a translação vão escritas, com o
   motivo.
 
@@ -32,7 +33,8 @@ Não entram: o braço erguido ao lado (``acenar``, ``pulinho``, ``piscadinha``) 
 (``petala``), que saem de baixo da capa e não cruzam o peito; a peça continua na frente.
 
 Saída (compacta): o png em tons de cinza é um atlas das máscaras distintas (255 = na frente), o json diz o
-recorte de cada uma e, por folha, uma entrada por quadro: ``null`` ou ``[máscara, x, y]`` (px do quadro).
+recorte de cada uma e, por folha, uma entrada por quadro: ``null`` ou ``[máscara, x, y]`` (px do quadro; do quadro
+desvirado quando a âncora diz ``espelho``: o giro da ``pcsentada``).
 Depois de mexer nas folhas (cores inclusive) rode de novo; o teste compara."""
 
 from __future__ import annotations
@@ -205,8 +207,9 @@ def ler_folha(rel: str) -> list[np.ndarray]:
     return [im[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]] for r in (f["frame"] for f in fr)]
 
 
-def mascara_da_folha(rel: str) -> list[np.ndarray] | None:
-    """A máscara de cada quadro exportada com a folha (``<folha>-frente.png``), ou ``None`` se ela não tem."""
+def mascara_da_folha(rel: str) -> list[tuple[np.ndarray, np.ndarray]] | None:
+    """(o que passa na frente do peito, os símbolos) de cada quadro, exportados com a folha
+    (``<folha>-frente.png``), ou ``None`` se ela não tem."""
     j = PASTA / rel
     d = json.loads(j.read_text(encoding="utf-8"))
     folha = j.parent / d["meta"]["image"]
@@ -216,10 +219,13 @@ def mascara_da_folha(rel: str) -> list[np.ndarray] | None:
     im = Image.open(png).convert("RGBA")
     if im.size != Image.open(folha).size:
         raise ValueError(f"{png.name} com {im.size}, diferente da folha")
-    a = np.asarray(im)[..., 3] > 0
+    px = np.asarray(im)
+    opaco, amarelo = px[..., 3] > 0, (px[..., 3] > 0) & (px[..., 2] == 0)
     fr = d["frames"]
     fr = list(fr.values()) if isinstance(fr, dict) else fr
-    return [a[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]] for r in (f["frame"] for f in fr)]
+    cortes = [(slice(r["y"], r["y"] + r["h"]), slice(r["x"], r["x"] + r["w"]))
+              for r in (f["frame"] for f in fr)]
+    return [(opaco[c] & ~amarelo[c], amarelo[c]) for c in cortes]
 
 
 def folhas() -> dict[str, tuple[str, list[np.ndarray], list[str]]]:
@@ -368,6 +374,13 @@ def rosto_deitado(q: np.ndarray) -> np.ndarray:
     return nd.binary_fill_holes(m) | (nd.binary_dilation(m) & (v.max(-1) < 90) & (q[..., 3] > 0))
 
 
+def desvirar(a: dict, w: int) -> dict:
+    """A âncora de um quadro que a folha traz espelhado, no quadro desvirado (as máscaras são medidas e gravadas
+    nele; quem vira é a ``acessorio_camada``, como nos espelhos que o HUD monta)."""
+    return {**a, "cabeca": [w - a["cabeca"][0], a["cabeca"][1]], "pescoco": [w - a["pescoco"][0], a["pescoco"][1]],
+            "inclina": -a["inclina"]}
+
+
 def _da_pose(q, f: str, tag: str, i: int, moldes: dict, chaves: dict) -> tuple[float, int, int, str | None]:
     fixo = chaves.get((f, i))
     if fixo is not None:
@@ -396,8 +409,12 @@ def mascaras(fs: dict | None = None, relato: list | None = None) -> dict[str, di
         visto: dict[tuple, list] = {}
         for i, (q, tag) in enumerate(zip(quadros, tags, strict=True)):
             a = anc[f][i]
+            if a and a.get("espelho"):
+                q, a = q[:, ::-1], desvirar(a, q.shape[1])
+                if propria is not None:
+                    propria[i] = tuple(m[:, ::-1] for m in propria[i])
             chave = (tag, q.tobytes(), json.dumps(a and a["pescoco"]), (f, i) if (f, i) in QUADROS_CHAVE else 0,
-                     propria and propria[i].tobytes())
+                     propria and (propria[i][0].tobytes(), propria[i][1].tobytes()))
             r = visto.get(chave)
             if r is None:                 # quadro idêntico: as mesmas máscaras
                 corpo = q[..., 3] > 0
@@ -413,12 +430,12 @@ def mascaras(fs: dict | None = None, relato: list | None = None) -> dict[str, di
                     if relato is not None and pose is not None:
                         relato.append((f, i, tag, pose, round(nota, 2), dx, dy, int(m.sum())))
                 if propria is not None:
-                    r[0] = propria[i] & corpo
+                    r[0] = propria[i][0] & corpo
                 elif f == "comer" and tag in ONIGIRI:
                     r[0] |= onigiri(q)
                 if f == "fogueira" and a and a["vista"] == "deitada":
                     r[0] |= rosto_deitado(q)
-                r.append(simbolos(q))
+                r.append(simbolos(q) if propria is None else propria[i][1] & corpo)
                 r.append(ofuda(q, a, papel) if a and a["vista"] != "costas" else np.zeros(corpo.shape, bool))
                 r = visto[chave] = [m if m.any() else None for m in r]
             for c, m in zip(CANAIS, r, strict=True):

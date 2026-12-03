@@ -1,9 +1,9 @@
 """Várias folhas de sprite numa só (``sprites.Folha``): um ``sprites.Player`` toca tags de temas diferentes.
 
 A Condessa tem a folha oficial (``condessa-sheet``) e os temas da onda 2 em ``images/condessa/<tema>/``
-(fogueira, costas2, terreno, comer, expr2; formato em ``hud/tools/condessa_temas.py``); a gata Ayanami tem
-a dela. Cada tema tem **canvas próprio** e um **ponto de encaixe** por quadro (``ref``: o ponto que vai na
-posição dela no palco, x do corpo e linha do chão). O ``Montador`` junta tudo numa folha só:
+(fogueira, costas2, terreno, comer, comer2, expr2; formato em ``hud/tools/condessa_temas.py``); a gata
+Ayanami tem a dela. Cada tema tem **canvas próprio** e um **ponto de encaixe** por quadro (``ref``: o
+ponto que vai na posição dela no palco, x do corpo e linha do chão). O ``Montador`` junta tudo numa folha só:
 
 - as tags de um tema entram com namespace (``fogueira:sentar``): há nomes repetidos entre as folhas
   (``acordar`` na oficial e na fogueira);

@@ -26,6 +26,7 @@ LOOPS = {
     "comer": ["comer-mastigar", "cha-segurar"],
     "fogueira": ["sentada", "cochilar", "dormindo-sentada", "dormindo-deitada"],
     "terreno": ["parapeito"],
+    "pcsentada": ["em-pe", "sentada", "teclar"],
 }
 # vistas aceitas por tag (tags fora daqui, na folha oficial e nas expressões: frente ou virada)
 VISTA_DA_TAG = {
@@ -35,6 +36,10 @@ VISTA_DA_TAG = {
     "cha-segurar": {"sentada"}, "dormindo-deitada": {"deitada"},
     "idle": {"frente"}, "idle-virada": {"virada"}, "dormindo": {"frente"},
 }
+# a Condessa sentada no PC está de costas (a ``sentada`` de cima é a da fogueira, de frente); só o giro de entrar e
+# de sair, que é o da ``costas2``, passa pela frente e pela virada
+VISTA_DO_TEMA = {"pcsentada": {t: {"costas"} for t in ("em-pe", "sentar", "sentada", "levantar", "teclar",
+                                                       "espreguicar")}}
 
 
 @pytest.fixture(scope="module")
@@ -57,7 +62,8 @@ def _todas(ancora):
 
 
 def test_todo_quadro_tem_ancora_ou_null_justificado(ancora):
-    assert set(ancora["temas"]) == {"comer", "costas2", "escada", "expr2", "fogueira", "terreno"}
+    temas = {"comer", "costas2", "escada", "expr2", "fogueira", "terreno"}
+    assert set(ancora["temas"]) == temas | {t for t in ("comer2", "pcsentada") if (PASTA / t).exists()}
     for nome, rel, qs in _todas(ancora):
         quadros, tags = _folha(rel)
         assert len(qs) == len(quadros), nome
@@ -129,7 +135,7 @@ def test_vista_coerente_com_a_tag(ancora):
         for a in qs:
             if a["vista"] is None:
                 continue
-            aceitas = VISTA_DA_TAG.get(a["tag"])
+            aceitas = VISTA_DO_TEMA.get(nome, VISTA_DA_TAG).get(a["tag"])
             if aceitas is None:
                 aceitas = {"frente", "virada"} if nome in ("main", "expr2", "terreno") else VISTAS
             assert a["vista"] in aceitas, (nome, a)
@@ -159,6 +165,7 @@ PRESILHA_MAX = 6.0
 # quadros em que o detector não as acha, com o meio delas lido a olho no quadro ampliado 5× (o limite vale igual)
 PRESILHA_A_OLHO = {
     **{("costas2", i): (79.5, 67.0) for i in (6, 49)},                       # giro para as costas: o cinza é pouco
+    **{("pcsentada", i): (157 - 79.5, 67.0) for i in (7, 58)},               # os mesmos dois, espelhados (158 px)
     **{("escada", i): (112.5, 113.0) for i in (17, 18, 19, 36, 37, 38)},     # topo da escada: só uma, meio apagada
     **{("expr2", i): (92.5, 59.7) for i in (4, 5, 6)},                       # surpresa: a gota de suor ao lado
 }
@@ -188,7 +195,8 @@ def _presilhas(q: np.ndarray):
 
 def _presilha_esperada(a: dict) -> tuple[float, float]:
     x, y = (v * (a.get("escala") or 1.0) for v in PRESILHA_DO_MOLDE[a["molde"]])
-    t = np.radians(a["inclina"] - INCLINA_DO_MOLDE.get(a["molde"], 0))
+    s = -1 if a.get("espelho") else 1        # o quadro espelhado na própria folha (o giro da ``pcsentada``)
+    x, t = s * x, np.radians(a["inclina"] - s * INCLINA_DO_MOLDE.get(a["molde"], 0))
     return a["cabeca"][0] + x * np.cos(t) - y * np.sin(t), a["cabeca"][1] + x * np.sin(t) + y * np.cos(t)
 
 

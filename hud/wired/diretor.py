@@ -367,6 +367,8 @@ class Diretor:
                     # no meio de uma ida: o ator termina o lance (a escada não para no meio) e para no
                     # piso em que chegou; a fala e a expressão esperam o ``ocupado`` (D9)
                     pre.append(("interromper",))
+                if ocupado and self._rotina_nome == "onigiri":
+                    pre.append(("apressar",))  # o ``comer2`` corre até o idle em vez de acabar no tempo dele
                 self._cancelar_rotina(agora)
             if self.loop not in LOOPS_FRENTE and self.loop != "dormindo":
                 if oc and self.loop not in rv.LOOPS_PC:  # (R6) no PC o ator desfaz o gesto já, com pressa

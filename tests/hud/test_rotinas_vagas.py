@@ -106,12 +106,12 @@ def _qhd(x: float) -> float:
 
 def test_teclado_com_as_vagas_do_design():
     assert SANT.validar() == []
-    assert SANT.pontos["teclado"] == (sp.base(1596), "baixo")
+    assert SANT.pontos["teclado"] == (sp.base(1587), "baixo")
     assert SANT.gata_pontos["teclado"] == (sp.base(1791), "baixo")
-    assert SANT.pikachu_pontos["teclado"] == (sp.base(1450), "baixo")
-    assert SANT.pontos_do_pet("lobo")["teclado"] == (sp.base(1430), "baixo")
+    assert SANT.pikachu_pontos["teclado"] == (sp.base(1430), "baixo")
+    assert SANT.pontos_do_pet("lobo")["teclado"] == (sp.base(1410), "baixo")
     assert SANT.pontos_do_pet("corvo")["teclado"] == (sp.base(1050), "baixo")
-    assert SANT.larguras["ela"]["teclado"] == (sp.base(80), sp.base(70))
+    assert SANT.larguras["ela"]["teclado"] == (sp.base(92), sp.base(118))
     # o terminal continua em uso (R14) e nenhum ponto do mesmo piso se confunde com outro (``ator.lugar``)
     assert SANT.pontos["terminal"] == (sp.base(1690), "baixo") and SANT.rotinas["pc"] == "terminal"
     for (_, (x1, p1)), (_, (x2, p2)) in itertools.combinations(SANT.pontos.items(), 2):

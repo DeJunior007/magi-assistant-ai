@@ -26,7 +26,7 @@ pode ser cortada num quadro **idêntico, pixel a pixel,** a um quadro do loop de
 (``equivalentes``, calculado por quem tem a imagem): as expressões terminam com o idle normal, então
 o corte ali não aparece. A transição com ``Regra.corre`` também **corre** com pressa: nenhum quadro dela passa
 de ``corre`` ms, e a que sai de um loop e volta a ele anda para o lado mais curto (desfaz o gesto quadro a
-quadro em vez de terminar), sem pular quadro.
+quadro em vez de terminar), sem pular quadro. ``apressar()`` faz só isso, sem pedir nada.
 
 O tempo é sempre passado de fora (``agora`` em ms), então o player roda igual na janela, no modo
 PNG (relógio simulado) e nos testes.
@@ -196,6 +196,7 @@ class Player:
     _clipe: _Clipe | None = None
     _fila: list[str] = field(default_factory=list)
     _pressa: bool = False
+    _apressado: _Clipe | None = None  # ``apressar``
 
     # -- consulta -------------------------------------------------------------------------------
     @property
@@ -279,6 +280,12 @@ class Player:
         self._pressa = self._pressa or pressa
         return True
 
+    def apressar(self) -> None:
+        """A transição em curso, se tem ``corre``, corre desde já (para o fim ou de volta ao começo)."""
+        c = self._clipe
+        if c is not None and not c.loop:
+            self._apressado = c
+
     def limpar_fila(self) -> None:
         """Esquece o que não começou (a transição em curso termina normalmente)."""
         self._fila.clear()
@@ -354,7 +361,7 @@ class Player:
     def _correndo(self, c: _Clipe) -> int:
         """Com pressa, o passo (+1/-1): o loop, até o quadro de entrada do 1º da fila; a transição com
         ``corre``, para o fim ou (se volta ao loop de onde saiu) para o lado mais curto; 0 = sem pressa."""
-        if not (self._pressa and self._fila) or c.parado:
+        if c.parado or not (self._pressa and self._fila or c is self._apressado):
             return 0
         if not c.loop:
             regra = self.regras.get(c.tag)
