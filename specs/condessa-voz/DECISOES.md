@@ -67,3 +67,10 @@ O uivo e os miados imitados foram recusados duas vezes. Ronronar, corvo e coruja
   `language = "en-gb"`.
 - **D10, bichos com jogo aberto** (ao pé da letra): "soam com jogo baixinho, mas bem de vez em quando". Ficou `[voz.animais] mudo = false`,
   `com_jogo = true` e `por_hora = 1`.
+- **E2 a E6, respondidas em 2026-12-03:**
+  - **E2:** com jogo em tela cheia, "Só uma exclamação curta".
+  - **E3:** a música abaixa "Como hoje (30%)".
+  - **E4:** de madrugada, "Normal", igual ao dia.
+  - **E5:** os comentários soltos do HUD, "Com som".
+  - **E6:** nas notícias, "Som só na primeira frase".
+  - A E7 segue para depois de um mês. Vão para a T7.
