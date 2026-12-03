@@ -171,6 +171,11 @@ class Troca:
 
     # -------------------------------------------------------- na linha do desenho
 
+    @property
+    def aparece(self) -> bool:
+        """A magia vai para a tela (já carregou e há o que trocar): a luz na GPU sai da frente dela."""
+        return self.pronta.is_set() and not self.suave and not self.erro and bool(self.camadas)
+
     def prazo(self, mono: float) -> float:
         if self.fim:
             return float("inf")

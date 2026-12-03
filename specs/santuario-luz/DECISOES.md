@@ -76,3 +76,16 @@ Nas palavras dele: "vamos testar com the witcher depois, por enquanto vmaos mant
 - **Sem jogo aberto a escada continua**, por causa dos tetos dele (2% e 400 MB). Um jogo que o HUD não reconhece conta como sem jogo.
 - O disjuntor e a volta à pintura de hoje por erro (inclusive a placa 3 s sem entregar um quadro) valem em todos os modos.
 - O teste com The Witcher é com ele, depois; aí se decide. Com jogo aberto nada foi medido.
+
+## Fundos novos (2026-12-03): recusados na primeira tentativa
+
+Os quatro fundos (megacidade, montanhas, floresta, espaço; prévia `santuario/22`) foram recusados pelo Pedro: parece tudo no mesmo plano, o
+2.5D não é bem usado, e a profundidade e as sombras não servem. O shader passou a aceitar tema de fundo (design, 9.1), mas isso não conserta a
+arte. Depois do protótipo (prévias 23 e 24) ele respondeu "é esse caminho mesmo, pode ate tirar o paralax por enquanto focar nisso". A megacidade
+vai ser gerada em três planos (design, 9.2).
+
+## Profundidade (2026-12-03)
+
+Feita como o protótipo (design, §10), atrás de `luz_profundidade` (desligada). A câmera ficou parada por padrão, nos dois caminhos, com
+`[hud] camera` para religar; o código do paralaxe ficou. O que é parado é feito uma vez por hora numa textura. Nada foi instalado: o Pedro
+aprova pelas prévias `santuario/25` em diante.

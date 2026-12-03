@@ -23,6 +23,8 @@
 - [ ] **T7. Câmera nova:** amplitude da S2, no ritmo da luz. Rever a D3 do `santuario-vivo`.
   Quase: já anda assim com a GPU; falta o Pedro ver e rever a D3.
 - [ ] **T8. Troca de tema:** mapa novo bloco a bloco na varredura; sem mapa, duas profundidades.
+  Parte: **tema de fundo** já vale com a luz (design, 9.1), e a magia corre na pintura de sempre, com a luz fora. Falta o tema de
+  cenário e medir na placa.
 - [x] **T9. Clima** (S5) com transição animada.
   Feita sem rede de verdade e sem a placa: falta conferir a chamada e medir a transição na GPU.
 - [ ] **T10. Medida com jogo**, com o Pedro olhando: quadros do jogo com e sem, p95 do HUD, fila da leitura de volta, log do

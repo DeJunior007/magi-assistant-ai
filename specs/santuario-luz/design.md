@@ -333,3 +333,100 @@ Sempre anexar o recorte **oficial** citado, ampliado 2× sem suavizar. Uma image
 
 Depois de cada peça: conferir a grade de pixel, a franja de verde ou magenta e as linhas do piso, gerar o mapa de novo e
 mostrar o GIF ao Pedro antes de instalar.
+
+## 9. Temas de fundo
+
+### 9.1 O que o código faz hoje: uma imagem por hora
+
+- Os três céus do tema (`ceu-dia`, `ceu-tarde`, `ceu`) viram três texturas, misturadas pelos pesos da hora. As cores são as da
+  arte: nada é recolorido, só a chuva fecha o céu. Com um céu só, vale a luz da noite o dia todo.
+- **`ceu-profundidade.png`** (opcional, 2560×1440, cinza, preto = longe, branco = perto): vai no alfa das texturas. O mais perto
+  chega a 0,28 (o quarto começa em 12/32 = 0,375). Sem o arquivo vale uma faixa: longe até o horizonte (y 740) e um pouco mais
+  perto até y 914.
+- **`[fundo]` no `tema.toml`**, tudo `true` ou `false`: `chuva`, `nuvens`, `nevoa` (padrão `true`), `sol` e `lua` (padrão
+  `false`: só se a arte não tiver os dela). Sem sol nem lua não há raios. `chuva = false` seca o quarto todo.
+- **Troca:** a placa fica na tela enquanto o tema novo carrega, sai em 0,5 s, a magia corre inteira na pintura de sempre, e a luz volta
+  já com o céu novo. As texturas do tema de antes são soltas primeiro.
+- Com tema de **cenário** a luz continua desligada (precisa do mapa de cada cenário, T8).
+
+### 9.2 Três planos (lido desde a §10)
+
+O Pedro recusou os quatro primeiros fundos (2026-12-03, prévia 22) porque parecia tudo no mesmo plano, com profundidade e sombras ruins.
+Uma imagem com mapa só estica a mesma arte: não há o que aparecer atrás de um prédio que andou. O formato seguinte, já passado para quem
+gera a arte:
+
+| arquivo (2560×1440, pixel de 5 px) | o que é | alfa |
+|---|---|---|
+| `ceu.png`, `ceu-dia.png`, `ceu-tarde.png` | só o céu, sem prédio, sol, lua ou nuvem | opaco |
+| `ceu-longe.png`, `-longe-dia`, `-longe-tarde` | a massa do fundo, completa por trás do perto, até a borda de baixo e os lados | duro (0 ou 255) |
+| `ceu-perto.png`, `-perto-dia`, `-perto-tarde` | a silhueta da frente, 2 a 3 vezes maior | duro |
+
+```toml
+[fundo.longe]
+profundidade = 0.10   # 0 = o mais longe; o teto é 0.28 (o quarto começa em 0.375)
+nevoa = 0.42          # quanto da cor da névoa da hora entra; o contraste cai junto
+foco = 2.2            # px do desfoque
+[fundo.perto]
+profundidade = 0.28
+nevoa = 0.10
+foco = 0.6
+```
+
+- Sem névoa, bruma, desfoque, brilho ou chuva pintados: o shader põe por plano. Cada plano com as três horas, ou só a noite (aí com o tom
+  da hora por cima).
+- Um tema só com `ceu*.png` continua valendo, com o mapa ou a faixa. Com planos, o mapa só vale onde nenhum plano é opaco.
+- **Sem a luz** (CPU), os planos são colados um sobre o outro, parados entre si: é o `_compor("ceu")` que os junta.
+- **Na placa** os planos também são colados por hora, e o alfa da textura diz o plano de cada pixel (§10): névoa, foco e tom são por
+  plano, sem textura a mais. O que aparece atrás de um plano que andou fica para quando a câmera voltar.
+- **Limite:** com a câmera de hoje (34 px) o plano de 0,30 e o céu se separam no máximo 10 px para cada lado. A distância com a câmera
+  parada vem da arte (escala, tamanho do detalhe, contraste) e da névoa, não do paralaxe.
+
+### 9.3 O que falta para profundidade e sombra, e quanto custa
+
+**Os custos são estimativa, não medida**: a conta é por leituras de textura por pixel, em cima de 1,09% a 1,52% (15 quadros, chuva, câmera
+andando) e 85 MB. O céu ocupa perto de um terço do retângulo. Medir antes de prometer.
+
+| item | o shader de hoje | o que falta | GPU | VRAM |
+|---|---|---|---|---|
+| paralaxe por plano | o quarto: por pixel, em 18 degraus, com o que está atrás. O fundo padrão: um plano só. Tema: mapa ou faixa, sem o que está atrás | os planos da 9.2 | +0,05 a 0,12 | +50 MB (3 planos × 3 horas), contra +17 MB de um tema de hoje |
+| névoa e contraste por distância | névoa por distância no quarto. No fundo, só uma faixa por altura, igual para todos os prédios. Contraste: só na chuva | cor da névoa e menos contraste por plano | +0,01 | 0 |
+| desfoque leve no longe | 9 leituras, com o mesmo raio no fundo inteiro (2,4 px) | raio por plano: o longe mais, o perto nítido | 0 a +0,03 | 0 |
+| sombra de contato | dela, dos pets e do assento no piso; canto escuro nas peças do quarto | a peça do quarto no piso (vasos, quiosque, braseiro), que hoje só tem a pintada na arte | +0,03 a 0,05 | 0 |
+| sombra projetada | dela e dos pets no piso, **uma só**, puxada pelo lampião de poste mais perto ou pelo sol; relevo do quarto só pelos lampiões, com 30 px de alcance | a luz da janela também fazer relevo; duas sombras no piso, uma da janela e outra do lampião; a sombra das grades sair da arte e não de números fixos | +0,12 a 0,22 | 0 |
+
+- **Soma:** perto de +0,2 a +0,45 ponto. No pior caso medido (1,52%) dá de 1,7% a 2,0%: **no limite**, a não ser que o que é parado
+  seja calculado uma vez e guardado (é o caminho do `profundidade.patch`).
+- **O shader não resolve:** luz e sombra já pintadas na arte do quarto (seção 8, P1) e piso com juntas quase paralelas.
+
+## 10. Profundidade (`luz_profundidade`, nasce desligada)
+
+O Pedro aprovou o caminho do protótipo (prévias 23 e 24): "é esse caminho mesmo, pode ate tirar o paralax por enquanto focar nisso".
+
+- **Chaves.** `[hud] luz_profundidade = true` liga (só com `luz = "gpu"`). `[hud] camera` (0 a 1, `true` = 1) multiplica a amplitude da
+  câmera nos dois caminhos; **sem a chave é 0**: a câmera fica parada, com ou sem a luz. O código do paralaxe ficou.
+- **O que é parado é feito uma vez.** Dois passes novos só rodam quando a hora, a chuva ou o tema mudam (os números arredondados a duas
+  casas: numa passagem de 40 s entre horas, umas dezenas de vezes):
+  - `fundo` (2560×1440 recortado, RGBA8): o céu em planos. A cidade de hoje tem quatro (ar, longe, meio, perto), tirados do brilho da
+    massa dos prédios; um tema tem o longe e o perto da 9.2. Por plano: névoa da cor da hora, foco (o longe mais macio), o meio e o perto
+    mais frios e escuros, e a bruma que sobe do pé da cidade. A lua e o céu alto ficam sem névoa. A cena lê este passe pronto, mais
+    barato que refazer o céu.
+  - `quarto` (meia resolução, RGBA16F, duas texturas: o que multiplica e o que soma): o fundo do quarto recua (mais frio e escuro pela
+    profundidade), a varanda de cima faz sombra no que está embaixo e atrás dela, a viga tem volume, o canto do piso escurece, a luz de
+    fora entra no piso em perspectiva pelos vãos da grade e dos postes, as lanternas fazem poças quentes, e os objetos parados (quiosque,
+    vasos, escada) têm a sombra deles.
+- **A geometria vem assada** em `hud/images/santuario/mapa-quarto.png` (R: a janela no piso; G: a sombra parada; B: os planos da cidade),
+  por `hud/tools/santuario_assar_luz.py` (scipy, roda à mão; refazer quando o `ambiente.webp` ou o `ceu.webp` mudarem).
+- **Por quadro**, no passe da luz: as duas texturas do quarto; a sombra deitada dela e dos pets ganha uma segunda, da luz de fora (mais
+  curta e reta; a primeira segue a lanterna de poste mais perto); quem está **na escada ou no andar de cima** passa a ter sombra de
+  contato no degrau e a sombra na parede de trás, longe da luz que mais pesa ali (`sombra_na_parede`); e o pé de todos fica um pouco mais
+  fundo que a cabeça. A grade de luz fixa do piso (`frestas`) sai: a janela assada a substitui.
+- **As horas e a chuva** usam a mesma lógica, com as chaves `q_*` de cada receita (`santuario_gpu_horas.PROFUNDIDADE`): de dia a janela
+  no piso é a mais forte e clara e não há poça de lanterna; à noite as poças e o recuo frio são inteiros; na chuva a luz de fora é
+  difusa (quase sem janela no piso, sombras mais fracas) e há mais névoa.
+- **Placa:** +3 texturas e o mapa, uns 18 MB (5,9 do mapa, 5,9 do fundo, 2 × 2,9 do quarto). Por quadro a cena fica mais barata (uma
+  leitura no lugar de nove a quarenta e cinco no céu) e a luz ganha duas leituras por pixel e, perto de quem está na escada ou em cima,
+  umas 13. **Estimativa, não medida:** de −0,05 a +0,1 ponto de GPU sobre o que a luz já gasta. Os passes parados custam perto de 1 ms
+  cada vez que rodam.
+- **Sem a luz** (a pintura de sempre) nada disto aparece, fora a câmera parada.
+- **O que não foi feito:** o paralaxe por plano com o que está atrás de cada um (a câmera está parada); o desfoque não separa os planos na
+  borda (2 px de mistura); a luz nela mesma é só o pé mais fundo e os contornos de antes.

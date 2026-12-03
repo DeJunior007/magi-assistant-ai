@@ -17,6 +17,9 @@
   peças, ou a ``estrutura-inteira`` no lugar de paredes, madeira, piso e viga) e ``graficos``
   (``molduras-inteira``, ``placa``, ``musgo``). ``resolver(cfg)`` diz que arquivos montam a tela; o que ficar
   ``None`` é o ``.webp`` de hoje, e uma pilha incompleta vale ``None`` (o ``ambiente.webp`` inteiro).
+- **Fundo na luz em shader** (``santuario-luz``, só com ``[hud] luz = "gpu"``): a tabela ``[fundo]`` do
+  ``tema.toml`` (``Fundo``) diz o que o shader põe no céu do tema, e ``ceu-profundidade.png`` (opcional)
+  o que está perto.
 - **Config**: ``[hud] santuario_fundo``, ``santuario_cenario``, ``santuario_graficos``; ``santuario_tema``
   é o atalho
   das três. A escolha do menu da bandeja (``gravar_escolha``, D11) vale por cima delas, e
@@ -34,6 +37,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from wired import santuario_pecas_medidas as md
 from wired import santuario_pontos as sp
@@ -332,9 +336,13 @@ PECAS_MOLDURAS: tuple[Peca, ...] = (
 #: peças de tela inteira (2026-12-02): o céu, as molduras e a varanda vazia numa peça só
 CEU, ESTRUTURA, MOLDURAS = "ceu", "estrutura-inteira", "molduras-inteira"
 CEUS_LUZ = ("ceu-dia", "ceu-tarde")  # com o ``ceu`` (a noite), os três do tema; os dois ou nenhum
+CEU_PROF = "ceu-profundidade"  # em cinza, preto = longe; só a luz em shader usa
+#: (§10 da santuario-luz) o fundo em planos, por cima do ``ceu``: o longe e o perto, com alfa, cada um nas
+#: três horas ou só na noite (sem o sufixo); a hora que falta usa a da noite
+CEUS_PLANOS = tuple(f"ceu-{p}{h}" for p in ("longe", "perto") for h in ("", "-dia", "-tarde"))
 PECAS_INTEIRAS: tuple[Peca, ...] = (
     Peca(CEU, 0, "fundo", None, "travada", (0, 0, *TELA)),
-    *(Peca(n, 0, "fundo", None, "travada", (0, 0, *TELA)) for n in CEUS_LUZ),
+    *(Peca(n, 0, "fundo", None, "travada", (0, 0, *TELA)) for n in (*CEUS_LUZ, CEU_PROF, *CEUS_PLANOS)),
     Peca(ESTRUTURA, 0, "atras", None, "livre", (0, 0, *TELA)),
     Peca(MOLDURAS, 0, "molduras", None, "livre", (0, 0, *TELA)),
 )
@@ -375,6 +383,53 @@ PILHA_PARADA = tuple(p.nome for p in PECAS if not p.viva and not p.elemento)
 # ---------------------------------------------------------------- temas
 
 
+class Plano(NamedTuple):
+    """``[fundo.longe]`` e ``[fundo.perto]``: onde o plano fica (0 = o céu, 0,28 = o mais perto que um fundo
+    chega), a névoa por cima dele (0 a 1) e o desfoque (px). Só a profundidade (§10) usa."""
+
+    profundidade: float
+    nevoa: float
+    foco: float
+
+
+class Fundo(NamedTuple):
+    """``[fundo]`` do ``tema.toml``: o que a luz em shader põe no céu do tema. Sem a chave, o padrão daqui."""
+
+    chuva: bool = True  # chove aqui quando o clima manda (gotas, piso molhado, trovoada)
+    nuvens: bool = True  # as nuvens da chuva passam na abertura de cima
+    nevoa: bool = True  # a névoa rente ao horizonte
+    sol: bool = False  # desenha o sol de dia e de tarde (a arte do tema não tem um)
+    lua: bool = False  # desenha a lua do quarto de sempre, de noite
+    longe: Plano = Plano(0.10, 0.42, 2.2)
+    perto: Plano = Plano(0.28, 0.10, 0.6)
+
+
+def _ler_plano(bruto: dict, padrao: Plano, tema: str, nome: str) -> Plano:
+    out = padrao._asdict()
+    for k, v in bruto.items():
+        limite = {"profundidade": 0.28, "nevoa": 1.0, "foco": 6.0}.get(k)
+        numero = isinstance(v, (int, float)) and not isinstance(v, bool)
+        if limite is not None and numero and 0 <= v <= limite:
+            out[k] = float(v)
+        else:
+            log.warning("tema %s: [fundo.%s] %s = %r ignorado (profundidade 0 a 0,28, nevoa 0 a 1, "
+                        "foco 0 a 6)", tema, nome, k, v)
+    return Plano(**out)
+
+
+def ler_fundo(bruto: object, tema: str = "") -> Fundo:
+    out = {}
+    for k, v in bruto.items() if isinstance(bruto, dict) else ():
+        if k in ("longe", "perto") and isinstance(v, dict):
+            out[k] = _ler_plano(v, Fundo._field_defaults[k], tema, k)
+        elif k in Fundo._fields and k not in ("longe", "perto") and isinstance(v, bool):
+            out[k] = v
+        else:
+            log.warning("tema %s: [fundo] %s = %r ignorado (as chaves são %s, true ou false)", tema, k, v,
+                        ", ".join(Fundo._fields))
+    return Fundo(**out)
+
+
 @dataclass
 class Tema:
     nome: str
@@ -384,6 +439,7 @@ class Tema:
     origem: str = ""
     luz: str = ""  # a cor das lâmpadas ("#rrggbb"): as peças vêm apagadas e o HUD acende
     conferencia: dict[str, dict] | None = None  # peça → {"resultado", "sha256", "caixa"}; None = sem
+    fundo: Fundo = Fundo()
 
 
 def nome_valido(nome: object) -> bool:
@@ -437,6 +493,7 @@ def carregar_tema(nome: str, pastas: list[Path] | None = None) -> Tema | None:
             str(bruto.get("origem", "")),
             luz if _COR_OK.match(luz := str(bruto.get("luz", ""))) else "",
             ler_conferencia(pasta),
+            ler_fundo(bruto.get("fundo"), nome),
         )
     return None
 
@@ -578,13 +635,24 @@ class Montagem:
     ceus: tuple[Arte, ...] = ()  # dia e entardecer (o ``ceu`` é a noite)
     luz: str = ""  # a cor das lâmpadas; vazio = a luz está pintada na arte
     acesas: tuple[Arte, ...] = ()
+    ceu_prof: Arte | None = None  # só a luz em shader usa estes dois; sem ``ceu`` do tema são ``None``
+    fundo: Fundo | None = None
+    planos: tuple[Arte | None, ...] = ()  # na ordem de ``CEUS_PLANOS``; vazio = o fundo é uma imagem só
+
+    def plano(self, nome: str, hora: int) -> Arte | None:
+        """O plano ``nome`` (``"longe"`` ou ``"perto"``) na hora (0 dia, 1 tarde, 2 noite; a que falta é a
+        da noite)."""
+        if not self.planos:
+            return None
+        base = CEUS_PLANOS.index(f"ceu-{nome}")
+        return (self.planos[base + 1 + hora] if hora < 2 else None) or self.planos[base]
 
     @property
     def usa_hora(self) -> bool:
         return bool(self.ceus or self.luz)
 
     def da_camada(self, camada: str) -> tuple:
-        return {"fundo": (self.ceu, self.ceus),
+        return {"fundo": (self.ceu, self.ceus, self.ceu_prof, self.fundo, self.planos),
                 "cenario": (self.pilha, self.braseiro, self.luz, self.acesas),
                 "graficos": (self.molduras, self.enfeites)}[camada]
 
@@ -647,11 +715,17 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
     ceus = tuple(a for a, t in luzes if a is not None and t == ceu_tema)
     if len(ceus) != len(CEUS_LUZ):
         ceus = ()
+    prof, prof_tema = arte(CEU_PROF) if ceu is not None else (None, BASE)
+    planos = tuple(a if t == ceu_tema else None for a, t in map(arte, CEUS_PLANOS)) if ceu is not None else ()
+    if planos and not (planos[0] or planos[3]):  # sem o longe nem o perto da noite não há planos
+        planos = ()
+    do_ceu = carregar_tema(ceu_tema, pastas) if ceu is not None else None
     tema = carregar_tema(cfg.da_camada("cenario"), pastas) if pilha is not None else None
     luz = tema.luz if tema is not None else ""
     acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz else ()
     return Montagem(ceu, pilha, molduras, (musgo,) if musgo is not None else (), de_tema("braseiro"),
-                    ceus, luz, acesas)
+                    ceus, luz, acesas, prof if prof_tema == ceu_tema else None,
+                    do_ceu.fundo if do_ceu is not None else None, planos)
 
 
 def temas_da_camada(camada: str, pastas: list[Path] | None = None) -> list[str]:

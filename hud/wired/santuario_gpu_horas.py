@@ -249,6 +249,111 @@ class Tempo(NamedTuple):
 SEM_CHUVA = Tempo()
 
 
+#: §10, a profundidade (só com ``luz_profundidade``), por receita. ``q_fundo``: o fundo do quarto recua (mais
+#: frio e escuro); ``q_teto``: a sombra da varanda de cima; ``q_canto``: o canto do piso; ``q_viga``: o volume
+#: da viga; ``q_jan``: a luz de fora entrando no piso pela grade (de dia mais forte e clara); ``q_lamp``: as
+#: poças das lanternas; ``q_somb``: as sombras (paradas e dela); ``q_nevoa``, ``q_bruma``: a névoa nos planos
+#: da cidade e a que sobe do pé dela; ``q_meio``, ``q_perto``: o tom frio e escuro dos planos mais perto
+PROFUNDIDADE: dict[str, dict[str, float]] = {
+    "dia": dict(
+        q_fundo=0.45,
+        q_teto=0.45,
+        q_canto=0.70,
+        q_viga=0.70,
+        q_jan=1.00,
+        q_lamp=0.0,
+        q_somb=0.90,
+        q_nevoa=0.80,
+        q_bruma=0.60,
+        q_meio=0.50,
+        q_perto=0.60,
+    ),
+    "tarde": dict(
+        q_fundo=0.70,
+        q_teto=0.70,
+        q_canto=0.90,
+        q_viga=0.90,
+        q_jan=0.85,
+        q_lamp=0.40,
+        q_somb=1.0,
+        q_nevoa=1.0,
+        q_bruma=0.90,
+        q_meio=0.80,
+        q_perto=0.90,
+    ),
+    "noite": dict(
+        q_fundo=1.0,
+        q_teto=1.0,
+        q_canto=1.0,
+        q_viga=1.0,
+        q_jan=0.80,
+        q_lamp=1.0,
+        q_somb=1.0,
+        q_nevoa=1.0,
+        q_bruma=1.0,
+        q_meio=1.0,
+        q_perto=1.0,
+    ),
+    # na chuva a luz de fora é difusa: quase sem janela no piso e sombras mais fracas; mais névoa
+    "chuva_dia": dict(
+        q_fundo=0.60,
+        q_teto=0.60,
+        q_canto=0.80,
+        q_viga=0.80,
+        q_jan=0.35,
+        q_lamp=0.20,
+        q_somb=0.60,
+        q_nevoa=1.30,
+        q_bruma=1.20,
+        q_meio=0.60,
+        q_perto=0.70,
+    ),
+    "chuva_tarde": dict(
+        q_fundo=0.80,
+        q_teto=0.80,
+        q_canto=0.90,
+        q_viga=0.90,
+        q_jan=0.30,
+        q_lamp=0.50,
+        q_somb=0.70,
+        q_nevoa=1.30,
+        q_bruma=1.20,
+        q_meio=0.80,
+        q_perto=0.90,
+    ),
+    "chuva_noite": dict(
+        q_fundo=1.0,
+        q_teto=1.0,
+        q_canto=1.0,
+        q_viga=1.0,
+        q_jan=0.30,
+        q_lamp=1.0,
+        q_somb=0.85,
+        q_nevoa=1.30,
+        q_bruma=1.20,
+        q_meio=1.0,
+        q_perto=1.0,
+    ),
+}
+for _n, _q in PROFUNDIDADE.items():
+    RECEITAS[_n].update(_q)
+del _n, _q
+#: o mais perto que um fundo de tema chega (o ``PERTO`` do shader)
+PERTO = 0.28
+
+
+def planos_do_tema(fundo) -> tuple[tuple[float, float, float, float], ...]:
+    """Os quatro planos do passe do fundo (§10) para um tema: o alfa do céu dele é a profundidade / ``PERTO``.
+    Sem o plano do meio: o longe vai até a metade do caminho para o perto."""
+    lv, pv = fundo.longe.profundidade / PERTO, fundo.perto.profundidade / PERTO
+    return (
+        (0.0, 0.30, 1.1, 0.0),
+        (lv * 0.5, fundo.longe.nevoa, fundo.longe.foco, 0.0),
+        (2.0, 0.0, 0.0, 0.0),
+        ((lv + pv) * 0.5, fundo.perto.nevoa, fundo.perto.foco, 0.0),
+    )
+
+
 def molhado(gotas: float) -> float:
     """O piso que uma chuva deixa: a garoa rala só umedece, a forte enche as poças."""
     return min(1.0, 0.06 + gotas * 1.25) if gotas > 0.01 else 0.0
@@ -398,6 +503,24 @@ def com_clarao(r: Receita, k: float) -> Receita:
         out[c] = _vezes(r[c], 1 + 0.08 * k)
     out["sol"] = tuple(v + u * 0.10 * k for v, u in zip(r["sol"], (0.8, 0.9, 1.0), strict=True))
     return out
+
+
+def do_tema(r: Receita, fundo, pesos: tuple[float, float, float], tempo: Tempo) -> Receita:
+    """``r`` com o céu de um tema (``fundo``: ``santuario_pecas.Fundo``). As cores do céu são as da arte dele,
+    misturadas por ``pesos`` (dia, tarde, noite); a chuva só as fecha. Sem sol nem lua não há raios."""
+    sol, lua = r["sol_k"] * fundo.sol, (1 - r["sol_k"]) * fundo.lua
+    return dict(
+        r,
+        raios=r["raios"] * (sol + lua),
+        nuvens=r["nuvens"] * fundo.nuvens,
+        nevoa_ceu=float(fundo.nevoa),
+        pesos=pesos,
+        tem_sol=sol,
+        tem_lua=lua,
+        fecha=tempo.ceu,
+        escuro=tempo.escuro,
+        planos=planos_do_tema(fundo),
+    )
 
 
 class Transicao:

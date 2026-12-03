@@ -16,11 +16,16 @@ O que ela decide é o deslocamento ``(dx, dy)`` do plano do ambiente, em px inte
   (``inf`` parada: nenhum timer).
 - **Amplitude.** ``amplitude(largura, borda)``: ±3 px em x e ±2 em y em QHD, na escala da tela, nunca
   além da folga medida na M0 (``FOLGA_PARALLAX`` + a borda estendida do ambiente em x; ≥ 49 px em y).
+- **Parada por padrão (2026-12-03).** A tela multiplica a amplitude por ``[hud] camera`` (0 a 1, ou
+  ``true`` = 1; ``ler_fator``); sem a chave é ``FATOR_PADRAO``, 0: a câmera não anda, e o código fica.
 """
 
 from __future__ import annotations
 
+import logging
 import math
+import tomllib
+from pathlib import Path
 
 from . import santuario_pontos as SP
 
@@ -33,6 +38,27 @@ PASSOS_POR_S = 10.0  # D3
 SEGURA_MOUSE = 2.0  # s que o mouse segura a câmera depois de sair do HUD (D2)
 _AMOSTRA = 0.02  # s entre as amostras da previsão do próximo passo
 _HORIZONTE = 8.0  # s no máximo de previsão (a mola já assentou bem antes)
+
+
+FATOR_PADRAO = 0.0  # o Pedro em 2026-12-03: tirar o paralaxe por enquanto e focar na profundidade
+log = logging.getLogger(__name__)
+
+
+def ler_fator(caminho: Path) -> float:
+    """``[hud] camera`` do ``config.toml``: 0 (parada) a 1 (a amplitude inteira); ``true`` = 1, ``false`` = 0.
+    Sem a chave, ou com valor ruim (com aviso), ``FATOR_PADRAO``."""
+    try:
+        hud = tomllib.loads(caminho.read_text(encoding="utf-8")).get("hud")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return FATOR_PADRAO
+    v = hud.get("camera") if isinstance(hud, dict) else None
+    if isinstance(v, bool):
+        return float(v)
+    if isinstance(v, (int, float)) and 0 <= v <= 1:
+        return float(v)
+    if v is not None:
+        log.warning("[hud] camera = %r: vai de 0 a 1; fica %s", v, FATOR_PADRAO)
+    return FATOR_PADRAO
 
 
 def amplitude(largura: int, borda: int) -> tuple[int, int]:

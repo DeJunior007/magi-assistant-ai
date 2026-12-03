@@ -261,6 +261,7 @@ class TelaSantuario(MainScreen):
         self.estados = [santuario_estado.Unidade(u) for u in range(3)]  # (D6) o nível e a troca na tela
         self.letreiros = [santuario_letreiro.Letreiro(troca_s=1.0) for _ in range(3)]
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
+        self.camera_k = camera.FATOR_PADRAO  # ``[hud] camera``: quanto da amplitude vale (0 = parada)
 
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
@@ -282,6 +283,7 @@ class TelaSantuario(MainScreen):
         """Lê ``[hud] luz``; com ``"gpu"``, a placa é ligada no primeiro ``scene_tick``. ``jogo_aberto``:
         () -> bool."""
         caminho = caminho or config_path()
+        self.camera_k = camera.ler_fator(caminho)
         cfg = santuario_gpu_luz.ler_config(caminho)
         if cfg.luz == "gpu" and self.luz is None:
             self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
@@ -365,8 +367,9 @@ class TelaSantuario(MainScreen):
             return
         if self._hora_falha is not None and self._hora_falha[0] == m and mono < self._hora_falha[2]:
             return
+        gpu = self.luz is not None and self.luz.manda  # o shader já anima o salto
         self.troca = santuario_troca.Troca(None, size, self._frentes_de, origem=self._origem(size), hora=h,
-                                           suave=not santuario_luz.salto(santuario.hora(), h))
+                                           suave=gpu or not santuario_luz.salto(santuario.hora(), h))
 
     def _anotar_hora(self, t: santuario_troca.Troca, mono: float) -> None:
         if not t.erro:
@@ -395,6 +398,8 @@ class TelaSantuario(MainScreen):
         t = self.troca
         if t is None:
             return [], float("inf")
+        if t.aparece and t.passo < 0 and self.luz is not None and self.luz.k > 0 and self.a_vista:
+            return [], t.prazo(mono)  # a luz na GPU sai primeiro: a magia é da pintura de sempre
         rects = t.avancar(mono)
         if t.passo >= 0 and size != t.tam and not t.fim and t.para is not None:
             # a tela mudou de tamanho no meio: vai para o fim
@@ -714,7 +719,8 @@ class TelaSantuario(MainScreen):
         """Dá à câmera onde ela está e avança; True quando o deslocamento mudou."""
         cam = self.camera
         w = size.width()
-        cam.ajustar(*camera.amplitude(w, santuario.borda_ambiente(w)), mono)
+        ax, ay = camera.amplitude(w, santuario.borda_ambiente(w))
+        cam.ajustar(round(ax * self.camera_k), round(ay * self.camera_k), mono)
         a = self.palco.ator
         if a is not None and hasattr(a, "posicao"):
             x, piso = a.posicao

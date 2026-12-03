@@ -168,6 +168,7 @@ def _desl():
 
 def test_tela_liga_a_camera(_app, _desl):
     t = ts.TelaSantuario()
+    t.camera_k = 1.0  # a câmera religada (o padrão, desde 2026-12-03, é parada)
     a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=geometria.SANTUARIO)
     t.palco.ator = a
     t.scene_tick(0.0, QHD)

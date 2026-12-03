@@ -133,6 +133,10 @@ def conferir_absoluta(peca: pc.Peca, img: np.ndarray) -> ck.Resultado:
     if not m.any():
         r.falha("vazia")
         return r
+    if peca.nome in pc.CEUS_PLANOS:  # um plano do fundo tem alfa, mas vai até a borda de baixo
+        if not m[-1].all():
+            r.falha("o plano não chega inteiro à borda de baixo")
+        return r
     if peca.plano == "fundo":
         if not m.all():
             r.falha(f"o céu tem {int((~m).sum())} px transparentes")
@@ -240,6 +244,9 @@ def preparar(origem: Path, base: Path | None) -> tuple[dict[str, np.ndarray], di
 
 def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: str, descricao: str) -> None:
     pasta.mkdir(parents=True, exist_ok=True)
+    # as chaves do fundo são postas à mão: refazer a arte não as tira
+    antigo = pc.carregar_tema(nome, [pasta.parent])
+    fundo = antigo.fundo if antigo is not None else pc.Fundo()
     anteriores = pc.ler_conferencia(pasta) or {}
     conf = {k: v for k, v in anteriores.items() if k not in prontas and (pasta / f"{k}.png").is_file()}
     for n, img in prontas.items():
@@ -252,8 +259,14 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             "caixa": list(pc.POR_NOME[n].caixa),
         }
     linhas = {"nome": nome, "herda": herda, "descricao": descricao, "luz": luz}
+    mudou = {k: v for k, v in fundo._asdict().items() if v != pc.Fundo._field_defaults[k]}
+    ceu = "".join(f"{k} = {json.dumps(v)}\n" for k, v in mudou.items() if not isinstance(v, pc.Plano))
+    ceu = "\n[fundo]\n" + ceu if ceu else ""
+    for k, v in mudou.items():
+        if isinstance(v, pc.Plano):
+            ceu += f"\n[fundo.{k}]\n" + "".join(f"{c} = {json.dumps(x)}\n" for c, x in v._asdict().items())
     (pasta / "tema.toml").write_text(
-        "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in linhas.items() if v),
+        "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in linhas.items() if v) + ceu,
         encoding="utf-8",
     )
     (pasta / "conferencia.json").write_text(

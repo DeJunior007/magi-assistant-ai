@@ -5,9 +5,14 @@ disjuntor, a tela com um motor de mentira e a sombra por quadro. O OpenGL de ver
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import random
+import threading
+import time
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,6 +21,7 @@ from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from wired import condessa_ator as ca
 from wired import geometria, pet_vivo, santuario, santuario_luz
+from wired import santuario_camera as camera
 from wired import santuario_clima as clima
 from wired import santuario_gpu as gpu
 from wired import santuario_gpu_horas as horas
@@ -250,7 +256,7 @@ class MotorFalso:
 
     def __init__(self, *_a, erro: str = "") -> None:
         self.erro, self.fechado, self.pendente, self.pronta = erro, 0, False, True
-        self.desenhos, self.envios, self.lidas = [], [], []
+        self.desenhos, self.envios, self.lidas, self.ceus = [], [], [], []
 
     def _talvez(self, nome: str) -> None:
         if self.erro == nome:
@@ -259,6 +265,9 @@ class MotorFalso:
     def enviar(self, camada, img, r):
         self._talvez("enviar")
         self.envios.append((camada, QRect(r)))
+
+    def por_ceus(self, imgs):
+        self.ceus.append(imgs)
 
     def desenhar(self, receita, t, cam, atores, fogo, lanternas, **kw):
         self._talvez("desenhar")
@@ -296,7 +305,7 @@ def _tela(**kw):
     if kw.pop("gpu", True):
         motor = MotorFalso(erro=kw.pop("erro", ""))
         t.luz = gl.LuzGpu(
-            t, gl.Config("gpu", **kw), motor=lambda *_: motor, vigia=vg.Vigia(lambda: (0.0, 80.0))
+            t, gl.Config("gpu", **kw), motor=lambda *_a, **_k: motor, vigia=vg.Vigia(lambda: (0.0, 80.0))
         )
         t.luz.hora = lambda: _hora(22)
         t.falso = motor
@@ -555,8 +564,10 @@ def test_outro_tamanho_tema_troca_e_jogo_ficam_na_cpu():
     t.luz.jogo_aberto = lambda: True
     assert not t.luz.pode(QHD)
     t.luz.jogo_aberto = lambda: False
-    t.troca = object()
+    t.troca = SimpleNamespace(aparece=True)
     assert not t.luz.pode(QHD)
+    t.troca = SimpleNamespace(aparece=False)  # ainda carregando, ou só um degrau da hora
+    assert t.luz.pode(QHD)
     t.troca = None
     from wired import santuario_pecas as pc
 
@@ -570,6 +581,7 @@ def test_outro_tamanho_tema_troca_e_jogo_ficam_na_cpu():
 
 def test_a_camera_anda_no_shader_e_o_clique_fica_no_lugar():
     t = _tela()
+    t.camera_k = 1.0  # a chave ``[hud] camera`` religada (o padrão é parada)
     mono = _ate(t, 0.0, 1.5)
     t.ponteiro(QRect(2500, 1400, 1, 1).topLeft(), QHD, mono)
     mono = _ate(t, mono, mono + 3.0)
@@ -777,3 +789,413 @@ def test_ligar_luz_cria_o_clima_so_na_gpu(tmp_path, monkeypatch):
     assert t.luz.clima._lugar == (12.34, -56.78)
     assert t.luz.clima._thread is None  # a thread só nasce com a placa ligada
     t.fechar_luz()
+
+
+# ---------------------------------------------------------------- temas de fundo
+
+CORES = {"dia": (90, 160, 230), "tarde": (230, 120, 90), "noite": (20, 16, 60)}
+
+
+@pytest.fixture
+def fundos(tmp_path):
+    """Temas de mentira, chapados: ``tres`` (três céus e mapa), ``um`` (só a noite), ``seco`` (sem chuva)."""
+    from wired import santuario_pecas as pc
+
+    def gravar(nome: str, ceus: dict, toml: str = "", mapa: bool = False):
+        pasta = tmp_path / nome
+        pasta.mkdir()
+        conf = {}
+        for peca, cor in {**ceus, **({pc.CEU_PROF: (0, 0, 0)} if mapa else {})}.items():
+            img = QImage(*santuario.REF, QImage.Format.Format_RGB32)
+            img.fill(QColor(*cor))
+            if peca == pc.CEU_PROF:
+                p = QPainter(img)
+                p.fillRect(0, 800, 2560, 640, QColor(200, 200, 200))
+                p.end()
+            assert img.save(str(pasta / f"{peca}.png"))
+            conf[peca] = {
+                "resultado": "ok",
+                "sha256": pc._sha256(pasta / f"{peca}.png"),
+                "caixa": [0, 0, *santuario.REF],
+            }
+        (pasta / "tema.toml").write_text(f'nome = "{nome}"\n{toml}', encoding="utf-8")
+        (pasta / "conferencia.json").write_text(json.dumps({"pecas": conf}), encoding="utf-8")
+
+    tres = {"ceu": CORES["noite"], "ceu-dia": CORES["dia"], "ceu-tarde": CORES["tarde"]}
+    gravar("tres", tres, "[fundo]\nsol = true\nlua = true\n", mapa=True)
+    gravar("um", {"ceu": CORES["noite"]})
+    gravar("seco", tres, "[fundo]\nchuva = false\nnuvens = false\nnevoa = false\n")
+    antes = santuario.montagem()
+    yield lambda nome: pc.resolver(pc.ConfigPecas(fundo=nome), [tmp_path])
+    santuario.definir_montagem(antes)
+    santuario.definir_hora(santuario_luz.Hora())
+    santuario.limpar_cache()
+
+
+def test_tema_toml_diz_o_que_o_shader_poe_no_ceu(fundos, caplog):
+    from wired import santuario_pecas as pc
+
+    assert fundos("tres").fundo == pc.Fundo(sol=True, lua=True) and fundos("tres").ceu_prof is not None
+    assert fundos("um").fundo == pc.Fundo(True, True, True, False, False) and fundos("um").ceu_prof is None
+    assert fundos("seco").fundo == pc.Fundo(False, False, False)
+    assert pc.PADRAO.fundo is None and not any(pc.PADRAO.da_camada("fundo"))
+    assert pc.ler_fundo({"chuva": "sim", "xis": True, "lua": True}) == pc.Fundo(lua=True)
+    assert "xis" in caplog.text and "chuva" in caplog.text
+    assert pc.ler_fundo(None) == pc.ler_fundo("x") == pc.Fundo()
+
+
+def test_refazer_a_arte_nao_tira_as_chaves_do_fundo(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud" / "tools"))
+    import santuario_pecas_tema as t1
+    from wired import santuario_pecas as pc
+
+    pasta = tmp_path / "x"
+    t1.gravar(pasta, "x", {}, {}, pc.BASE, "", "")
+    assert "[fundo]" not in (pasta / "tema.toml").read_text(encoding="utf-8")
+    with (pasta / "tema.toml").open("a", encoding="utf-8") as f:
+        f.write("[fundo]\nchuva = false\nlua = true\n")
+    t1.gravar(pasta, "x", {}, {}, pc.BASE, "", "outra")
+    assert pc.carregar_tema("x", [tmp_path]).fundo == pc.Fundo(chuva=False, lua=True)
+    assert pc.carregar_tema("x", [tmp_path]).descricao == "outra"
+
+
+def test_profundidade_do_fundo_do_mapa_ou_por_faixa():
+    img = QImage(*santuario.REF, QImage.Format.Format_RGB32)
+    img.fill(QColor(1, 2, 3))
+    a = gpu._rgba(gpu.ceu_de_tema(img, None))
+    assert (a[..., :3] == (1, 2, 3)).all()
+    faixa = a[:, 0, 3].astype(int)
+    assert (a[..., 3] == a[:, :1, 3]).all() and not faixa[: gpu.HORIZONTE - gpu.TEX[1] + 1].any()
+    assert 0 <= np.diff(faixa).min() and np.diff(faixa).max() <= 1 and 80 < faixa.max() < 95
+    assert faixa.max() / 255 * 0.28 * gpu.CAM[0] < 3.5  # o que entorta com a câmera no extremo, em px
+    mapa = QImage(*santuario.REF, QImage.Format.Format_RGB32)
+    mapa.fill(QColor(120, 120, 120))
+    assert (gpu._rgba(gpu.ceu_de_tema(img, mapa))[..., 3] == 120).all()
+
+
+def test_receita_com_tema():
+    from wired import santuario_pecas as pc
+
+    dia, noite = horas.alvo(_hora(12)), horas.alvo(_hora(22))
+    chove = horas.cheio(0.85, True)
+    r = horas.do_tema(horas.misturar(noite, chove), pc.Fundo(), noite.pesos, chove)
+    assert r["nuvens"] == horas.misturar(noite, chove)["nuvens"] > 0 and r["chuva"] == 0.85
+    assert r["raios"] == 0 and r["fecha"] == 1 and r["escuro"] > 0.9 and r["nevoa_ceu"] == 1
+    r = horas.do_tema(horas.misturar(noite), pc.Fundo(lua=True), noite.pesos, horas.SEM_CHUVA)
+    assert (r["tem_sol"], r["tem_lua"]) == (0, 1) and r["raios"] == horas.RECEITAS["noite"]["raios"]
+    r = horas.do_tema(horas.misturar(dia), pc.Fundo(nuvens=False, sol=True), dia.pesos, horas.SEM_CHUVA)
+    assert (r["tem_sol"], r["tem_lua"], r["nuvens"], r["pesos"]) == (1, 0, 0, (1, 0, 0))
+    assert "pesos" not in horas.misturar(dia)  # sem tema, a receita de sempre
+
+
+def test_tema_de_fundo_entra_com_os_tres_ceus_e_a_hora(fundos):
+    t = _tela()
+    t.luz.sincrona = True
+    t.definir_montagem(fundos("tres"))
+    mono = _ate(t, 0.0, 1.5)
+    assert t.luz.k == 1.0 and len(t.falso.ceus) == 1 and set(t.falso.ceus[0]) == set(gpu.CEUS_TEMA)
+    for n, img in t.falso.ceus[0].items():
+        a = gpu._rgba(img)
+        assert tuple(a[0, 0, :3]) == CORES[n] and a[0, 0, 3] == 0 and a[-1, 0, 3] == 200
+    assert t.falso.desenhos[-1][0]["pesos"] == (0, 0, 1) and t.falso.desenhos[-1][0]["tem_lua"] == 1
+    t.luz.hora = lambda: _hora(12)
+    n = len(t.falso.desenhos)
+    _ate(t, mono, mono + 3.0)
+    dias = [d[0]["pesos"][0] for d in t.falso.desenhos[n:]]
+    assert dias[-1] == 1 and max(b - a for a, b in zip([0, *dias], dias, strict=False)) < 0.12  # sem salto
+    assert len(t.falso.ceus) == 1  # a hora não sobe textura
+
+
+def test_um_ceu_so_e_noite_o_dia_todo_e_o_fundo_sem_chuva_fica_seco(fundos):
+    t = _tela()
+    t.luz.sincrona, t.luz.hora = True, lambda: _hora(12)
+    t.luz.tempo = horas.cheio(1.0, True)
+    t.definir_montagem(fundos("um"))
+    _ate(t, 0.0, 1.0)
+    r = t.falso.desenhos[-1][0]
+    assert set(t.falso.ceus[0]) == {"noite"} and r["pesos"] == (0, 0, 1) and r["chuva"] == 1.0
+    t.fechar_luz()  # a marca da primeira sessão não segura a segunda
+    t = _tela()
+    t.luz.sincrona, t.luz.tempo = True, horas.cheio(1.0, True)
+    t.definir_montagem(fundos("seco"))
+    _ate(t, 0.0, 1.0)
+    r = t.falso.desenhos[-1][0]
+    assert r["chuva"] == r["molhado"] == r["nuvens"] == r["fecha"] == r["clarao"] == r["nevoa_ceu"] == 0
+
+
+def test_ceu_que_nao_abre_fica_o_de_sempre(fundos):
+    t = _tela()
+    t.luz.sincrona = True
+    m = fundos("tres")
+    m.ceus[0].caminho.write_bytes(b"nada")
+    t.definir_montagem(m)
+    _ate(t, 0.0, 1.0)
+    assert t.falso.ceus == [None] and t.luz.k == 1.0 and "pesos" not in t.falso.desenhos[-1][0]
+
+
+def test_trocar_de_tema_a_luz_sai_a_magia_corre_e_ela_volta_com_o_ceu_novo(fundos, tmp_path):
+    from wired import santuario_pecas as pc
+
+    t = _tela()
+    t.luz.sincrona = True
+    img = _pintar(t)
+    mono = _ate(t, 0.0, 1.5, img)
+    assert t.luz.k == 1.0 and not t.falso.ceus
+
+    def trocar(nome: str, mono: float) -> float:
+        """Uma troca inteira, do clique até a luz cheia de novo."""
+        t.trocar_tema(pc.ConfigPecas(fundo=nome), QHD, [tmp_path], sincrona=True)
+        n, ks, passos, lidas = len(t.falso.ceus), [t.luz.k], [], len(t.falso.lidas)
+        fim, voltou = mono + 12.0, False
+        while mono < fim and not (t.troca is None and t.luz.k >= 1):
+            rects, prazo = t.scene_tick(mono, QHD)
+            for r in rects:
+                _pintar(t, r, img, mono)
+            if t.troca is not None:
+                passos.append((t.troca.passo, t.luz.k))
+                assert len(t.falso.ceus) == n  # com a magia na tela a placa não troca nada
+            elif not voltou and t.luz.k > 0:  # o primeiro quadro da volta: lido na hora, já com o céu novo
+                voltou = True
+                assert len(t.falso.ceus) == n + 1
+                assert t.falso.lidas[lidas] == "direta" and len(t.falso.lidas) == lidas + 1
+            if t.troca is not None:
+                lidas = len(t.falso.lidas)
+            ks.append(t.luz.k)
+            mono = max(mono + 0.004, min(prazo, mono + 0.1))
+        assert voltou and t.luz.k == 1 and t.troca is None
+        assert all(k == 0 for p, k in passos if p >= 0)  # a magia inteira à vista
+        assert max(p for p, _ in passos) > 20
+        assert max(abs(b - a) for a, b in zip(ks, ks[1:], strict=False)) < 0.25  # nada seco
+        return mono
+
+    mono = trocar("tres", mono)
+    assert set(t.falso.ceus[-1]) == set(gpu.CEUS_TEMA) and "pesos" in t.falso.desenhos[-1][0]
+    mono = trocar("um", mono)
+    assert set(t.falso.ceus[-1]) == {"noite"}
+    trocar(pc.BASE, mono)
+    assert t.falso.ceus[-1] is None and "pesos" not in t.falso.desenhos[-1][0]
+
+
+def test_degrau_da_hora_com_tema_nao_desliga_a_luz(fundos):
+    t = _tela()
+    t.luz.sincrona = True
+    t.definir_montagem(fundos("tres"))
+    img = _pintar(t)
+    mono = _ate(t, 0.0, 1.5, img)
+    agora = santuario.hora()
+    t._agora_luz = _hora(12 if agora != _hora(12) else 22)  # um salto: sem a luz seria a magia
+    t._minuto = None
+    t.set_time = lambda now: None
+    fim = time.monotonic() + 20
+    vistas = 0
+    while santuario.hora() != t._agora_luz and time.monotonic() < fim:
+        mono = _ate(t, mono, mono + 0.1)
+        vistas += t.troca is not None and t.troca.suave
+        assert t.luz.k == 1.0
+        time.sleep(0.005)
+    assert vistas and santuario.hora() == t._agora_luz and len(t.falso.ceus) == 1
+
+
+def test_troca_com_o_hud_escondido_nao_deixa_o_quadro_velho(fundos, tmp_path):
+    from wired import santuario_pecas as pc
+
+    t = _tela()
+    t.luz.sincrona = True
+    _pintar(t)
+    mono = _ate(t, 0.0, 1.5)
+    t.a_vista = False
+    t.trocar_tema(pc.ConfigPecas(fundo="tres"), QHD, [tmp_path], sincrona=True)
+    mono = _ate(t, mono, mono + 6.0)
+    assert t.troca is None and t.luz.k == 0
+    t.a_vista = True
+    t.falso.lidas.clear()
+    t.scene_tick(mono, QHD)
+    assert len(t.falso.ceus) == 1 and t.falso.lidas == ["direta"]
+
+
+def test_os_ceus_abrem_fora_da_linha_do_desenho(fundos, monkeypatch):
+    t = _tela()
+    t.definir_montagem(fundos("tres"))
+    solta = threading.Event()
+    abrir = gl._Carga._abrir
+    monkeypatch.setattr(gl._Carga, "_abrir", lambda self: (solta.wait(20), abrir(self)))
+    mono = _ate(t, 0.0, 1.0)
+    assert t.luz.k == 0 and not t.falso.desenhos and not t.luz.morta  # a pintura de sempre, sem travar
+    solta.set()
+    assert t.luz._carga.pronta.wait(20)
+    _ate(t, mono, mono + 1.0)
+    assert t.luz.k == 1.0 and len(t.falso.ceus) == 1
+
+
+# ---------------------------------------------------------------- §10: a profundidade
+
+
+def test_profundidade_e_camera_nascem_desligadas(tmp_path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[hud]\nluz = "gpu"\n', encoding="utf-8")
+    assert gl.ler_config(cfg).profundidade is False and camera.ler_fator(cfg) == 0.0
+    cfg.write_text("[hud]\nluz_profundidade = true\ncamera = 0.5\n", encoding="utf-8")
+    assert gl.ler_config(cfg).profundidade is True and camera.ler_fator(cfg) == 0.5
+    cfg.write_text('[hud]\nluz_profundidade = "sim"\ncamera = 3\n', encoding="utf-8")
+    assert gl.ler_config(cfg).profundidade is False and camera.ler_fator(cfg) == 0.0
+    cfg.write_text("[hud]\ncamera = true\n", encoding="utf-8")
+    assert camera.ler_fator(cfg) == 1.0
+    assert camera.ler_fator(tmp_path / "nao-existe.toml") == camera.FATOR_PADRAO == 0.0
+
+
+def test_camera_parada_por_padrao_e_a_chave_religa():
+    t = _tela(gpu=False)
+    assert t.camera_k == 0.0
+    t.ponteiro(QRect(2500, 1400, 1, 1).topLeft(), QHD, 1.0)
+    mono = _ate(t, 1.0, 4.0)
+    assert santuario.deslocamento() == (0, 0) == t.camera.desl and (t.camera.ax, t.camera.ay) == (0, 0)
+    t.camera_k = 1.0  # o código do paralaxe ficou
+    t.ponteiro(QRect(2500, 1400, 1, 1).topLeft(), QHD, mono)
+    _ate(t, mono, mono + 4.0)
+    assert santuario.deslocamento() != (0, 0)
+
+
+def test_receitas_da_profundidade_nas_horas_e_na_chuva():
+    for n, r in horas.RECEITAS.items():
+        assert set(gpu.Q_QUARTO + gpu.Q_FUNDO) <= set(r), n
+    dia, noite = horas.RECEITAS["dia"], horas.RECEITAS["noite"]
+    assert dia["q_jan"] > noite["q_jan"] > horas.RECEITAS["chuva_noite"]["q_jan"]  # de dia a janela pesa mais
+    assert dia["q_lamp"] == 0 and noite["q_lamp"] == 1
+    r = horas.misturar(horas.Alvo((0.5, 0.0, 0.5)))
+    assert r["q_jan"] == pytest.approx((dia["q_jan"] + noite["q_jan"]) / 2)
+    c = horas.misturar(horas.Alvo((1.0, 0.0, 0.0)), horas.cheio(0.85))
+    assert c["q_nevoa"] > dia["q_nevoa"] and c["q_somb"] < dia["q_somb"] and c["q_jan"] < dia["q_jan"]
+
+
+def test_mapa_do_quarto_assado():
+    m = _mapa("mapa-quarto.png")
+
+    def y(v: int) -> int:
+        return v - gpu.TEX[1]
+
+    assert set(np.unique(m[..., 2])) == {0, 85, 170, 255}  # os quatro planos da cidade de hoje
+    assert m[: y(600), :, 2].max() == 0  # acima dos prédios é só céu
+    assert m[y(925) : y(1005), :, 0].max() > 200 and m[: y(900), :, 0].max() == 0  # a janela, só no piso
+    assert m[y(900) : y(1030), :, 1].max() > 100 and m[: y(800), :, 1].max() == 0  # a sombra parada
+
+
+def test_fundo_em_planos_no_tema_toml(caplog, tmp_path):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud" / "tools"))
+    import santuario_pecas_tema as t1
+    from wired import santuario_pecas as pc
+
+    f = pc.ler_fundo({"longe": {"profundidade": 0.05, "foco": 3}, "perto": {"nevoa": 2.0}, "sol": True}, "x")
+    assert f.longe == pc.Plano(0.05, 0.42, 3.0) and f.perto == pc.Fundo().perto and f.sol
+    assert "nevoa = 2.0" in caplog.text
+    pl = horas.planos_do_tema(f)
+    assert pl[1][0] == pytest.approx(0.05 / 0.28 / 2) and pl[2][0] > 1  # um tema não tem o plano do meio
+    assert pl[1][0] < pl[3][0] < 1 and pl[3][1:3] == (0.10, 0.6)
+    pasta = tmp_path / "x"  # refazer a arte não tira os planos
+    t1.gravar(pasta, "x", {}, {}, pc.BASE, "", "")
+    with (pasta / "tema.toml").open("a", encoding="utf-8") as fh:
+        fh.write("[fundo]\nlua = true\n[fundo.longe]\nprofundidade = 0.05\nnevoa = 0.6\nfoco = 2.2\n")
+    t1.gravar(pasta, "x", {}, {}, pc.BASE, "", "outra")
+    assert pc.carregar_tema("x", [tmp_path]).fundo == pc.Fundo(lua=True, longe=pc.Plano(0.05, 0.6, 2.2))
+
+
+@pytest.fixture
+def planos(tmp_path):
+    """Um tema de mentira com o céu da noite, o longe (de y 700 para baixo) e o perto (de y 1000), este também
+    de dia."""
+    from wired import santuario_pecas as pc
+
+    pasta = tmp_path / "planos"
+    pasta.mkdir()
+    conf = {}
+    for peca, cor, y0 in (
+        ("ceu", (10, 10, 40), 0),
+        ("ceu-longe", (60, 60, 120), 700),
+        ("ceu-perto", (20, 20, 30), 1000),
+        ("ceu-perto-dia", (200, 220, 240), 1000),
+    ):
+        img = QImage(*santuario.REF, QImage.Format.Format_ARGB32)
+        img.fill(0)
+        p = QPainter(img)
+        p.fillRect(0, y0, santuario.REF[0], santuario.REF[1] - y0, QColor(*cor))
+        p.end()
+        assert img.save(str(pasta / f"{peca}.png"))
+        conf[peca] = {
+            "resultado": "ok",
+            "sha256": pc._sha256(pasta / f"{peca}.png"),
+            "caixa": [0, 0, *santuario.REF],
+        }
+    (pasta / "tema.toml").write_text('nome = "planos"\n[fundo.longe]\nprofundidade = 0.1\n', encoding="utf-8")
+    (pasta / "conferencia.json").write_text(json.dumps({"pecas": conf}), encoding="utf-8")
+    antes = santuario.montagem()
+    yield pc.resolver(pc.ConfigPecas(fundo="planos"), [tmp_path])
+    santuario.definir_montagem(antes)
+    santuario.definir_hora(santuario_luz.Hora())
+    santuario.limpar_cache()
+
+
+def test_fundo_em_planos_monta_na_cpu_e_na_luz(planos):
+    m = planos
+    assert len(m.planos) == 6 and m.plano("longe", 0) is m.planos[0]  # sem o longe do dia: o da noite
+    assert m.plano("perto", 0).peca == "ceu-perto-dia" and m.plano("perto", 2).peca == "ceu-perto"
+    noite = santuario._compor("ceu", m, santuario_luz.Hora())
+    assert [noite.pixelColor(10, y).getRgb()[:3] for y in (100, 800, 1200)] == [
+        (10, 10, 40),
+        (60, 60, 120),
+        (20, 20, 30),
+    ]
+    dia = santuario._compor("ceu", m, santuario_luz.hora_em(datetime(2026, 12, 3, 12, 0)))
+    assert dia.pixelColor(10, 1200).getRgb()[:3] == (200, 220, 240) and dia.pixelColor(10, 800).getRgb()[
+        :3
+    ] == (60, 60, 120)
+    c = gl._Carga((m.ceu, m.ceus, m.ceu_prof, m.planos, m.fundo), sincrona=True)
+    a = gpu._rgba(c.imgs["noite"])  # um céu só: a luz usa a noite; o alfa é qual plano está ali
+    assert list(c.imgs) == ["noite"]
+    assert [int(a[y - gpu.TEX[1], 10, 3]) for y in (300, 800, 1040)] == [0, round(0.1 / 0.28 * 255), 255]
+    assert tuple(a[800 - gpu.TEX[1], 10, :3]) == (60, 60, 120)
+
+
+def test_fora_do_piso_de_baixo_so_com_a_profundidade():
+    t = _tela(profundidade=True)
+    _ate(t, 0.0, 0.3)
+    a = t.palco.ator
+    a._x, a._piso = a.geo.pontos["varanda"]
+    lista = t.luz.atores(horas.misturar(horas.Alvo()))
+    (x, y, _, _), (_, alto, _, _), modo = lista[0]
+    assert modo[0] == 1.0 and math.hypot(modo[1], modo[2]) == pytest.approx(9.0, abs=0.2)
+    assert alto == 0 and y < sp.PISO_BAIXO - gpu.REC[1] - 300  # o pé dela lá em cima, não o piso de baixo
+    assert all(len(u) == 2 for u in lista[1:])  # a gata segue no piso de baixo, como sempre
+    t.luz.cfg = gl.Config("gpu")
+    assert len(t.luz.atores(horas.misturar(horas.Alvo()))) == len(lista) - 1  # sem a profundidade, só o piso
+
+
+def test_sombra_na_parede_foge_da_luz():
+    r = horas.misturar(horas.Alvo())  # a noite, lanternas acesas
+    x, y = gpu.LAMPADAS[4]  # o poste da direita
+    assert gl.sombra_na_parede(x + 60, y + 60, r)[1] > 0
+    assert gl.sombra_na_parede(x - 60, y + 60, r)[1] < 0
+
+
+def test_a_luz_pede_o_motor_com_a_profundidade_so_quando_ligada():
+    for liga in (False, True):
+        t = _tela(profundidade=liga)
+        pedidos, criar = [], t.luz._criar
+        t.luz._criar = lambda *a, _c=criar, _p=pedidos, **k: (_p.append(k), _c(*a, **k))[1]
+        _ate(t, 0.0, 0.5)
+        assert pedidos == [{"profundidade": True} if liga else {}]
+        assert t.falso.desenhos[-1][0]["q_jan"] > 0
+        t.fechar_luz()
+
+
+def test_os_passes_da_profundidade_no_glsl():
+    from wired import santuario_gpu_shaders as glsl
+
+    assert set(gpu.PASSES_PROFUNDIDADE) <= set(glsl.PASSES)
+    assert "prof3d > 0.5 ? fundo_em(p)" in glsl.CENA and "uniform vec4 modo[6]" in glsl.LUZ
+    for u in gpu.Q_QUARTO:
+        assert u in glsl.QUARTO
+    for u in gpu.Q_FUNDO:
+        assert u in glsl.FUNDO

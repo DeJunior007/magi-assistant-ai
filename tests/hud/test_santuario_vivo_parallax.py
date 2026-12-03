@@ -72,6 +72,7 @@ def _snap(**kw):
 
 def _tela(folha_pk=None):
     t = ts.TelaSantuario()
+    t.camera_k = 1.0  # a câmera religada (o padrão, desde 2026-12-03, é parada)
     a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)
     t.palco.ator = a
     a._escala, a._origem = S, (0.0, 0.0)  # como depois da 1ª pintura

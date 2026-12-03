@@ -45,6 +45,7 @@ from PySide6.QtOpenGL import (
 )
 
 from . import santuario_gpu_shaders as glsl
+from . import santuario_pontos as sp
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +56,20 @@ W, H = REC[2], REC[3]
 CAM = (34.0, 10.0)  # S2: px entre o céu e a frente, nos extremos da câmera
 N_LANTERNAS, N_ATORES = 7, 6
 CAMADAS = ("ela", "vivo")
+CEUS_TEMA = ("dia", "tarde", "noite")  # a ordem dos pesos da hora
+HORIZONTE, FUNDO_ATE, FAIXA = 740, 914, 0.35  # y QHD: o horizonte e o fim da abertura de baixo
+#: §10: os passes parados da profundidade (refeitos só quando a hora, a chuva ou o tema mudam)
+PASSES_PROFUNDIDADE = ("fundo", "quarto")
+#: os planos do céu de hoje (o B do ``mapa-quarto.png``): onde cada um começa, névoa e foco (px)
+PLANOS_HOJE = ((0.0, 0.30, 1.1, 0.0), (0.17, 0.42, 2.2, 0.0), (0.5, 0.20, 1.0, 0.0), (0.83, 0.0, 0.0, 0.0))
+#: as poças das lanternas (na ordem de ``santuario_pontos.LANTERNAS``): raio (px) e força
+POCAS = ((130.0, 0.25), (130.0, 0.25), (170.0, 0.42), (190.0, 0.50), (130.0, 0.35), (130.0, 0.30))
+#: o centro de cada poça (px do recorte): um pouco acima da chama
+LAMPADAS = tuple((x - REC[0], y - 20.0 - REC[1]) for x, y in (v["chama"] for v in sp.LANTERNAS.values()))
+FORCA_CHEIA = 2.1  # a força de uma lanterna acesa inteira à noite (``santuario_gpu_horas``)
+#: as chaves da receita que a profundidade lê (``santuario_gpu_horas.PROFUNDIDADE``)
+Q_QUARTO = ("q_fundo", "q_teto", "q_canto", "q_viga", "q_jan", "q_lamp", "q_somb")
+Q_FUNDO = ("q_nevoa", "q_bruma", "q_meio", "q_perto")
 RGBA = QImage.Format.Format_RGBA8888
 
 _V, _I, _U, _P, _S = None, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ssize_t
@@ -110,10 +125,46 @@ def ceu_relativo(ceu: QImage) -> QImage:
     return QImage(a.data, a.shape[1], a.shape[0], a.shape[1] * 4, RGBA).copy()
 
 
-class Motor:
-    """``ceu`` e ``ambiente``: as camadas inteiras, em px QHD. ``mapas``: a pasta com os dois PNG."""
+def ceu_de_tema(ceu: QImage, prof: QImage | None) -> QImage:
+    """Um céu de tema (px QHD) no recorte ``TEX``, com a profundidade do fundo no alfa (0 = longe). Sem mapa
+    vale uma faixa: longe até o horizonte e, daí para baixo, só um pouco mais perto (no máximo uns 3 px de
+    diferença com a câmera no extremo): nada entorta."""
+    a = _rgba(ceu.copy(*TEX).convertToFormat(RGBA))
+    if prof is not None:
+        a[..., 3] = _rgba(prof.copy(*TEX).convertToFormat(RGBA))[..., 0]
+    else:
+        k = np.clip((np.arange(TEX[3]) + TEX[1] - HORIZONTE) / (FUNDO_ATE - HORIZONTE), 0, 1)
+        a[..., 3] = (k * 255 * FAIXA).astype(np.uint8)[:, None]
+    a = np.ascontiguousarray(a)
+    return QImage(a.data, a.shape[1], a.shape[0], a.shape[1] * 4, RGBA).copy()
 
-    def __init__(self, ceu: QImage, ambiente: QImage, mapas: Path) -> None:
+
+def mapa_dos_planos(longe: QImage | None, perto: QImage | None, fundo, mapa: QImage | None) -> QImage:
+    """§10: a profundidade de um fundo em planos (px QHD, em cinza como o ``ceu-profundidade``): onde o
+    perto é opaco vale o dele, onde o longe é, o do longe, e no resto o mapa do tema (ou o céu, 0)."""
+    base = _rgba(mapa.convertToFormat(RGBA))[..., 0].copy() if mapa is not None else None
+    for img, plano in ((longe, fundo.longe), (perto, fundo.perto)):
+        if img is None:
+            continue
+        a = _rgba(img.convertToFormat(RGBA))[..., 3] > 127
+        if base is None:
+            base = np.zeros(a.shape, np.uint8)
+        base[a] = round(min(1.0, plano.profundidade / 0.28) * 255)
+    if base is None:
+        raise ValueError("sem planos")
+    g = np.ascontiguousarray(np.repeat(base[..., None], 4, axis=2))
+    g[..., 3] = 255
+    return QImage(g.data, g.shape[1], g.shape[0], g.shape[1] * 4, RGBA).copy()
+
+
+class Motor:
+    """``ceu`` e ``ambiente``: as camadas inteiras, em px QHD. ``mapas``: a pasta com os PNG. Com
+    ``profundidade`` (§10) há mais um mapa (``mapa-quarto.png``) e os dois passes parados."""
+
+    def __init__(self, ceu: QImage, ambiente: QImage, mapas: Path, profundidade: bool = False) -> None:
+        self.profundidade = profundidade
+        self._parados: dict[str, tuple] = {}  # passe parado → a chave com que foi feito
+        self._fundo_n = 0
         self.ctx: QOpenGLContext | None = None
         self.surf: QOffscreenSurface | None = None
         self.placa = "?"
@@ -143,7 +194,8 @@ class Motor:
     def _abrir(self, ceu: QImage, ambiente: QImage, mapas: Path) -> None:
         prof = QImage(str(mapas / "mapa-profundidade.png")).convertToFormat(RGBA)
         atras = QImage(str(mapas / "mapa-atras.png")).convertToFormat(RGBA)
-        for img in (prof, atras):
+        quarto = QImage(str(mapas / "mapa-quarto.png")).convertToFormat(RGBA) if self.profundidade else prof
+        for img in (prof, atras, quarto):
             if (img.width(), img.height()) != TEX[2:]:
                 raise Falhou(f"mapas do santuário ausentes ou de outro tamanho em {mapas}")
         f = QSurfaceFormat()
@@ -171,7 +223,9 @@ class Motor:
             self.vao.create()
             self.vao.bind()
             self.progs = {
-                n: self._prog(fs, glsl.VS_FIM if n == "fim" else glsl.VS) for n, fs in glsl.PASSES.items()
+                n: self._prog(fs, glsl.VS_FIM if n == "fim" else glsl.VS)
+                for n, fs in glsl.PASSES.items()
+                if self.profundidade or n not in PASSES_PROFUNDIDADE
             }
             amb = ambiente.copy(*TEX).convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
             # a luz pintada na arte: ela mesma em 1/24, bem borrada
@@ -196,6 +250,11 @@ class Motor:
                 "b2": self._fbo(W // 4, H // 4, 0x881A),
                 "fim": self._fbo(W, H, 0x8058),
             }
+            if self.profundidade:  # §10: uns 18 MB a mais na placa
+                self.tex["mapa"] = self._tex(quarto, suave=True)
+                self.fbo["fundo"] = self._fbo(*TEX[2:], 0x8058)
+                for n in ("quarto_m", "quarto_a"):
+                    self.fbo[n] = self._fbo(TEX[2] // 2, TEX[3] // 2, 0x881A)
             self.f["glGenBuffers"](2, ctypes.byref(self._pbos))
             for b in self._pbos:
                 self.f["glBindBuffer"](PBO, b)
@@ -293,6 +352,18 @@ class Motor:
         if camada == "ela":
             self._versao += 1
 
+    def por_ceus(self, imgs: dict[str, QImage] | None) -> None:
+        """Os céus de um tema (``ceu_de_tema``; só a ``noite`` é obrigatória) ou ``None``, o céu de sempre. As
+        texturas do tema de antes saem da placa primeiro."""
+        self._corrente()
+        for n in [n for n in self.tex if n.startswith("tema_")]:
+            self.tex.pop(n).destroy()
+        for n, img in (imgs or {}).items():
+            self.tex[f"tema_{n}"] = self._tex(img, suave=True)
+        self._cena = None
+        self._parados.pop("fundo", None)
+        self._conferir()
+
     def _uniforme(self, nome: str, u: str, v) -> None:
         chave = (nome, u)
         if self._vals.get(chave) == v:  # o programa guarda o valor: só sobe o que mudou
@@ -351,11 +422,23 @@ class Motor:
             k: h[k]
             for k in ("mistura", "topo", "horizonte", "predio", "disco", "janela", "raio_sol", "sol_k")
         }
-        chave = (px, desl, self._versao, *ceu.values())
+        com_tema = "pesos" in h  # a receita passou por ``horas.do_tema``
+        ceu["tema"] = float(com_tema)
+        if com_tema:
+            ceu |= {k: h[k] for k in ("pesos", "tem_sol", "tem_lua", "fecha", "escuro", "ncor")}
+        temas = {}
+        for n in CEUS_TEMA:  # sem tema o shader não as lê, mas cada uma precisa de uma textura válida
+            temas[f"tema_{n}"] = next((x for x in (f"tema_{n}", "tema_noite") if x in self.tex), "ceu")
+        do_ceu = {"foco": 3.0 if pixel else 2.4, "pixel": px, "sol": (786.0, 67.0), **ceu}
+        if self.profundidade:
+            self._parar(h, do_ceu, temas)
+        chave = (px, desl, self._versao, self._fundo_n, *ceu.values())
         if chave != self._cena:  # com a câmera parada e ela no mesmo quadro, a cena é a do quadro anterior
             self._cena = chave
             texs = {k: k for k in ("ceu", "amb", "prof", "atras", "ela")}
-            vals = {"cam": desl, "foco": 3.0 if pixel else 2.4, "pixel": px, "sol": (786.0, 67.0), **ceu}
+            texs |= temas
+            texs["fundo"] = "fundo" if self.profundidade else "ceu"
+            vals = {"cam": desl, "prof3d": float(self.profundidade), **do_ceu}
             self._passe("cena", "cena", texs, vals)
         vals = {
             "amb_cor": h["amb"],
@@ -364,6 +447,7 @@ class Motor:
             "sol_cor": h["sol"],
             "lamp_cor": h["lamp"],
             "nevoa_cor": h["ncor"],
+            "nevoa_ceu": h.get("nevoa_ceu", 1.0),
             "base": self.base,
             "sol": h["sol_em"],
             "t": t,
@@ -389,15 +473,17 @@ class Motor:
         }
         for n, v in enumerate([*lanternas, fogo]):
             vals[f"lamp[{n}]"] = v
-        nada = ((0.0,) * 4, (0.0,) * 4)
+        nada = ((0.0,) * 4, (0.0,) * 4, (0.0,) * 4)
         for n in range(N_ATORES):
-            vals[f"ator[{n}]"], vals[f"pes[{n}]"] = atores[n] if n < len(atores) else nada
-        self._passe(
-            "luz",
-            "luz",
-            {"cena": "cena", "ela": "ela", "pintada": "pintada", "prof": "prof", "vivo": "vivo"},
-            vals,
-        )
+            a = atores[n] if n < len(atores) else nada
+            vals[f"ator[{n}]"], vals[f"pes[{n}]"] = a[0], a[1]
+            if self.profundidade:
+                vals[f"modo[{n}]"] = a[2] if len(a) > 2 else nada[2]
+        texs = {"cena": "cena", "ela": "ela", "pintada": "pintada", "prof": "prof", "vivo": "vivo"}
+        texs |= {n: n if self.profundidade else "prof" for n in ("quarto_m", "quarto_a")}
+        if self.profundidade:
+            vals |= {"prof3d": 1.0, "cam": desl, "q_somb": h["q_somb"], "q_jan": h["q_jan"], "frestas": 0.0}
+        self._passe("luz", "luz", texs, vals)
         self._n += 1
         if raios > 0 and (
             self._n % 2 or self._n == 1
@@ -431,6 +517,33 @@ class Motor:
                 "cam": desl,
             },
         )
+
+    def _parar(self, h: dict, do_ceu: dict, temas: dict) -> None:
+        """§10: refaz o fundo em planos e a luz parada do quarto só quando a hora, a chuva ou o tema mudam
+        (os números arredondados: na passagem de uma hora para outra, umas dezenas de vezes em 40 s)."""
+
+        def chave(vals: dict) -> tuple:
+            return tuple(
+                (k, tuple(round(x, 2) for x in v) if isinstance(v, tuple) else round(float(v), 2))
+                for k, v in vals.items()
+            )
+
+        planos = h.get("planos", PLANOS_HOJE)
+        vals = {"cam": (0.0, 0.0), **do_ceu, "nv_cor": h["ncor"], "nevoa_ceu": h.get("nevoa_ceu", 1.0)}
+        vals |= {k: h[k] for k in Q_FUNDO} | {f"pl[{n}]": v for n, v in enumerate(planos)}
+        k = chave(vals)
+        if self._parados.get("fundo") != k:
+            self._parados["fundo"] = k
+            self._fundo_n += 1
+            self._passe("fundo", "fundo", {"ceu": "ceu", "planos": "mapa", **temas}, vals)
+        vals = {"sol_cor": h["sol"], "lamp_cor": h["lamp"], **{k: h[k] for k in Q_QUARTO}}
+        for n, ((x, y), (raio, forca), aceso) in enumerate(zip(LAMPADAS, POCAS, h["lanternas"], strict=True)):
+            vals[f"lamp[{n}]"] = (x, y, raio, forca * min(1.0, aceso / FORCA_CHEIA))
+        k = chave(vals)
+        if self._parados.get("quarto") != k:
+            self._parados["quarto"] = k
+            for qual, alvo in enumerate(("quarto_m", "quarto_a")):
+                self._passe("quarto", alvo, {"prof": "prof", "mapa": "mapa"}, {**vals, "qual": float(qual)})
 
     # ------------------------------------------------------------------ ler de volta
 

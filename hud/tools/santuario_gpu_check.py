@@ -15,6 +15,7 @@ primeiro erro do amdgpu no journal. A marca do disjuntor vai para uma pasta temp
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import subprocess
 import sys
@@ -79,24 +80,39 @@ def hora(nome: str):
 
     from wired import santuario_luz
 
-    h = {"manha": 7, "dia": 12, "tarde": 18.25, "noite": 22, "chuva": 22}[nome]
+    h = {"manha": 7, "dia": 12, "tarde": 18.25, "noite": 22, "chuva": 22, "chuva-dia": 12}[nome]
     return santuario_luz.hora_em(datetime(2026, 12, 3, int(h), round(h % 1 * 60)))
 
 
 class Tela:
     """A tela de verdade com a luz ligada; ``andar(mono)`` é um ``scene_tick`` e a pintura que ele pediu."""
 
-    def __init__(self, estilo: str = "suave", pbo: bool = True) -> None:
+    def __init__(
+        self,
+        estilo: str = "suave",
+        pbo: bool = True,
+        fundo: str = "",
+        temas: Path | None = None,
+        profundidade: bool = False,
+    ) -> None:
         import santuario_tela_check as check
+        from wired import santuario_pecas as pc
 
         self.check = check
         self.tela, self.ator = check.montar()
+        if fundo:
+            m = pc.resolver(pc.ConfigPecas(fundo=fundo), [temas] if temas else None)
+            if m.ceu is None:
+                sys.exit(f"o fundo {fundo!r} não montou")
+            self.tela.definir_montagem(m)
         self.tela.ligar_luz()
         self.luz = self.tela.luz
+        self.luz.sincrona = True
         self.luz.clima = None  # aqui a chuva é pedida à mão
         self.luz.pbo = pbo
         self.luz.escada.fixa = True  # aqui ninguém baixa os efeitos (por software a conta do tempo não vale)
-        self.luz.cfg = type(self.luz.cfg)("gpu", estilo)
+        self.luz.cfg = type(self.luz.cfg)("gpu", estilo, profundidade=profundidade)
+        self.tela.camera_k = 0.0  # a câmera parada (o padrão): as prévias não dependem do config.toml
         self.sn, self.agora = check.snap()
         self.img = QImage(TAM, QImage.Format.Format_RGB32)
         self.ms: list[tuple[float, float]] = []  # (tick, pintura)
@@ -106,7 +122,7 @@ class Tela:
         self.luz.hora = lambda: h
         from wired import santuario_gpu_horas as horas
 
-        forca = 1.0 if nome == "chuva" and forca is None else forca
+        forca = 1.0 if nome.startswith("chuva") and forca is None else forca
         self.luz.tempo = horas.SEM_CHUVA if forca is None else horas.cheio(forca)
 
     def pintar(self, r: QRect | None = None, mono: float = 0.0) -> None:
@@ -133,10 +149,17 @@ class Tela:
 
 def imagens(a) -> int:
     a.pasta.mkdir(parents=True, exist_ok=True)
-    t = Tela(a.estilo)
+    t = Tela(a.estilo, fundo=a.fundo, temas=a.temas, profundidade=a.profundidade)
     t.tela.palco.ator.diretor = None
-    t.check.por(t.tela, t.ator, a.ponto)
+    t.check.por(t.tela, t.ator, "escada-pe" if a.ponto == "escada" else a.ponto)
     mono = 100.0
+    if a.ponto == "escada":  # no meio do lance: sobe para a varanda e para ali
+        t.ator.ir("varanda")
+        fim = mono + 30.0
+        while not t.ator.na_escada and mono < fim:
+            mono = t.ate(mono, mono + 0.1)
+        mono = t.ate(mono, mono + a.subida)
+        t.ator.tick = lambda m: (False, math.inf)
     for nome in a.horas.split(","):
         t.por(nome)
         t.pintar(None, mono)
@@ -215,7 +238,7 @@ def medir(a) -> int:
     for leitura in a.leitura.split(","):
         for fps in (float(v) for v in a.fps.split(",")):
             trava(desde)
-            t = Tela(a.estilo, leitura == "pbo")
+            t = Tela(a.estilo, leitura == "pbo", a.fundo, a.temas)
             t.por(a.horas.split(",")[0])
             t.check.por(t.tela, t.ator, "casa")
             if a.cena == "parada":
@@ -282,7 +305,9 @@ def main() -> int:
     sub = ap.add_subparsers(dest="o_que", required=True)
     i, g, m = sub.add_parser("imagens"), sub.add_parser("gif"), sub.add_parser("medir")
     i.add_argument("pasta", type=Path)
-    i.add_argument("--ponto", default="casa")
+    i.add_argument("--ponto", default="casa", help="um ponto dela, ou escada: no meio do lance")
+    i.add_argument("--subida", type=float, default=1.5, help="com --ponto escada: segundos já subidos")
+    i.add_argument("--profundidade", action="store_true", help="liga a luz_profundidade (§10)")
     g.add_argument("pasta", type=Path)
     g.add_argument("--zoom", type=int, default=2)
     g.add_argument("--sentada", type=float, default=2.0)
@@ -295,6 +320,8 @@ def main() -> int:
     m.add_argument("--cena", default="andando", choices=("andando", "parada"))
     for x, horas in ((i, "dia,tarde,noite,chuva"), (g, "noite"), (m, "chuva")):
         x.add_argument("--horas", default=horas)
+        x.add_argument("--fundo", default="", help="um tema de fundo (menos no gif)")
+        x.add_argument("--temas", type=Path, help="a pasta dos temas, se não for a do HUD")
         x.add_argument("--estilo", default="suave", choices=("suave", "pixel"))
     a = ap.parse_args()
     if os.environ.get("QT_QPA_PLATFORM") == "offscreen":

@@ -140,11 +140,23 @@ def _artes(nome: str, m: pecas.Montagem) -> tuple | None:
 def chave_tema(nome: str, m: pecas.Montagem, h: luz.Hora) -> tuple | None:
     """O que distingue a camada no cache: os arquivos e, se o tema traz a luz, a hora. ``None`` no padrão."""
     artes = _artes(nome, m)
-    if nome == "ceu" and m.ceus:
-        return (artes, m.ceus, h.ceu)
+    if nome == "ceu" and (m.ceus or m.planos):
+        return (artes, m.ceus, m.planos, h.ceu)
     if nome == "ambiente" and m.luz:
         return (artes, m.luz, m.acesas, h.cena)
     return artes
+
+
+def com_planos(img: QImage, m: pecas.Montagem, hora: int, abrir) -> QImage:
+    """O céu do tema com os planos dele por cima (o longe, depois o perto), na ``hora`` (0 dia, 1 tarde,
+    2 noite). ``abrir``: ``Arte`` → ``QImage`` (quem chama confere o tamanho)."""
+    planos = [a for a in (m.plano("longe", hora), m.plano("perto", hora)) if a is not None]
+    if planos:
+        q = QPainter(img)
+        for a in planos:
+            q.drawImage(0, 0, abrir(a))
+        q.end()
+    return img
 
 
 def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
@@ -169,9 +181,9 @@ def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
         if nome == "ceu":
             ceus = (*m.ceus, m.ceu) if m.ceus else (m.ceu,) * 3
             de, para, t = h.ceu
-            out = abrir(ceus[de])
+            out = com_planos(abrir(ceus[de]), m, de, abrir)
             if m.ceus and t:
-                outro = abrir(ceus[para])
+                outro = com_planos(abrir(ceus[para]), m, para, abrir)
                 q = QPainter(out)
                 q.setOpacity(t / 16)
                 q.drawImage(0, 0, outro)

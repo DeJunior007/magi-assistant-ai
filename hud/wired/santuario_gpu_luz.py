@@ -15,8 +15,11 @@ e cartões continuam pintados por cima, sem a luz.
   no palco aparece no próximo quadro da luz, não antes;
 - **mistura**: entrar, sair e falhar levam ``MISTURA_S`` (a pintura de sempre por baixo, o último
   quadro bom por cima);
-- **só QHD e o quarto de sempre**: noutro tamanho, com outro tema de fundo ou de cenário, ou durante
-  a magia da troca, a tela volta para a pintura de sempre (e a luz volta depois);
+- **só QHD e o quarto de sempre**: noutro tamanho, com outro tema de cenário, ou durante a magia da
+  troca, a tela volta para a pintura de sempre (e a luz volta depois);
+- **tema de fundo**: os três céus dele vão para a placa (``_por_ceu``), abertos noutra thread. A troca: a
+  luz sai, a magia corre na pintura de sempre, e a luz volta já com o céu novo. Um céu só = a luz da noite
+  o dia todo. O que o shader põe nele (chuva, nuvens, sol, lua) é o ``[fundo]`` do ``tema.toml``;
 - **falha**: qualquer erro desliga a GPU até o HUD reabrir.
 
 Sombra (T5b): ``solas`` acha, no quadro atual, a sola mais baixa, a mais alta e os pés; ``atores``
@@ -38,6 +41,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import threading
 import time
 import tomllib
 from collections.abc import Callable
@@ -54,6 +58,7 @@ from . import santuario, santuario_clima, santuario_luz
 from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
 from . import santuario_gpu_vigia as vg
+from . import santuario_pecas as pecas
 from . import santuario_pontos as sp
 
 log = logging.getLogger(__name__)
@@ -83,6 +88,7 @@ class Config:
     estilo: str = "suave"  # S1
     jogo: str = "igual"  # S7
     ceu: str = "shader"  # S4
+    profundidade: bool = False  # §10: o fundo em planos, a luz parada do quarto e as sombras fora do piso
 
 
 _VALORES = {
@@ -110,6 +116,11 @@ def ler_config(caminho: Path) -> Config:
             out[nome] = v
         elif v is not None:
             log.warning("[hud] %s = %r desconhecido: fica o padrão", chave, v)
+    v = hud.get("luz_profundidade")
+    if isinstance(v, bool):
+        out["profundidade"] = v
+    elif v is not None:
+        log.warning("[hud] luz_profundidade = %r: é true ou false; fica desligada", v)
     return Config(**out)
 
 
@@ -184,6 +195,81 @@ def _uniformes(s: Solas, canto: tuple[int, int], k: int, chao_y: int, incl: Call
     return ator, (y - min(8, (s.baixa - s.alta) * k), alto, pes, (s.pe1 - s.pe0) / 2 * k)
 
 
+def sombra_na_parede(x: float, y: float, receita: dict) -> tuple[float, float, float, float]:
+    """§10: o ``modo`` do shader para quem está fora do piso de baixo: (1, dx, dy, 0), com (dx, dy) o quanto
+    a sombra dele cai na parede de trás (px do recorte), longe da luz que mais pesa ali: as lanternas pela
+    força e pela distância, e a de fora, mais fraca."""
+    vx = vy = 0.0
+    fontes = [(*p, f) for p, f in zip(gpu.LAMPADAS, receita["lanternas"], strict=True)]
+    sx, sy = receita["sol_em"]
+    fontes.append((sx, sy, 0.6))
+    meio = y - 60.0
+    for lx, ly, f in fontes:
+        dx, dy = x - lx, meio - ly
+        d = max(1.0, math.hypot(dx, dy))
+        w = f * math.exp(-((d / 420.0) ** 2)) if (lx, ly) != (sx, sy) else f * 0.4
+        vx, vy = vx + w * dx / d, vy + w * dy / d
+    n = math.hypot(vx, vy)
+    if n < 1e-6:
+        return (1.0, 0.0, 6.0, 0.0)
+    return (1.0, round(9.0 * vx / n, 1), round(9.0 * vy / n, 1), 0.0)
+
+
+# ---------------------------------------------------------------- o céu do tema
+
+
+class _Carga:
+    """Abre os céus de um tema fora da linha do desenho. ``imgs`` fica ``None`` se algum não abre: a pintura
+    de sempre também volta ao céu de hoje."""
+
+    def __init__(self, quer: tuple, sincrona: bool) -> None:
+        self.quer, self.imgs, self.pronta = quer, None, threading.Event()
+        if sincrona:
+            self._abrir()
+        else:
+            threading.Thread(target=self._abrir, name="santuario-luz-ceu", daemon=True).start()
+
+    def _abrir(self) -> None:
+        try:
+            ceu, ceus, prof, planos, fundo = self.quer
+            m = pecas.Montagem(planos=planos)
+            mapa = None if prof is None else QImage(str(prof.caminho))
+            if mapa is not None and mapa.size() != TAMANHO:
+                log.warning("luz na GPU: %s ilegível: vale a faixa", prof.caminho)
+                mapa = None
+
+            class Ruim(Exception):
+                pass
+
+            def abrir(a: pecas.Arte) -> QImage:
+                img = QImage(str(a.caminho))
+                if img.size() != TAMANHO:
+                    raise Ruim(a.caminho)
+                return img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+
+            out = {}
+            try:
+                if m.planos:  # §10: os planos achatados no céu, e o alfa diz qual é qual
+                    mapa = gpu.mapa_dos_planos(
+                        abrir(m.plano("longe", 2)) if m.plano("longe", 2) else None,
+                        abrir(m.plano("perto", 2)) if m.plano("perto", 2) else None,
+                        fundo or pecas.Fundo(),
+                        mapa,
+                    )
+                horas_ = zip(gpu.CEUS_TEMA, (*ceus, ceu), strict=True) if ceus else (("noite", ceu),)
+                for nome, a in horas_:
+                    img = santuario.com_planos(abrir(a), m, gpu.CEUS_TEMA.index(nome), abrir)
+                    out[nome] = gpu.ceu_de_tema(img, mapa)
+            except Ruim as e:
+                log.warning("luz na GPU: %s ilegível: fica o céu de sempre", e)
+                return
+            self.imgs = out
+        except Exception:  # noqa: BLE001 - arte ruim não derruba o HUD
+            log.exception("luz na GPU: o céu do tema não abriu; fica o de sempre")
+        finally:
+            self.pronta.set()
+
+
 # ---------------------------------------------------------------- a luz
 
 
@@ -220,6 +306,11 @@ class LuzGpu:
         self._camadas: dict[str, QImage] = {}
         self._tem_vivo = False
         self._ceu_visto = None
+        self.sincrona = False  # abre os céus do tema na hora (testes e prévias)
+        self._ceu: tuple | None = None  # o céu de tema que está na placa; ``None`` = o de sempre
+        self._com_tema = False
+        self._carga: _Carga | None = None
+        self._falta_ceu = self._podia = False
         self._mono: float | None = None  # o último ``tick``
         self._proximo = 0.0
         self._esperando: float | None = None
@@ -243,9 +334,7 @@ class LuzGpu:
         return (
             not self.morta
             and size == TAMANHO
-            and self.tela.troca is None
-            and m.ceu is None
-            and not m.ceus
+            and not (self.tela.troca is not None and self.tela.troca.aparece)
             and m.pilha is None
             and not m.luz
             and not (self.cfg.jogo == "cpu" and self.jogo_aberto())
@@ -258,6 +347,29 @@ class LuzGpu:
             self.morta = motivo or "?"
         self._soltar()
 
+    def _por_ceu(self) -> bool:
+        """O céu da montagem de agora está na placa? Se não, abre os arquivos noutra thread e, com a luz já
+        fora da tela, troca as texturas: o céu de antes nunca aparece na volta."""
+        m = santuario.montagem()
+        quer = None if m.ceu is None else (m.ceu, m.ceus, m.ceu_prof, m.planos, m.fundo)
+        self._falta_ceu = quer != self._ceu
+        if not self._falta_ceu:
+            self._carga = None
+            return True
+        imgs = None
+        if quer is not None:
+            if self._carga is None or self._carga.quer != quer:
+                self._carga = _Carga(quer, self.sincrona)
+            if not self._carga.pronta.is_set():
+                return False
+            imgs = self._carga.imgs
+        if self.k > 0:
+            return False
+        self.motor.por_ceus(imgs)
+        self._ceu, self._com_tema, self._carga, self._falta_ceu = quer, imgs is not None, None, False
+        self.transicao = horas.Transicao()  # a volta já entra na hora certa: quem anima é a mistura
+        return True
+
     def _soltar(self) -> None:
         m, self.motor = self.motor, None
         if m is not None:
@@ -265,6 +377,7 @@ class LuzGpu:
         if self.clima is not None:
             self.clima.fechar()
         self._camadas = {}
+        self._carga, self._falta_ceu = None, False
 
     def fechar(self) -> None:
         """O HUD fechou: solta a placa e tira a marca do disjuntor."""
@@ -283,7 +396,8 @@ class LuzGpu:
         if ceu is None or amb is None or ceu.size() != TAMANHO or amb.size() != TAMANHO:
             self.falhar("as camadas do santuário não são as de sempre")
             return
-        self.motor = self._criar(ceu, amb, santuario.SANTUARIO_DIR)
+        extra = {"profundidade": True} if self.cfg.profundidade else {}
+        self.motor = self._criar(ceu, amb, santuario.SANTUARIO_DIR, **extra)
         for n in gpu.CAMADAS:
             self._camadas[n] = QImage(TEX.size(), QImage.Format.Format_ARGB32_Premultiplied)
             self._camadas[n].fill(0)
@@ -298,6 +412,8 @@ class LuzGpu:
         pintura de sempre ainda aparece?)."""
         if not self.tela.a_vista:  # HUD escondido: nada de GPU; o que se mexeu fica anotado
             self._sujar(sujos)
+            if self.k > 0 and not self.pode(size):  # a troca correu escondida: nada do quadro velho na volta
+                self.k = 0.0
             return [], math.inf, self.k < 1
         parada = self._mono is None or mono - self._mono > PARADA_S
         dt = 0.0 if self._mono is None else min(0.1, max(0.0, mono - self._mono))
@@ -308,20 +424,25 @@ class LuzGpu:
             if pode and self.motor is None:
                 self._abrir()
                 pode = self.pode(size)
-            if parada:
+            self._falta_ceu = False  # só quem está esperando o céu acorda a tela por isso
+            pode = pode and self._por_ceu()
+            voltou, self._podia = pode and not self._podia, pode
+            if voltou:
+                self._proximo = mono
+            if parada or voltou:
                 self.vigia.parar()
                 if self.motor is not None and self.motor.pendente:
                     self.motor.descartar()
                 self._esperando = None
             novo = False
             if pode and mono >= self._proximo:
-                novo = self._quadro(mono, parada or self.img is None)
+                novo = self._quadro(mono, parada or voltou or self.img is None)
                 self._proximo = max(mono + 0.004, self._proximo + 1 / self.escada.degrau.fps)
                 if self._proximo < mono:
                     self._proximo = mono
             if pode:
                 self._vigiar(mono)
-                pode = self.pode(size)
+                pode = self.pode(size)  # a escada pode ter desligado a placa
         except Exception as e:  # noqa: BLE001 - nada da GPU derruba a tela
             self.falhar(f"{type(e).__name__}: {e}")
             pode = novo = False
@@ -336,6 +457,8 @@ class LuzGpu:
         if pode:
             prazo = self._proximo
         if self.k != alvo:
+            prazo = min(prazo, mono + 1 / MISTURA_FPS)
+        if self._falta_ceu:
             prazo = min(prazo, mono + 1 / MISTURA_FPS)
         mudou = novo or antes != self.k
         return (self.regioes() if mudou and (self.k > 0 or antes > 0) else []), prazo, self.k < 1
@@ -381,9 +504,16 @@ class LuzGpu:
         self._t0 = mono if self._t0 is None else self._t0
         hora = self.hora()
         tempo = self.tempo if self.clima is None else self.rampa.andar(self.clima.agora(), mono)
+        m = santuario.montagem()
+        fundo = (m.fundo or pecas.Fundo()) if self._com_tema else None
+        if fundo is not None and not fundo.chuva:
+            tempo = horas.SEM_CHUVA
         if hora is not None:
-            self.transicao.para(horas.alvo(hora, self.cfg.ceu), mono)
+            so_noite = fundo is not None and not m.ceus  # um céu só: não casa com o quarto de dia
+            self.transicao.para(horas.alvo(hora, "noite" if so_noite else self.cfg.ceu), mono)
         r = self.transicao.receita(mono, tempo)
+        if fundo is not None:
+            r = horas.do_tema(r, fundo, self.transicao.agora(mono).pesos, tempo)
         if tempo.raio > 0 and (self.clima is None or self.clima.clarao):
             r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
         t = mono - self._t0
@@ -396,7 +526,7 @@ class LuzGpu:
         self.motor.desenhar(
             r,
             t,
-            self.tela.camera_normal(mono),
+            tuple(v * getattr(self.tela, "camera_k", 1.0) for v in self.tela.camera_normal(mono)),
             self.atores(r),
             self._fogo(t),
             lanternas,
@@ -434,17 +564,22 @@ class LuzGpu:
             return inclinacao(x, receita["sol_em"][0], forca)
 
         out = []
+        fora = self.cfg.profundidade  # §10: quem está na escada ou lá em cima também faz sombra
 
-        def por(dono, dst: QRect) -> None:
+        def por(dono, dst: QRect, solto: bool = False) -> None:
             i = dono.player.indice
             so = self._solas_de(dono, i)
             if so is not None:
                 k = max(1, dst.width() // max(1, dono.folha.quadros[i].w))
-                out.append(_uniformes(so, (dst.x(), dst.y()), k, chao, incl))
+                pe = dst.y() + so.baixa * k
+                u = _uniformes(so, (dst.x(), dst.y()), k, pe if solto else chao, incl)
+                out.append((*u, sombra_na_parede(u[0][0], pe, receita)) if solto else u)
 
         a = pc.ator
-        if a is not None and hasattr(a, "rect_dispositivo") and a.posicao[1] == "baixo" and not a.na_escada:
-            por(a, a.rect_dispositivo(s, o))
+        if a is not None and hasattr(a, "rect_dispositivo"):
+            solto = a.posicao[1] != "baixo" or a.na_escada
+            if not solto or fora:
+                por(a, a.rect_dispositivo(s, o), solto)
         cadeira = getattr(a, "assento", None)
         if cadeira is not None and cadeira.visivel and cadeira.arte is not None and cadeira.piso == "baixo":
             chave = ("assento", id(cadeira.arte))
@@ -460,10 +595,10 @@ class LuzGpu:
                 hasattr(e, "disp")
                 and hasattr(e, "player")
                 and hasattr(e, "quadros")
-                and getattr(e, "piso", None) == "baixo"
+                and (getattr(e, "piso", None) == "baixo" or (fora and getattr(e, "piso", None) == "cima"))
                 and getattr(e, "visivel", True)
             ):
-                por(e, e.disp(s, o))
+                por(e, e.disp(s, o), e.piso != "baixo")
         return out
 
     # ------------------------------------------------------------ as camadas

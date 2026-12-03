@@ -52,11 +52,9 @@ float vnoise(vec2 p) {
 }
 """
 
-#: 1: a cena deslocada pela profundidade. rgb = cor, a = profundidade (0 longe, 1 perto)
-CENA = (
-    COMUM
-    + """
-uniform sampler2D ceu, amb, prof, atras, ela;
+#: o céu de hoje recolorido e o dos temas: a cena e o passe do fundo (§10) usam
+CEU = """
+uniform sampler2D ceu;
 uniform vec2 cam;        // px entre o céu e a frente
 uniform float foco, pixel;
 uniform vec3 topo, horizonte, predio, disco, janela;
@@ -87,6 +85,69 @@ vec3 ceu_em(vec2 p) {
     c = mix(c, janela, smoothstep(0.12, 0.30, s.r - s.g) * smoothstep(340.0, 400.0, p.y));
     return mix(s.rgb, c, mistura);
 }
+// o céu de um tema de fundo: os três céus dele pelos pesos da hora; o alfa do da noite é a profundidade
+uniform sampler2D tema_dia, tema_tarde, tema_noite;
+uniform float tema, tem_sol, tem_lua, fecha, escuro;
+uniform vec3 pesos, ncor;
+const float PERTO = 0.28;  // o mais perto que o fundo chega (o quarto começa em 12/32)
+const vec2 LUA = vec2(815.0, 73.0);
+vec3 tema_px(vec2 q) {
+    vec2 u = (q + M) / (tam + 2.0 * M);
+    vec3 c = vec3(0.0);
+    if (pesos.x > 0.0) c += texture(tema_dia, u).rgb * pesos.x;
+    if (pesos.y > 0.0) c += texture(tema_tarde, u).rgb * pesos.y;
+    if (pesos.z > 0.0) c += texture(tema_noite, u).rgb * pesos.z;
+    return c;
+}
+float tema_prof(vec2 q) { return texture(tema_noite, (q + M) / (tam + 2.0 * M)).a * PERTO; }
+vec3 tema_em(vec2 p) {
+    float d = 0.0;  // do mais perto para o mais longe; no último degrau sempre há o que mostrar
+    for (int i = 6; i >= 0; i--) {
+        float nivel = PERTO * float(i) / 6.0;
+        d = tema_prof(p + cam * (PIVO - nivel));
+        if (d >= nivel - PERTO / 12.0) break;
+    }
+    vec2 q = p + cam * (PIVO - d);
+    float longe = smoothstep(0.03, 0.01, tema_prof(q));  // só o que está bem longe fica atrás do sol e da lua
+    if (pixel > 0.5) q = (floor(q / 3.0) + 0.5) * 3.0;
+    vec3 c = vec3(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+        c += tema_px(q + vec2(x, y) * foco) * (x == 0 && y == 0 ? 4.0 : (x * y == 0 ? 2.0 : 1.0));
+    c /= 16.0;
+    float aberto = longe * (1.0 - 0.6 * fecha);
+    if (tem_sol > 0.0) {
+        float ds = length(q - sol);
+        c = mix(c, disco, aberto * tem_sol * 0.55 * exp(-pow(max(ds - raio_sol, 0.0) / 80.0, 1.15)));
+        c = mix(c, disco * 1.04, aberto * tem_sol * smoothstep(raio_sol + 1.5, raio_sol - 1.5, ds));
+    }
+    if (tem_lua > 0.0) {  // a lua do quarto de sempre, recortada pelo brilho dela
+        float dl = length(q - LUA);
+        vec4 l = ceu_px(q);
+        c = mix(c, ncor * 1.5, aberto * tem_lua * 0.30 * exp(-max(dl - 114.0, 0.0) / 46.0));
+        c = mix(c, l.rgb, aberto * tem_lua * smoothstep(1.7, 2.3, l.a * 4.0) * step(dl, 118.0));
+    }
+    if (fecha > 0.0) {  // a chuva: cor da névoa, menos contraste e mais escuro; de noite o neon fica
+        float l = dot(c, vec3(0.299, 0.587, 0.114)), ln = max(dot(ncor, vec3(0.299, 0.587, 0.114)), 0.01);
+        float viva = smoothstep(0.35, 0.60, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) * pesos.z;
+        vec3 f = mix(mix(c, ncor * l / ln, 0.72), ncor, 0.16 + 0.10 * escuro);
+        c = mix(c, f * (1.0 - 0.10 - 0.30 * escuro), fecha * (1.0 - 0.75 * viva));
+    }
+    return c;
+}
+"""
+
+#: 1: a cena deslocada pela profundidade. rgb = cor, a = profundidade (0 longe, 1 perto)
+CENA = (
+    COMUM
+    + CEU
+    + """
+uniform sampler2D amb, prof, atras, ela, fundo;
+uniform float prof3d;  // §10: o céu vem do passe do fundo, em planos (alfa = o plano, 0 longe)
+vec3 fundo_em(vec2 p) {
+    vec2 tt = tam + 2.0 * M;
+    float v = texture(fundo, (p + cam * PIVO + M) / tt).a;
+    return texture(fundo, (p + cam * (PIVO - v * PERTO) + M) / tt).rgb;
+}
 void main() {
     vec2 p = uv * tam, tt = tam + 2.0 * M;
     vec3 c = vec3(0.0); float d = 0.0;
@@ -112,7 +173,7 @@ void main() {
     if (achou == 0 && erro < 0.07) { q = reserva; d = rd; achou = 2; }  // entre dois degraus: o mais perto
     if (achou == 1) { vec4 a = texture(amb, (q + M) / tt); c = a.rgb / max(a.a, 0.01); }
     if (achou == 2) c = texture(atras, (q + M) / tt).rgb;
-    if (d < 0.1) { c = ceu_em(p); d = 0.0; }
+    if (d < 0.1) { c = prof3d > 0.5 ? fundo_em(p) : (tema > 0.5 ? tema_em(p) : ceu_em(p)); d = 0.0; }
     vec4 e = texture(ela, (p + M) / tt);
     // a sombra pintada dos itens é translúcida
     bool chao = achou == 1 && texture(prof, (q + M) / tt).b > 0.9;  // os pés podem passar da linha de 0.79
@@ -132,8 +193,13 @@ uniform vec4 ator[6];    // x do meio, y da sola mais baixa no chão, meia largu
 // y da sola mais alta, altura do pé no ar (px), x do meio dos pés, meia largura deles
 uniform vec4 pes[6];
 uniform vec2 sol;        // px
-uniform float nuvens, clarao, teto;  // o céu fechado e a trovoada
+uniform float nevoa_ceu, nuvens, clarao, teto;  // o céu fechado e a trovoada
 uniform float t, pixel, molhado, nevoa, deslav, frestas, contorno, min_ela, vidro, ceu_k, relevo, tem_vivo;
+// §10: a luz parada do quarto (multiplica e soma), quem está fora do piso de baixo e a força das sombras
+uniform sampler2D quarto_m, quarto_a;
+uniform vec4 modo[6];    // 1 = escada ou andar de cima; o deslocamento (px) da sombra dela na parede
+uniform vec2 cam;
+uniform float prof3d, q_somb, q_jan;
 const vec3 L3 = vec3(0.299, 0.587, 0.114);
 float prof_em(vec2 p) { return texture(cena, p / tam).a; }
 // a profundidade do cenário: ela e os pets não fazem relevo (a sombra deles é a do piso, lá embaixo)
@@ -141,6 +207,28 @@ float movel(vec2 p) { float d = prof_em(p); return abs(d - DELA) < 0.002 ? 0.0 :
 float lum(vec3 c) { return dot(c, L3); }
 float degrau(float v, float n) { return pixel > 0.5 ? floor(v * n + 0.5) / n : v; }
 float ela_em(vec2 q) { return texture(ela, (q + M) / (tam + 2.0 * M)).a; }
+// a sombra deitada no piso de quem está em ``i``: nasce na sola mais alta do quadro de agora e clareia e
+// amolece com a distância. Com o pé no ar o chão não sobe junto: a silhueta é que começa mais alta, e a
+// sombra se solta do pé. ``incl``: para que lado ela cai
+float deitada(int i, vec2 c, float incl) {
+    float alto = pes[i].y;
+    float dy = c.y - pes[i].x;
+    vec2 q = vec2(c.x - incl * dy, pes[i].x - dy * 4.6);
+    if (dy <= -1.0 || abs(q.x - ator[i].x) >= ator[i].z + 12.0) return 0.0;
+    float a = 0.0, l = 0.6 + dy * 0.16 + alto * 0.10;
+    for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
+        vec2 o = q + vec2(float(x) * l, float(y) * (2.0 + dy * 0.25));
+        // só a dona da sombra: a vizinha tem a dela
+        if (abs(o.x - ator[i].x) < ator[i].z) a += step(0.85, ela_em(o));
+    }
+    a /= 15.0;
+    if (pixel > 0.5) a = step(0.5, a);  // contorno limpo, sem fiapo
+    return 0.52 * a * mix(1.0, 0.35, clamp(dy / 28.0, 0.0, 1.0));
+}
+// §10: o pé mais fundo que a cabeça, nos últimos 70 px de quem está em ``i``
+float pe_fundo(int i, vec2 c) {
+    return 0.16 * smoothstep(ator[i].y - 70.0, ator[i].y, c.y) * step(c.y, ator[i].y + 2.0);
+}
 void main() {
     vec2 p = uv * tam;
     vec4 s = texture(cena, uv);
@@ -148,7 +236,7 @@ void main() {
     bool dela = abs(d - DELA) < 0.002 && ela_em(p) > 0.85;
     if (d < 0.2) {  // o céu já vem na cor da hora: só a névoa, mais densa rente ao chão da cidade
         vec2 c = pixel > 0.5 ? (floor(p / 5.0) + 0.5) * 5.0 : p;
-        float nv = nevoa * (0.15 + 0.85 * smoothstep(470.0, 760.0, c.y) * step(400.0, c.y));
+        float nv = nevoa * nevoa_ceu * (0.15 + 0.85 * smoothstep(470.0, 760.0, c.y) * step(400.0, c.y));
         nv *= 0.65 + 0.35 * vnoise(c / vec2(170.0, 46.0) + vec2(t * 0.05, 0.0));
         cor = mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8));
         cor *= mix(ceu_k, 1.0, smoothstep(0.52, 0.80, lum(cor)));  // a lua não apaga
@@ -239,23 +327,12 @@ void main() {
         }
         float som = 0.0;  // ela, os pets e o assento: a sombra vem para a frente, longe da lanterna de trás
         for (int i = 0; i < 6; i++) {
-            if (ator[i].z <= 0.0) continue;
-            // a sombra deitada nasce na sola mais alta do quadro de agora e clareia e amolece com a
-            // distância. Com o
-            // pé no ar o chão não sobe junto: a silhueta é que começa mais alta, e a sombra se solta do pé
+            if (ator[i].z <= 0.0 || modo[i].x > 0.5) continue;
             float alto = pes[i].y, colada = clamp(1.0 - alto / 9.0, 0.0, 1.0);
-            float dy = c.y - pes[i].x;
-            vec2 q = vec2(c.x - ator[i].w * dy, pes[i].x - dy * 4.6);
-            if (dy > -1.0 && abs(q.x - ator[i].x) < ator[i].z + 12.0) {
-                float a = 0.0, l = 0.6 + dy * 0.16 + alto * 0.10;
-                for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
-                    vec2 o = q + vec2(float(x) * l, float(y) * (2.0 + dy * 0.25));
-                    // só a dona da sombra: a vizinha tem a dela
-                    if (abs(o.x - ator[i].x) < ator[i].z) a += step(0.85, ela_em(o));
-                }
-                a /= 15.0;
-                if (pixel > 0.5) a = step(0.5, a);  // contorno limpo, sem fiapo
-                som = max(som, 0.52 * a * mix(1.0, 0.35, clamp(dy / 28.0, 0.0, 1.0)));
+            som = max(som, deitada(i, c, ator[i].w));
+            if (prof3d > 0.5) {  // §10: a segunda, da luz de fora pela janela, mais curta e reta
+                float incl = clamp((pes[i].z - sol.x) / 45.0, -2.0, 2.0) * 0.5;
+                som = max(som, deitada(i, c, incl) * min(1.0, 0.25 + q_jan * 0.6));
             }
             // o escurinho que junta os dois pés: no pulo ele abre e clareia
             vec2 pe = (c - vec2(pes[i].z, ator[i].y - 1.0)) / vec2(pes[i].w + 8.0 + alto, 8.0 + alto * 0.2);
@@ -267,7 +344,32 @@ void main() {
                     som = max(som, colada * (0.64 - 0.085 * float(k)) * step(0.85, ela_em(o)));
             }
         }
-        luz *= 1.0 - degrau(som, 16.0);
+        luz *= 1.0 - degrau(min(som * (prof3d > 0.5 ? q_somb * 1.4 : 1.0), 0.8), 16.0);
+    }
+    if (prof3d > 0.5) {
+        if (!dela) {  // a luz parada do quarto (o passe ``quarto``), no ponto da arte que está aqui
+            vec2 u = (p - cam * (d - PIVO) + M) / (tam + 2.0 * M);
+            luz = luz * texture(quarto_m, u).rgb + texture(quarto_a, u).rgb;
+        }
+        float so = 0.0;  // quem está na escada ou lá em cima: contato no degrau e a sombra na parede de trás
+        for (int i = 0; i < 6; i++) {
+            if (ator[i].z <= 0.0 || modo[i].x < 0.5 || abs(c.x - ator[i].x) > ator[i].z + 30.0) continue;
+            if (dela) {  // o pé mais fundo que a cabeça
+                so = max(so, pe_fundo(i, c));
+                continue;
+            }
+            if (c.y < ator[i].y - 260.0 || c.y > ator[i].y + 14.0) continue;
+            for (int k = 0; k < 4; k++) for (int x = -1; x <= 1; x++) {
+                vec2 o = c + vec2(float(x) * (1.0 + float(k) * 1.4), -1.0 - float(k) * 1.6);
+                if (o.y > pes[i].x - 6.0 && abs(o.x - ator[i].x) < ator[i].z)
+                    so = max(so, (0.55 - 0.1 * float(k)) * step(0.85, ela_em(o)));
+            }
+            if (d < 0.79 && c.y < ator[i].y - 2.0) so = max(so, 0.36 * step(0.85, ela_em(c - modo[i].yz)));
+        }
+        for (int i = 0; i < 6; i++)  // e o pé mais fundo de quem está no piso de baixo
+            if (dela && ator[i].z > 0.0 && modo[i].x < 0.5 && abs(c.x - ator[i].x) < ator[i].z)
+                so = max(so, pe_fundo(i, c));
+        luz *= 1.0 - degrau(so * q_somb, 12.0);
     }
     // contorno de luz: a borda que dá para o céu (e a dela, do lado da lanterna mais perto)
     float rim = 0.0;
@@ -413,4 +515,87 @@ void main() {
 }"""
 )
 
-PASSES = {"cena": CENA, "luz": LUZ, "brilho": BRILHO, "borra": BORRA, "fim": FIM}
+#: §10, parados (refeitos só quando a hora, a chuva ou o tema mudam). O céu em planos: cada um com a névoa,
+#: o foco e o tom dele; alfa = o plano (0 ar, 1 perto)
+FUNDO = (
+    COMUM
+    + CEU
+    + """
+uniform sampler2D planos;  // B: os planos da cidade de hoje
+uniform vec4 pl[4];        // ar, longe, meio, perto: onde começa (o alfa), névoa, foco (px)
+uniform vec3 nv_cor;
+uniform float q_nevoa, q_bruma, q_meio, q_perto, nevoa_ceu;
+const vec3 MEIO = vec3(0.80, 0.76, 0.90), FRENTE = vec3(0.50, 0.46, 0.62);
+vec3 ceu_de(vec2 p) { return tema > 0.5 ? tema_em(p) : ceu_em(p); }
+void main() {
+    vec2 tt = tam + 2.0 * M, p = uv * tt - M;
+    float v = tema > 0.5 ? texture(tema_noite, uv).a : texture(planos, uv).b;
+    int i = v >= pl[3].x ? 3 : (v >= pl[2].x ? 2 : (v >= pl[1].x ? 1 : 0));
+    vec3 c = ceu_de(p);
+    if (pl[i].z > 0.25) {  // o foco: mais longe, mais macio
+        vec2 e = vec2(pl[i].z, 0.0);
+        c = (c * 4.0 + ceu_de(p + e) + ceu_de(p - e) + ceu_de(p + e.yx) + ceu_de(p - e.yx)) / 8.0;
+    }
+    float alto = i == 0 ? clamp((p.y - 270.0) / 260.0, 0.0, 1.0) : 1.0;  // a lua e o céu alto sem névoa
+    c = mix(c, nv_cor, clamp(pl[i].y * q_nevoa * nevoa_ceu * alto, 0.0, 0.85));
+    if (i == 2) c *= mix(vec3(1.0), MEIO, q_meio);
+    if (i == 3) c *= mix(vec3(1.0), FRENTE, q_perto);
+    if (i < 3)  // a bruma que sobe do pé da cidade; o perto fica na frente dela
+        c = mix(c, min(nv_cor * 1.15, vec3(1.0)),
+                clamp((uv.y - 0.62) / 0.3, 0.0, 1.0) * 0.28 * q_bruma * nevoa_ceu);
+    col = vec4(c, v);
+}"""
+)
+
+#: §10: a luz parada do quarto, em meia resolução. ``qual`` 0: o que multiplica (o fundo que recua, a sombra
+#: da varanda, a viga, o canto do piso, as sombras dos objetos); 1: o que soma (a janela no piso e as poças
+#: das lanternas). A geometria vem assada no ``mapa-quarto.png`` (``santuario_assar_luz``)
+QUARTO = (
+    COMUM
+    + """
+uniform sampler2D prof, mapa;
+uniform vec4 lamp[6];  // x, y, raio da poça, força (sem tremer)
+uniform vec3 sol_cor, lamp_cor;
+uniform float qual, q_fundo, q_teto, q_canto, q_viga, q_jan, q_lamp, q_somb;
+void main() {
+    vec2 p = uv * (tam + 2.0 * M) - M;
+    vec3 pr = texture(prof, uv).rgb, mq = texture(mapa, uv).rgb;
+    float d = pr.r, y = p.y + 150.0;  // y em px QHD, como as medidas do quarto
+    bool piso = pr.b > 0.9, baixo = y > 600.0 && d < 0.86;
+    float k = clamp((d - 0.42) / 0.42, 0.0, 1.0);
+    vec3 m = vec3(1.0), a = vec3(0.0);
+    if (baixo) {  // o fundo recua, mais frio e escuro; e a varanda de cima faz sombra no que está atrás dela
+        m *= mix(vec3(1.0), mix(vec3(0.42, 0.42, 0.70), vec3(1.04, 1.0, 0.98), pow(k, 0.8)), q_fundo);
+        m *= 1.0 - 0.58 * pow(clamp(1.0 - (y - 612.0) / 120.0, 0.0, 1.0), 1.3) * (1.0 - k * 0.95) * q_teto;
+    }
+    if (y > 585.0 && y < 650.0 && d > 0.8)  // a viga tem volume: borda de cima clara, barriga escura
+        m *= 1.0 - 0.45 * clamp((y - 590.0) / 40.0, 0.0, 1.0) * q_viga;
+    if (piso) {  // o canto com a parede do fundo, e a janela que entra em perspectiva
+        m *= (1.0 - 0.42 * exp(-max(y - 925.0, 0.0) / 9.0) * q_canto) * mix(1.0, 0.72, q_jan);
+        a += mq.r * sol_cor * 1.5 * q_jan;
+    }
+    for (int i = 0; i < 6; i++) {  // as poças das lanternas: quentes, com queda de verdade
+        if (lamp[i].w <= 0.0) continue;
+        vec2 v = (p - lamp[i].xy) * vec2(1.0, 1.05);
+        float r = lamp[i].z * 0.62;
+        float onde = baixo || y < 600.0 ? 1.0 : 0.35;  // na frente da viga, só um pouco
+        a += exp(-dot(v, v) / (2.0 * r * r)) * lamp[i].w * lamp_cor * onde * q_lamp;
+        if (lamp[i].y + 150.0 > 600.0 && piso) {
+            vec2 w = vec2((p.x - lamp[i].x) / 150.0, (y - 950.0) / 34.0);
+            a += exp(-dot(w, w)) * 0.34 * lamp[i].w * lamp_cor * q_lamp;
+        }
+    }
+    m *= 1.0 - mq.g * q_somb;
+    col = qual > 0.5 ? vec4(a, 1.0) : vec4(m, 1.0);
+}"""
+)
+
+PASSES = {
+    "cena": CENA,
+    "luz": LUZ,
+    "brilho": BRILHO,
+    "borra": BORRA,
+    "fim": FIM,
+    "fundo": FUNDO,
+    "quarto": QUARTO,
+}
