@@ -12,6 +12,7 @@
 - [ ] **T4. Vigia, escada e disjuntor**, com relógio e medidas injetados nos testes. Depende de S7.
 - [ ] **T5. Na `TelaSantuario`**, atrás da chave `[hud] luz`, com padrão `"cpu"`. Aceite: em `"cpu"`, pixel a pixel igual a
   hoje; em `"gpu"`, clique, balão, escada e andar de cima certos. Desligar `santuario_luz.aplicar` e `iluminar` com a GPU.
+- [ ] **T5b. Sombra por quadro:** a altura da sola vem do quadro atual (andar, pulo, sentar) e dos pets. Prévia antes de ligar.
 - [ ] **T6. O que brilha:** camada de luz própria e braseiro como sétima luz. Pikachu, pets e acessórios conferidos.
 - [ ] **T7. Câmera nova:** amplitude da S2, no ritmo da luz. Rever a D3 do `santuario-vivo`.
 - [ ] **T8. Troca de tema:** mapa novo bloco a bloco na varredura; sem mapa, duas profundidades.

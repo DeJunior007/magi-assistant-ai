@@ -46,9 +46,18 @@ Com a câmera parada e ela no mesmo quadro, o passe da cena não roda.
 
 ### 1.4 Os dois estilos
 
-- **Pixel:** luz medida na célula de 5 px (3 px nela) e em degraus, céu em blocos de 3 px, câmera de 2 em 2 px, luz em 12
+- **Pixel:** luz medida na grade da arte (2 px no cenário, 4/3 px nela) e em degraus, céu em blocos de 3 px, câmera de 2 em 2 px, luz em 12
   passos por segundo. **Sem trama de Bayer** (era ela que sujava o céu).
 - **Suave:** tudo contínuo. A arte continua com o pixel nítido: só a luz é lisa.
+
+### 1.5 O sol e a noite com mais contraste
+
+- **Sol de dia e de tarde:** no arquivo a lua é um disco inteiro de 114 px de raio. A borda reta era o meio do lado esquerdo dela, o
+  único pedaço que cabe entre a viga e a placa. O shader esconde a lua e desenha um sol de 40 px de raio que cabe no
+  vão, com clarão. O PNG não mudou. A corrente ainda pode passar na frente, conforme a câmera. De noite e na chuva, a
+  lua fica como é.
+- **`noite-forte`** (prévia 11, não substitui a `noite`): paredes e céu mais fundos, lanternas mais fortes. Luz média, pixel:
+  ela 70 → 82, piso 107 → 110, imagem inteira 75 → 65. A escolha é do Pedro (S3).
 
 ## 2. Como entrar no HUD
 
@@ -85,6 +94,10 @@ No protótipo só existem céu, cenário e atores, e a camada dela sobe inteira 
   viga. O remendo `frente-cima.png` deixa de ser preciso com a GPU ligada.
 - Luz nela: volume pela silhueta, contorno do lado da lanterna mais perto, cor da hora, com **piso de luz** (`min_ela`,
   0,86 à noite). A sombra usa a silhueta dela de verdade e cai para a frente, longe da lanterna de poste mais perto.
+  Nasce colada na sola (contato de poucos px) e clareia com a distância. Ela e os pets não entram na sombra em relevo do
+  cenário (era isso que fazia retângulos em volta das pernas).
+- **A altura da sola é fixa no protótipo** (`SOLA`, 4 px acima do ponto dos pés, medida na pose parada). No HUD ela tem de vir do
+  quadro atual, senão a sombra descola no andar, no pulo e ao sentar. Não testado nesses quadros.
 - Pets novos entram só com x, y dos pés e meia largura (`ator[]`, hoje 2, dá para 4).
 - Clique, balão e `MASCOT_RECT`: o pivô é o plano dela, então o contrato V0 (somar o deslocamento) fica com (0, 0) no piso de
   baixo. No andar de cima ela está na profundidade dos pés de baixo, então também não anda.
@@ -135,6 +148,15 @@ Com a câmera **parada** (00:20 e 00:21; a série pixel começou com um `chrome`
 | 15 | 0,94% / 1,0% | 1,32% / 5,3% | 1,11% / 1,0% | 1,45% / 5,0% |
 | 20 | 1,22% / 1,1% | 1,48% / 6,6% | 1,22% / 1,2% | 1,74% / 6,5% |
 | 30 | 1,58% / 1,4% | 2,25% / 9,7% (fora) | 1,86% / 1,4% | 2,41% / 9,8% (fora) |
+
+**Depois das correções de sombra, grade e sol** (00:34 e 00:35 de 03/12, máquina quieta, câmera andando, 15 quadros, 3 s por linha):
+
+| estilo | só GPU | lendo de volta | antes das correções, lendo de volta |
+|---|---|---|---|
+| pixel | 1,21% / 1,0% | **1,54% / 5,0%** | 1,52% / 5,1% |
+| suave | 1,09% / 1,0% | **1,34% / 5,1%** | 1,09% / 5,4% |
+
+VRAM igual (79 e 81 MB). As tabelas de 10, 20 e 30 quadros acima são de **antes** das correções e não foram refeitas.
 
 **Conclusão**
 

@@ -104,6 +104,7 @@ uniform vec2 tam;
 const float PIVO = 0.71875;   // 23/32: a profundidade dos pés dela, que não sai do lugar
 const float DELA = 0.7255;    // o alfa que marca "é ela ou um pet" na cena (185/255)
 const float M = 48.0;
+const float SOLA = 4.0;       // a sola mais alta fica estes px acima do ponto dos pés
 float ruido(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33);
 return fract((p.x + p.y) * p.x); }
 float vnoise(vec2 p) {
@@ -122,6 +123,8 @@ uniform vec2 cam;        // px entre o céu e a frente
 uniform float foco, pixel;
 uniform vec3 topo, horizonte, predio, disco, janela;
 uniform float mistura;   // quanto o céu da noite vira o da hora
+uniform vec2 sol;
+uniform float raio_sol;  // > 0: some a lua da arte e entra um sol redondo, que cabe inteiro no vão
 vec4 ceu_px(vec2 q) { return texture(ceu, (q + M) / (tam + 2.0 * M)); }
 vec3 ceu_em(vec2 p) {
     vec2 q = p + cam * PIVO;
@@ -132,11 +135,17 @@ vec3 ceu_em(vec2 p) {
     s /= 16.0;
     if (mistura <= 0.0) return s.rgb;
     float r = s.a * 4.0;  // o brilho contra o céu liso daquela linha: prédio < 1 < lua e nuvem
+    float ds = length(q - sol);
+    if (raio_sol > 0.0) r = mix(1.0, r, smoothstep(210.0, 300.0, ds));
     float v = smoothstep(0.0, 700.0, p.y);
     vec3 c = mix(topo, horizonte, v);
     c = mix(c, mix(predio, horizonte, 0.30), smoothstep(0.97, 0.66, r) * smoothstep(340.0, 400.0, p.y));
     c = mix(c, mix(horizonte, disco, 0.35), smoothstep(1.15, 1.6, r) * 0.6);
     c = mix(c, disco, smoothstep(2.5, 3.1, r));
+    if (raio_sol > 0.0) {  // o clarão, em anéis, e o disco
+        c = mix(c, disco, 0.62 * exp(-pow(max(ds - raio_sol, 0.0) / 95.0, 1.15)));
+        c = mix(c, disco * 1.04, smoothstep(raio_sol + 1.5, raio_sol - 1.5, ds));
+    }
     c = mix(c, janela, smoothstep(0.12, 0.30, s.r - s.g) * smoothstep(340.0, 400.0, p.y));
     return mix(s.rgb, c, mistura);
 }
@@ -182,9 +191,11 @@ uniform vec3 amb_cor, amb_ela, amb_piso, sol_cor, lamp_cor, nevoa_cor, base;
 uniform vec4 lamp[6];    // x, y, raio, força
 uniform vec4 ator[2];    // x do pé, y do pé, meia largura, inclinação da sombra
 uniform vec2 sol;        // px
-uniform float t, pixel, molhado, nevoa, deslav, frestas, contorno, min_ela, vidro;
+uniform float t, pixel, molhado, nevoa, deslav, frestas, contorno, min_ela, vidro, ceu_k;
 const vec3 L3 = vec3(0.299, 0.587, 0.114);
 float prof_em(vec2 p) { return texture(cena, p / tam).a; }
+// a profundidade do cenário: ela e os pets não fazem relevo (a sombra deles é a do piso, lá embaixo)
+float movel(vec2 p) { float d = prof_em(p); return abs(d - DELA) < 0.002 ? 0.0 : d; }
 float lum(vec3 c) { return dot(c, L3); }
 float degrau(float v, float n) { return pixel > 0.5 ? floor(v * n + 0.5) / n : v; }
 float ela_em(vec2 q) { return texture(ela, (q + M) / (tam + 2.0 * M)).a; }
@@ -197,10 +208,11 @@ void main() {
         vec2 c = pixel > 0.5 ? (floor(p / 5.0) + 0.5) * 5.0 : p;
         float nv = nevoa * (0.15 + 0.85 * smoothstep(470.0, 760.0, c.y) * step(400.0, c.y));
         nv *= 0.65 + 0.35 * vnoise(c / vec2(170.0, 46.0) + vec2(t * 0.05, 0.0));
-        col = vec4(mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8)), d);
+        cor = mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8));
+        col = vec4(cor * mix(ceu_k, 1.0, smoothstep(0.52, 0.80, lum(cor))), d);  // a lua não apaga
         return;
     }
-    float cel = dela ? 3.0 : 5.0;
+    float cel = dela ? 4.0 / 3.0 : 2.0;  // a grade da arte: 4/3 px nela, 2 px no cenário
     vec2 c = pixel > 0.5 ? (floor(p / cel) + 0.5) * cel : p;  // onde a luz é medida
     float mat = dela ? 0.0 : texture(prof, (p + M) / (tam + 2.0 * M)).b;
     bool piso = mat > 0.9 && d < 0.88 && d != DELA;
@@ -240,7 +252,7 @@ void main() {
         float sb = 0.0;  // a sombra em relevo: o que está mais perto da câmera tampa o que está atrás
         vec2 dir = v / max(length(v), 1.0);
         if (!dela) for (int k = 1; k <= 5; k++) {
-            float q = prof_em(c + dir * float(k) * 6.0);
+            float q = movel(c + dir * float(k) * 6.0);
             sb = max(sb, step(d + 0.035 * float(k) + 0.03, q) * (1.0 - float(k) * 0.12) * step(q, 0.84));
         }
         luz += lamp_cor * degrau(f * (0.30 + 0.70 * nl) * (1.0 - 0.75 * sb), 12.0);
@@ -253,8 +265,8 @@ void main() {
         float ac = 0.0;
         for (int i = 1; i <= 4; i++) {
             float k = float(i) * 5.0;
-            ac += step(d + 0.02 * float(i) + 0.02, prof_em(c + vec2(-0.45 * k, -k)));
-            ac += 0.5 * step(d + 0.05, prof_em(c + vec2(k * 0.8, 0.0)));
+            ac += step(d + 0.02 * float(i) + 0.02, movel(c + vec2(-0.45 * k, -k)));
+            ac += 0.5 * step(d + 0.05, movel(c + vec2(k * 0.8, 0.0)));
         }
         luz *= 1.0 - degrau(min(0.085 * ac, 0.42), 12.0);
     }
@@ -270,13 +282,30 @@ void main() {
         float som = 0.0;  // ela e a gata: a sombra vem para a frente, longe da lanterna que está atrás
         for (int i = 0; i < 2; i++) {
             if (ator[i].z <= 0.0) continue;
-            float dy = c.y - ator[i].y;
-            vec2 q = vec2(c.x - ator[i].w * dy, ator[i].y - 2.0 - dy * 4.6);
-            if (dy > -3.0 && abs(q.x - ator[i].x) < ator[i].z) som = max(som, 0.46 * step(0.85, ela_em(q)));
-            vec2 pe = (c - ator[i].xy + vec2(0.0, 2.0)) / vec2(ator[i].z * 0.66, 7.5);
-            som = max(som, 0.50 * exp(-dot(pe, pe) * 1.2));
+            // a sombra deitada nasce na sola mais alta e clareia e amolece com a distância
+            float dy = c.y - (ator[i].y - SOLA);
+            vec2 q = vec2(c.x - ator[i].w * dy, ator[i].y - SOLA - dy * 4.6);
+            if (dy > -1.0 && abs(q.x - ator[i].x) < ator[i].z + 12.0) {
+                float a = 0.0, l = 0.6 + dy * 0.16;
+                for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
+                    vec2 o = q + vec2(float(x) * l, float(y) * (2.0 + dy * 0.25));
+                    // só a dona da sombra: a vizinha tem a dela
+                    if (abs(o.x - ator[i].x) < ator[i].z) a += step(0.85, ela_em(o));
+                }
+                a /= 15.0;
+                if (pixel > 0.5) a = step(0.5, a);  // contorno limpo, sem fiapo
+                som = max(som, 0.52 * a * mix(1.0, 0.35, clamp(dy / 28.0, 0.0, 1.0)));
+            }
+            vec2 pe = (c - ator[i].xy + vec2(0.0, 1.0)) / vec2(ator[i].z * 0.55, 8.0);
+            som = max(som, 0.27 * exp(-dot(pe, pe)));  // o escurinho que junta os dois pés
+            // o contato: colado na sola e nas patas, some em poucos px
+            for (int k = 0; k < 6; k++) for (int x = -1; x <= 1; x++) {
+                vec2 o = c + vec2(float(x) * (1.0 + float(k) * 1.4), -1.0 - float(k) * 1.2);
+                if (o.y > ator[i].y - 9.0 && abs(o.x - ator[i].x) < ator[i].z)
+                    som = max(som, (0.64 - 0.085 * float(k)) * step(0.85, ela_em(o)));
+            }
         }
-        luz *= 1.0 - degrau(som, 8.0);
+        luz *= 1.0 - degrau(som, 16.0);
     }
     // contorno de luz: a borda que dá para o céu (e a dela, do lado da lanterna mais perto)
     float rim = 0.0;
@@ -307,8 +336,8 @@ void main() {
             e = texture(cena, vec2(p.x - 135.0, 2.0 * 775.0 - p.y - 2.0) / tam);
         vec3 r = e.rgb * (amb_cor * 0.7 + 0.35);
         for (int i = 0; i < 2; i++) {
-            vec2 q = vec2(p.x + o, 2.0 * ator[i].y - p.y - 4.0);
-            if (ator[i].z > 0.0 && p.y > ator[i].y - 2.0 && abs(q.x - ator[i].x) < ator[i].z && ela_em(q) >
+            vec2 q = vec2(p.x + o, 2.0 * (ator[i].y - SOLA) - p.y);
+            if (ator[i].z > 0.0 && p.y > ator[i].y - SOLA && abs(q.x - ator[i].x) < ator[i].z && ela_em(q) >
             0.85)
                 r = texture(cena, q / tam).rgb * 0.9;
         }
@@ -385,7 +414,7 @@ float gotas(vec2 p, float larg, float alt, float vel) {
 }
 void main() {
     vec2 p = uv * tam;
-    vec2 b = pixel > 0.5 ? (floor(p / 5.0) + 0.5) * 5.0 / tam : uv;
+    vec2 b = pixel > 0.5 ? (floor(p / 2.0) + 0.5) * 2.0 / tam : uv;
     vec3 g = texture(brilho, b).rgb * forca;
     if (pixel > 0.5) g = floor(g * 22.0 + 0.5) / 22.0;
     vec4 s = texture(cena, uv);
@@ -438,6 +467,8 @@ HORAS = {
         min_ela=1.0,
         vidro=0.86,
         poeira=0.35,
+        raio_sol=40.0,
+        sol_em=(786, 67),
     ),
     "tarde": dict(
         mistura=1.0,
@@ -466,6 +497,8 @@ HORAS = {
         min_ela=0.95,
         vidro=1.0,
         poeira=0.9,
+        raio_sol=40.0,
+        sol_em=(786, 67),
     ),
     "noite": dict(
         mistura=0.0,
@@ -524,6 +557,22 @@ HORAS = {
         poeira=0.0,
     ),
 }
+
+#: a noite com mais contraste (prévia 11): paredes e teto mais fundos, lanterna mais quente.
+#: Ela e o piso ficam iguais ou mais claros
+HORAS["noite-forte"] = HORAS["noite"] | dict(
+    amb=(0.36, 0.36, 0.60),
+    ela=(0.74, 0.74, 0.90),
+    piso=(0.98, 0.90, 0.86),
+    lamp=(1.0, 0.62, 0.26),
+    forca=2.1,
+    ceu_k=0.70,
+    nevoa=0.18,
+    raios=0.62,
+    contorno=1.0,
+    brilho=1.0,
+    min_ela=0.88,
+)
 
 
 def _np(img: QImage) -> np.ndarray:
@@ -732,7 +781,7 @@ class Proto:
         """``cam``: −1…1 por eixo (a posição da câmera). ``continuo``: é o próximo quadro da mesma cena."""
         h, px = HORAS[hora], 1.0 if estilo == "pixel" else 0.0
         f = {n: fb.texture() for n, fb in self.fbo.items()}
-        sol = (sp.LUA["centro"][0] - REC[0], sp.LUA["centro"][1] - REC[1])
+        sol = h.get("sol_em") or (sp.LUA["centro"][0] - REC[0], sp.LUA["centro"][1] - REC[1])
         # o mesmo sinal do HUD de hoje: o céu anda para o lado de ``cam``; a frente, para o outro
         cam = (-cam[0] * CAM[0], -cam[1] * CAM[1])
         if px:
@@ -756,6 +805,8 @@ class Proto:
                     "predio": h["predio"],
                     "disco": h["disco"],
                     "janela": h["janela"],
+                    "sol": sol,
+                    "raio_sol": h.get("raio_sol", 0.0),
                 },
             )
         lamps = {}
@@ -801,6 +852,7 @@ class Proto:
                 "contorno": h["contorno"],
                 "min_ela": h["min_ela"],
                 "vidro": h["vidro"],
+                "ceu_k": h.get("ceu_k", 1.0),
                 **lamps,
                 **atores,
             },
