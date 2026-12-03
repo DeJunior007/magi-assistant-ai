@@ -6,7 +6,7 @@ lanterna, galhos e pétalas vivos, e o remendo pixel-idêntico ao cartão refeit
 from __future__ import annotations
 
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 import pytest
@@ -21,7 +21,25 @@ MEIA_NOITE = datetime(2026, 11, 10, 0, 5)
 pytestmark = pytest.mark.skipif(not tb.ok("cartao"), reason="sem a arte das telas")
 
 
+class _Relogio(datetime):
+    """O relógio do estado dela: a última hora pintada. A cena daqui não tem ``fonte_estado`` e usaria a hora
+    do computador: o resultado mudaria conforme o horário em que o teste roda."""
+
+    hora = MEIA_NOITE
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.hora
+
+
+@pytest.fixture(autouse=True)
+def _relogio_parado(monkeypatch):
+    monkeypatch.setattr(_Relogio, "hora", MEIA_NOITE)
+    monkeypatch.setattr(tb, "datetime", _Relogio)
+
+
 def criar(clk, when=MEIA_NOITE, estado="sleeping", largura=576):
+    _Relogio.hora = when
     v = tela_cartao.criar_vivo(random.Random(11), relogio=lambda: clk[0], largura=largura)
     assert v is not None
     v.magui = estado
@@ -82,18 +100,20 @@ def test_estado_dela_atores_e_placa():
 
 
 def test_parada_de_dia_fica_sentada_e_cochila_a_tarde():
+    """O cochilo vem da rotina (``condessa_estado.cochilo_da_faixa``): neste dia há um às 15:26:14, 98 s."""
     clk = [1000.0]
-    v = criar(clk, TARDE, "sleeping")
+    antes = datetime(2026, 11, 9, 15, 26, 5)
+    v = criar(clk, antes, "sleeping")
     c = v.c
-    assert (c.condessa.tag, c.texto_estado, c.zz_n) == ("sentada", "DESCANSANDO", 0)
-    c.cochilo_prox = clk[0] + 1.0
+    assert (c.condessa.tag, c.texto_estado, c.zz_n) == ("sentada", "ACORDADA", 0)
     vistos, rects = [], []
-    for _ in range(150):
+    for k in range(600):
         clk[0] += 0.25
+        _Relogio.hora = antes + timedelta(seconds=(k + 1) / 4)
         rs, _ = v.tick(clk[0])
         rects += rs
         vistos.append((c.condessa.tag, c.texto_estado))
-    assert ("cochilar", "COCHILANDO") in vistos and vistos[-1] == ("sentada", "DESCANSANDO")
+    assert ("cochilar", "COCHILANDO") in vistos and vistos[-1] == ("sentada", "ACORDADA")
     assert "dormindo-deitada" not in {t for t, _ in vistos} and c.zz_n == 0
     placa = c.cel(c.cam.meta["textos"]["placa_estado"]["placa"])
     assert any(r.intersects(placa) for r in rects)

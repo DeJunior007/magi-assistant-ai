@@ -4,7 +4,7 @@ pixel-idêntica à tela refeita e retângulos sujos que cobrem tudo o que mudou.
 from __future__ import annotations
 
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 import pytest
@@ -23,6 +23,23 @@ MEIA_NOITE = datetime(2026, 11, 10, 0, 5, 0)
 pytestmark = pytest.mark.skipif(not tb.ok("ocioso"), reason="sem a arte das telas")
 
 
+class _Relogio(datetime):
+    """O relógio do estado dela: a última hora pintada. A cena daqui não tem ``fonte_estado`` e usaria a hora
+    do computador: o resultado mudaria conforme o horário em que o teste roda."""
+
+    hora = TARDE
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.hora
+
+
+@pytest.fixture(autouse=True)
+def _relogio_parado(monkeypatch):
+    monkeypatch.setattr(_Relogio, "hora", TARDE)
+    monkeypatch.setattr(tb, "datetime", _Relogio)
+
+
 def criar(clk):
     t = tela_discreta.criar(rng=random.Random(3), relogio=lambda: clk[0])
     assert t is not None
@@ -30,6 +47,7 @@ def criar(clk):
 
 
 def pintar(t, when, estado="sleeping", mono=1000.0, size=SIZE):
+    _Relogio.hora = when
     img = QImage(size, QImage.Format.Format_RGB32)
     img.fill(0)
     p = QPainter(img)
@@ -214,15 +232,17 @@ def test_textos_do_modo_discreto():
 
 
 def test_parada_a_tarde_cochila_de_vez_em_quando():
+    """O cochilo vem da rotina (``condessa_estado.cochilo_da_faixa``): neste dia há um às 15:26:14, 98 s."""
     clk = [1000.0]
     t = criar(clk)
-    pintar(t, TARDE)
+    antes = datetime(2026, 11, 9, 15, 26, 5)
+    pintar(t, antes)
     c = t.cena
     assert c.condessa.tag == "sentada"
-    c.cochilo_prox = clk[0] + 1.0
     vistos = []
-    for _ in range(150):
+    for k in range(600):
         clk[0] += 0.25
+        _Relogio.hora = antes + timedelta(seconds=(k + 1) / 4)
         t.scene_tick(clk[0], SIZE)
         vistos.append((c.condessa.tag, t.estado_texto()))
     assert ("cochilar", "A Condessa cochilou um pouquinho...") in vistos
