@@ -55,6 +55,7 @@ from .pikachu_rotina import Rotina as PikachuRotina
 from .portrait import make_mascot
 from .reactions import Reactor
 from .standby_screen import StandbyScreen
+from .steam_estado import SteamEstado
 from .tela_discreta import criar as criar_tela_discreta
 from .theme import CPU, GPU, LINE, PANEL, RAM, TEXT, TEXT_DIM, alpha, color
 
@@ -166,6 +167,8 @@ def build_snapshot(data: dict, *, spec=(), pads=(), gaming: bool = False, fps: F
     if net is not None:
         snap.net_down, snap.net_up = net.down, net.up
         snap.net_series = list(net.down_series)
+        snap.net_series_up = list(getattr(net, "up_series", ()))
+        snap.net_total = getattr(net, "total", None)
     if history is not None:
         snap.history = {k: history.series(k) for k in ("cpu", "gpu", "ram")}
         snap.history_axis = history.axis()
@@ -293,6 +296,8 @@ class WiredUI:
         self.git = git if git is not None else (GitStatus(self.project_cwd) if GitStatus else None)
         self.extra: dict = {}
         self.netinfo: dict = {}
+        self.steam = None if os.environ.get("MAGI_NO_STEAM") == "1" else SteamEstado()
+        self.steaminfo: dict = {}
         self.gitinfo: dict = {}
         self.snap = Snapshot()
         self.reactor = Reactor()  # reações dela ao HUD, à música e aos cliques (só rosto/texto)
@@ -451,6 +456,7 @@ class WiredUI:
         """Dados novos do painel; fonte que falha fica sem dado (nunca derruba o poll)."""
         for attr, fn in (("extra", lambda: self.sys_extra.poll() if self.sys_extra else {}),
                          ("netinfo", lambda: net_info(mono) if net_info else {}),
+                         ("steaminfo", lambda: {"estado": self.steam.poll(mono)} if self.steam else {}),
                          ("gitinfo", lambda: self._git_poll(mono))):
             try:
                 setattr(self, attr, dict(fn() or {}))
@@ -473,6 +479,7 @@ class WiredUI:
             led_on=self.led_on, led_rgb=self.led_rgb, magui_state=self.magui_state,
             mouth_level=self.mouth_level, caption=self.caption, mood=self.mood,
             self_usage=self.self_usage.view, extra=self.extra, netinfo=self.netinfo, git=self.gitinfo)
+        self.snap.steam = self.steaminfo.get("estado")
         head = getattr(self.git, "head", None)
         self.snap.git_head = head if isinstance(head, str) else None
         self.snap.turn_tag = self.turn_tag

@@ -66,7 +66,9 @@ from . import (
     fonts,
     palco,
     santuario,
+    santuario_estado,
     santuario_gpu_luz,
+    santuario_letreiro,
     santuario_luz,
     santuario_particulas,
     santuario_player,
@@ -171,6 +173,17 @@ def _uniao(*rs: QRectF) -> QRectF:
 CAIXAS_RECT = {nome: _caixa_mq(nome) for nome in L.CAIXAS}
 
 
+#: o valor do STEAM no NETWORK: o que a troca de estado dele repinta
+STEAM_RECT = _caixa_mq("rede")
+for _it in L.TEXTOS:
+    if _it.chave == "steam":
+        STEAM_RECT = mq(_it.x - 1, _it.y - 12, _it.ate - _it.x + 2, 24)
+
+#: a coluna do estado de cada unidade: o que a troca dele repinta
+ESTADO_RECTS = [mq(it.x - L.qx(44), it.y - L.qy(18), L.qx(88), L.qy(70))
+                for it in L.TEXTOS if it.chave and it.chave.startswith("estado.") and it.chave.endswith(".k")]
+
+
 def _itens_por_caixa() -> dict[str, tuple]:
     out: dict[str, list] = {n: [] for n in L.CAIXAS}
     for it in L.TEXTOS:
@@ -244,6 +257,9 @@ class TelaSantuario(MainScreen):
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
         self.player = santuario_player.Player()  # a capa viva do NOW PLAYING (hud-graficos, D7)
+        self.steam = santuario_letreiro.Letreiro()  # o estado da Steam no NETWORK
+        self.estados = [santuario_estado.Unidade(u) for u in range(3)]  # (D6) o nível e a troca na tela
+        self.letreiros = [santuario_letreiro.Letreiro(troca_s=1.0) for _ in range(3)]
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
 
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
@@ -469,6 +485,9 @@ class TelaSantuario(MainScreen):
         d = {f.name: getattr(snap, f.name) for f in fields(snap)}
         d["agora"] = now
         d["track"] = self.player.faixa_texto(snap.track)
+        d["steam_troca"] = self.steam.mostra() if self.steam.visto else None
+        if self.letreiros[0].visto:
+            d["estados"] = [(x.antes, x.atual, x.andamento(), x.mostra()[2]) for x in self.letreiros]
         return d
 
     def _chave_caixa(self, nome: str, snap: Snapshot, dados: dict, now: datetime) -> tuple:
@@ -604,6 +623,12 @@ class TelaSantuario(MainScreen):
         nxt = min(nxt, prazo)
         capa, prazo = self.player.tick(self._snap, mono, size.width())
         tema, nxt = tema + capa, min(nxt, prazo)
+        if self._snap is not None:
+            quieto = not self.player.animado or self._snap.gaming
+            sujo, prazo = self.steam.tick(self._snap.steam, mono, quieto)
+            tema, nxt = tema + ([dev_rect(STEAM_RECT, s)] if sujo else []), min(nxt, prazo)
+            sujos, prazo = self._estados_tick(self._snap, mono, quieto)
+            tema, nxt = tema + [dev_rect(r, s) for r in sujos], min(nxt, prazo)
         so_gpu = False
         if self.luz is not None:
             da_luz, prazo, por_baixo = self.luz.tick(mono, size, self.palco.sujos())
@@ -628,6 +653,15 @@ class TelaSantuario(MainScreen):
             if self._balao_pintado is not None and b != self._balao_pintado:
                 rects += [dev_rect(self._balao_pintado, s), dev_rect(b, s)]
         return rects + tema, nxt
+
+    def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
+        """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
+        sujos, nxt = [], float("inf")
+        for un, le, r in zip(self.estados, self.letreiros, ESTADO_RECTS, strict=True):
+            sujo, prazo = le.tick(un.tick(santuario_estado.leitura(snap, un.u), mono), mono, quieto)
+            sujos += [r] if sujo else []
+            nxt = min(nxt, prazo, un.prazo())
+        return sujos, nxt
 
     # ---------------------------------------------------------------- câmera (V1)
 
@@ -862,6 +896,8 @@ class TelaSantuario(MainScreen):
         dev = full if region is None else region.intersected(full)
         if not self.player.visto:  # a primeira pintura: já com a faixa que está tocando
             self.player.atualizar(snap, mono, self._larg)
+            self.steam.tick(snap.steam, mono, True)
+            self._estados_tick(snap, mono, True)
         elif self.troca is None and self.player.so_arte(dev, self._larg):  # um quadro da capa: só ela
             p.save()
             p.setClipRect(dev)

@@ -1,6 +1,6 @@
 # Decisões para o Pedro: gráficos, letras e cores
 
-**Respondidas: D1, D3 e D7** (no fim do arquivo). As outras seguem em aberto. Uma pergunta por vez, com a imagem. A primeira opção é a recomendada. As imagens estão em
+**Respondidas: D1, D2, D3, D5, D6, D7, D10 e D11** (no fim do arquivo). As outras seguem em aberto. Uma pergunta por vez, com a imagem. A primeira opção é a recomendada. As imagens estão em
 `ARTE/aprovacao/graficos/`. As perguntas estão em ordem de importância dentro de cada grupo.
 
 ## Do primeiro pedido (letras, espaço e cores)
@@ -109,4 +109,11 @@ As imagens mostram só a nota. **O botão trocando entre ▶ e ⏸ não tem pré
 - **D1: A, brejo e gelo** (lilás, verde e azul-gelo). A ressalva da moldura verde do BALTHASAR, forte na `13`, foi dita a ele na pergunta.
 - **D3: 26 px em tudo**; japonês só em títulos, dia e estado.
 - **D7: alternar por música** entre a capa em pixel com equalizador, o disco girando e a tela de tubo.
-- Continuam em aberto: D2, D4, D5, D6, D8 a D12.
+- **D2: moldura própria** para o relógio.
+- **D5: a B2**, sem cor, com o cabelo no meio-tom. A anterior sai.
+- **D6: estado de verdade**, calmo, sem cara de alerta: CPU e GPU só pela temperatura (80 e 90 °C), CASPER só pela RAM (88 e 95%). A
+  palavra é **só o limite** (80°+, 90°+, 88%+, 95%+), em creme e âmbar.
+- **D10:** por jogo e por gênero fica **para depois**, junto com os cenários por jogo; a Ayanami não repete a roupa da Condessa.
+- **D11: tirar MAC e PING.** No lugar, o estado da Steam e o TOTAL desde que o PC ligou; upload em rosa.
+- **UNIT SPEC:** a C, com minigráficos.
+- Continuam em aberto: D4, D8, D9 e D12.

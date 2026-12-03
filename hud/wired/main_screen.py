@@ -153,6 +153,9 @@ class Snapshot:
     net_down: float | None = None
     net_up: float | None = None
     net_series: list[float] = field(default_factory=list)
+    net_series_up: list[float] = field(default_factory=list)
+    net_total: tuple[int, int] | None = None  # (↓, ↑) bytes desde que o PC ligou (data.NetRate.total)
+    steam: str | None = None  # "online" | "offline" | "fechada" | "aberta" (steam_estado); None = sem dado
     # histórico de 60 min (data.LoadHistory): séries cpu/gpu/ram e eixo [(0..1, "HH:MM")]
     history: dict[str, list[float | None]] = field(default_factory=dict)
     history_axis: list[tuple[float, str]] = field(default_factory=list)

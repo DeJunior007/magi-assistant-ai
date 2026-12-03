@@ -5,8 +5,9 @@
 translação dele é respeitada). Tudo é pintado em **px de tela** (``resetTransform``): a fonte sai em
 múltiplos de 13 px (nítida), barras e gráficos em pixels retos, sem antialias, com as âncoras na grade
 da arte. ``dados`` é um dicionário com as chaves do ``main_screen.Snapshot`` (``track`` e ``pilots``
-podem ir como dict) mais ``agora`` (datetime) e os opcionais ``net_mac``, ``net_ping``,
-``net_series_up`` e ``learning_sub``. ``caixas`` limita a pintura a esses nomes de caixa (grupos sujos).
+podem ir como dict) mais ``agora`` (datetime) e os opcionais ``learning_sub`` e
+``steam_troca`` (``Letreiro.mostra``) e ``estados`` (``estado_unidade``). ``caixas`` limita a pintura a esses
+nomes de caixa (grupos sujos).
 
 Devolve a lista de ``Registro`` (caixa, retângulo de tinta em px de tela, texto): é o que o
 ``hud/tools/santuario_check.py`` e os testes conferem. Valor que não cabe é cortado com "…";
@@ -15,6 +16,7 @@ caractere sem glifo na MAGI Pixel vira a letra base (Ñ → N) ou "?" e conta em
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass, fields
 from datetime import datetime
@@ -25,11 +27,20 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QRawFont
 
 from . import fonts
 from . import main_screen as ms
+from . import santuario_estado as SE
 from . import santuario_layout as L
 
 NA = ms.NA
 MIOLO = "#1a1245"  # o azul-noite do miolo das molduras: o anel do ponto de agora
 VS15 = "︎"  # seletor de texto: o ⚡ sai da MAGI Pixel, não da fonte de emoji
+
+STEAM = {"online": ("ONLINE ●", None), "offline": ("OFFLINE ○", "alerta"), "fechada": ("FECHADA ○", "mu"),
+         "aberta": ("ABERTA ●", None)}
+
+#: o estado de cada unidade: (em cima, a palavra, a cor) dos níveis 0, 1 e 2; fora do normal, a palavra é só o
+#: limite que passou (``santuario_estado``; D6, opção C)
+_TEMP = (("正常", "NORMAL", "ok"), ("温度", "80°+", "cr"), ("温度", "90°+", "alerta"))
+ESTADOS = (_TEMP, _TEMP, (("正常", "NORMAL", "ok"), ("主記", "88%+", "cr"), ("主記", "95%+", "alerta")))
 
 ROT_FPS = {"fps_min": "MÍN", "fps_avg": "MÉD", "fps_max": "MÁX"}
 
@@ -84,6 +95,70 @@ def snapshot(dados: dict) -> ms.Snapshot:
     return ms.Snapshot(**d)
 
 
+#: a marca na frente da CPU e da GPU, que só ocupa lugar
+MARCA = re.compile(r"^(?:INTEL CORE|AMD RADEON|NVIDIA GEFORCE|INTEL|AMD|NVIDIA)\s+", re.I)
+
+
+def curto(peca: str, v: str) -> str:
+    """O nome da peça sem a marca, para caber na coluna ("INTEL CORE I5-…" → "I5-…"). Na placa-mãe, que vem
+    como "fabricante modelo", sai a primeira palavra."""
+    if peca == "M/B":
+        return v.partition(" ")[2] or v
+    return MARCA.sub("", v) if peca in ("CPU", "GPU") else v
+
+
+def total(b: float) -> str:
+    """Bytes em até 6 letras: "980 MB", "12.3 GB", "999 TB"."""
+    for un in ("B", "KB", "MB", "GB", "TB"):
+        if b < 999.5 or un == "TB":
+            break
+        b /= 1000
+    return f"{b:.1f} {un}" if un in ("GB", "TB") and b < 99.95 else f"{min(b, 999):.0f} {un}"
+
+
+def bateria(pl: ms.Pilot) -> float | None:
+    try:
+        return float(pl.battery)
+    except (TypeError, ValueError):
+        return None
+
+
+def cor_bateria(pl: ms.Pilot) -> str | None:
+    v = bateria(pl)
+    return "alerta" if v is not None and v < 30 and not pl.charging else None
+
+
+def _meio(a: str, b: str, f: float) -> str:
+    """A cor entre ``a`` e ``b`` (nomes da paleta), em "#rrggbb"."""
+    ca, cb = ([int(L.PALETA[c][i:i + 2], 16) for i in (1, 3, 5)] for c in (a, b))
+    return "#" + "".join(f"{round(x + (y - x) * f):02x}" for x, y in zip(ca, cb, strict=True))
+
+
+def estado_unidade(u: int, campo: str, snap: ms.Snapshot, dados: dict) -> tuple[str, str, str]:
+    """(texto do quadro, cor, texto inteiro) do estado da unidade ``u``: ``campo`` "k" (em cima) ou "v" (a
+    palavra). ``dados["estados"]``: por unidade, (nível de antes, nível de agora, 0 a 1 da troca, tcham?);
+    sem ele, o nível sai do valor. Na troca a cor muda aos poucos, a palavra vira letra por letra e um ◆
+    corre na frente do kanji."""
+    def do(n: int | None) -> tuple[str, str, str]:
+        return ("", NA, L.NA_COR) if n is None else ESTADOS[u][n]
+
+    if dados.get("estados"):
+        antes, agora, f, tcham = dados["estados"][u]
+    else:
+        antes = agora = SE.nivel(u, SE.leitura(snap, u))
+        f, tcham = 1.0, False
+    de, para = do(antes), do(agora)
+    cor = para[2] if f >= 1 else _meio(de[2], para[2], f)
+    cheio = (de if f < .5 else para)[campo == "v"]
+    if f < .5:
+        return cheio[:round((1 - 2 * f) * len(cheio))], cor, cheio
+    if campo == "v":
+        return cheio[:round((2 * f - 1) * len(cheio))], cor, cheio
+    if cheio and (f < 1 or tcham):
+        return cheio[:tcham] + "◆", cor, cheio
+    return cheio, cor, cheio
+
+
 def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[str, str | None]:
     """(texto, cor ou None = a do item) do dado ``chave``. Texto vazio = nada a pintar."""
     nome, _, resto = chave.partition(".")
@@ -120,15 +195,28 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
     if nome == "rede_estado":
         up = snap.net_down is not None or snap.net_up is not None or bool(snap.net_ip)
         return ("接続中 ●", None) if up else ("未接続 ○", "mu")
-    if nome in ("rede_down", "rede_up"):
-        seta = "↓ " if nome == "rede_down" else "↑ "
-        return seta + ms.rate(getattr(snap, nome.replace("rede", "net"))), None
-    if nome in ("net_ip", "net_gateway", "net_dns", "net_mac", "net_ping"):
-        v = getattr(snap, nome, None) if nome in ("net_ip", "net_gateway", "net_dns") else dados.get(nome)
+    if nome in ("net_down", "net_up"):  # a velocidade de agora
+        v = getattr(snap, nome)
+        return ms.rate(v), None if v is not None else L.NA_COR
+    if nome in ("net_ip", "net_gateway", "net_dns"):
+        v = getattr(snap, nome)
         return (str(v), None) if v else (NA, L.NA_COR)
-    if nome == "pico_rede":
-        vs = [v for v in snap.net_series if v is not None]
+    if nome == "pico_rede":  # o maior dos 60 s, nas duas linhas: é a escala do gráfico
+        vs = [v for v in (*snap.net_series, *snap.net_series_up) if v is not None]
         return (f"PICO {ms.rate(max(vs))}" if vs else ""), None
+    if nome == "net_total":  # desde que o PC ligou (os contadores da placa de rede)
+        if snap.net_total is None:
+            return NA, L.NA_COR
+        return "↓ {} ↑ {}".format(*(total(v) for v in snap.net_total)), None
+    if nome == "steam":
+        estado, f, tcham = dados.get("steam_troca") or (snap.steam, 1.0, False)
+        txt, c = STEAM.get(estado, (NA, L.NA_COR))
+        if tcham:
+            return txt[:-1] + "◆", "ti"
+        return txt[:round(f * len(txt))], c
+    if nome == "estado":
+        u, campo = resto.split(".")
+        return estado_unidade(int(u), campo, snap, dados)[:2]
     if nome == "agora":  # a legenda do LOAD HISTORY, com o valor
         return f"{resto} {ms.num(getattr(snap, resto), suffix='%')}", None
     if nome == "eixo":
@@ -137,27 +225,24 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         if not axis:
             return (NA, L.NA_COR) if i == 0 else ("", None)
         return (axis[i][1], None) if i < len(axis) else ("", None)
-    if nome == "spec":
-        i, campo = resto.split(".")
-        rows = snap.specs[:5] or [("CPU", NA)]
-        if int(i) >= len(rows):
-            return "", None
-        k, v = rows[int(i)]
-        return (str(k), None) if campo == "k" else (str(v or NA), None if v else L.NA_COR)
+    if nome == "spec_so":  # só o sistema, sem a versão do kernel
+        return str(dict(snap.specs).get("OS") or NA).split(" · ")[0], None
+    if nome.startswith("spec_"):
+        peca = nome[5:]
+        txt = dict(snap.specs).get(peca)
+        return (curto(peca, str(txt)), None) if txt else (NA, L.NA_COR)
     if nome == "piloto":
         i, campo = resto.split(".")
         pls = snap.pilots
         if int(i) >= len(pls):
-            return ("○", "mu") if campo == "bateria" else ("VAZIO", "mu")
+            return ("VAZIO", "mu") if campo == "nome" else ("", None)
         pl = pls[int(i)]
         if campo == "nome":
-            return pl.name + (f" {pl.conn}" if pl.conn else ""), None
-        try:
-            low = float(pl.battery) < 30
-        except (TypeError, ValueError):
-            low = False
+            return pl.name, None
+        if campo == "conn":
+            return pl.conn, None
         raio = "⚡" + VS15 if pl.charging else ""
-        return f"{raio}{ms.num(pl.battery, suffix='%')} ●", "alerta" if low and not pl.charging else None
+        return f"{raio}{ms.num(pl.battery, suffix='%')}", cor_bateria(pl)
     if nome == "unidade":
         u, j, campo = (int(x) if x.isdigit() else x for x in resto.split("."))
         k, pct, _warn, val = ms.unit_rows(snap)[u][j]
@@ -185,18 +270,26 @@ def fracao(chave: str, snap: ms.Snapshot) -> float | None:
     if nome == "unidade":
         u, j, _ = resto.split(".")
         pct = ms.unit_rows(snap)[int(u)][int(j)][1]
+    elif nome == "piloto":
+        i = int(resto.split(".")[0])
+        pct = bateria(snap.pilots[i]) if i < len(snap.pilots) else None
     else:
         rows = ms.self_rows(snap)
         pct = rows[int(resto.split(".")[0])][2] if rows else None
     return None if pct is None else max(0.0, min(1.0, float(pct) / 100))
 
 
+def cor_barra(chave: str, snap: ms.Snapshot) -> str | None:
+    """A cor que troca a da tabela (a bateria fraca)."""
+    nome, _, resto = chave.partition(".")
+    i = int(resto.split(".")[0]) if nome == "piloto" else 0
+    return cor_bateria(snap.pilots[i]) if nome == "piloto" and i < len(snap.pilots) else None
+
+
 def serie(chave: str, snap: ms.Snapshot, dados: dict) -> list[float | None]:
     if chave.startswith("history."):
         return list(snap.history.get(chave.split(".")[1]) or [])
-    if chave == "net_series":
-        return list(snap.net_series)
-    return list(dados.get(chave) or [])
+    return list(getattr(snap, chave) or [])
 
 
 # ------------------------------------------------------------------ pintura
@@ -235,7 +328,8 @@ class _Tela:
     def caixa(self, nome: str) -> tuple[int, int, int, int]:
         return L.caixa_tela(L.CAIXAS[nome], self.w, self.h)
 
-    def texto(self, it: L.Texto, s: str, cor: str | None, x: float | None = None) -> None:
+    def texto(self, it: L.Texto, s: str, cor: str | None, x: float | None = None, cheio: str = "") -> None:
+        """``cheio``: o texto inteiro do centrado que ainda está sendo escrito (as letras não andam)."""
         if not s:
             return
         cx = L.CAIXAS[it.caixa]
@@ -263,7 +357,7 @@ class _Tela:
         elif it.alinha == "r":
             xx = ax - adv
         else:
-            xx = min(max(round(ax - adv / 2), x0), x1 - adv)
+            xx = min(max(round(ax - max(adv, fm.horizontalAdvance(cheio)) / 2), x0), x1 - adv)
         dot = px / L.PX_PONTO
         base = round(L.tela_y(it.y, self.h) + 9 * dot / 2)
         self.p.setFont(fonts.font("pixel", px))
@@ -310,7 +404,7 @@ class _Tela:
         self.texto(L._t("player", x, c["tempos"], 2, cor="mu"), ms.mmss(t.position), None)
         self.texto(L._t("player", direita, c["tempos"], 2, cor="mu", alinha="r"), ms.mmss(t.length), None)
 
-    def barra(self, b: L.Barra, v: float | None) -> None:
+    def barra(self, b: L.Barra, v: float | None, cor: str | None = None) -> None:
         cx = L.CAIXAS[b.caixa]
         x0, x1 = L.grade_x(b.x, self.w), L.grade_x(b.x + b.w, self.w)
         hh = max(2, round(b.celulas * self.w / L.GRADE_W))
@@ -322,8 +416,27 @@ class _Tela:
             n = max(round(max(v, b.minimo) * cel), 1 if v > 0 or b.minimo else 0)
             if n:
                 fim = x0 + round(min(n, cel) * self.w / L.GRADE_W)
-                self.p.fillRect(QRect(x0, y0, min(fim, x1) - x0, hh), QColor(L.cor(b.cor, cx)))
+                self.p.fillRect(QRect(x0, y0, min(fim, x1) - x0, hh), QColor(L.cor(cor or b.cor, cx)))
         self.regs.append(Registro(b.caixa, trilho, "", "barra"))
+
+    def _tracar(self, r: QRect, cheia: bool, cx: L.Caixa) -> None:
+        """Um traço da grade: cheio ou pontilhado na célula da arte."""
+        cor = QColor(L.cor("grade", cx))
+        if cheia:
+            self.p.fillRect(r, cor)
+            return
+        cel = max(2, round(self.w / L.GRADE_W))
+        for xx in range(r.left(), r.right() + 1, 3 * cel):
+            self.p.fillRect(QRect(xx, r.y(), min(cel, r.right() + 1 - xx), r.height()), cor)
+
+    def linha(self, ln: L.Linha) -> None:
+        x0, y0 = L.grade_x(ln.x, self.w), round(L.tela_y(ln.y, self.h))
+        if ln.vertical:
+            r = QRect(x0, y0, 2, round(L.tela_y(ln.y + ln.comp, self.h)) - y0)
+        else:
+            r = QRect(x0, y0, L.grade_x(ln.x + ln.comp, self.w) - x0, 2 if ln.cheia else 1)
+        self._tracar(r, ln.cheia, L.CAIXAS[ln.caixa])
+        self.regs.append(Registro(ln.caixa, r, "", "linha"))
 
     def grafico(self, g: L.Grafico, series: list[tuple[list, str]]) -> None:
         """Linhas de 3 px, grade pontilhada na célula da arte e o ponto de agora marcado."""
@@ -336,15 +449,11 @@ class _Tela:
         p.save()
         p.setClipRect(r, Qt.ClipOperation.IntersectClip)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        for i in range(g.grade + 1):  # 0, 50 e 100% contínuas; as outras, pontilhadas
+        for i in range(g.grade + 1 if g.grade else 0):  # 0, 50 e 100% contínuas; as outras, pontilhadas
             cheia = i in (0, g.grade) or i * 2 == g.grade
             yy = y0 + round(i * (r.height() - 2) / g.grade)
-            if cheia:
-                p.fillRect(QRect(x0, yy, r.width(), 2), QColor(L.cor("grade", cx)))
-                continue
-            for xx in range(x0, x1, 3 * cel):
-                p.fillRect(QRect(xx, yy, cel, 1), QColor(L.cor("grade", cx)))
-        hist = g.caixa == "historico"
+            self._tracar(QRect(x0, yy, r.width(), 2 if cheia else 1), cheia, cx)
+        hist = g.caixa in ("historico", "spec")
         vmax = 100.0 if hist else max([1.0] + [v for vs, _ in series for v in vs if v is not None]) * 1.1
         folga = 2 * cel  # para o ponto de agora caber inteiro
         for vals, c in series:
@@ -406,6 +515,9 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
     p.translate(round(t.dx()), round(t.dy()))
     p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
     tela = _Tela(p, w, h, regs)
+    for ln in L.LINHAS:
+        if so is None or ln.caixa in so:
+            tela.linha(ln)
     for it in L.TEXTOS:
         if so is not None and it.caixa not in so:
             continue
@@ -417,10 +529,13 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
         if it.chave.startswith("eixo.") and snap.history_axis and s_:
             g = next(g for g in L.GRAFICOS if g.caixa == "historico")
             x = g.x + snap.history_axis[int(it.chave.split(".")[1])][0] * g.w
-        tela.texto(it, s_, c, x)
+        cheio = ""
+        if it.chave.startswith("estado."):
+            cheio = estado_unidade(int(it.chave[7]), it.chave[9:], snap, dados)[2]
+        tela.texto(it, s_, c, x, cheio)
     for b in L.BARRAS:
         if so is None or b.caixa in so:
-            tela.barra(b, fracao(b.chave, snap))
+            tela.barra(b, fracao(b.chave, snap), cor_barra(b.chave, snap))
     for g in L.GRAFICOS:
         if so is None or g.caixa in so:
             tela.grafico(g, [(serie(k, snap, dados), c) for k, c in g.series])
@@ -446,8 +561,8 @@ def dados_exemplo() -> dict:
         "gaming": True, "cpu": 15, "cpu_temp": 44, "cpu_mhz": 4200, "gpu": 67, "gpu_temp": 49,
         "vram": 36, "vram_txt": "5.8/16G", "ram": 39, "ram_txt": "12.6/32G", "swap_used_gb": 3.1,
         "swap_total_gb": 17, "disk_pct": 63, "fps": 30,
-        "net_down": 1400, "net_up": 508, "net_ip": "192.168.0.212", "net_gateway": "192.168.0.1",
-        "net_dns": "100.100.100.100", "net_mac": "3C:7C:3F:A1:09:52", "net_ping": "12 MS",
+        "net_down": 1400, "net_up": 508, "net_total": (12.3e9, 1.1e9), "steam": "online",
+        "net_ip": "10.0.0.24", "net_gateway": "10.0.0.1", "net_dns": "10.0.0.1",
         "net_series": [6, 5, 7, 6, 5, 6, 8, 6, 5, 7, 6, 5, 9, 7, 6, 5, 6, 70, 12, 6, 5, 6, 7, 6, 5, 8, 6, 5,
                        6, 7, 6, 5, 6, 22, 8, 6, 5, 6, 7, 6],
         "net_series_up": [3, 3, 4, 3, 3, 3, 4, 3, 3, 4, 3, 3, 5, 4, 3, 3, 3, 20, 5, 3, 3, 3, 4, 3, 3, 4, 3,
@@ -472,8 +587,9 @@ def dados_extremos() -> dict:
         "cpu": 100, "cpu_temp": 999, "cpu_mhz": 99999, "gpu": 100, "gpu_temp": 999, "vram": 100,
         "vram_txt": "127.9/128G", "ram": 100, "ram_txt": "1023.9/1024G", "swap_used_gb": 999.9,
         "swap_total_gb": 1024, "disk_pct": 100, "fps": 9999,
-        "net_down": 999.9e9, "net_up": 999.9e9, "net_ip": "255.255.255.255", "net_gateway": "255.255.255.254",
-        "net_dns": "255.255.255.253", "net_mac": "FF:FF:FF:FF:FF:FF", "net_ping": "9999 MS",
+        "net_down": 999.9e9, "net_up": 999.9e9, "net_total": (999e15, 999e15), "steam": "offline",
+        "net_ip": "255.255.255.255", "net_gateway": "255.255.255.254",
+        "net_dns": "255.255.255.253", "net_series": [999.9e9] * 60, "net_series_up": [999.9e9] * 60,
         "history": {k: [100.0] * 120 for k in ("cpu", "gpu", "ram")},
         "history_axis": [(0.0, "23:00"), (0.25, "23:14"), (0.5, "23:29"), (0.75, "23:44"), (1.0, "23:59")],
         "specs": [("CPU", "AMD Ryzen Threadripper PRO 7995WX · 96C/192T @ 5.1 GHz"),

@@ -98,7 +98,19 @@ class Grafico:
     w: float
     h: float
     series: tuple[tuple[str, str], ...]  # (chave, cor), a de trás primeiro
-    grade: int  # nº de faixas da grade (linhas = grade + 1)
+    grade: int  # nº de faixas da grade (linhas = grade + 1); 0 = sem grade própria
+
+
+@dataclass(frozen=True)
+class Linha:
+    """Uma linha da grade, com a cara da dos gráficos: cheia (2 px) ou pontilhada na célula da arte (1 px)."""
+
+    caixa: str
+    x: float
+    y: float
+    comp: float  # comprimento (para baixo na vertical)
+    cheia: bool = True
+    vertical: bool = False
 
 
 def qx(px: float) -> float:
@@ -129,10 +141,17 @@ def _t(caixa: str, x: float, y: float, pontos: int, fixo: str = "", chave: str |
     return Texto(caixa, qx(x), qy(y), pontos, fixo, chave, cor, alinha, lim)
 
 
+def _l(caixa: str, x: float, y: float, ate: float, cheia: bool = True, vertical: bool = False) -> Linha:
+    """Uma linha em px QHD, de ``x`` a ``ate`` (na vertical, de ``y`` a ``ate``)."""
+    comp = qy(ate - y) if vertical else qx(ate - x)
+    return Linha(caixa, qx(x), qy(y), comp, cheia, vertical)
+
+
 _C: list[Caixa] = []
 _T: list[Texto] = []
 _B: list[Barra] = []
 _G: list[Grafico] = []
+_L: list[Linha] = []
 
 
 # ====================================================================
@@ -158,13 +177,13 @@ _C += [
     _cx("balthasar-nome", 46, 450, 240, 566), _cx("balthasar", 264, 450, 706, 562),
     _cx("casper-nome", 46, 596, 240, 716), _cx("casper", 264, 594, 708, 714),
 ]
-# 3 linhas de (rótulo, barra, valor), com o mesmo passo nas três; o 正常 / NORMAL continua fixo (D6)
+# 3 linhas de (rótulo, barra, valor), com o mesmo passo nas três, e o estado na coluna da direita (D6)
 UNIDADES = (("melchior", 353, "CPU", "vi"), ("balthasar", 505, "GPU", "gr"), ("casper", 655, "MEMÓRIA", "bl"))
 for _u, (_nome, _y0, _papel, _cor) in enumerate(UNIDADES):
     _T += [_t(f"{_nome}-nome", 58, _y0 - 20, 3, _nome.upper(), cor=_cor),
            _t(f"{_nome}-nome", 58, _y0 + 24, 2, _papel),
-           _t(_nome, 662, _y0 - 16, 2, "正常", cor="ok", alinha="c"),
-           _t(_nome, 662, _y0 + 18, 2, "NORMAL", cor="ok", alinha="c")]
+           _t(_nome, 662, _y0 - 16, 2, chave=f"estado.{_u}.k", cor="ok", alinha="c"),
+           _t(_nome, 662, _y0 + 18, 2, chave=f"estado.{_u}.v", cor="ok", alinha="c")]
     for _j in range(3):
         _y = _y0 + 33 * (_j - 1)
         _T += [_t(_nome, 278, _y, 2, chave=f"rotulo.{_u}.{_j}", cor="mu"),
@@ -201,19 +220,20 @@ _C += [Caixa("rede-titulo", 34, 684, 470, 708), _cx("rede", 80, 1096, 698, 1298)
 _T += [
     _t("rede-titulo", 62, 1066, 2, "NETWORK", cor="ti"),
     _t("rede-titulo", 394, 1066, 2, chave="rede_estado", ate=520),  # no vão liso da placa (a arte é da D4)
-    _t("rede", 410, 1122, 2, chave="rede_down"),
-    _t("rede", 684, 1122, 2, chave="rede_up", alinha="r"),
+    _t("rede", 410, 1122, 2, "↓", cor="bl"),  # a seta leva a cor da linha do gráfico
+    _t("rede", 430, 1122, 2, chave="net_down", ate=545),
+    _t("rede", 556, 1122, 2, "↑", cor="pk"),
+    _t("rede", 576, 1122, 2, chave="net_up", ate=692),
     _t("rede", 410, 1278, 2, "60 S", cor="mu"),
     _t("rede", 684, 1278, 2, chave="pico_rede", cor="mu", alinha="r"),
 ]
-# rótulo + valor (MAC e PING ainda não vêm do data.py e saem "– –": a D11 decide se ficam)
 for _i, (_rot, _ch) in enumerate((("IP", "net_ip"), ("GATEWAY", "net_gateway"), ("DNS", "net_dns"),
-                                  ("MAC", "net_mac"), ("PING", "net_ping"))):
+                                  ("STEAM", "steam"), ("TOTAL", "net_total"))):
     _y = 1122 + 39 * _i
     _T += [_t("rede", 92, _y, 2, _rot, cor="mu"), _t("rede", 188, _y, 2, chave=_ch, ate=392)]
-# os últimos 60 s no lado direito da caixa (↓ em azul-gelo, ↑ em rosa)
+# os últimos 60 s no lado direito da caixa: ↑ em rosa atrás, ↓ em azul-gelo na frente, na mesma escala
 _G += [Grafico("rede", qx(410), qy(1144), qx(274), qy(112),
-               (("net_series", "bl"), ("net_series_up", "pk")), 2)]
+               (("net_series_up", "pk"), ("net_series", "bl")), 2)]
 
 
 # ====================================================================
@@ -243,20 +263,27 @@ _G += [Grafico("historico", qx(864), qy(1100), qx(676), qy(146),
 # UNIT SPEC e PILOTS
 # ====================================================================
 
+# As linhas seguem as do LOAD HISTORY (100% em 1100, depois de 36 em 36 px) e vão de ponta a ponta: três peças
+# com o minigráfico dos últimos 60 min, o título dos controles e os dois controles
 _C += [_cx("spec", 1650, 1042, 2130, 1328)]
 _T += [
-    _t("spec", 1662, 1064, 2, "UNIT SPEC", cor="ti"),
+    _t("spec", 1662, 1066, 2, "UNIT SPEC", cor="ti"),
     _t("spec", 1782, 1067, 2, "動作情報", cor="mu"),
-    _t("spec", 1662, 1248, 2, "PILOTS", cor="ti"),
-    _t("spec", 1746, 1249, 2, "操縦者", cor="mu"),
+    _t("spec", 2112, 1066, 2, chave="spec_so", cor="mu", alinha="r", ate=1906),
+    _t("spec", 1662, 1227, 2, "PILOTS", cor="ti"),
+    _t("spec", 1746, 1228, 2, "操縦者", cor="mu"),
 ]
-for _i in range(5):  # até 5 linhas (``specs[:5]``)
-    _T += [_t("spec", 1662, 1097 + 29 * _i, 2, chave=f"spec.{_i}.k", cor="mu", ate=1708),
-           _t("spec", 1712, 1097 + 29 * _i, 2, chave=f"spec.{_i}.v", ate=2118)]
-for _i, _y in enumerate((1280, 1309)):  # a bateria (direita) vem antes para o nome cortar nela
-    _T += [_t("spec", 1662, _y, 2, f"{_i + 1:02d}", cor="mu"),
-           _t("spec", 2112, _y, 2, chave=f"piloto.{_i}.bateria", alinha="r", ate=2000),
-           _t("spec", 1700, _y, 2, chave=f"piloto.{_i}.nome", ate=1996)]
+for _i, (_rot, _cor) in enumerate((("CPU", "vi"), ("GPU", "gr"), ("RAM", "bl"))):
+    _y = 1119 + 36 * _i
+    _T += [_t("spec", 1662, _y, 2, _rot, cor="mu"), _t("spec", 1716, _y, 2, chave=f"spec_{_rot}", ate=1950)]
+    _G.append(Grafico("spec", qx(1966), qy(_y - 14), qx(152), qy(28),
+                      ((f"history.{_rot.lower()}", _cor),), 0))
+for _i, _y in enumerate((1263, 1299)):
+    _T += [_t("spec", 1662, _y, 2, chave=f"piloto.{_i}.conn", cor="mu", ate=1708),
+           _t("spec", 1716, _y, 2, chave=f"piloto.{_i}.nome", ate=1950),
+           _t("spec", 2118, _y, 2, chave=f"piloto.{_i}.bateria", alinha="r", ate=2044)]
+    _B.append(Barra("spec", qx(1966), qy(_y), qx(72), f"piloto.{_i}.barra", "mu", 3))
+_L += [_l("spec", 1662, 1100 + 36 * _i, 2118, cheia=_i in (0, 3, 4)) for _i in range(6)]
 
 
 # ====================================================================
@@ -338,6 +365,7 @@ CAIXAS: dict[str, Caixa] = {c.nome: c for c in _C}
 TEXTOS: tuple[Texto, ...] = tuple(_T)
 BARRAS: tuple[Barra, ...] = tuple(_B)
 GRAFICOS: tuple[Grafico, ...] = tuple(_G)
+LINHAS: tuple[Linha, ...] = tuple(_L)
 
 
 def cor(nome: str, caixa: Caixa) -> str:

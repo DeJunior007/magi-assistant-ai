@@ -64,6 +64,7 @@ class NetRate:
         self.sys_net = sys_net
         self.down: float | None = None
         self.up: float | None = None
+        self.total: tuple[int, int] | None = None  # (↓, ↑) bytes dos contadores: desde que o PC ligou
         self.down_series: deque[float] = deque(maxlen=maxlen)
         self.up_series: deque[float] = deque(maxlen=maxlen)
         self._prev: tuple[float, int, int] | None = None
@@ -101,9 +102,10 @@ class NetRate:
         now = time.monotonic() if now is None else now
         cur = self._read()
         if cur is None:
-            self.down = self.up = None
+            self.down = self.up = self.total = None
             self._prev = None
             return
+        self.total = cur
         prev, self._prev = self._prev, (now, *cur)
         if prev is None or now <= prev[0]:
             return

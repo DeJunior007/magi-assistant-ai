@@ -38,6 +38,7 @@ def test_net_rate_soma_fisicas_e_ignora_virtuais(tmp_path):
     n.poll(12.0)
     assert n.down == pytest.approx(1500.0)  # (2000 + 1000) / 2 s
     assert n.up == pytest.approx(500.0)
+    assert n.total == (4000, 1500)  # desde que o PC ligou, só as físicas
     assert list(n.down_series) == [pytest.approx(1500.0)]
     net_dev(dev, [("enp8s0", 0, 0), ("wlo1", 0, 0)])  # contador zerado
     n.poll(13.0)

@@ -58,7 +58,7 @@ def dados_cheios() -> dict:
     d = ST.dados_exemplo()
     d["news"] = [("16:41", "Kernel 7.3 sai com escalonador novo para jogos"),
                  ("15:02", "Chuva forte à noite")]
-    d["net_mac"] = d["net_ping"] = d["net_series_up"] = None  # o HUD ainda não preenche
+    d["net_series_up"] = []  # a prévia é de antes da linha do ↑
     d["events"] = ["[16:41:07] magui ativada", "[16:52:10] jogo detectado: Hades II"]
     return d
 

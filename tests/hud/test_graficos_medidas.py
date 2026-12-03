@@ -128,7 +128,8 @@ def test_r13_uma_cor_um_sentido():
     caixa = {"vi": "melchior", "gr": "balthasar", "bl": "casper"}
     usos = [(it.caixa, it.cor) for it in (*L.TEXTOS, *L.BARRAS)]
     usos += [(g.caixa, cor) for g in L.GRAFICOS for _k, cor in g.series]
-    pode = {("rede", "bl")} | {(c, k) for k, u in caixa.items() for c in (u, u + "-nome", "historico")}
+    pode = {("rede", "bl"), *(("spec", k) for k in caixa)}
+    pode |= {(c, k) for k, u in caixa.items() for c in (u, u + "-nome", "historico")}
     assert [u for u in usos if u[1] in caixa and u not in pode] == []
     series = {k: cor for g in L.GRAFICOS for k, cor in g.series}
     assert [series[f"history.{k}"] for k in ("cpu", "gpu", "ram")] == ["vi", "gr", "bl"]

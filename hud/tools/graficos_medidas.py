@@ -117,7 +117,6 @@ def dados_comuns() -> dict:
     d.update(
         fps=58, fps_min=41, fps_avg=57, fps_max=60,
         net_ip="10.0.0.24", net_gateway="10.0.0.1", net_dns="10.0.0.1",
-        net_mac=None, net_ping=None, net_series_up=None,  # o HUD ainda não preenche
         specs=[("CPU", "Ryzen 5 5500 · 6C/12T"), ("GPU", "Radeon RX 6600 · 8 GB"),
                ("M/B", "Placa Exemplo B550"), ("RAM", "32 GB"), ("OS", "Linux Exemplo 12 · 6.1")],
         pilots=[{"name": "Controle Um", "battery": 82, "conn": "BT"}],
@@ -125,7 +124,8 @@ def dados_comuns() -> dict:
                "length": 225, "playing": True},
         news=[("16:41", "Kernel 7.3 sai com escalonador novo para jogos"), ("15:02", "Chuva forte à noite")],
         events=["[16:41:07] magui ativada", "[16:52:10] jogo detectado: Torre de Cristal"])
-    d["net_series"] = [v * 220 for v in (*d["net_series"][:20], *d["net_series"])]
+    for k in ("net_series", "net_series_up"):
+        d[k] = [v * 220 for v in (*d[k][:20], *d[k])]
     return d
 
 

@@ -3,7 +3,7 @@ desligados (os testes de cada leitor injetam o subprocesso falso)."""
 
 import os
 
-for _var in ("MAGI_NO_VOLUME", "MAGI_NO_NOTIF", "MAGI_NO_EXTRAS"):
+for _var in ("MAGI_NO_VOLUME", "MAGI_NO_NOTIF", "MAGI_NO_EXTRAS", "MAGI_NO_STEAM"):
     os.environ.setdefault(_var, "1")
 
 # o estado comum da Condessa (wired/condessa_estado.py) nunca vai para o ~/.local/state real
