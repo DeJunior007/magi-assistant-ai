@@ -171,7 +171,7 @@ class Pikachu(Passeio, cp.ComLicenca):
         self.gata = gata
         self.rng = rng or random.Random()
         self.marcha = ler_marcha(json_path, self.PRE)
-        self.folha = _folha(json_path, self.PRE, self.POSES, self.EXTRAS, self.marcha)
+        self.folha = self._ler_folha(json_path)
         self.quadros = Quadros(self.folha, cache=16)
         self.player = Player(self.folha, regras={}, loop_inicial=f"{self.PRE}:em-pe")
         self.player.iniciar(0.0)
@@ -204,6 +204,9 @@ class Pikachu(Passeio, cp.ComLicenca):
         self.eventos: list[str] = []
         #: §3.4 do acordo: nos 5 primeiros dias com ele a gata arrepia; depois, não liga (o HUD decide)
         self.gata_arrepia = True
+
+    def _ler_folha(self, json_path: Path) -> Folha:
+        return _folha(json_path, self.PRE, self.POSES, self.EXTRAS, self.marcha)
 
     # -- estado de fora
     def _ativo(self) -> bool:

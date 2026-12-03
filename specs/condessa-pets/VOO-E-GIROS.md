@@ -4,7 +4,10 @@
 > onda 0 (`ANDAR-2026-12-02.md`, seção 9). Guias, pedidos e montador: `ARTE/fonte/pets-andar/LEIA.md` (fora do repo).
 
 > **2026-12-03, manhã:** o Pedro aprovou as prévias do lobo e da gata (35, 37 a 42). As seções 2, 3 e 5 estão no código para
-> os dois (`pet_vivo.Marcha`; seção 9), com G1 (b), G2 (a) e G4 (a) **provisórias**, sem resposta dele. O corvo (seção 4) não.
+> os dois (`pet_vivo.Marcha`; seção 9), com G1 (b), G2 (a) e G4 (a) **provisórias**, sem resposta dele.
+
+> **2026-12-03, depois:** ele aprovou montar a folha do corvo (prévias 47 e 48). A seção 4 está no código (seção 10), com G3 (a)
+> **provisória**, sem resposta dele. Na prévia 53 ele aprovou a animação e recusou o lugar: nada de corvo no chão. Daí os poleiros (seção 11).
 
 ## 1. Por que a P/36 funciona
 
@@ -158,7 +161,7 @@ sobre os quadros que já existem, só com px inteiros, e não toca nas patas, no
 ## 9. Como ficou no código (lobo e gata)
 
 A folha que traz `<pre>-em-pe`, `-partir`, `-andar`, `-parar` e `-virar`, com `meta.magi.avanco` para o partir, o andar e o parar, anda
-pela `Marcha`. Faltando um deles, vale o passeio da onda 0, sem mudança (o corvo e o Pikachu estão aí).
+pela `Marcha`. Faltando um deles, vale o passeio da onda 0, sem mudança (o Pikachu está aí).
 
 - **Partir** acaba na fase 8 (já dentro da tag) e o ciclo entra na 1. **Parar** começa na fase 1 e acaba em pé. O x só anda na troca de
   quadro, também nessas duas tags. O `meta.magi.eixo` é a distância do `ref` ao meio do corpo: o giro e o espelho são em volta dele.
@@ -171,3 +174,37 @@ pela `Marcha`. Faltando um deles, vale o passeio da onda 0, sem mudança (o corv
   Do deitado ao sono é a tag `lb-adormecer`, pelo mesmo caminho. O tiro que está em `meta.magi.desenhados` (`lb-uivar`) não leva dissolve.
 - `LARGURAS_SANTUARIO["lobo"]` segue em 30 à esquerda: é a da folha instalada. A folha de 8 fases do lobo pedia 39 (deitado), e o lobo
   vai ser redesenhado.
+
+## 10. Como ficou no código (corvo)
+
+A folha que traz `cv-virar`, `cv-decolar`, `cv-bater`, `cv-planar`, `cv-planar-pisca` e `cv-pousar` (e o `meta.magi.eixo`) voa. Faltando um
+deles, o corvo segue nos pulinhos do `cv-andar`, sem mudança.
+
+- **V1** ficou em `corvo_voo.py`, e não em `pet_vivo.py`. O voo é planejado inteiro na partida, em trechos que tocam até o fim, e a curva
+  dura exatamente a soma deles. O y e o giro estão em `pets_witcher.Corvo`; no `pikachu.py` entrou só o gancho `_ler_folha`.
+- **V3** saiu sem conta no HUD: o `ref` é o chão embaixo dele também no ar, porque o desenho do voo já está ~45 px acima. O código soma
+  só a altura da curva, que é 0 ao decolar e ao pousar.
+- **Sobe e desce com a batida:** o desenho sobe 2 px, e não ~3. A folha soma mais 2 no `ref` (`meta.magi.sobe`): 4 px por batida.
+- **Piscar:** parado, a cada 3 a 7 s (`Parado`), com o desenho do `cv-piscar`; no ar, uma vez por voo, no primeiro planeio.
+- **V5:** no ar ele fica na frente de todos (no palco antigo; no santuário, ver a seção 11).
+- **V6, com uma exceção:** se o caminho seria quase reto para cima (x menor que metade do y), ele sai voando pela borda e volta por ela no
+  outro andar, como os outros pets. Subir reto parecia um elevador.
+- **V7:** no ar, `aqui()` é `None`; a licença olha só o pouso. Um alvo novo no meio do voo vale no fim do trecho, se estiver à frente
+  (80 px da base ou mais); se não, ele pousa, vira e vai. A saída pelo medalhão segue a mesma regra.
+- **V8** (sombra) não foi feita. O andar a pé até 24 px também não: sem desenho, ele fica onde está.
+
+## 11. Os poleiros do corvo (2026-12-03)
+
+Pedido do Pedro ao ver a 53: ele não fica no chão. Vale no santuário, com a folha que voa; a folha velha e o palco antigo seguem como eram.
+
+- **Onde:** 15 pontos em `wired/corvo_poleiros.py`, um lugar só, em px QHD: 9 no corrimão de cima (um na peça de madeira), 5 no guarda-corpo
+  de baixo e o topo do terminal. `hud/tools/corvo_poleiros_medir.py` mede a beira debaixo das patas no `ambiente.webp`; um teste usa a mesma conta.
+- **Camada:** o `piso` dele é sempre `"baixo"`, e a regra é a de sempre: com ela embaixo ele fica (e voa) atrás dela; com ela em cima, na frente
+  da grade e dela. No palco antigo vale a V5.
+- **Quem sai da frente é ele:** na hora, se ela pede licença para um ponto em cima do poleiro ou se está na varanda; 4 s depois, se ela só parou
+  ali. Passar na frente do de baixo não espanta. Com ela lá em cima, do corrimão só valem 980 e 1060, e ele não cruza a frente do rosto dela.
+  Ele não ocupa vaga no chão e nunca segura a saída dela.
+- **Troca:** 45 a 120 s em cada um, por sorteio do grupo e depois do poleiro, sem repetir os dois últimos, sem subir reto e sem ficar atrás do
+  balão (o maior que ele pode ser, com ela falando ou não).
+- **Parado:** além de respirar e piscar, a cada 9 a 24 s ele olha para nós (`cv-olhar`) ou arruma a pena das costas (`cv-arrumar`). São colagens
+  da arte aprovada, em tags opcionais da folha.
