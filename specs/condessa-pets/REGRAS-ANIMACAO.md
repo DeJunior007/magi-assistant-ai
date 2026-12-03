@@ -54,6 +54,11 @@ Passo: o pé de apoio não escorrega. O `avanco` é medido na folha, nunca escal
 ## 4. Regras do Pedro que continuam por cima
 
 - Nada seco: aparecer, mudar e sair são animados e terminam com um "tcham". Pets chegam andando ou voando.
+- **Sempre, em todo boneco e em toda ação: cabelo ou pelo fluido, olhos vivos e respiração.** Palavras dele (2026-12-03): "sempre
+  fazer pensando na animacao fluida de cabelo pelos olhos e respiracao". Já entra no guia e no desenho, não só depois por código:
+  - **cabelo, juba, pelo e rabo:** em mechas que se movem em onda, da raiz para a ponta, cada uma com atraso; nunca um bloco só;
+  - **olhos:** pisca em quadros próprios (aberto, meio, fechado, meio), olha para onde vai e para quem fala;
+  - **respiração:** o peito sobe antes do ombro e da cabeça, mais lenta dormindo e mais forte depois de andar ou uivar; o chão não sai do lugar.
 - Rabo, orelhas e pelo mexendo e piscar, parado e andando. Pata certa com tronco travado ainda parece boneco.
 - A régua do andar é a P/36. O corvo usa poleiros, nunca o chão.
 - Com jogo aberto, o que for enfeite respeita os tetos de CPU, GPU e memória.
@@ -71,6 +76,7 @@ Cortar quadro que não muda nada: quadro demais quase igual deixa o andar mole.
 - [ ] durações diferentes, com a pose forte segurando
 - [ ] antecipação e saída suave em toda ação grande
 - [ ] partes soltas atrasadas; nenhuma parte parada o ciclo inteiro
+- [ ] cabelo ou pelo em onda por mechas, olhos piscando com meio-termo e respiração, nesta ação
 - [ ] silhueta legível; arcos na cabeça, nas patas e no rabo
 - [ ] pé de apoio sem escorregar; giro com desenhos do meio
 - [ ] o que falhou está escrito na prévia
