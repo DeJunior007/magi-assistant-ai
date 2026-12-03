@@ -122,7 +122,7 @@ class Troca:
         self._passos = np.array([[self._quando[c, j] for c in range(COLUNAS)] for j in range(LINHAS)])
         self._mapas: dict[tuple, np.ndarray] = {}
         self.refazer: list[QRect] | None = None  # o que mudou no fundo em cache; None = tudo o que ficou sujo
-        self.final = None  # um protótipo de ``santuario_finais``; o padrão é o clarão com as estrelas
+        self.final = None  # de ``santuario_finais``; sem ele, o clarão com as estrelas
         if final and not suave:
             from . import santuario_finais
 

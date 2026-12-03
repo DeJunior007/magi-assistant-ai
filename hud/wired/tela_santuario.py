@@ -229,7 +229,7 @@ class TelaSantuario(MainScreen):
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
 
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
-        self.final_magia: str | None = None  # protótipo do final (``santuario_finais``); None = o de hoje
+        self.final_magia: str | None = "ab"  # ``santuario_finais``; None = o clarão com estrelas
         self._hora_falha: tuple[PC.Montagem, int, float] | None = None  # (montagem, falhas, até quando)
         self._proxima: PC.ConfigPecas | None = None  # pedida com outra em andamento
         self._cfg_temas = PC.ConfigPecas()

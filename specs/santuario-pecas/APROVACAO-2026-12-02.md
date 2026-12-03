@@ -104,3 +104,7 @@ coberta pela D24 (três céus). O padrão continua o quarto de hoje até ele ver
 - **Profundidade:** "quero que o efeito 3D do cenário seja ampliado […] uma sensação maior de profundidade que hoje não tem
   apesar de bonito". Marcou mapa de profundidade, luz e névoa por distância e desfoque leve no fundo; **não** marcou mais
   camadas no parallax. Também: talvez melhorar as artes do cenário buscando isso, "não só algo bonito".
+
+## Final da magia a+b: aprovado (2026-12-02, noite)
+
+A S/08 foi **aprovada e vira o padrão** das trocas de tema. A mudança grande de hora continua com o clarão.

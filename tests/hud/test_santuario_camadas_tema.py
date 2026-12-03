@@ -350,12 +350,22 @@ def test_degrau_da_hora_que_falha_espera_em_vez_de_repetir(raiz, monkeypatch):
 # ---------------------------------------------------------------- os protótipos do final da magia
 
 
-def test_o_final_padrao_e_o_de_hoje(raiz):
+def test_o_final_padrao_e_o_da_joia_com_o_despertar(raiz):
+    from wired import santuario_finais
+
     t = _tela()
     _pintar(t)
     t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
-    assert t.final_magia is None and t.troca.final is None
-    assert t.troca.tcham == ts.santuario_troca.TCHAM
+    assert t.final_magia == "ab" and isinstance(t.troca.final, santuario_finais.JoiaDespertar)
+    assert t.troca.tcham == santuario_finais.JoiaDespertar.passos
+
+
+def test_sem_final_fica_o_clarao(raiz):
+    t = _tela()
+    t.final_magia = None
+    _pintar(t)
+    t.trocar_tema(pc.ConfigPecas(TEMA), QHD, [raiz], sincrona=True)
+    assert t.troca.final is None and t.troca.tcham == ts.santuario_troca.TCHAM
 
 
 @pytest.mark.parametrize("final", ["a", "b", "ab", "c", "c:neon", "c:petalas", "c:folhas", "c:morcegos"])

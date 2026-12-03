@@ -1,8 +1,9 @@
-"""PROTÓTIPOS do final da magia (D10): o que acontece depois que a varredura dos blocos acaba.
+"""Os finais da magia (D10): o que acontece depois que a varredura dos blocos acaba.
 
-Só entram quando alguém pede (``Troca(..., final="a")``, ``TelaSantuario.final_magia``); o padrão continua
-sendo o clarão com estrelas do ``santuario_troca``. O começo e a varredura são os mesmos. Nada aqui é arte:
-tudo é desenhado por código, menos o gato do logo, que é o ``gato-logo.png`` do HUD, ponto a ponto.
+O padrão da tela (``TelaSantuario.final_magia``) é o **ab**, aprovado em 2026-12-02; os outros são
+protótipos. A mudança de hora e a ``Troca`` sem ``final`` usam o clarão com estrelas. O começo e a varredura
+são os mesmos. Nada aqui é arte: tudo é desenhado por código, menos o gato do logo, que é o
+``gato-logo.png`` do HUD, ponto a ponto.
 
 - **a — a joia** (``Joia``): blocos com as cores do tema que saiu voltam em espiral para a mão dela, viram
   uma joia e estouram no gato do logo, atrás dela, que se desmancha em pontos. Ela pisca com a mão erguida.

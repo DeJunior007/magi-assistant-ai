@@ -73,3 +73,7 @@ aprovada. Nada instalado: o retoque e o GIF no quarto (V/28 e V/29) ainda vão p
   refaz tudo. A arte nova da sentada e do comer segue com o cabelo de hoje.
 - **Roupas:** preparar por clima e hora, por jogo aberto e por tema do cenário, como camada por cima. Ideias e prévias passam
   por ele antes da arte final.
+
+## Assentos (V/31): aprovados (2026-12-02, noite)
+
+Os sete assentos na cena estão aprovados. Entram junto com a sentada, depois que ele vir o GIF dela no quarto (V/33).
