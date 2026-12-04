@@ -455,6 +455,20 @@ MAO_CLARA = (0.72, 0.51)              # mão: > 50 % da pele com valor ≥ 0,72 
                                       # sozinhos são a barra da saia, o cabelo de costas, a orelha na sombra)
 
 
+MAO_CHAO_MIN = 90                     # px: abaixo da faixa das mãos, pele clara deste tamanho é a mão no chão
+MAO_BOCA_MIN = 60                     # px: perto do rosto, pele deste tamanho é a mão inteira, não a orelha
+MAO_FRENTE_MIN = 60                   # px: de pé, pele solta deste tamanho…
+MAO_FRENTE = (0.33, 0.56)             # …nesta faixa da altura é a mão na frente do peito ou da barriga
+                                      # (não é joelho nem orelha: segurando o onigiri ou levando-o à boca)
+
+
+def _na_frente(ys: np.ndarray, figura: np.ndarray) -> bool:
+    alt = figura.max() - figura.min()
+    return alt >= DE_PE_MIN and len(ys) >= MAO_FRENTE_MIN \
+        and MAO_FRENTE[0] <= (ys.mean() - figura.min()) / alt <= MAO_FRENTE[1]
+
+
+MAO_TRAS, MAO_TRAS_MAX = 0.1, 60      # sentada no PC: a mão de trás, na sombra (``_mao_de_tras``)
 MAOS_PC = (20, 300, 0.62)             # sentada de costas: px da mão (o punho bordado tem menos; a mão erguida, mais) e
                                       # até onde da figura (abaixo é a coxa)
 
@@ -486,6 +500,15 @@ def mascara_maos(a: np.ndarray, pc: bool = False) -> list[np.ndarray]:
     """As mãos: pedaços de pele (``MAO_MIN``…``MAO_MAX`` px) que não são o rosto (o maior), não encostam
     nele (orelha, pescoço) e não são o joelho (pele com a meia logo abaixo e a saia logo acima).
     ``pc``: ela está sentada no PC, de costas (``IGUAIS``): não há rosto, e vale ``MAOS_PC``."""
+    return [m for m, _ in _maos(a, pc)]
+
+
+def _maos(a: np.ndarray, pc: bool = False) -> list[tuple[np.ndarray, bool]]:
+    """(mão, nova): as regras de 2026-12-04 (luvas que piscavam) acham a mão que a regra antiga perdia: na
+    frente do corpo (tomada por joelho), encostada no queixo (``_maos_no_rosto``), inteira no rosto (tomada
+    por orelha), apoiada no chão (abaixo da faixa) e, no PC, a de trás na sombra e o pulso. ``nova``: a regra
+    antiga não a achava; só nela os dedos seguem o lado oposto ao da manga, então as mãos antigas ficam
+    iguais, pixel a pixel."""
     pm = _pele(a)
     if not pm.any():
         return []
@@ -503,15 +526,21 @@ def mascara_maos(a: np.ndarray, pc: bool = False) -> list[np.ndarray]:
     clara = a[..., :3].max(-1) >= MAO_CLARA[0] * 255
     vazio = a[..., 3] == 0
     out = []
+    verde = _dilatar(_onde(*_de_familia(a, "verde")), 2) if pc else None
     for k in np.flatnonzero((tam >= menor) & (tam <= maior)):
         if k == rosto:
             continue
         m = lab == k
-        if (m & clara).sum() < MAO_CLARA[1] * tam[k]:
+        if (m & clara).sum() < MAO_CLARA[1] * tam[k] and not (pc and _mao_de_tras(m, verde, tam[k])):
             continue
+        if pc:      # a folha sentada pinta o pulso num bege acinzentado fora da família pele: é mão também
+            m = _com_meio_tom(a, m)
         ys, xs = np.nonzero(m)
-        if not faixa_maos[0] <= ys.mean() <= faixa_maos[1]:   # orelha/pescoço em cima, pernas embaixo
-            continue
+        perto = bool((m & perto_rosto).any())
+        boca = not pc and perto and tam[k] >= MAO_BOCA_MIN   # a mão inteira no rosto (rir, bocejar, beber)
+        chao = not pc and ys.mean() > faixa_maos[1] and tam[k] >= MAO_CHAO_MIN   # a mão apoiada no chão
+        if not faixa_maos[0] <= ys.mean() <= faixa_maos[1] and not (boca or chao):   # orelha/pescoço em cima,
+            continue                                                                   # pernas embaixo
         x0, x1 = xs.min(), xs.max() + 1
         fundo = np.array([ys[xs == x].max() for x in range(x0, x1) if (xs == x).any()])
         cols = [x for x in range(x0, x1) if (xs == x).any()]
@@ -523,9 +552,49 @@ def mascara_maos(a: np.ndarray, pc: bool = False) -> list[np.ndarray]:
         anel = _dilatar(m, 2) & ~m & (a[..., 3] > 0)
         no_vestido = (anel & saia).sum() / max(1, anel.sum()) > 0.5        # mancha da barra da saia
         bordado = tam[k] < BORDADO_MAX and not (_dilatar(m, 2) & vazio).any()   # pequena e dentro da roupa
-        if (abaixo >= 0.4 and acima >= 2) or tira or no_vestido or bordado or (m & perto_rosto).any():
+        antiga = (abaixo >= 0.4 and acima >= 2) or perto   # a regra antiga tirava: joelho, orelha, pescoço
+        if tira or no_vestido or bordado or antiga and (pc or not (_na_frente(ys, fy) or boca)):
             continue
-        out.append(m)
+        out.append((m, bool(antiga or chao)))
+    if not pc and alt >= DE_PE_MIN:
+        out += [(m, True) for m in _maos_no_rosto(lab == rosto, fy, clara)]
+    return out
+
+
+def _com_meio_tom(a: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """A mão e os meios-tons que encostam nela (bege acinzentado, fora da família ``pele``: o pulso, a mão de
+    trás na sombra)."""
+    rgb = a[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    h = np.degrees(np.arctan2(np.sqrt(3) * (rgb[..., 1] - rgb[..., 2]),
+                              2 * rgb[..., 0] - rgb[..., 1] - rgb[..., 2])) % 360
+    meio = (a[..., 3] > 0) & (h >= 12) & (h <= 40) & (s >= 0.15) & (s < 0.5) & (mx >= 0.55)
+    lab = _rotulos(meio | m)
+    return np.isin(lab, np.unique(lab[m])) & (meio | m)
+
+
+def _mao_de_tras(m: np.ndarray, manga: np.ndarray, n: int) -> bool:
+    """Sentada no PC: a outra mão, atrás do teclado, fica na sombra (pele escura, por isso falha a
+    ``MAO_CLARA``); ela sai da manga: encosta no verde em ``MAO_TRAS`` da borda e tem até ``MAO_TRAS_MAX``
+    px."""
+    borda = _dilatar(m, 1) & ~m
+    return n <= MAO_TRAS_MAX and (borda & manga).sum() >= MAO_TRAS * borda.sum()
+
+
+def _maos_no_rosto(rosto: np.ndarray, figura: np.ndarray, clara: np.ndarray) -> list[np.ndarray]:
+    """A mão levando a comida à boca encosta no queixo e vira um pedaço só com o rosto: o que se solta do
+    rosto ao afinar 1 px e fica na altura das mãos da frente (``_na_frente``) é mão."""
+    pedacos = sorted(_componentes(_erodir(rosto, 1)), key=lambda c: len(c[0]), reverse=True)
+    out = []
+    for ys, xs in pedacos[1:]:
+        so = np.zeros(rosto.shape, bool)
+        so[ys, xs] = True
+        m = _dilatar(so, 1) & rosto
+        py, _ = np.nonzero(m)
+        clara_o_bastante = (m & clara).sum() >= MAO_CLARA[1] * len(py)
+        if MAO_MIN <= len(py) <= MAO_MAX and _na_frente(py, figura) and clara_o_bastante:
+            out.append(m)
     return out
 
 
@@ -535,9 +604,10 @@ def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str], pc: bool = False) ->
     fora = (a[..., 3] == 0) | (a[..., :3].min(-1) > 150)
     pm = _pele(a)
     manga = _onde(*_de_familia(a, "verde")) if pc else pm
+    casaco = mascara_casaco(a)
     from .visual_pokebola import achar_palido   # o Pochita desbotado (comer, chá) é pele no vestido, não mão
     palido = achar_palido(a)
-    for m in mascara_maos(a, pc):
+    for m, nova in _maos(a, pc):
         if palido is not None and (m & palido[0]).any():
             continue
         ys, xs = np.nonzero(m)
@@ -547,6 +617,9 @@ def luvas(a: np.ndarray, out: np.ndarray, rampa: list[str], pc: bool = False) ->
         d = np.array([fy.mean() - my.mean(), fx.mean() - mx.mean()]) if len(fy) and len(my) else np.zeros(2)
         if pc:      # a mão erguida só tem traço e fundo em volta: quem diz onde é o pulso é a manga
             vy, vx = np.nonzero(_dilatar(m, ROSTO_LONGE) & manga)
+            d = np.array([ys.mean() - vy.mean(), xs.mean() - vx.mean()]) if len(vy) else d
+        elif nova:     # na frente do corpo: os dedos são o lado oposto ao da manga
+            vy, vx = np.nonzero(_dilatar(m, 5) & casaco)
             d = np.array([ys.mean() - vy.mean(), xs.mean() - vx.mean()]) if len(vy) else d
         n = float(np.hypot(*d))
         d = d / n if n >= 0.3 else np.array([1.0, 0.0])

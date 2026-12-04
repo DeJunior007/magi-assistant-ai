@@ -206,3 +206,50 @@ def test_mao_levantada_tambem_ganha_luva():
             assert len(maos) == 2, tag
             no_alto |= any(np.nonzero(m)[0].mean() < ys.min() + 0.25 * (ys.max() - ys.min()) for m in maos)
         assert no_alto, tag
+
+
+def _quadros_de(tag: str, offs: range) -> list[np.ndarray]:
+    from wired import condessa_ator as ca
+    at = ca.CondessaAtor(diretor=False, relogio=lambda: 0.0)
+    t = at.folha.tags[tag]
+    return [vr._np(at.quadros.imagem(t.de + k)) for k in offs if t.de + k <= t.ate]
+
+
+def test_comer_novo_luva_nas_duas_maos_sem_piscar():
+    """Pedro (03/12): no comer novo a luva piscava: as mãos que seguram o onigiri na frente da barriga eram
+    tomadas por joelho, e a que leva o onigiri à boca encosta no queixo e virava rosto. Nos quadros em que
+    ela segura com as duas mãos, as duas têm luva (achadas pela regra da frente)."""
+    for offs in (range(24, 37, 3), range(73, 80), range(93, 113, 4)):    # segurar, morder, mãos na barriga
+        for a in _quadros_de("comer2:comer-onigiri", offs):
+            maos = vr._maos(a)
+            assert len(maos) == 2
+            assert all(nova for _, nova in maos)
+
+
+def test_mao_na_boca_ganha_luva():
+    """Rir, bocejar e o chá: a mão inteira na boca (perto do rosto, ≥ ``MAO_BOCA_MIN`` px) tem luva, como
+    a outra mão no mesmo quadro."""
+    for tag, k in (("expr2:rindo", 8), ("expr2:bocejo", 10), ("alert", 5), ("comer:tomar-cha", 8)):
+        a = _quadros_de(tag, range(k, k + 1))[0]
+        assert any(nova for _, nova in vr._maos(a)), tag
+
+
+def test_regra_da_frente_nao_mexe_nas_maos_que_ja_tinham_luva():
+    """Nas poses de sempre (idle, andar, acenar) as mãos e as luvas ficam iguais, pixel a pixel."""
+    for tag in ("idle", "andar", "acenar", "comer:cha-segurar"):
+        for a in _quadros_da_tag(tag, 2):
+            assert not any(nova for _, nova in vr._maos(a)), tag
+
+
+def test_pc_mao_de_tras_na_sombra_ganha_luva():
+    """Sentada no PC, teclando: a 2ª mão, atrás e na sombra, aparece por cima da manga e ganha luva (só
+    nesta folha; nas outras a mão na sombra segue sem luva, como o Pedro pediu em 02/12)."""
+    for a0 in _quadros_de("pcsentada:teclar", range(4, 26, 3)):
+        a, pc = vr._iguais(a0)
+        assert pc
+        maos = vr.mascara_maos(a, pc)
+        assert len(maos) == 2
+        out = vr.recolorir(a0, vr.VISUAIS["pokemon"], "pokemon")
+        luva = {int(h, 16) for h in vr.VISUAIS["pokemon"]["luvas"]}
+        for m in maos:
+            assert np.isin(_hex(out, m), list(luva)).any()
