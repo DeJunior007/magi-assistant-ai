@@ -419,3 +419,31 @@ def test_atalho_sem_sentido_local(make_hud, monkeypatch):
     assert marcas == []
     tecla(Qt.Key_X)
     assert marcas == [(None, "atalho")]  # None = a última expressão, agora
+
+
+def test_fila_do_jogo_liga_antes_do_primeiro_sample(tmp_path, monkeypatch):
+    """(início calmo) Com um emulador já aberto, o HUD criado com a fila não solta o Pikachu no 1º sample
+    (antes, o main() ligava a fila depois e o Pikachu saía e voltava)."""
+    from wired.fila_jogo import FilaJogo
+
+    class Emu:
+        emulador, pokemon, letsgo, jogo, dados = "Ryujinx", True, False, None, None
+
+    monkeypatch.setattr(gamerhud, "load_settings", lambda: {"view": "full", "transition": False, "ui": "wired"})
+    monkeypatch.setattr(gamerhud.orgb, "board_color", lambda: None)
+    monkeypatch.setattr(gamerhud, "steam_game", lambda: None)
+    monkeypatch.setattr(gamerhud, "steam_app", lambda: None)
+    monkeypatch.setattr(gamerhud, "emulacao_atual", lambda: Emu())
+    monkeypatch.setattr(gamerhud, "FPS_DIR", tmp_path / "fps")
+    monkeypatch.setattr(gamerhud, "WiredUI", lambda: WiredUI(now_playing=FakeNP(), net=FakeNet()))
+    bridge = hud_bridge.HudBridge(tmp_path / "fila.sock")
+    w = gamerhud.HUD({"seg": "Hack"}, bridge=bridge, fila=FilaJogo())
+    try:
+        assert w.wired.fila is not None
+        assert w.wired._emulacao is None
+        assert w.wired._emulacao_real is not None
+    finally:
+        for t in (w.face_timer, w.anim_timer, w.data_timer, w.rgb_timer, w.wired_timer):
+            t.stop()
+        bridge.stop()
+        w.deleteLater()

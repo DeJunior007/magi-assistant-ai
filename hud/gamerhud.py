@@ -1039,7 +1039,7 @@ class HUD(QWidget):
         if getattr(self, "lm_entry", None) is not None:
             self.learning_entry_sync()
 
-    def __init__(self, fonts, bridge=None):
+    def __init__(self, fonts, bridge=None, fila=None):
         super().__init__()
         self.fonts = fonts
         self.sensors = Sensors()
@@ -1065,6 +1065,8 @@ class HUD(QWidget):
         self.lm_return = None   # view guardada ao entrar no Learning Mode (LM1.7); Meta+M muda só ela
         self.ui = "eva" if cfg.get("ui", UI_DEFAULT) == "eva" else "wired"
         self.wired = WiredUI() if self.ui == "wired" else None   # tema wired (U4)
+        if self.wired is not None and fila is not None:
+            self.wired.fila = fila   # antes do 1º sample(): nada do jogo sai antes da vez (fila_jogo)
         self.claude_stats = None
         self.attach_claude()
         # tela de ociosidade: média de FPS que só muda a cada IDLE_AVG_S, e tempo de sessão
@@ -2966,11 +2968,9 @@ def main():
     capa.setScreen(screen)
     capa.setGeometry(screen.geometry())
     capa.abrir()
-    w = HUD(fonts)
+    w = HUD(fonts, fila=wfila.FilaJogo())   # as trocas do jogo esperam a abertura e mais 10 s, uma por vez
     guard.window = w
     w.on_close = guard.finish
-    if w.wired is not None:
-        w.wired.fila = wfila.FilaJogo()   # as trocas do jogo esperam a abertura e mais 10 s, uma por vez
     prepare_wallpapers()   # antes de mostrar o HUD, pro print pegar o wallpaper limpo
     w.setScreen(screen)
     w.setGeometry(screen.geometry())
