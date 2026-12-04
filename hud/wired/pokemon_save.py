@@ -210,6 +210,59 @@ def raizes(raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> tuple[Path, ...]
     return tuple(p for p in out if not (str(p) in vistas or vistas.add(str(p))))
 
 
+# emuladores da família do yuzu (Eden, Citron, Sudachi, Suyu, Torzu, yuzu): o save mora em
+# ``<pasta>/nand/user/save/0000000000000000/<perfil>/<ID DO JOGO>/``, sem ``ExtraData0``
+YUZU = ("eden", "citron", "sudachi", "suyu", "torzu", "yuzu")
+_YUZU_FLATPAK = {"eden": "dev.eden_emu.eden", "citron": "org.citron_emu.citron",
+                 "sudachi": "org.sudachi_emu.sudachi", "yuzu": "org.yuzu_emu.yuzu"}
+
+
+def raizes_yuzu(extras: tuple[str, ...] = ()) -> tuple[Path, ...]:
+    """Pastas de dados dos emuladores da família do yuzu (as que têm ``nand/``): ``MAGI_EDEN_DIR``; senão as
+    ``extras`` e as comuns no home (flatpak e ``~/.local/share``). Com ``MAGI_NO_EMULADOR=1`` (testes), só a
+    ``MAGI_EDEN_DIR`` e as ``extras``."""
+    pedida = os.environ.get("MAGI_EDEN_DIR")
+    if pedida:
+        return (Path(pedida).expanduser(),)
+    out = [Path(e).expanduser() for e in extras if e]
+    if os.environ.get("MAGI_NO_EMULADOR") != "1":
+        try:
+            casa = Path.home()
+        except RuntimeError:
+            casa = None
+        if casa is not None:
+            for nome in YUZU:
+                if nome in _YUZU_FLATPAK:
+                    out.append(casa / ".var/app" / _YUZU_FLATPAK[nome] / "data" / nome)
+                out.append(casa / ".local/share" / nome)
+    vistas: set[str] = set()
+    return tuple(p for p in out if not (str(p) in vistas or vistas.add(str(p))))
+
+
+def _save_yuzu(jogo: Jogo, extras: tuple[str, ...] = ()) -> tuple[int, Path] | None:
+    """O save mais novo desse jogo nas pastas da família do yuzu: ``<arquivo>`` ou, sem ele, ``backup``
+    (o Eden grava o do Legends Z-A só como ``backup``)."""
+    titulo = f"{jogo.titulo:016X}"
+    melhor: tuple[int, Path] | None = None
+    for r in raizes_yuzu(extras):
+        base = r / "nand/user/save/0000000000000000"
+        try:
+            perfis = [e.path for e in os.scandir(base) if e.is_dir()]
+        except OSError:
+            continue
+        for perfil in perfis:
+            for nome in (jogo.arquivo, "backup"):
+                arq = Path(perfil, titulo, nome)
+                try:
+                    st = arq.stat()
+                except OSError:
+                    continue
+                if stat.S_ISREG(st.st_mode) and (melhor is None or st.st_mtime_ns > melhor[0]):
+                    melhor = (st.st_mtime_ns, arq)
+                break  # achou o arquivo do jogo: o backup do mesmo perfil não conta
+    return melhor
+
+
 def _ultima_vez(arq: Path) -> datetime | None:
     try:
         if arq.stat().st_size > 64 * 1024:
@@ -258,6 +311,10 @@ def achar_save(chave: str, raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> 
                 continue
             if stat.S_ISREG(st.st_mode) and (melhor is None or st.st_mtime_ns > melhor[0]):
                 melhor = (st.st_mtime_ns, arq)
+    if not (os.environ.get("MAGI_RYUJINX_DIR") or raiz):  # pasta do Ryujinx pedida: só ela
+        y = _save_yuzu(jogo)
+        if y is not None and (melhor is None or y[0] > melhor[0]):
+            melhor = y
     return melhor[1] if melhor else None
 
 
@@ -626,5 +683,8 @@ def ler_equipe(chave: str, raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> 
     return equipe_dos_bytes(chave, c) if c is not None else None
 
 
-__all__ = ["JOGOS", "VAGAS", "Equipe", "Jogo", "Pokemon", "achar_save", "assinatura", "equipe_dos_bytes",
-           "jogo_da_linha", "lembradas", "lembrar", "ler_bytes", "ler_equipe", "raizes", "ultimo_jogado"]
+__all__ = [
+    "JOGOS", "VAGAS", "YUZU", "Equipe", "Jogo", "Pokemon", "achar_save", "assinatura", "equipe_dos_bytes",
+    "jogo_da_linha", "lembradas", "lembrar", "ler_bytes", "ler_equipe", "raizes", "raizes_yuzu",
+    "ultimo_jogado"
+]

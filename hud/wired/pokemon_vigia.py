@@ -5,8 +5,8 @@ outra. ``ao_mudar`` é opcional e **roda na thread do vigia**; para a interface,
 
 Qual save (decisão do Pedro em 2026-12-03, revista em 2026-12-04):
 
-- um Pokémon que o leitor conhece aberto no Ryujinx: o save dele (e a pasta de dados da linha de comando,
-  se for um Ryujinx portátil, que fica lembrada);
+- um Pokémon que o leitor conhece aberto no Ryujinx ou num emulador da família do yuzu (Eden, Citron…): o save
+  dele (e a pasta de dados da linha de comando, se for um Ryujinx portátil, que fica lembrada);
 - nenhum Pokémon aberto: nenhuma equipe. As bandeiras são do jogo aberto (e do cenário Pokémon), não do
   santuário de todo dia;
 - outro Pokémon aberto (outro emulador, ROM que o leitor não conhece): nenhuma equipe.
@@ -99,8 +99,9 @@ class Vigia:
         """O que vigiar com ``emulacao`` aberta (``emulador.Emulacao`` ou None)."""
         if emulacao is None or not emulacao.pokemon:
             return None
-        # os outros emuladores guardam o save noutro formato
-        jogo = emulacao.jogo if emulacao.emulador.startswith("ryujinx") else None
+        # Ryujinx e a família do yuzu (Eden etc.) guardam o save do mesmo jeito; os outros, noutro formato
+        leitor = emulacao.emulador.startswith("ryujinx") or emulacao.emulador in ps.YUZU
+        jogo = emulacao.jogo if leitor else None
         return ("aberto", jogo, getattr(emulacao, "dados", None)) if jogo is not None else None
 
     def ver(self, emulacao) -> None:

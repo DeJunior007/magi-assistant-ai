@@ -392,7 +392,7 @@ def test_vigia_na_thread_dele(tmp_path):
 
 def test_vigia_desligado_ou_outro_emulador_nao_le(tmp_path, monkeypatch):
     monkeypatch.setattr(pv.Olheiro, "passo", lambda *a: pytest.fail("leu"))
-    for v, emu in ((pv.Vigia(ligado=False, raiz=tmp_path), "ryujinx"), (pv.Vigia(raiz=tmp_path), "yuzu")):
+    for v, emu in ((pv.Vigia(ligado=False, raiz=tmp_path), "ryujinx"), (pv.Vigia(raiz=tmp_path), "melonds")):
         v.ver(Emulacao(emu, True, jogo="scarlet"))
         assert v._fim is None and v.equipe is None
 
@@ -486,7 +486,7 @@ def test_vigia_sem_pokemon_aberto_nao_mostra_equipe(tmp_path):
     assert v.equipe is None  # sem Pokémon aberto, nada de bandeira
     v.ver(Emulacao("ryujinx", True, jogo="scarlet"))
     assert _espera(lambda: v.equipe is not None) and v.equipe.lider.nacional == 1
-    v.ver(Emulacao("yuzu", True, jogo="scarlet"))  # um Pokémon que o leitor não lê
+    v.ver(Emulacao("melonds", True, jogo="scarlet"))  # um Pokémon que o leitor não lê
     assert v.equipe is None
     v.ver(Emulacao("ryujinx", True, jogo="scarlet"))
     assert _espera(lambda: v.equipe is not None)
@@ -509,4 +509,42 @@ def test_vigia_le_e_lembra_a_pasta_portatil(tmp_path, monkeypatch):
     v.ver(None)  # fechou: as bandeiras saem; a pasta continua lembrada para a próxima vez
     assert _espera(lambda: v.equipe is None)
     assert ps.lembradas() == (portatil,)
+    v.parar()
+
+
+def gravar_yuzu(raiz, titulo, conteudo, perfil="00112233445566778899AABBCCDDEEFF", arquivo="main"):
+    d = raiz / "nand/user/save/0000000000000000" / perfil / f"{titulo:016X}"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / arquivo).write_bytes(conteudo)
+    return d / arquivo
+
+
+def test_save_da_familia_do_yuzu(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAGI_EDEN_DIR", str(tmp_path / "eden"))
+    assert ps.achar_save("scarlet") is None
+    backup = gravar_yuzu(tmp_path / "eden", SCARLET, sv(pk9(3)), arquivo="backup")
+    assert ps.achar_save("scarlet") == backup  # sem o arquivo do jogo, vale o backup (o Eden grava assim)
+    assert ps.ler_equipe("scarlet").lider.nacional == 3
+    main = gravar_yuzu(tmp_path / "eden", SCARLET, sv(pk9(5)))
+    os.utime(main, ns=(1, 1))  # mais velho que o backup, mas é o arquivo do jogo: o backup não conta
+    assert ps.achar_save("scarlet") == main
+    outro = gravar_yuzu(tmp_path / "eden", SCARLET, sv(pk9(7)), perfil="FFEEDDCCBBAA99887766554433221100")
+    assert ps.achar_save("scarlet") == outro  # dois perfis: o gravado por último
+    assert ps.achar_save("scarlet", raiz=tmp_path / "ryujinx") is None  # pasta do Ryujinx pedida: só ela
+
+
+def test_raizes_yuzu_isoladas_nos_testes(tmp_path, monkeypatch):
+    monkeypatch.delenv("MAGI_EDEN_DIR", raising=False)
+    assert ps.raizes_yuzu() == ()  # MAGI_NO_EMULADOR=1 no conftest
+    assert ps.raizes_yuzu((str(tmp_path),)) == (tmp_path,)
+
+
+def test_vigia_le_o_save_do_eden(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAGI_EDEN_DIR", str(tmp_path))
+    os.utime(gravar_yuzu(tmp_path, SCARLET, sv(pk9(9)), arquivo="backup"), (1000, 1000))
+    v = pv.Vigia(passo_s=0.01)
+    v.ver(Emulacao("eden", True, jogo="scarlet"))
+    assert _espera(lambda: v.equipe is not None) and v.equipe.lider.nacional == 9
+    v.ver(Emulacao("dolphin-emu", True, jogo="scarlet"))  # outro formato de save: nada
+    assert _espera(lambda: v.equipe is None)
     v.parar()
