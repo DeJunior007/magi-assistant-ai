@@ -3,12 +3,12 @@
 O HUD chama ``ver(emulacao)`` a cada amostra (barato; não lê disco) e olha ``versao``: mudou, ``equipe`` é
 outra. ``ao_mudar`` é opcional e **roda na thread do vigia**; para a interface, só emita um sinal do Qt ali.
 
-Qual save (decisão do Pedro em 2026-12-03):
+Qual save (decisão do Pedro em 2026-12-03, revista em 2026-12-04):
 
 - um Pokémon que o leitor conhece aberto no Ryujinx: o save dele (e a pasta de dados da linha de comando,
   se for um Ryujinx portátil, que fica lembrada);
-- nenhum Pokémon aberto: o do jogo jogado por último (``pokemon_save.ultimo_jogado``), olhado a cada
-  ``PASSO_S``;
+- nenhum Pokémon aberto: nenhuma equipe. As bandeiras são do jogo aberto (e do cenário Pokémon), não do
+  santuário de todo dia;
 - outro Pokémon aberto (outro emulador, ROM que o leitor não conhece): nenhuma equipe.
 
 Ao passar de um para outro, a equipe à vista fica até a nova ser lida (o mesmo time não enrola e desce de
@@ -91,14 +91,14 @@ class Vigia:
         self.versao = 0
         self._ao_mudar = ao_mudar
         self._trava = threading.Lock()
-        self._alvo: tuple | None = None  # ("aberto", chave, pasta de dados) ou ("ultimo",)
+        self._alvo: tuple | None = None  # ("aberto", chave, pasta de dados)
         self._fim: threading.Event | None = None  # da thread atual
 
     @staticmethod
     def alvo_de(emulacao) -> tuple | None:
         """O que vigiar com ``emulacao`` aberta (``emulador.Emulacao`` ou None)."""
         if emulacao is None or not emulacao.pokemon:
-            return ("ultimo",)
+            return None
         # os outros emuladores guardam o save noutro formato
         jogo = emulacao.jogo if emulacao.emulador.startswith("ryujinx") else None
         return ("aberto", jogo, getattr(emulacao, "dados", None)) if jogo is not None else None
@@ -142,8 +142,8 @@ class Vigia:
         olheiro: Olheiro | None = None
         while not fim.is_set():
             try:
-                chave = alvo[1] if alvo[0] == "aberto" else ps.ultimo_jogado(self.raiz)
-                if chave is None:  # nenhum Pokémon jogado neste PC
+                chave = alvo[1]
+                if chave is None:
                     self._publicar(None, fim)
                 else:
                     if olheiro is None or olheiro.chave != chave:

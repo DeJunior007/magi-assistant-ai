@@ -477,22 +477,21 @@ def test_save_da_pasta_portatil_ganha_se_for_o_mais_novo(tmp_path):
     assert ps.ler_equipe("scarlet", extras=(str(portatil), str(comum))).lider.nacional == 4
 
 
-def test_vigia_sem_jogo_aberto_segue_o_ultimo_jogado(tmp_path):
+def test_vigia_sem_pokemon_aberto_nao_mostra_equipe(tmp_path):
     _mexe(gravar(tmp_path, SCARLET, b""), sv(pk9(1)), 1000)
+    metadata(tmp_path, SCARLET, "2026-01-02T03:04:05Z")  # jogado antes, mas fechado agora
     v = pv.Vigia(raiz=tmp_path, passo_s=0.01)
     v.ver(None)
     time.sleep(0.05)
-    assert v.equipe is None  # nada jogado ainda
-    metadata(tmp_path, SCARLET, "2026-01-02T03:04:05Z")
+    assert v.equipe is None  # sem Pokémon aberto, nada de bandeira
+    v.ver(Emulacao("ryujinx", True, jogo="scarlet"))
     assert _espera(lambda: v.equipe is not None) and v.equipe.lider.nacional == 1
-    n = v.versao
-    v.ver(Emulacao("ryujinx", True, jogo="scarlet"))  # abriu o mesmo: a equipe fica, sem piscar
-    time.sleep(0.05)
-    assert v.versao == n and v.equipe.lider.nacional == 1
     v.ver(Emulacao("yuzu", True, jogo="scarlet"))  # um Pokémon que o leitor não lê
     assert v.equipe is None
-    v.ver(Emulacao("cemu", False))  # outro jogo: volta o último Pokémon jogado
+    v.ver(Emulacao("ryujinx", True, jogo="scarlet"))
     assert _espera(lambda: v.equipe is not None)
+    v.ver(Emulacao("cemu", False))  # fechou e abriu outro jogo: as bandeiras saem
+    assert _espera(lambda: v.equipe is None)
     v.parar()
     assert v.equipe is None
     assert _espera(lambda: not any(t.name == "pokemon-vigia" for t in threading.enumerate()))
@@ -507,7 +506,7 @@ def test_vigia_le_e_lembra_a_pasta_portatil(tmp_path, monkeypatch):
     v.ver(Emulacao("ryujinx", True, jogo="scarlet", dados=str(portatil)))
     assert _espera(lambda: v.equipe is not None) and v.equipe.lider.nacional == 7
     assert ps.lembradas() == (portatil,)
-    v.ver(None)  # fechou: a pasta lembrada dá o último jogado
-    time.sleep(0.05)
-    assert v.equipe is not None and v.equipe.lider.nacional == 7
+    v.ver(None)  # fechou: as bandeiras saem; a pasta continua lembrada para a próxima vez
+    assert _espera(lambda: v.equipe is None)
+    assert ps.lembradas() == (portatil,)
     v.parar()
