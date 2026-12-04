@@ -24,11 +24,11 @@ import sys
 import time
 from collections import deque
 
-from PySide6.QtCore import QCoreApplication, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap, QPolygonF, QRegion)
+                           QPixmap, QPolygonF, QRegion, QTransform)
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +38,8 @@ import hud_bridge  # noqa: E402
 from face import Face  # noqa: E402
 from speech_caption import SpeechCaption, atraso_da_voz  # noqa: E402
 from turn_phase import TurnPhase  # noqa: E402
+from wired import abertura as wabertura  # noqa: E402
+from wired import fila_jogo as wfila  # noqa: E402
 from wired import fonts as wfonts  # noqa: E402
 from wired import learning_topic as wtopic  # noqa: E402
 from wired import theme as wtheme  # noqa: E402
@@ -487,6 +489,10 @@ def restore_wallpapers():
     return True
 
 
+INICIO = time.monotonic()   # para o log dos tempos da abertura
+ESPERA_PAPEL_S = 0.8   # o plugin do Wallpaper Engine carrega a cena em 0,5 s (ensure_plugin_patch do vigia)
+
+
 class WallpaperGuard:
     """Restauração única e garantida: SIGTERM/SIGINT/SIGHUP, aboutToQuit, closeEvent e atexit."""
 
@@ -497,6 +503,18 @@ class WallpaperGuard:
         if self.done:
             return
         self.done = True
+        # o fechamento animado deixa a tela escura: o papel de parede volta por baixo dela, coberto (antes,
+        # o KWin encolhia o HUD com a troca do papel aparecendo: os números e as letras embaralhadas)
+        coberto = False
+        try:
+            if self.window is not None and self.in_loop:
+                fechar = getattr(self.window, "fechar_animado", None)
+                coberto = bool(fechar and fechar())
+        except Exception:            # noqa: BLE001 - sem animação, fecha como antes
+            coberto = False
+        if coberto:
+            restore_wallpapers()
+            self._esperar(ESPERA_PAPEL_S)   # a cena do Wallpaper Engine carrega atrás da tela escura
         try:
             if self.window is not None:
                 self.window.hide()   # some da tela na hora; a restauração vem depois
@@ -504,7 +522,15 @@ class WallpaperGuard:
                     self.app.processEvents()
         except RuntimeError:         # janela já destruída (atexit): restaura assim mesmo
             pass
-        restore_wallpapers()
+        if not coberto:
+            restore_wallpapers()
+
+    def _esperar(self, segundos):
+        fim = time.monotonic() + segundos
+        while time.monotonic() < fim:
+            if self.app is not None:
+                self.app.processEvents()
+            time.sleep(0.02)
 
     def on_signal(self, *_):
         self.finish()
@@ -1069,6 +1095,12 @@ class HUD(QWidget):
         self.start_timers()
         self.rgb_timer = QTimer(self, timeout=self.poll_rgb)
         self.rgb_timer.start(RGB_MS)
+        # abertura "Boot MAGI" e fechamento (wired.abertura): o main() liga; None = pinta ao vivo
+        self.abertura = None
+        self.capa = None
+        self._abertura_desde = None
+        self.boot_timer = QTimer(self, timeout=self.abertura_tick)
+        self.boot_timer.setTimerType(Qt.PreciseTimer)
         self.init_magui(bridge)
 
     # ---------- tema: wired (R23) ou eva (R23.9) ----------
@@ -1128,8 +1160,8 @@ class HUD(QWidget):
     def wired_poll(self):
         d = self.sensors.data
         self.wired.poll(d, self.fpsrc.fps, self.steam_game or self.fpsrc.name)
-        self.wired.set_emulacao(self.emulacao)
         self.wired.set_jogo(self.steam_app, self.emulacao)   # I1: acessório da Condessa pelo jogo
+        self.wired.set_emulacao(self.emulacao)   # depois: a fila do jogo (set_jogo) já andou
         self.wired_refresh()
 
     def wired_refresh(self, detail=False):
@@ -2018,6 +2050,125 @@ class HUD(QWidget):
 
     on_close = None   # main() liga a restauração do wallpaper aqui
 
+    # ---------- abertura "Boot MAGI" e fechamento (pedido de 2026-12-04) ----------
+    def iniciar_abertura(self, capa=None):
+        """Liga a abertura (só no tema wired): o HUD nasce pintando a capa e segue a sequência."""
+        if not self.wired:
+            if capa is not None:
+                capa.close()
+            return False
+        self.abertura = wabertura.Abertura(self.size())
+        self.capa = capa
+        self._abertura_desde = None
+        self.boot_timer.start(16)
+        return True
+
+    def luz_pronta(self):
+        """A luz da hora (na GPU) já entrou inteira: a foto da abertura sai sem o pulo lua → sol."""
+        luz = getattr(self.wired.screen(self.view), "luz", None)
+        return luz is None or getattr(luz, "morta", False) or getattr(luz, "k", 1.0) >= 1.0
+
+    def abertura_tick(self):
+        ab = self.abertura
+        if ab is None or ab.inverso:
+            self.boot_timer.stop()
+            return
+        now = time.monotonic()
+        if ab.t0 is None:
+            if not (self.isVisible() and self.width() > 1):
+                return
+            ab.size = self.size()
+            if self._abertura_desde is None:
+                self._abertura_desde = now
+                print(f"abertura: HUD na tela {now - INICIO:.1f} s depois de abrir", file=sys.stderr, flush=True)
+            espera = now - self._abertura_desde
+            pronta = self.luz_pronta()
+            ab.respiro = 0.5 - 0.5 * math.cos(espera * math.pi)   # o gato respira enquanto espera
+            if espera >= wabertura.CAPA_MIN_S and (pronta or espera >= wabertura.ESPERA_LUZ_S):
+                print(f"abertura: luz {'pronta' if pronta else 'sem esperar mais'} em {espera:.1f} s",
+                      file=sys.stderr, flush=True)
+                ab.comecar(now, *self.foto_abertura(now))
+        elif ab.acabou(now):
+            self.abertura = None
+            self.boot_timer.stop()
+            self.fechar_capa()
+            if getattr(self.wired, "fila", None) is not None:
+                self.wired.fila.abertura_acabou(now)
+            self.update()
+            return
+        if self.capa is not None and self._abertura_desde is not None and now - self._abertura_desde > 0.3:
+            self.fechar_capa()   # o HUD já pinta a mesma capa por cima dela
+        self.update()
+
+    def fechar_capa(self):
+        if self.capa is not None:
+            self.capa.close()
+            self.capa.deleteLater()
+            self.capa = None
+
+    def foto_abertura(self, now):
+        """(foto do HUD inteiro como está, máscara da Condessa) para a abertura/fechamento."""
+        size = self.size()
+        pm = QPixmap(size)
+        pm.fill(QColor(0, 0, 0))
+        p = QPainter(pm)
+        try:
+            self.paint_wired(p, QRegion(QRect(QPoint(0, 0), size)))
+        except Exception:   # noqa: BLE001 - sem foto, a abertura mostra só o escuro e o logo
+            import traceback
+            traceback.print_exc()
+        finally:
+            p.end()
+        return pm, self.mascara_condessa(now)
+
+    def mascara_condessa(self, now):
+        """A silhueta dela (só no santuário): o ator pintado sozinho numa imagem transparente."""
+        if getattr(self.wired, "tela", None) != "santuario" or self.view != "full":
+            return None
+        scr = self.wired.main
+        a = getattr(getattr(scr, "palco", None), "ator", None)
+        if a is None or not hasattr(a, "paint"):
+            return None
+        size = self.size()
+        try:
+            from wired import santuario as wsantuario
+            dx, dy = wsantuario.deslocamento()
+        except Exception:   # noqa: BLE001
+            dx, dy = 0, 0
+        s = scr.scale(size)
+        img = QImage(size, QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        q = QPainter(img)
+        try:
+            q.setWorldTransform(QTransform(s, 0, 0, s, dx, dy))
+            a.paint(q, now)
+        except Exception:   # noqa: BLE001 - sem máscara, ela aparece junto com a cena
+            import traceback
+            traceback.print_exc()
+            img = None
+        finally:
+            q.end()
+        return img
+
+    def fechar_animado(self):
+        """O fechamento: a abertura de trás para a frente, até a capa escura (que fica). True se fechou."""
+        if not self.wired or not self.isVisible() or self.width() <= 1:
+            return False
+        self.boot_timer.stop()
+        now = time.monotonic()
+        foto, mascara = self.foto_abertura(now)
+        ab = wabertura.Abertura(self.size(), inverso=True)
+        ab.comecar(now, foto, mascara)
+        self.abertura = ab
+        self.fechar_capa()
+        while not ab.acabou(time.monotonic()):
+            self.repaint()
+            QApplication.processEvents()
+            time.sleep(0.012)
+        self.repaint()
+        QApplication.processEvents()
+        return True
+
     def closeEvent(self, e):
         if self.wired:
             self.wired.stop_readers()
@@ -2140,6 +2291,11 @@ class HUD(QWidget):
         self.plot_pm = self.render_plot()
 
     def paintEvent(self, ev):
+        if self.wired and self.abertura is not None:
+            p = QPainter(self)
+            self.abertura.pintar(p, time.monotonic())
+            p.end()
+            return
         if self.wired:
             p = QPainter(self)
             if self.trans:
@@ -2805,12 +2961,20 @@ def main():
     if screen is None:
         screen = next((sc for sc in screens if sc != app.primaryScreen()), app.primaryScreen())
 
+    # a capa escura cobre o monitor na hora, enquanto o HUD carrega (antes: 2–3 s de área de trabalho)
+    capa = wabertura.Capa()
+    capa.setScreen(screen)
+    capa.setGeometry(screen.geometry())
+    capa.abrir()
     w = HUD(fonts)
     guard.window = w
     w.on_close = guard.finish
+    if w.wired is not None:
+        w.wired.fila = wfila.FilaJogo()   # as trocas do jogo esperam a abertura e mais 15 s, uma por vez
     prepare_wallpapers()   # antes de mostrar o HUD, pro print pegar o wallpaper limpo
     w.setScreen(screen)
     w.setGeometry(screen.geometry())
+    w.iniciar_abertura(capa)
     w.showFullScreen()
     sys.exit(app.exec())
 

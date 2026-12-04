@@ -24,6 +24,7 @@ from . import (
     acessorio_regra,
     condessa_ator,
     condessa_estado,
+    fila_jogo,
     geometria,
     kit,
     pokemon_vigia,
@@ -224,6 +225,12 @@ def learning_toggle(view: str, retorno: str | None, msg: dict) -> tuple[str, str
     return view, retorno
 
 
+def _liberadas(ui) -> frozenset[str]:
+    """As etapas da fila do jogo já liberadas na ``ui`` (sem a fila: todas; vazia = todas presas)."""
+    v = getattr(ui, "_liberadas", None)
+    return frozenset(fila_jogo.ETAPAS) if v is None else v
+
+
 class WiredUI:
     """Estado e telas do tema wired. O HUD chama `poll` a 1 Hz, `build` quando algo muda, repassa
     os eventos da Magui e usa `screen(view)` para pintar/invalidar e `hit` para os cliques."""
@@ -289,6 +296,11 @@ class WiredUI:
         self._game: str | None = None
         # (condessa-rotinas R3.3) há jogo aberto? O sinal dos acessórios (``set_jogo``), com o debounce deles
         self._jogo_debounce = acessorio_regra.Debounce()
+        # (início calmo, 2026-12-04) as trocas do jogo em fila depois da abertura e de 15 s; o HUD liga
+        # (``fila_jogo.FilaJogo``). None = tudo na hora, como antes (testes, ferramentas)
+        self.fila: fila_jogo.FilaJogo | None = None
+        self._liberadas: frozenset[str] = frozenset(fila_jogo.ETAPAS)
+        self._emulacao_real = None  # o emulador aberto de verdade; ``_emulacao`` é o que a fila já soltou
         # a equipe do save aberto nas bandeiras do santuário: só com ``[hud] pokemon_equipe = true``
         self.pokemon_vigia = pokemon_vigia.Vigia(ligado=santo and tela_santuario.pokemon_equipe())
         self._pokemon_versao = 0
@@ -378,7 +390,14 @@ class WiredUI:
         """(I1) ``steam``: ``gamerhud.steam_app()`` (``(appid, nome)``, ``(None, MINECRAFT)`` ou None);
         ``emulacao``: a do ``set_emulacao``. Passa pelo seletor (debounce) e aplica no ator; a ``Escolha``."""
         mono = time.monotonic() if mono is None else mono
-        self._jogo_debounce.passo("jogo" if acessorio_regra.jogos_do_estado(steam, emulacao) else None, mono)
+        jogos = acessorio_regra.jogos_do_estado(steam, emulacao)
+        self._jogo_debounce.passo("jogo" if jogos else None, mono)
+        fila = getattr(self, "fila", None)
+        if fila is not None:
+            chave = frozenset(j.chave for j in jogos) or None
+            self._liberadas = fila.passo(chave, mono, self._etapa_ocupada)
+        if "roupa" not in _liberadas(self):
+            steam, emulacao = None, None  # roupa de sempre até a vez dela
         if self.acessorios is None:
             return None
         try:
@@ -387,6 +406,20 @@ class WiredUI:
             import logging
             logging.getLogger(__name__).exception("acessorios: falhou ao atualizar")
             return None
+
+    def _etapa_ocupada(self, etapa: str) -> bool:
+        """A etapa da fila ainda anda (a próxima espera): a troca de tema, a roupa esperando o tempo dela ou
+        no meio da magia (até o tcham)."""
+        try:
+            if etapa == "cenario":
+                return getattr(self.main, "troca", None) is not None
+            if etapa == "roupa" and self.acessorios is not None:
+                c = self.condessa
+                return (self.acessorios.seletor.debounce.pendente or getattr(c, "magia", None) is not None
+                        or getattr(c, "_troca_pendente", None) is not None)
+        except Exception:  # noqa: BLE001 - um palco estranho não prende a fila
+            return False
+        return False
 
     def jogo_aberto(self) -> bool:
         """Há um jogo (Steam, Minecraft ou emulador) aberto, pelo sinal dos acessórios, sem piscar."""
@@ -400,7 +433,12 @@ class WiredUI:
 
     def set_emulacao(self, e, mono: float | None = None, wall: float | None = None) -> None:
         """Emulador Nintendo aberto (``emulador.Emulacao``) ou None. O Pikachu do palco lê do ator; o que a
-        Condessa faz com ele (rosto, legenda) sai em ``_pikachu_tick``, quando ele chega e quando sai."""
+        Condessa faz com ele (rosto, legenda) sai em ``_pikachu_tick``, quando ele chega e quando sai. Com a
+        fila do jogo, a equipe espera a vez das bandeiras e o Pikachu a vez dele."""
+        self._emulacao_real = e
+        lib = _liberadas(self)
+        equipe = e if "bandeiras" in lib else None
+        e = e if "pikachu" in lib else None
         antes, self._emulacao = self._emulacao, e
         if self.condessa is not None:
             self.condessa.emulacao = e
@@ -415,7 +453,7 @@ class WiredUI:
                 self._pikachu_evento("chegou", mono, wall)
         elif e is None and antes is not None and pk is None:
             self._pikachu_evento("saiu", mono, wall)
-        self._equipe_tick(e)
+        self._equipe_tick(equipe)
 
     def _equipe_tick(self, e) -> None:
         """1 Hz: diz ao vigia o jogo aberto e leva a equipe nova à tela. O vigia lê noutra thread; aqui só

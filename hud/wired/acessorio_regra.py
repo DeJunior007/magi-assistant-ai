@@ -195,6 +195,11 @@ class Debounce:
         self._pendente: str | None = None
         self._desde: float | None = None
 
+    @property
+    def pendente(self) -> bool:
+        """Há uma escolha nova esperando o tempo dela (a fila do jogo espera a roupa entrar)."""
+        return self._desde is not None
+
     def passo(self, escolha: str | None, mono: float) -> str | None:
         if escolha == self.atual:
             self._desde = None
