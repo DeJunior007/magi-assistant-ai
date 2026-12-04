@@ -126,6 +126,14 @@ um rig próprio: perna curta, duas posturas. Cinco folhas, depois do corvo e com
 
 O risco maior é a folha 3: as duas posturas têm alturas muito diferentes. Vale o manequim, com a cabeça oficial colada.
 
+**Revisto em 2026-12-04, pela régua nova (nada gerado).** Vagas e escala conferidas em imagem: nada a mudar (84 px em pé,
+1:1 como a gata e ela). O que ainda falha na régua: o andar desliza (4 quadros, sem `avanco`), as trocas de pose e o giro são
+dissolve, e andando nada mexe. Rabo, orelha, pelo e piscar saem sem arte nova pela `vida` (folha à parte, fora do repo). Ordem
+proposta: 1 e 2 juntas (o andar dele aparece em toda chegada e saída), 4 (ele vira ao parar em toda chegada), 3, 5. Antes da
+primeira geração faltam o rig dele no programa dos guias e as decisões do Pedro (tamanho, corrida ou trote, velocidade).
+A gata desconfiada passou a usar os desenhos da própria folha (levantar, sentar) e um arrepio feito dos quadros dela:
+`meta.magi.desconfiar` na folha extra (`condessa_pontos._folha_gato`).
+
 ## A vida da folha (2026-12-03)
 
 > **2026-12-03, depois:** só a folha da gata, com a vida, é a que vale. A do lobo será redesenhada: até lá ele fica com a folha de 4

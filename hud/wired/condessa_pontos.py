@@ -640,8 +640,15 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None,
             m.add_folha(extra, "extra:")
             sentado = T("gato-sentado")[0]
             arrepio = T("extra:gato-desconfiar")
-            m.add_tag("gato:desconfiar", ponte(sentado, arrepio[0], 2, 70) + arrepio
-                      + ponte(arrepio[-1], sentado, 2, 90))
+            # (2026-12-04) a folha extra feita dos quadros da própria gata diz de onde vêm o levantar e o sentar
+            # (os desenhos do meio dela): sem dissolve. A folha antiga (outra escala) segue com o dissolve
+            lado = m.extras.get("extra", {}).get("desconfiar") or {}
+            antes, depois = lado.get("antes"), lado.get("depois")
+            if antes in m.tags and depois in m.tags:
+                m.add_tag("gato:desconfiar", T(antes) + arrepio + T(depois))
+            else:
+                m.add_tag("gato:desconfiar", ponte(sentado, arrepio[0], 2, 70) + arrepio
+                          + ponte(arrepio[-1], sentado, 2, 90))
         except (OSError, KeyError, ValueError) as e:
             log.warning("gata: folha extra desligada: %s", e)
     return m.folha(), regras, loops
