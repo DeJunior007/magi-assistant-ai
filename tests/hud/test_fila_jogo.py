@@ -1,8 +1,12 @@
-"""A fila das trocas de jogo (início calmo, 2026-12-04): abertura + 15 s, uma troca por vez."""
+"""A fila das trocas de jogo (início calmo, 2026-12-04): abertura + 10 s (o padrão), uma troca por vez."""
 
 from wired.fila_jogo import ESPERA_S, ETAPAS, FilaJogo
 
 JOGO = frozenset({("steam", "1091500")})
+
+
+def test_espera_padrao_de_10_s():
+    assert ESPERA_S == 10.0  # o Pedro achou 15 s muito (2026-12-04)
 
 
 def test_sem_jogo_tudo_liberado():
@@ -20,7 +24,7 @@ def test_nada_sai_antes_da_abertura_acabar():
 
 
 def test_espera_conta_do_jogo_se_ele_vem_depois_da_abertura():
-    f = FilaJogo()
+    f = FilaJogo(espera=15.0)
     f.abertura_acabou(2.0)
     assert f.passo(None, 50.0) == frozenset(ETAPAS)
     assert f.passo(JOGO, 60.0) == frozenset()
@@ -29,7 +33,7 @@ def test_espera_conta_do_jogo_se_ele_vem_depois_da_abertura():
 
 
 def test_uma_por_vez_com_folga_e_esperando_quem_esta_ocupado():
-    f = FilaJogo(folga={"cenario": 1.0, "roupa": 1.0, "bandeiras": 4.0, "pikachu": 0.0})
+    f = FilaJogo(espera=15.0, folga={"cenario": 1.0, "roupa": 1.0, "bandeiras": 4.0, "pikachu": 0.0})
     f.abertura_acabou(0.0)
     ocupada = {"roupa": True}
     oc = lambda e: ocupada.get(e, False)  # noqa: E731
@@ -45,7 +49,7 @@ def test_uma_por_vez_com_folga_e_esperando_quem_esta_ocupado():
 
 
 def test_jogo_novo_recomeca_e_fechar_solta_tudo():
-    f = FilaJogo(folga={e: 0.0 for e in ETAPAS})
+    f = FilaJogo(espera=15.0, folga={e: 0.0 for e in ETAPAS})
     f.abertura_acabou(0.0)
     f.passo(JOGO, 0.0)
     for t in (15.0, 15.1, 15.2, 15.3):
@@ -82,7 +86,7 @@ def test_integracao_roupa_e_pikachu_esperam_a_fila():
 
     w = WiredUI(condessa=None)
     w.acessorios = Acess()
-    w.fila = FilaJogo(folga={e: 0.0 for e in ETAPAS})
+    w.fila = FilaJogo(espera=15.0, folga={e: 0.0 for e in ETAPAS})
     steam = None
     e = Emu()
     w.set_jogo(steam, e, mono=0.0)

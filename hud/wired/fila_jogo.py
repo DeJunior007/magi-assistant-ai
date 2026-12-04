@@ -4,7 +4,7 @@ Pedido do Pedro (2026-12-04): com o jogo começando, a Condessa travava porque t
 magia, bandeiras, Pikachu) enquanto o jogo ainda carregava. Agora:
 
 1. o HUD abre com o cenário e a roupa de sempre (a abertura "Boot MAGI");
-2. depois da abertura **e** do jogo aparecer, espera ``ESPERA_S`` (15 s fixos, a escolha dele);
+2. depois da abertura **e** do jogo aparecer, espera ``ESPERA_S`` (10 s fixos: ele achou 15 s muito);
 3. as trocas saem **uma por vez**, na ordem de ``ETAPAS`` (cenário → roupa → bandeiras → Pikachu): a próxima
    só sai quando a anterior acabou (``ocupado`` diz que não, o tcham já passou) e depois de ``FOLGA_S`` dela.
 
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable
 
-ESPERA_S = 15.0
+ESPERA_S = 10.0
 ETAPAS = ("cenario", "roupa", "bandeiras", "pikachu")
 #: o mínimo de cada etapa antes da próxima (s): as bandeiras desenrolam uma a uma, ~3 s as seis
 FOLGA_S = {"cenario": 1.0, "roupa": 1.0, "bandeiras": 4.0, "pikachu": 0.0}

@@ -2970,7 +2970,7 @@ def main():
     guard.window = w
     w.on_close = guard.finish
     if w.wired is not None:
-        w.wired.fila = wfila.FilaJogo()   # as trocas do jogo esperam a abertura e mais 15 s, uma por vez
+        w.wired.fila = wfila.FilaJogo()   # as trocas do jogo esperam a abertura e mais 10 s, uma por vez
     prepare_wallpapers()   # antes de mostrar o HUD, pro print pegar o wallpaper limpo
     w.setScreen(screen)
     w.setGeometry(screen.geometry())
