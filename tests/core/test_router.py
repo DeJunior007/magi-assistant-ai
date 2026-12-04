@@ -184,3 +184,21 @@ def test_sem_catalogo_jogo_sai_vazio() -> None:
     res = LocalRouter().route("abre o dead cells", CTX)
     assert res.intent is not None and res.intent.id == IntentId.GAME_OPEN
     assert res.intent.slot(SlotName.GAME).value == ""
+
+
+@pytest.mark.parametrize("frase", [
+    "põe o tema futurista nos gráficos", "coloca o fundo da megacidade", "bota os gráficos de metal",
+    "quero o fundo de sempre", "coloca o tema espaço no fundo", "muda o cenário para a ruína",
+    "põe o santuário no castelo",
+])
+def test_tema_do_santuario_vai_ao_agente(router: LocalRouter, frase: str) -> None:
+    assert router.route(frase, CTX).kind is RouteKind.AGENT
+
+
+@pytest.mark.parametrize("frase", [
+    "toca fundo de quintal", "coloca fundo de quintal", "toca cenário", "coloca o tema do zelda",
+    "coloca uma música de fundo",
+])
+def test_musica_com_palavra_do_santuario_segue_musica(router: LocalRouter, frase: str) -> None:
+    res = router.route(frase, CTX)
+    assert res.kind is RouteKind.LOCAL and res.intent is not None and res.intent.id == IntentId.MUSIC_PLAY

@@ -73,6 +73,19 @@ def test_mapa_de_profundidade():
     assert prof[sp.FRENTE_CIMA_XY[1] + 130 - gpu.TEX[1], 1300 - gpu.TEX[0]] > 0.85
 
 
+def test_nada_da_cena_fica_na_frente_das_bandeiras():
+    """O shader só mostra a camada dela onde a cena está atrás (profundidade < 0,79): a viga da frente tampa
+    o que pender acima de y 616."""
+    from wired import santuario_bandeiras as sb
+
+    prof = _mapa("mapa-profundidade.png")[..., 0] / 255
+    for m in sb.MOLDES.values():
+        x0, y0 = m.x0 - sb.MARGEM - gpu.TEX[0], sb.Y0 - gpu.TEX[1]
+        x1 = m.x0 + (sb.N - 1) * m.passo_x + m.larg + sb.MARGEM - gpu.TEX[0]
+        assert (prof[y0 : y0 + m.alt + sb.QUEDA * sb.CEL, x0:x1] < 0.79).all(), m.nome
+    assert (prof[588 - gpu.TEX[1] : 610 - gpu.TEX[1], 900 - gpu.TEX[0] : 1400 - gpu.TEX[0]] >= 0.79).any()
+
+
 def test_mapa_de_tras_so_perto_das_silhuetas():
     m = _mapa("mapa-atras.png")
     assert 0.05 < m[..., :3].any(-1).mean() < 0.5
@@ -623,6 +636,33 @@ def test_fogo_aceso_e_a_setima_lanterna_e_a_chama_vai_na_camada_que_brilha():
     x, y = sp.BRASEIRO_CHAMA[0] - gpu.TEX[0], sp.BRASEIRO_CHAMA[1] - gpu.TEX[1]
     assert gl._alfa(t.luz._camadas["vivo"])[y - 40 : y, x - 20 : x + 20].any()
     assert not gl._alfa(t.luz._camadas["vivo"])[y + 30 :, x - 20 : x + 20].any()  # a bacia não brilha
+
+
+def test_bandeiras_o_pano_recebe_a_luz_e_o_clarao_vai_na_camada_que_brilha(tmp_path, monkeypatch):
+    """Equipe e arte inventadas: o pano vai na camada dela (a luz da hora o pega); o clarão e as estrelas, na
+    que brilha, e só enquanto duram."""
+    from wired import pokemon_save as ps
+    from wired import santuario_bandeiras as sb
+
+    monkeypatch.setenv("MAGI_SANTUARIO_DIR", str(tmp_path / "santuario"))
+    t = _tela()
+    mono = _ate(t, 0.0, 1.0)
+    um = ps.Pokemon(1, 0, 10, "Teste", True, 4, False, False, 20, 20)
+    t.definir_equipe(ps.Equipe("scarlet", (um,) + (None,) * 5))
+    b = t.bandeiras.elementos[0]
+    x, y = sb.X0 - gpu.TEX[0], sb.Y0 - gpu.TEX[1]
+    caixa = (slice(y, y + sb.ALT), slice(x, x + sb.LARG + 2 * sb.MARGEM))
+    clarao = False
+    while mono < 8.0:
+        mono = _ate(t, mono, mono + 0.1)
+        if b._clarao is not None and b.passo == sb.ABERTA:
+            clarao |= bool(gl._alfa(t.luz._camadas["vivo"])[caixa].any())
+    assert clarao and b._clarao is None
+    t.luz._sujar(b.rects())
+    mono = _ate(t, mono, mono + 0.3)
+    assert gl._alfa(t.luz._camadas["ela"])[caixa].any()
+    assert not gl._alfa(t.luz._camadas["vivo"])[caixa].any()  # parada, nada brilha
+    assert not t.luz.morta
 
 
 def test_o_guarda_corpo_de_cima_nao_entra_na_camada_dela():

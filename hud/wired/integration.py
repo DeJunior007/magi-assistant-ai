@@ -26,6 +26,7 @@ from . import (
     condessa_estado,
     geometria,
     kit,
+    pokemon_vigia,
     sons_bichos,
     tela_santuario,
 )
@@ -288,6 +289,9 @@ class WiredUI:
         self._game: str | None = None
         # (condessa-rotinas R3.3) há jogo aberto? O sinal dos acessórios (``set_jogo``), com o debounce deles
         self._jogo_debounce = acessorio_regra.Debounce()
+        # a equipe do save aberto nas bandeiras do santuário: só com ``[hud] pokemon_equipe = true``
+        self.pokemon_vigia = pokemon_vigia.Vigia(ligado=santo and tela_santuario.pokemon_equipe())
+        self._pokemon_versao = 0
         self._emulacao = None  # emulador.Emulacao aberto (o Pikachu no palco); None = nenhum
         # (I1 condessa-acessorios) jogo aberto → acessório e visual da Condessa; MAGI_NO_ACESSORIOS=1 desliga
         self.acessorios = acessorio_hud.Acessorios(condessa) if condessa is not None else None
@@ -411,6 +415,16 @@ class WiredUI:
                 self._pikachu_evento("chegou", mono, wall)
         elif e is None and antes is not None and pk is None:
             self._pikachu_evento("saiu", mono, wall)
+        self._equipe_tick(e)
+
+    def _equipe_tick(self, e) -> None:
+        """1 Hz: diz ao vigia o jogo aberto e leva a equipe nova à tela. O vigia lê noutra thread; aqui só
+        se olha a ``versao``, por isso nada do Qt roda fora da linha da interface."""
+        v = self.pokemon_vigia
+        v.ver(e)
+        if v.versao != self._pokemon_versao:
+            self._pokemon_versao = v.versao
+            self.main.definir_equipe(v.equipe)
 
     def _pikachu(self):
         if self.condessa is None or not hasattr(self.condessa, "elementos"):
@@ -656,6 +670,7 @@ class WiredUI:
         """Fecha os leitores em thread das reações (volume, notificações, ventoinha, reinício,
         capturas) e solta a luz na GPU. Chamado no fechamento do HUD; as threads são daemon, isto só adianta
         o fim."""
+        self.pokemon_vigia.parar()
         if hasattr(self.main, "fechar_luz"):
             self.main.fechar_luz()
         self.sons.fechar()

@@ -35,3 +35,14 @@ def test_escolher_prefere_o_pokemon():
     assert escolher(linhas) == Emulacao("ryujinx", True)
     assert escolher([["bash"], ["cemu"]]) == Emulacao("cemu", False)
     assert escolher([["bash"]]) is None
+
+
+def test_pasta_de_dados_do_ryujinx_portatil():
+    args = ["/opt/ryu/Ryujinx", "--root-data-dir", "/dados/ryu", "--fullscreen", "/g/Pokemon Legends Z-A.nsp"]
+    e = reconhecer(args)
+    assert e.dados == "/dados/ryu" and e.jogo == "legends-za" and e == Emulacao("ryujinx", True)
+    assert reconhecer(["Ryujinx", "-r", "/d2", "/g/Pokemon Scarlet.xci"]).dados == "/d2"
+    assert reconhecer(["Ryujinx", "--root-data-dir=/d3"]).dados == "/d3"
+    assert reconhecer(["Ryujinx", "--root-data-dir"]).dados is None
+    assert reconhecer(["/app/bin/Ryujinx", "/g/Pokemon Scarlet.xci"]).dados is None
+    assert reconhecer(["yuzu", "-r", "/d4", "/g/Pokemon Scarlet.xci"]).dados is None  # só o Ryujinx

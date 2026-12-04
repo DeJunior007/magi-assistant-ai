@@ -678,6 +678,9 @@ class LuzGpu:
                     self._braseiro(e, ps, mono)
                 elif tela._tem_luz_propria(e):
                     e.paint(ps["vivo"], mono, pc.sky)
+                elif hasattr(e, "paint_brilho"):  # as bandeiras: o pano recebe a luz; o clarão, não
+                    e.paint(ps["ela"], mono, pc.sky, brilho=False)
+                    e.paint_brilho(ps["vivo"], mono)
                 else:
                     e.paint(ps["ela"], mono, pc.sky)
         finally:

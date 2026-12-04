@@ -27,9 +27,15 @@ formato é conhecimento público da comunidade, e o PKHeX é a referência mais 
 
 Não coberto: o hash SHA-256 do fim do ``main`` (o sal dele não é deduzível), Sword/Shield, BDSP, Legends
 Arceus e emuladores que não sejam o Ryujinx.
+
+**Onde procurar** (decisão do Pedro em 2026-12-03): as pastas do Ryujinx comuns no home, a de uma instalação
+portátil que veio na linha de comando (``--root-data-dir``), e as portáteis já vistas, lembradas em
+``~/.local/state/magi/ryujinx-pastas.json`` (``MAGI_RYUJINX_PASTAS`` muda). ``ultimo_jogado`` diz o jogo de
+Pokémon jogado por último, pelo ``games/<id>/gui/metadata.json`` do próprio Ryujinx.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -37,6 +43,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import permutations
 from pathlib import Path
 
@@ -132,33 +139,110 @@ def jogo_da_linha(args: Iterable[str]) -> str | None:
 # ---------------------------------------------------------------- onde está o save
 
 
-def raizes(raiz: str | os.PathLike[str] | None = None) -> tuple[Path, ...]:
-    """Pastas do Ryujinx (as que têm ``bis/``): ``MAGI_RYUJINX_DIR``, a ``raiz`` pedida ou as comuns no home.
+MAX_PASTAS = 8
+_Raiz = str | os.PathLike[str] | None
 
-    Com ``MAGI_NO_EMULADOR=1`` (testes) as comuns ficam de fora."""
+
+def _arquivo_pastas() -> Path | None:
+    env = os.environ.get("MAGI_RYUJINX_PASTAS")
+    if env:
+        return Path(env).expanduser()
+    if os.environ.get("MAGI_NO_EMULADOR") == "1":
+        return None
+    try:
+        return Path.home() / ".local/state/magi/ryujinx-pastas.json"
+    except RuntimeError:
+        return None
+
+
+def lembradas() -> tuple[Path, ...]:
+    """As pastas de dados de Ryujinx portáteis já vistas na linha de comando, a mais recente primeiro."""
+    arq = _arquivo_pastas()
+    try:
+        if arq is None or arq.stat().st_size > 64 * 1024:
+            return ()
+        d = json.loads(arq.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    return tuple(Path(p) for p in d if isinstance(p, str))[:MAX_PASTAS] if isinstance(d, list) else ()
+
+
+def lembrar(pasta: str | os.PathLike[str]) -> None:
+    """Guarda a pasta de dados de um Ryujinx portátil, para achar o save dele com o jogo fechado. Nunca
+    levanta exceção; nada vai para o log."""
+    arq = _arquivo_pastas()
+    if arq is None:
+        return
+    p = str(Path(pasta).expanduser())
+    antes = [str(x) for x in lembradas()]
+    if antes[:1] == [p]:
+        return
+    novas = [p] + [x for x in antes if x != p][: MAX_PASTAS - 1]
+    try:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        tmp = arq.with_name(arq.name + ".tmp")
+        tmp.write_text(json.dumps(novas), encoding="utf-8")
+        os.replace(tmp, arq)
+    except OSError:
+        pass
+
+
+def raizes(raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> tuple[Path, ...]:
+    """Pastas do Ryujinx (as que têm ``bis/``): ``MAGI_RYUJINX_DIR`` ou a ``raiz`` pedida; senão as ``extras``
+    (a da linha de comando), as portáteis lembradas e as comuns no home, sem repetir.
+
+    Com ``MAGI_NO_EMULADOR=1`` (testes) as comuns e as lembradas ficam de fora (as lembradas voltam com
+    ``MAGI_RYUJINX_PASTAS``)."""
     pedida = os.environ.get("MAGI_RYUJINX_DIR") or raiz
     if pedida:
         return (Path(pedida).expanduser(),)
-    if os.environ.get("MAGI_NO_EMULADOR") == "1":
-        return ()
+    out = [Path(e).expanduser() for e in extras if e] + list(lembradas())
+    if os.environ.get("MAGI_NO_EMULADOR") != "1":
+        try:
+            casa = Path.home()
+        except RuntimeError:
+            casa = None
+        if casa is not None:
+            out += [casa / ".var/app/io.github.ryubing.Ryujinx/config/Ryujinx",
+                    casa / ".var/app/org.ryujinx.Ryujinx/config/Ryujinx",
+                    casa / ".config/Ryujinx"]
+    vistas: set[str] = set()
+    return tuple(p for p in out if not (str(p) in vistas or vistas.add(str(p))))
+
+
+def _ultima_vez(arq: Path) -> datetime | None:
     try:
-        casa = Path.home()
-    except RuntimeError:
-        return ()
-    return (casa / ".var/app/io.github.ryubing.Ryujinx/config/Ryujinx",
-            casa / ".var/app/org.ryujinx.Ryujinx/config/Ryujinx",
-            casa / ".config/Ryujinx")
+        if arq.stat().st_size > 64 * 1024:
+            return None
+        d = json.loads(arq.read_text(encoding="utf-8"))
+        v = d.get("last_played_utc") if isinstance(d, dict) else None
+        t = datetime.fromisoformat(v) if isinstance(v, str) else None
+    except (OSError, ValueError):
+        return None
+    return t.replace(tzinfo=UTC) if t is not None and t.tzinfo is None else t
 
 
-def achar_save(chave: str, raiz: str | os.PathLike[str] | None = None) -> Path | None:
-    """O arquivo do save confirmado desse jogo; com mais de um perfil, o gravado por último.
+def ultimo_jogado(raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> str | None:
+    """A chave do jogo de Pokémon jogado por último no Ryujinx (``last_played_utc`` do
+    ``games/<id>/gui/metadata.json``), em qualquer das ``raizes``; None = nenhum jogado."""
+    melhor: tuple[datetime, str] | None = None
+    for r in raizes(raiz, extras):
+        for j in JOGOS.values():
+            t = _ultima_vez(r / "games" / f"{j.titulo:016x}" / "gui" / "metadata.json")
+            if t is not None and (melhor is None or t > melhor[0]):
+                melhor = (t, j.chave)
+    return melhor[1] if melhor else None
+
+
+def achar_save(chave: str, raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> Path | None:
+    """O arquivo do save confirmado desse jogo; com mais de um perfil ou instalação, o gravado por último.
 
     De cada pasta de save lê só os 8 bytes do id; as dos outros jogos não são abertas."""
     jogo = JOGOS.get(chave)
     if jogo is None:
         return None
     melhor: tuple[int, Path] | None = None
-    for r in raizes(raiz):
+    for r in raizes(raiz, extras):
         try:
             pastas = [e.path for e in os.scandir(r / "bis/user/save") if e.is_dir()]
         except OSError:
@@ -535,12 +619,12 @@ def equipe_dos_bytes(chave: str, c: bytes) -> Equipe | None:
     return Equipe(chave, vagas) if vagas is not None else None
 
 
-def ler_equipe(chave: str, raiz: str | os.PathLike[str] | None = None) -> Equipe | None:
+def ler_equipe(chave: str, raiz: _Raiz = None, extras: tuple[str, ...] = ()) -> Equipe | None:
     """Acha o save do jogo, copia para a memória e lê. Custa dezenas de ms: fora da thread da interface."""
-    arq = achar_save(chave, raiz)
+    arq = achar_save(chave, raiz, extras)
     c = ler_bytes(arq) if arq is not None else None
     return equipe_dos_bytes(chave, c) if c is not None else None
 
 
 __all__ = ["JOGOS", "VAGAS", "Equipe", "Jogo", "Pokemon", "achar_save", "assinatura", "equipe_dos_bytes",
-           "jogo_da_linha", "ler_bytes", "ler_equipe", "raizes"]
+           "jogo_da_linha", "lembradas", "lembrar", "ler_bytes", "ler_equipe", "raizes", "ultimo_jogado"]

@@ -472,6 +472,7 @@ async def test_agente_padrao_com_chave(tmp: Path) -> None:
     # 3.9: ficha ligada ao registro e ao agente; magi.help responde local.
     assert core.deps.actions.handles(IntentId.HELP)
     assert "self_info" in core.self_model.tool_names() and core.self_model.agent_ready
+    assert "santuario_tema" in core.self_model.tool_names()  # santuario-pecas §12.6
     assert core.self_model.registry is core.deps.actions
     await core.aclose()
 

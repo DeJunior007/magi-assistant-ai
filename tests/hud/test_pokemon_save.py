@@ -1,4 +1,6 @@
 """Leitor da equipe Pokémon: só com saves **sintéticos**, montados aqui. Nenhum byte de save de verdade."""
+import dataclasses
+import json
 import logging
 import os
 import random
@@ -382,7 +384,7 @@ def test_vigia_na_thread_dele(tmp_path):
     v.ver(aberto)
     assert _espera(lambda: avisos) and v.versao == 1 and v.equipe.lider.nacional == 1
     assert avisos[0][1] == "pokemon-vigia"
-    assert sum(t.name == "pokemon-vigia" for t in threading.enumerate()) == 1
+    assert _espera(lambda: sum(t.name == "pokemon-vigia" for t in threading.enumerate()) == 1)
     v.ver(Emulacao("ryujinx", True))  # outro Pokémon, sem leitor
     assert v.equipe is None and v.versao == 2 and avisos[-1][0] is None
     assert _espera(lambda: not any(t.name == "pokemon-vigia" for t in threading.enumerate()))
@@ -416,3 +418,96 @@ def test_modulos_sem_qt_e_sem_rede():
     for m in (ps, pv, dados):
         fonte = open(m.__file__, encoding="utf-8").read()
         assert not any(x in fonte for x in ("PySide6", "import socket", "urllib", "requests", "subprocess"))
+
+
+# ------------------------------------------------------------------------------------- qual save
+
+
+def metadata(raiz, titulo, quando):
+    d = raiz / "games" / f"{titulo:016x}" / "gui"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "metadata.json").write_text(json.dumps({"timespan_played": "00:00:00", "last_played_utc": quando}))
+
+
+def jogos_inventados(monkeypatch):
+    j = {c: dataclasses.replace(ps.JOGOS["scarlet"], chave=c, titulo=t)
+         for c, t in (("jogo-a", 0x0100AAAA00000000), ("jogo-b", 0x0100BBBB00000000),
+                      ("jogo-c", 0x0100CCCC00000000))}
+    monkeypatch.setattr(ps, "JOGOS", j)
+    return j
+
+
+def test_ultimo_jogado_pelo_metadata(tmp_path, monkeypatch):
+    j = jogos_inventados(monkeypatch)
+    assert ps.ultimo_jogado(tmp_path) is None
+    metadata(tmp_path, j["jogo-a"].titulo, "2026-01-02T03:04:05.1234567Z")
+    metadata(tmp_path, j["jogo-b"].titulo, "2026-01-02T03:04:06Z")
+    metadata(tmp_path, j["jogo-c"].titulo, None)  # nunca jogado
+    assert ps.ultimo_jogado(tmp_path) == "jogo-b"
+    metadata(tmp_path, j["jogo-a"].titulo, "2026-01-02T03:05:00+00:00")
+    assert ps.ultimo_jogado(tmp_path) == "jogo-a"
+    (tmp_path / "games" / f"{j['jogo-a'].titulo:016x}" / "gui" / "metadata.json").write_text("{lixo")
+    assert ps.ultimo_jogado(tmp_path) == "jogo-b"
+    outra = tmp_path / "portatil"
+    metadata(outra, j["jogo-c"].titulo, "2027-01-01T00:00:00Z")
+    assert ps.ultimo_jogado(extras=(str(outra),)) == "jogo-c"  # vale em qualquer das pastas
+
+
+def test_pastas_portateis_lembradas(tmp_path, monkeypatch):
+    assert ps.lembradas() == () and ps.lembrar(tmp_path / "x") is None  # nos testes: nada em disco
+    estado = tmp_path / "estado" / "pastas.json"
+    monkeypatch.setenv("MAGI_RYUJINX_PASTAS", str(estado))
+    for k in range(ps.MAX_PASTAS + 3):
+        ps.lembrar(tmp_path / f"p{k}")
+    ps.lembrar(tmp_path / "p4")
+    vistas = ps.lembradas()
+    assert len(vistas) == ps.MAX_PASTAS and vistas[0] == tmp_path / "p4" and vistas[1] == tmp_path / "p10"
+    assert ps.raizes(extras=(str(tmp_path / "p4"),)) == vistas  # a da linha de comando primeiro, sem repetir
+    assert ps.raizes(tmp_path / "so") == (tmp_path / "so",)
+    estado.write_text("{lixo")
+    assert ps.lembradas() == ()
+
+
+def test_save_da_pasta_portatil_ganha_se_for_o_mais_novo(tmp_path):
+    comum, portatil = tmp_path / "comum", tmp_path / "portatil"
+    velho = gravar(comum, SCARLET, sv(pk9(1)))
+    os.utime(velho, (1000, 1000))
+    gravar(portatil, SCARLET, sv(pk9(4)))
+    assert ps.ler_equipe("scarlet", extras=(str(comum),)).lider.nacional == 1
+    assert ps.ler_equipe("scarlet", extras=(str(portatil), str(comum))).lider.nacional == 4
+
+
+def test_vigia_sem_jogo_aberto_segue_o_ultimo_jogado(tmp_path):
+    _mexe(gravar(tmp_path, SCARLET, b""), sv(pk9(1)), 1000)
+    v = pv.Vigia(raiz=tmp_path, passo_s=0.01)
+    v.ver(None)
+    time.sleep(0.05)
+    assert v.equipe is None  # nada jogado ainda
+    metadata(tmp_path, SCARLET, "2026-01-02T03:04:05Z")
+    assert _espera(lambda: v.equipe is not None) and v.equipe.lider.nacional == 1
+    n = v.versao
+    v.ver(Emulacao("ryujinx", True, jogo="scarlet"))  # abriu o mesmo: a equipe fica, sem piscar
+    time.sleep(0.05)
+    assert v.versao == n and v.equipe.lider.nacional == 1
+    v.ver(Emulacao("yuzu", True, jogo="scarlet"))  # um Pokémon que o leitor não lê
+    assert v.equipe is None
+    v.ver(Emulacao("cemu", False))  # outro jogo: volta o último Pokémon jogado
+    assert _espera(lambda: v.equipe is not None)
+    v.parar()
+    assert v.equipe is None
+    assert _espera(lambda: not any(t.name == "pokemon-vigia" for t in threading.enumerate()))
+
+
+def test_vigia_le_e_lembra_a_pasta_portatil(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAGI_RYUJINX_PASTAS", str(tmp_path / "pastas.json"))
+    portatil = tmp_path / "portatil"
+    _mexe(gravar(portatil, SCARLET, b""), sv(pk9(7)), 1000)
+    metadata(portatil, SCARLET, "2026-01-02T03:04:05Z")
+    v = pv.Vigia(passo_s=0.01)
+    v.ver(Emulacao("ryujinx", True, jogo="scarlet", dados=str(portatil)))
+    assert _espera(lambda: v.equipe is not None) and v.equipe.lider.nacional == 7
+    assert ps.lembradas() == (portatil,)
+    v.ver(None)  # fechou: a pasta lembrada dá o último jogado
+    time.sleep(0.05)
+    assert v.equipe is not None and v.equipe.lider.nacional == 7
+    v.parar()

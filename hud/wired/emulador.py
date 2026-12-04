@@ -52,6 +52,9 @@ class Emulacao:
     letsgo: bool = False  # Pokémon Let's Go Pikachu (a ROM tem "pokemon" e "pikachu"): o parceiro é ele
     #: qual Pokémon (chave de ``pokemon_save.JOGOS``), para achar o save; None = outro ou não sei
     jogo: str | None = field(default=None, compare=False)
+    #: a pasta de dados de um Ryujinx portátil (``--root-data-dir`` ou ``-r`` na linha de comando);
+    #: None = a comum
+    dados: str | None = field(default=None, compare=False)
 
 
 def _sem_acento(s: str) -> str:
@@ -61,6 +64,16 @@ def _sem_acento(s: str) -> str:
 def _exe(arg0: str) -> str:
     base = os.path.basename(arg0).lower()
     return re.sub(r"\.(exe|appimage|x86_64|bin)$", "", base)
+
+
+def _pasta_de_dados(args: list[str]) -> str | None:
+    """O ``--root-data-dir`` do Ryujinx (``-r``, ou ``--root-data-dir=…``); None = sem ele."""
+    for i, a in enumerate(args):
+        if a in ("--root-data-dir", "-r") and i + 1 < len(args) and args[i + 1]:
+            return args[i + 1]
+        if a.startswith("--root-data-dir=") and len(a) > len("--root-data-dir="):
+            return a.split("=", 1)[1]
+    return None
 
 
 def reconhecer(args: list[str]) -> Emulacao | None:
@@ -82,7 +95,8 @@ def reconhecer(args: list[str]) -> Emulacao | None:
     roms = [_sem_acento(a) for a in args[1:]]
     pokemon = any("pokemon" in a for a in roms)
     letsgo = any("pokemon" in a and "pikachu" in a for a in roms)
-    return Emulacao(nome, pokemon, letsgo, jogo_da_linha(args[1:]) if pokemon else None)
+    dados = _pasta_de_dados(args[1:]) if nome.startswith("ryujinx") else None
+    return Emulacao(nome, pokemon, letsgo, jogo_da_linha(args[1:]) if pokemon else None, dados)
 
 
 def escolher(cmdlines: Iterable[list[str]]) -> Emulacao | None:

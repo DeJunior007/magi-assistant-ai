@@ -214,6 +214,10 @@ lazy:
   - "Ah, essa eu quero responder bem."
   - "Essa é das boas, calma."
   - "Deixa eu organizar a cabeça aqui."
+  # temas do santuário (santuario-pecas §12.6)
+  - "Em qual parte: fundo, cenário ou gráficos?"
+  - "Não consegui guardar o tema."
+  - "Não achei os temas do santuário."
   # biblioteca de jogos (ideias-assistente §17.9, IL6.6): ``SAY_*`` do ``ServicoJogos`` e das tools
   - "Qual jogo?"
   - "Não consegui pesquisar agora."

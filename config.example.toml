@@ -275,6 +275,9 @@ tela = "santuario"
 # Movimento dos gráficos do santuário (padrão: ligado): a capa do Spotify, a troca de música e a pausa. Com
 # um jogo aberto tudo para, com ou sem isto. Lida ao abrir o HUD.
 graficos_animados = true
+# Bandeiras da equipe Pokémon no santuário (padrão: ligado). Com um jogo de Pokémon do Switch aberto no Ryujinx,
+# o HUD lê o último save (só leitura, nada sai do PC nem vai para o log). false desliga. Lida ao abrir o HUD.
+pokemon_equipe = true
 # Temas do santuário, um por camada (padrão "base": o quarto de sempre), lidos ao abrir o HUD. O que for
 # escolhido no menu da bandeja (Santuário) vale por cima, e troca na hora, com a magia dela. Um tema mora em ~/.local/share/magi/santuario/temas/<tema>/ ou em
 # hud/images/santuario/temas/<tema>/ e é feito por hud/tools/santuario_pecas_tema.py.

@@ -268,6 +268,7 @@ def default_agent(
     from magi.agent.graph import GraphAgent
     from magi.agent.self_model import SelfInfoTool
     from magi.agent.tools.media import media_tools
+    from magi.agent.tools.santuario import santuario_tools
     from magi.agent.tools.search import search_tools
     from magi.agent.tools.system import system_tools
     from magi.agent.tools.tv import tv_tools
@@ -282,6 +283,7 @@ def default_agent(
         *media_tools(registry),
         *search_tools(providers, private_terms=(name,) if name else ()),
         *vision_tools(providers),
+        *santuario_tools(),
     ]
     handles = getattr(registry, "handles", None)
     if callable(handles) and handles(IntentId.TV_POWER_ON.value):  # ``[casa]`` ligado (C2.2)

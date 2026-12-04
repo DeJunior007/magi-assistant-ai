@@ -68,6 +68,7 @@ from . import (
     palco,
     santuario,
     santuario_balao,
+    santuario_bandeiras,
     santuario_clima,
     santuario_estado,
     santuario_gpu_luz,
@@ -129,6 +130,17 @@ def graficos_animados(caminho: Path | None = None) -> bool:
         return True
     hud = bruto.get("hud")
     return not isinstance(hud, dict) or hud.get("graficos_animados", True) is not False
+
+
+def pokemon_equipe(caminho: Path | None = None) -> bool:
+    """``[hud] pokemon_equipe`` do config.toml (padrão: ligado, decisão do Pedro em 2026-12-03): só ``false``
+    desliga a leitura do save e as bandeiras."""
+    try:
+        bruto = tomllib.loads((caminho or config_path()).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return True
+    hud = bruto.get("hud")
+    return not isinstance(hud, dict) or hud.get("pokemon_equipe", True) is not False
 
 
 def escolher_tela(caminho: Path | None = None) -> str:
@@ -263,6 +275,7 @@ class TelaSantuario(MainScreen):
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
         self.camera_k = camera.FATOR_PADRAO  # ``[hud] camera``: quanto da amplitude vale (0 = parada)
 
+        self.bandeiras: santuario_bandeiras.Bandeiras | None = None  # só com ``[hud] pokemon_equipe``
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
         self.final_magia: str | None = "ab"  # ``santuario_finais``; None = o clarão com estrelas
@@ -276,6 +289,16 @@ class TelaSantuario(MainScreen):
         self._vigia_em = 0.0
         self._caminho_cfg: Path | None = None
         self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
+
+    def definir_equipe(self, equipe) -> None:
+        """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
+        no palco na primeira equipe, atrás de tudo o que é vivo."""
+        if self.bandeiras is None:
+            if equipe is None:
+                return
+            self.bandeiras = santuario_bandeiras.Bandeiras(self.vento, molde=santuario_bandeiras.MOLDE)
+            self.palco.elementos[:0] = self.bandeiras.elementos
+        self.bandeiras.definir(equipe)
 
     # ---------------------------------------------------------------- luz na GPU (santuario-luz)
 
@@ -848,6 +871,8 @@ class TelaSantuario(MainScreen):
             for e in grupo:
                 if e is a:
                     e.paint(q, mono)
+                elif hasattr(e, "paint_brilho"):  # as bandeiras: o clarão vai por cima da luz, mais abaixo
+                    e.paint(q, mono, pc.sky, brilho=False)
                 else:
                     e.paint(q, mono, pc.sky)
             q.end()
@@ -863,6 +888,12 @@ class TelaSantuario(MainScreen):
                 if not area.isEmpty():
                     p.drawImage(area.topLeft(), fi, area.translated(-alvo.topLeft()))
             p.restore()
+            brilhos = [e for e in grupo if e is not a and hasattr(e, "paint_brilho")]
+            if brilhos:
+                no("ambiente")
+                for e in brilhos:
+                    e.paint_brilho(p, mono)
+                no("molduras")
             grupo.clear()
 
         for e in ordem:

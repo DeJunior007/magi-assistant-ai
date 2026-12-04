@@ -342,12 +342,14 @@ O gatilho é a escolha gravada: `santuario_pecas.gravar_escolha(camada, tema)` e
   vagalumes pintam direto.
 - Um degrau de hora é montado em outra thread e entra de uma vez (≈ 20 ms). Um salto grande vem com a magia.
 
-### 12.6 Pedir à Condessa (só especificado; magi-core não foi tocado)
+### 12.6 Pedir à Condessa
 
-- **Entrada:** uma ferramenta nova em `magi/agent/tools/` (como `tv.py`), `santuario_tema(camada, tema)`, com `camada` em `fundo|cenario|graficos`. Ela
+- **Entrada:** a ferramenta `santuario_tema(camada, tema)` do agente (`magi/agent/tools/santuario.py`), por texto ou voz, com `camada` em `fundo|cenario|graficos`. Ela
   grava o mesmo `santuario-temas.json` (troca atômica: arquivo temporário + `os.replace`, mantendo as outras camadas). O HUD
   faz o resto, com a magia. Não precisa de socket nem de evento.
 - **Quais temas existem:** as pastas com `tema.toml` em `~/.local/share/magi/santuario/temas/` e em
   `hud/images/santuario/temas/`, mais `base` ("o de sempre"). Nome que não existe: ela diz os que há.
 - **Com o HUD fechado** a escolha fica gravada, e a fala dela diz que vale quando abrir.
-- **Para o turno dela:** a fala antes de gravar; a magia começa até 2 s depois.
+- **Sem o nome do tema** ela só diz quais há. O nome vale sem acento nem maiúscula, e basta o começo quando só um casa.
+- **Para o turno dela:** a ferramenta grava e a fala vem em seguida; a magia começa até 2 s depois de gravar. Para a fala
+  vir sempre antes, o turno precisaria de um gancho "depois de falar", que o núcleo não tem.

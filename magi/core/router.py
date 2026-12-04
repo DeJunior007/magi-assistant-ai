@@ -179,6 +179,9 @@ _VAGUE_TAIL = frozenset("isso isto em se pra para na no nele nela".split())
 _OFF_MUSIC = frozenset(
     "hud tela ocioso ociosidade led leds luz luzes rgb brilho volume painel pc computador".split()
 )
+#: As camadas do santuário (specs/santuario-pecas §12.6): "põe o tema X no cenário" vai ao agente; com
+#: "toca" ou "ouvir" continua música ("toca Fundo de Quintal").
+_SANTUARIO = frozenset("santuario cenario graficos".split())
 _OFF_MUSIC_PEN = 40.0
 _LONG_QUERY_WORDS = 6
 
@@ -550,6 +553,14 @@ class _Fmt(dict[str, str]):
         return ""
 
 
+def _do_santuario(verbo: Iterable[str], tail: Sequence[str]) -> bool:
+    """O rabo fala de uma camada do santuário: "o cenário…", "o fundo da cidade", "o tema X no fundo"."""
+    if {"toca", "ouvir"} & set(verbo):
+        return False
+    fundo = "fundo" in tail and (tail[0] == "fundo" or "tema" in tail) and "quintal" not in tail
+    return fundo or bool(_SANTUARIO & set(tail))
+
+
 class LocalRouter:
     """Implementa ``contracts.Router`` (R4, §4.2).
 
@@ -674,7 +685,9 @@ class LocalRouter:
             if slot is None:
                 return None
         else:
-            if tpl.free == SlotName.QUERY and (set(tail) & _OFF_MUSIC or len(tail) > _LONG_QUERY_WORDS):
+            if tpl.free == SlotName.QUERY and (
+                set(tail) & _OFF_MUSIC or len(tail) > _LONG_QUERY_WORDS or _do_santuario(lem[:i], tail)
+            ):
                 score -= _OFF_MUSIC_PEN
             slot = Slot(name=tpl.free, value=phrase, raw=phrase, display=phrase)
         slots = [slot, *(Slot(name=n, value=v) for n, v in tpl.consts)]
