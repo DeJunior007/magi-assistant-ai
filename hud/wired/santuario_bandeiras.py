@@ -15,9 +15,11 @@ O vento: em calma, a ponta balança devagar (no máximo uma repintura por segund
 ``vivo_tecnica.Vento`` a onda desce pelo pano, da vara à ponta, e a rajada passa de uma bandeira à outra, da
 esquerda para a direita.
 
-O pano é pixel art na grade de 2 px do cenário (``CEL``): contorno escuro puxado para o roxo, barra na cor do
-segundo tipo (ou latão, com um tipo só), costura, dobras com luz da esquerda, bainha sob a vara e um
-medalhão claro atrás do desenho, que ganha sombra.
+O pano é pixel art na grade de 2 px do cenário (``CEL``): contorno escuro puxado para o roxo, barra, costura,
+dobras com luz da esquerda, bainha sob a vara e um medalhão claro atrás do desenho, que ganha sombra. As cores
+vêm da paleta do próprio desenho (``paleta``: o pano na cor principal, a barra na segunda cor viva); sem
+desenho, o pano no primeiro tipo e a barra no segundo (ou latão, com um tipo só). Faltando o desenho, ele
+baixa sozinho (``pokemon_icones``) e a bandeira enrola e desce de novo com ele.
 
 O desenho é de terceiros e mora fora do repo: ``<$MAGI_SANTUARIO_DIR>/jogos/pokemon/<número>[-<forma>]
 [-brilhante].png`` (ou ``ovo.png``; os de batalha em ``batalha/``). Cada ``Molde`` diz o tamanho da bandeira
@@ -36,7 +38,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QBitmap, QColor, QFont, QImage, QPainter, QRegion
 
-from . import fonts, vivo_tecnica
+from . import fonts, pokemon_icones, vivo_tecnica
 from . import pokemon_dados as dados
 from . import santuario_pontos as sp
 
@@ -101,6 +103,8 @@ MOLDE = ICONE  # o que a tela usa
 X0, PASSO_X, LARG, ALT = ICONE.x0, ICONE.passo_x, ICONE.larg, ICONE.alt
 DESENHO, NIVEL = ICONE.desenho, ICONE.nivel
 
+#: de onde vem a cor do pano: "paleta" (do desenho do Pokémon; aprovada pelo Pedro em 2026-12-04) ou "tipo"
+CORES_PANO = "paleta"
 CORES = {
     "normal": "#8d8a78", "fogo": "#c9552b", "agua": "#3f72c4", "planta": "#4f9440", "eletrico": "#c79a1c",
     "gelo": "#5ba6ab", "lutador": "#a3352f", "venenoso": "#8a3f93", "terra": "#a9853f", "voador": "#7c79c2",
@@ -159,6 +163,57 @@ def carregar_desenho(p, pasta: Path | None = None, molde: Molde = ICONE) -> QIma
                              Qt.TransformationMode.FastTransformation)
             return r
     return None
+
+
+def paleta(desenho: QImage | None) -> tuple[QColor, QColor] | None:
+    """As duas cores do próprio Pokémon (pedido do Pedro, 2026-12-04): a mais presente no desenho vira o pano e a
+    mais presente de outro matiz vira a barra. Fora o contorno escuro e os brilhos quase brancos. None = sem
+    desenho ou sem cor (fica a cor do tipo)."""
+    if desenho is None or desenho.isNull():
+        return None
+    img = desenho.convertToFormat(QImage.Format.Format_ARGB32)
+    conta: dict[tuple[int, int, int], list] = {}
+    for y in range(img.height()):
+        for x in range(img.width()):
+            c = QColor.fromRgba(img.pixel(x, y))
+            if c.alpha() < 200:
+                continue
+            h, sat, v, _ = c.getHsv()
+            if v < 60 or (sat < 40 and v > 215):  # contorno e brilho
+                continue
+            chave = (-1 if sat < 40 else h // 15, sat // 64, v // 64)
+            par = conta.setdefault(chave, [0, 0, 0, 0])
+            par[0] += 1
+            par[1] += c.red()
+            par[2] += c.green()
+            par[3] += c.blue()
+    if not conta:
+        return None
+    grupos = sorted(conta.items(), key=lambda kv: -kv[1][0])
+
+    def media(par) -> QColor:
+        n = par[0]
+        return QColor(round(par[1] / n), round(par[2] / n), round(par[3] / n))
+
+    base = media(grupos[0][1])
+    bh = base.hsvHue()
+    total = sum(par[0] for _, par in grupos)
+    barra = None
+    for viva in (True, False):  # primeiro uma cor viva (o vermelho dos espinhos), senão um tom bem diferente
+        for chave, par in grupos[1:]:
+            c = media(par)
+            if par[0] < total * 0.02 or (viva and c.hsvSaturation() < 90):
+                continue
+            dh = 180 if c.hsvHue() < 0 or bh < 0 else min(abs(c.hsvHue() - bh), 360 - abs(c.hsvHue() - bh))
+            if dh >= 35 or (not viva and abs(c.value() - base.value()) >= 90):
+                barra = c
+                break
+        if barra is not None:
+            break
+    if barra is None:
+        barra = QColor(LATAO[2])
+    # o pano um pouco mais fundo que o desenho, para ele aparecer no medalhão
+    return _mix(base.darker(112), ROXO, 0.12), barra
 
 
 def _mix(a, b, t: float) -> QColor:
@@ -248,7 +303,7 @@ def _forma(m: Molde) -> tuple[int, int, list[tuple[int, int]]]:
 
 
 def pintar_pano(p, desenho: QImage | None, queda: int = 0, nivel: int | None = None, molde: Molde = ICONE,
-                numero: bool = True) -> QImage:
+                numero: bool = True, cores: str = "tipo") -> QImage:
     """A bandeira aberta e parada (``larg`` × ``alt`` do molde), sem a vara. ``nivel``: o número (0 = sem
     número); ``numero=False`` deixa o número para quem chama (o que vira na subida de nível)."""
     tipos = ("normal",) if p.ovo else p.tipos
@@ -256,6 +311,9 @@ def pintar_pano(p, desenho: QImage | None, queda: int = 0, nivel: int | None = N
     c1 = _mix(CORES.get(tipos[0], CORES["normal"]), CINZA, apaga)
     barra = _mix(CORES.get(tipos[-1], CORES["normal"]), CINZA, apaga) if len(tipos) > 1 else _mix(
         LATAO[2], CINZA, apaga)
+    pal = paleta(desenho) if cores == "paleta" and not p.ovo else None
+    if pal is not None:
+        c1, barra = _mix(pal[0], CINZA, apaga), _mix(pal[1], CINZA, apaga)
     corpo, faixa = _rampa(c1), _rampa(barra)
     w, h, linhas = _forma(molde)
     baixo = [max((r for r, (e, d) in enumerate(linhas) if e <= x <= d), default=-1) for x in range(w)]
@@ -411,6 +469,7 @@ class Bandeira:
         self._prox_balanco = 0.0
         self._prox_quadro: float | None = None
         self._desenho: QImage | None = None
+        self._refazer = False  # o desenho que faltava chegou: enrola e desce de novo com ele
         self._pano: tuple[tuple, QImage] | None = None
         self._quadro_img: tuple[tuple, QImage, QImage | None] | None = None
 
@@ -446,7 +505,9 @@ class Bandeira:
 
     def _quadro(self, mono: float) -> bool:
         antes = (self.passo, self.queda, self.onda, self._clarao, self._estrela, self._nivel)
-        mesmo = _quem(self.atual) == _quem(self.alvo)
+        if self._chegou_desenho():
+            self._refazer = True
+        mesmo = _quem(self.atual) == _quem(self.alvo) and not self._refazer
         if mesmo and self.atual is not None and self.atual is not VAZIA:
             if self.passo == ABERTA and self.alvo.nivel > self.atual.nivel:
                 self._clarao = (0, True)
@@ -461,8 +522,8 @@ class Bandeira:
                 self._por(None)
         if self.alvo is None:
             certo = 0
-        else:  # com outra ainda pendurada, primeiro enrola
-            certo = ABERTA if self.alvo is not VAZIA and _quem(self.atual) == _quem(self.alvo) else VARA
+        else:  # com outra ainda pendurada (ou a mesma esperando o desenho novo), primeiro enrola
+            certo = ABERTA if self.alvo is not VAZIA and mesmo else VARA
         if self.passo != certo:
             if self.passo > certo and (self.queda or self.onda != NEUTRA):  # endireita antes de enrolar
                 self.queda = max(0, self.queda - 1)
@@ -514,11 +575,20 @@ class Bandeira:
 
     def _por(self, v) -> None:
         self.atual, self._pano, self._desenho, self.queda, self._prox_estrela = v, None, None, 0, None
+        self._refazer = False
         if v is not None and v is not VAZIA:
             self._nivel = 0 if v.ovo else v.nivel
             self._desenho = carregar_desenho(v, molde=self.molde)
             if self._desenho is None:
                 _avisar_falta()
+                if not v.ovo:  # baixa sozinho (pokemon_icones); quando chegar, ela troca com animação
+                    pokemon_icones.pedir(v.nacional, v.forma, pasta_desenhos())
+
+    def _chegou_desenho(self) -> bool:
+        """A pendurada está sem desenho e o dela acabou de baixar."""
+        v = self.atual
+        return (not self._refazer and v is not None and v is not VAZIA and not v.ovo and self._desenho is None
+                and self.passo == ABERTA and pokemon_icones.chegou(v.nacional, v.forma))
 
     # -- a pintura
 
@@ -602,7 +672,7 @@ class Bandeira:
     def _pano_de(self) -> QImage:
         chave = (self.atual.tipos, self.atual.forma, self.atual.bola, self.queda, id(self._desenho))
         if self._pano is None or self._pano[0] != chave:
-            pano = pintar_pano(self.atual, self._desenho, self.queda, 0, self.molde, numero=False)
+            pano = pintar_pano(self.atual, self._desenho, self.queda, 0, self.molde, numero=False, cores=CORES_PANO)
             self._pano = chave, pano
         return self._pano[1]
 
