@@ -31,7 +31,11 @@ Temas (SDD ``santuario-pecas``): ``ligar_temas()`` (o HUD chama ao abrir) põe o
 vigiar a
 escolha gravada (``santuario_pecas.gravar_escolha``: o menu da bandeja, o pedido à Condessa);
 ``trocar_tema(cfg)``
-troca com a tela aberta, como magia dela (``santuario_troca``).
+troca com a tela aberta, como magia dela (``santuario_troca``). Quando a escolha muda mais de uma
+camada, vai tudo junto, numa magia só (Pedro, 2026-12-03). ``pedir_jogo`` (``santuario_jogo``): o jogo
+aberto com tema troca as camadas dele por cima da escolha e, ao fechar, volta a ela. Enquanto o tema do
+jogo vale, a troca à mão fica travada (``santuario_jogo.gravar_ativo``); se a escolha mudar mesmo assim, ela
+espera o jogo fechar.
 
 Hora: o fundo em cache **não** depende dela no tema padrão (a luz está pintada; antes ele era refeito igual
 57 vezes por
@@ -56,7 +60,7 @@ import math
 import os
 import time
 import tomllib
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -72,6 +76,7 @@ from . import (
     santuario_clima,
     santuario_estado,
     santuario_gpu_luz,
+    santuario_jogo,
     santuario_letreiro,
     santuario_luz,
     santuario_particulas,
@@ -282,7 +287,10 @@ class TelaSantuario(MainScreen):
         self.final_magia: str | None = "ab"  # ``santuario_finais``; None = o clarão com estrelas
         self._hora_falha: tuple[PC.Montagem, int, float] | None = None  # (montagem, falhas, até quando)
         self._proxima: PC.ConfigPecas | None = None  # pedida com outra em andamento
-        self._cfg_temas = PC.ConfigPecas()
+        self._pastas: list[Path] | None = None  # as pastas de temas da última troca pedida (testes)
+        self._cfg_temas = PC.ConfigPecas()  # a da troca em andamento, ou a da tela
+        self._cfg_escolhida = PC.ConfigPecas()  # a dele (config.toml + menu), sem o jogo
+        self._jogo: dict[str, str] | None = None  # camada → tema que o jogo aberto pede
         self._vigia: tuple[Path, int | None] | None = None  # (a escolha gravada, mtime); None = não vigia
         self._agora_luz: santuario_luz.Hora | None = None  # a luz da hora, pela última ``set_time``
         self._minuto: tuple[int, int] | None = None
@@ -338,7 +346,8 @@ class TelaSantuario(MainScreen):
         escolha = PC.escolha_path()
         self._caminho_cfg = caminho or config_path()
         self._vigia = (escolha, self._mtime(escolha))
-        self._cfg_temas = PC.ler_config(self._caminho_cfg)
+        self._cfg_temas = self._cfg_escolhida = PC.ler_config(self._caminho_cfg)
+        santuario_jogo.gravar_ativo(None)  # abrindo, nenhum tema de jogo vale ainda
         self.definir_montagem(PC.resolver(self._cfg_temas))
         self.player.animado = graficos_animados(self._caminho_cfg)
 
@@ -372,14 +381,45 @@ class TelaSantuario(MainScreen):
         Com uma
         troca em andamento, esta começa quando ela acabar (só a última pedida). ``sincrona``: carrega já
         (testes)."""
+        if pastas is not None:
+            self._pastas = pastas
         if self.troca is not None:
             self._proxima = cfg
             return
         self._cfg_temas = cfg
         size = size or QSize(self._larg, round(self._larg * H / W))
-        self.troca = santuario_troca.Troca(cfg, size, self._frentes_de, pastas, sincrona, self._origem(size),
-                                           self._agora_luz, final=self.final_magia, ator=self.palco.ator,
-                                           escala=lambda: self._escala_ator(size))
+        self.troca = santuario_troca.Troca(cfg, size, self._frentes_de, self._pastas, sincrona,
+                                           self._origem(size), self._agora_luz, final=self.final_magia,
+                                           ator=self.palco.ator, escala=lambda: self._escala_ator(size))
+
+    # ---------------------------------------------------------------- o tema do jogo
+
+    def ir_para(self, alvo: PC.ConfigPecas, size: QSize | None = None) -> None:
+        """Leva a tela até ``alvo``, todas as camadas juntas numa magia só (Pedro, 2026-12-03: "tudo junto").
+        Com uma troca em andamento, ela termina, com o tcham, e o resto vem junto numa segunda magia (o jogo
+        que fecha no meio: termina e volta)."""
+        if self.troca is not None and alvo == self._cfg_temas:
+            self._proxima = None  # a troca em andamento já leva até lá (o jogo fechou e abriu de novo)
+        elif alvo != (self._proxima or self._cfg_temas):
+            self.trocar_tema(alvo, size)
+
+    def alvo(self) -> PC.ConfigPecas:
+        """A escolha dele com as camadas do jogo aberto por cima."""
+        return replace(self._cfg_escolhida, **self._jogo) if self._jogo else self._cfg_escolhida
+
+    def pedir_jogo(self, pedido: dict[str, str] | None, size: QSize | None = None) -> None:
+        """O jogo aberto pede ``pedido`` (camada → tema; ``santuario_jogo``); None = fechou, volta à escolha.
+        Com ``MAGI_SANTUARIO_TEMA`` (prévias) nada muda."""
+        pedido = {c: t for c, t in (pedido or {}).items() if c in PC.CAMADAS} or None
+        if pedido == self._jogo:
+            return
+        if not santuario_jogo.ligado():
+            log.info("santuário: %s fixa o tema; o do jogo fica de fora", PC.ENV_TEMA)
+            return
+        log.info("santuário: tema do jogo %s → %s", self._jogo, pedido)
+        self._jogo = pedido
+        santuario_jogo.gravar_ativo(pedido)  # trava o menu e o pedido à Condessa enquanto vale
+        self.ir_para(self.alvo(), size)
 
     def _origem(self, size: QSize) -> tuple[float, float]:
         """De onde a magia sai: o peito dela (fração da tela)."""
@@ -420,8 +460,8 @@ class TelaSantuario(MainScreen):
             return
         self._vigia = (caminho, agora)
         cfg = PC.ler_config(self._caminho_cfg)
-        if cfg != (self._proxima or self._cfg_temas):
-            self.trocar_tema(cfg)
+        self._cfg_escolhida = cfg  # com o tema do jogo valendo, as camadas dele esperam o jogo fechar
+        self.ir_para(self.alvo())
 
     def _troca_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
         self._vigiar(mono)

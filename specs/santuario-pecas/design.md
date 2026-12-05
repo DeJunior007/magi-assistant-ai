@@ -330,6 +330,31 @@ O gatilho é a escolha gravada: `santuario_pecas.gravar_escolha(camada, tema)` e
 `~/.local/state/magi/santuario-temas.json` (`{"fundo": …, "cenario": …, "graficos": …}`) e o HUD aberto olha o arquivo a cada
 2 s. Ordem de quem vale: `MAGI_SANTUARIO_TEMA` → escolha gravada → `config.toml` → `base`.
 
+**Tudo junto** (Pedro, 2026-12-03, depois de ver `aprovacao/troca-jogo/05`): quando mais de uma camada muda, elas
+trocam de uma vez, numa magia só, com o tcham (`TelaSantuario.ir_para`). Vale também para o "muda tudo" do menu ou da
+Condessa: as três gravações que caem dentro dos 2 s da vigia viram uma troca só; as que chegam com uma magia em
+andamento vêm juntas numa segunda magia. A cascata (uma camada por vez) saiu.
+
+**Tema pelo jogo** (decisões do Pedro, 2026-12-03; `santuario_jogo.py`): "entra ao abrir, volta ao fechar". Usa o
+mesmo detector e o mesmo debounce do acessório dela (5 s para entrar, 2,5 s para sair). O jogo declara o tema **fora do
+repo**, em `<MAGI_SANTUARIO_DIR>/jogos/<id>/santuario.toml` (`tema = "…"` e, se quiser, `fundo`, `cenario`, `graficos`);
+o `<id>` é o appid da Steam ou o id específico do acessório. O tema do jogo entra por cima da escolha só nas camadas em
+que monta alguma coisa; ao fechar, volta à escolha. Nada é gravado na escolha.
+
+- **Dois jogos:** vale o último a abrir entre os que têm tema ("fica o tema do A"). O jogo sem tema que abre por cima
+  não muda nada; fechou o que tem tema, volta à escolha.
+- **Troca à mão:** "não é pra dar pra trocar uma camada só, por enquanto". Enquanto o tema do jogo vale, o HUD grava
+  `santuario-jogo.json` ao lado da escolha, com o pid dele. O menu da bandeja desabilita as camadas ("tema do jogo
+  ativo") e a Condessa responde que o tema do jogo está ativo. Se a escolha mudar mesmo assim, ela espera o jogo fechar.
+- **Fecha no meio:** a troca em andamento termina, com o tcham, e a volta vem logo depois, numa segunda magia.
+- **Sem a arte:** nada muda, um aviso no log. Com `MAGI_SANTUARIO_TEMA`, nada.
+- **Sem chave** para desligar: para um jogo não trocar, basta não ter o `santuario.toml` dele.
+- **Fila do jogo** (início calmo, 2026-12-04; `fila_jogo.py`): o tema é a etapa `cenario`, a primeira da fila. O
+  debounce de 5 s anda junto com a espera, mas o tema só chega na tela depois da abertura e dos 10 s da fila
+  (`WiredUI._pedir_tema_jogo`); até lá o cenário fica como está, inclusive o tema de um jogo que já valia quando outro
+  abre por cima e a fila recomeça. A roupa espera a magia do tema acabar. Voltar à escolha (o jogo com tema fechou) não
+  espera a fila.
+
 ### 12.5 Luz e hora (`santuario_luz.py`)
 
 - Só para tema que traz a luz: os três céus no fundo (`ceu-dia`, `ceu-tarde`, `ceu`) e `luz = "#rrggbb"` no `tema.toml` do

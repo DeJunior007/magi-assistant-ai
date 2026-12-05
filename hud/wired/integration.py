@@ -28,6 +28,7 @@ from . import (
     geometria,
     kit,
     pokemon_vigia,
+    santuario_jogo,
     sons_bichos,
     tela_santuario,
 )
@@ -309,6 +310,9 @@ class WiredUI:
         self._emulacao = None  # emulador.Emulacao aberto (o Pikachu no palco); None = nenhum
         # (I1 condessa-acessorios) jogo aberto → acessório e visual da Condessa; MAGI_NO_ACESSORIOS=1 desliga
         self.acessorios = acessorio_hud.Acessorios(condessa) if condessa is not None else None
+        # (santuario_jogo) jogo com tema aberto → o santuário troca para ele e volta ao fechar; com
+        # ``MAGI_SANTUARIO_TEMA`` (prévias, testes) o tema é fixo e a pasta dos jogos nem é lida
+        self.tema_jogo = santuario_jogo.TemaDoJogo() if santo and santuario_jogo.ligado() else None
         self.pikachu_rotina = PikachuRotina()
         self._pk_elemento = None  # o Pikachu do palco (False = não há)
         self._pk_chegou_em: float | None = None
@@ -394,10 +398,21 @@ class WiredUI:
         mono = time.monotonic() if mono is None else mono
         jogos = acessorio_regra.jogos_do_estado(steam, emulacao)
         self._jogo_debounce.passo("jogo" if jogos else None, mono)
+        tema_jogo = getattr(self, "tema_jogo", None)  # (os testes chamam com um objeto parcial)
+        pedido = None
+        if tema_jogo is not None:
+            try:  # o debounce do tema anda sempre (5 s), junto com a espera da fila
+                pedido = tema_jogo.atualizar(jogos, mono)
+            except Exception:  # noqa: BLE001 - tema quebrado não derruba o HUD
+                tema_jogo = None
+                import logging
+                logging.getLogger(__name__).exception("santuário: falhou o tema do jogo")
         fila = getattr(self, "fila", None)
         if fila is not None:
             chave = frozenset(j.chave for j in jogos) or None
             self._liberadas = fila.passo(chave, mono, self._etapa_ocupada)
+        if tema_jogo is not None:
+            self._pedir_tema_jogo(pedido)
         if "roupa" not in _liberadas(self):
             steam, emulacao = None, None  # roupa de sempre até a vez dela
         if self.acessorios is None:
@@ -409,12 +424,27 @@ class WiredUI:
             logging.getLogger(__name__).exception("acessorios: falhou ao atualizar")
             return None
 
+    def _pedir_tema_jogo(self, pedido) -> None:
+        """(santuario_jogo + fila do jogo) O tema do jogo só entra no santuário na vez do ``cenario``, depois
+        da abertura e da espera da fila: antes dela o cenário fica como está (nem o tema de um jogo que já
+        valia sai). Voltar à escolha (``pedido`` None: o jogo com tema fechou) não espera, como tudo que
+        fecha."""
+        if pedido is not None and "cenario" not in _liberadas(self):
+            return
+        try:
+            self.main.pedir_jogo(pedido)
+        except Exception:  # noqa: BLE001 - tema quebrado não derruba o HUD
+            import logging
+            logging.getLogger(__name__).exception("santuário: falhou o tema do jogo")
+
     def _etapa_ocupada(self, etapa: str) -> bool:
         """A etapa da fila ainda anda (a próxima espera): a troca de tema, a roupa esperando o tempo dela ou
         no meio da magia (até o tcham)."""
         try:
-            if etapa == "cenario":
-                return getattr(self.main, "troca", None) is not None
+            if etapa == "cenario":  # a magia do tema em andamento, ou o tema do jogo esperando o tempo dele
+                tema_jogo = getattr(self, "tema_jogo", None)
+                return getattr(self.main, "troca", None) is not None or bool(
+                    tema_jogo is not None and tema_jogo.debounce.pendente)
             if etapa == "roupa" and self.acessorios is not None:
                 c = self.condessa
                 return (self.acessorios.seletor.debounce.pendente or getattr(c, "magia", None) is not None

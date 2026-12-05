@@ -100,21 +100,37 @@ class ControleSurda:
 
 
 CAMADAS = (("fundo", "Fundo"), ("cenario", "Cenário"), ("graficos", "Gráficos"))
+JOGO_ATIVO = "tema do jogo ativo"
 
 
-def menu_santuario(pai, pecas=None):
+def menu_santuario(pai, pecas=None, jogo=None):
     """O submenu "Santuário": uma entrada por camada com os temas instalados. Escolher só grava; quem troca
     é o HUD
     aberto, com a animação (``santuario_pecas.gravar_escolha``). Montado ao abrir: os temas podem ter
-    mudado."""
+    mudado. Com o tema de um jogo valendo (``santuario_jogo.ativo``), as camadas ficam desabilitadas, com a
+    dica "tema do jogo ativo"."""
     from PySide6.QtGui import QAction, QActionGroup
 
     if pecas is None:
         from wired import santuario_pecas as pecas
+    if jogo is None:
+        from wired import santuario_jogo as jogo
     raiz = pai.addMenu("Santuário")
+    raiz.setToolTipsVisible(True)
+    subs = []
+
+    def por_trava() -> None:
+        ativo = jogo.ativo() is not None
+        for sub, nome in subs:
+            sub.menuAction().setEnabled(not ativo)
+            sub.menuAction().setText(f"{nome} ({JOGO_ATIVO})" if ativo else nome)
+            sub.menuAction().setToolTip(JOGO_ATIVO if ativo else "")
 
     def encher(sub, camada: str) -> None:
         sub.clear()
+        if jogo.ativo() is not None:  # abriu antes de travar: nada para escolher
+            sub.addAction(JOGO_ATIVO).setEnabled(False)
+            return
         atual = pecas.ler_config().da_camada(camada)
         grupo = QActionGroup(sub)
         for tema in pecas.temas_da_camada(camada):
@@ -128,6 +144,9 @@ def menu_santuario(pai, pecas=None):
         sub = raiz.addMenu(nome)
         sub.addAction("…")  # o menu vazio não abre em algumas bandejas
         sub.aboutToShow.connect(lambda s=sub, c=camada: encher(s, c))
+        subs.append((sub, nome))
+    raiz.aboutToShow.connect(por_trava)
+    por_trava()
     return raiz
 
 

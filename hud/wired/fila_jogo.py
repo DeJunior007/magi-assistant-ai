@@ -11,8 +11,9 @@ magia, bandeiras, Pikachu) enquanto o jogo ainda carregava. Agora:
 Sem jogo, nada fica preso: tudo é liberado na hora (o jogo fechou, a roupa sai com a magia dela).
 Um jogo novo (outro appid ou outro emulador) recomeça a fila.
 
-A etapa ``cenario`` ainda não tem quem a use: o tema por jogo (``troca-jogo.patch``) entra nela quando for
-instalado (``liberada("cenario")``).
+A etapa ``cenario`` é o tema do santuário pelo jogo (``santuario_jogo``): o debounce dele (5 s) anda junto
+com a espera, mas o pedido só chega na tela na vez do ``cenario`` (``WiredUI._pedir_tema_jogo``), e a roupa
+espera a magia do tema acabar. Voltar à escolha, com o jogo fechado, não espera.
 """
 
 from __future__ import annotations
