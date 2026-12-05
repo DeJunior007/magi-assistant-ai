@@ -100,9 +100,22 @@ async def test_falhas_nao_derrubam_o_turno(pc, monkeypatch):
     assert (await pedir("fundo", "teste-ceu")).speech == st.SAY_SEM_HUD
 
 
+async def test_com_o_tema_do_jogo_ativo_ela_nao_troca(pc):
+    jg = st.carregar_jogo()
+    jg.gravar_ativo({"fundo": "teste-ceu"})  # o HUD (este processo, vivo) diz que o tema do jogo vale
+    try:
+        r = await pedir("cenario", "teste-jardim")
+        assert not r.ok and r.speech == st.SAY_JOGO_ATIVO and gravado(pc) is None
+        assert (await pedir("cenario", "")).ok  # dizer quais há continua
+    finally:
+        jg.gravar_ativo(None)
+    r = await pedir("cenario", "teste-jardim")  # o jogo fechou: volta ao normal
+    assert r.ok and gravado(pc) == {"cenario": "teste-jardim"}
+
+
 def test_nao_puxa_o_qt_para_o_nucleo():
-    codigo = ("import sys; from magi.agent.tools.santuario import carregar_pecas; pc = carregar_pecas(); "
-              "pc.temas_da_camada('fundo'); "
+    codigo = ("import sys; from magi.agent.tools.santuario import carregar_pecas, carregar_jogo; "
+              "pc = carregar_pecas(); pc.temas_da_camada('fundo'); carregar_jogo().ativo(); "
               "print([m for m in ('PySide6', 'numpy', 'PIL') if m in sys.modules])")
     out = subprocess.run([sys.executable, "-B", "-c", codigo], cwd=RAIZ, capture_output=True, text=True,
                          timeout=60, check=True)

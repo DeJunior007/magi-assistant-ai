@@ -3,6 +3,8 @@
 Só grava a escolha (``santuario_pecas.gravar_escolha``, o mesmo arquivo do menu da bandeja): o HUD aberto
 vigia esse arquivo e troca sozinho, com a magia dela, até 2 s depois. Com o HUD fechado, vale quando ele
 abrir. Os temas que existem vêm da mesma função do menu; nome que não existe não grava nada: ela diz quais há.
+Com o tema de um jogo valendo (``santuario_jogo.ativo``, Pedro em 2026-12-03), nada é gravado: ela diz que o
+tema do jogo está ativo.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ _NOMES_BASE = frozenset({"base", "de-sempre", "o-de-sempre", "normal", "padrao",
 SAY_QUAL_CAMADA = "Em qual parte: fundo, cenário ou gráficos?"
 SAY_FALHOU = "Não consegui guardar o tema."
 SAY_SEM_HUD = "Não achei os temas do santuário."
+SAY_JOGO_ATIVO = "Agora está valendo o tema do jogo. Quando o jogo fechar, dá para trocar."
 
 SANTUARIO_TEMA_SPEC = ToolSpec(
     name="santuario_tema",
@@ -61,6 +64,12 @@ def carregar_pecas() -> ModuleType:
     if str(HUD_DIR) not in sys.path:
         sys.path.append(str(HUD_DIR))
     return import_module("wired.santuario_pecas")
+
+
+def carregar_jogo() -> ModuleType:
+    """``hud/wired/santuario_jogo.py`` (sem Qt): diz se o tema de um jogo está valendo."""
+    carregar_pecas()
+    return import_module("wired.santuario_jogo")
 
 
 def _slug(s: str) -> str:
@@ -93,8 +102,9 @@ class SantuarioTemaTool:
     danger = False
     spec = SANTUARIO_TEMA_SPEC
 
-    def __init__(self, pecas: ModuleType | None = None, runner: Runner = default_runner) -> None:
-        self._pecas, self._run = pecas, runner
+    def __init__(self, pecas: ModuleType | None = None, runner: Runner = default_runner,
+                 jogo: ModuleType | None = None) -> None:
+        self._pecas, self._run, self._jogo = pecas, runner, jogo
 
     @property
     def name(self) -> str:
@@ -117,6 +127,14 @@ class SantuarioTemaTool:
         ha = (f"Só há {DE_SEMPRE}" if len(nomes) == 1 else f"Há {_lista(nomes)}") + f", {_DA_CAMADA[camada]}."
         if not dito:
             return ActionResult(ok=True, speech=ha)
+        try:
+            jg = self._jogo = self._jogo or carregar_jogo()
+            travado = jg.ativo() is not None
+        except Exception as e:  # noqa: BLE001 - sem como saber: segue como sempre
+            log.warning("santuário: não li o tema do jogo (%s)", type(e).__name__)
+            travado = False
+        if travado:
+            return ActionResult(ok=False, speech=SAY_JOGO_ATIVO)
         tema = achar_tema(dito, temas, pc.BASE)
         if tema is None:
             return ActionResult(ok=False, speech=f"Esse tema eu não tenho. {ha}",
