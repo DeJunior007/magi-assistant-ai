@@ -11,3 +11,6 @@ import tempfile  # noqa: E402
 
 os.environ.setdefault("MAGI_CONDESSA_ESTADO_FILE",
                       os.path.join(tempfile.mkdtemp(prefix="magi-teste-"), "condessa-atividade.json"))
+
+# o cache em disco da abertura do HUD (wired/cache_disco.py) nunca vai para o ~/.cache/magi real
+os.environ.setdefault("MAGI_HUD_CACHE_DIR", os.path.join(tempfile.mkdtemp(prefix="magi-teste-cache-"), "hud"))

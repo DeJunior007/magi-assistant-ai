@@ -43,6 +43,8 @@ from typing import Protocol
 from PySide6.QtCore import QPoint, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 
+from . import pre_carga
+
 IMAGES = Path(__file__).resolve().parent.parent / "images"
 PALCO_DIR = IMAGES / "palco"
 FUNDO_PATH = PALCO_DIR / "fundo.webp"
@@ -95,7 +97,7 @@ def camada_rect() -> QRectF:
 
 @lru_cache(maxsize=2)
 def _camada(path: str) -> QPixmap | None:
-    pm = QPixmap(path)
+    pm = pre_carga.pixmap(path)
     return None if pm.isNull() else pm
 
 

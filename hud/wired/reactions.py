@@ -280,14 +280,18 @@ class Taste:
     def base(self, key: str) -> int:
         """Nota do artista sem título nem contexto (gênero → ajuste por artista)."""
         self._reload()
+        return self._base(key)
+
+    def _base(self, key: str) -> int:
         if key in self.artists:
             return max(-2, min(2, self.artists[key]))
         vals = [self.table.get(g, 0) for g in self.genres.get(key, [])]
         return max(vals) if vals else 0
 
     def candidates(self, floor: int) -> list[str]:
+        # um _reload só (antes, um por artista: ~3 mil stat() a cada batida do HUD, ~0,3 s na abertura)
         self._reload()
-        return sorted(k for k in set(self.artists) | set(self.genres) if self.base(k) >= floor)
+        return sorted(k for k in set(self.artists) | set(self.genres) if self._base(k) >= floor)
 
     # ------------------------------------------------------------ nota
 

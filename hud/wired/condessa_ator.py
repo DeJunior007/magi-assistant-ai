@@ -102,7 +102,7 @@ from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import glitch_areia as areia
-from . import palco
+from . import palco, pre_carga
 from . import rotinas_vida as rv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
@@ -431,7 +431,7 @@ class Montagem:
 
     def __init__(self, json_path: str, temas: tuple[str, ...]) -> None:
         oficial = Folha.carregar(json_path)
-        img = QImage(str(oficial.imagem))
+        img = pre_carga.imagem(oficial.imagem)
         if img.isNull():
             raise FileNotFoundError(oficial.imagem)
         img = img.convertToFormat(_FMT)

@@ -53,7 +53,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
-from . import palco, vivo_tecnica
+from . import palco, pre_carga, vivo_tecnica
 from . import sky as _sky
 
 DIR = palco.PALCO_DIR / "ceu"
@@ -140,7 +140,7 @@ def _escalar(w: dict[str, float], campo: str, noite: float) -> float:
 
 
 def _np_cinza(path: Path) -> np.ndarray:
-    img = QImage(str(path)).convertToFormat(QImage.Format.Format_Grayscale8)
+    img = pre_carga.imagem(path).convertToFormat(QImage.Format.Format_Grayscale8)
     h, w, bpl = img.height(), img.width(), img.bytesPerLine()
     return np.frombuffer(img.constBits(), np.uint8, bpl * h).reshape(h, bpl)[:, :w].astype(np.float32) / 255
 
@@ -184,7 +184,7 @@ def ativos() -> Ativos | None:
     try:
         meta = json.loads((DIR / "ceu.json").read_text())
         mas = {n: _np_cinza(DIR / f"{n}.png") for n in ("ceu", "sakura", "janelas", "astros")}
-        lim = QImage(str(DIR / "limpo.webp"))
+        lim = pre_carga.imagem(DIR / "limpo.webp")
         if lim.isNull() or any(m.size == 0 for m in mas.values()):
             return None
     except (OSError, ValueError):

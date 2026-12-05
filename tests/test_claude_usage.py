@@ -92,3 +92,59 @@ def test_janela_soma_so_o_que_esta_dentro(tmp_path):
     s = UsageReader(tmp_path, now=lambda: NOW, running_cwds=set).summary()
     assert s.window_start == datetime(2026, 10, 6, 20, 0, tzinfo=UTC)
     assert s.window.replies == 2 and s.window.fresh == 2 * 160 and s.window.cache_read == 2000
+
+
+def test_registro_parado_antes_do_dia_nem_e_aberto(tmp_path):
+    """Arquivo sem escrita desde antes do dia e das janelas não conta: pular é igual a ler (abrir o HUD)."""
+    import os
+
+    from magi.maintenance import claude_usage as cu
+
+    proj = tmp_path / "-home-x-magi"
+    proj.mkdir()
+    hoje = proj / "hoje.jsonl"
+    hoje.write_text(line("2026-10-06T21:55:00Z", "/home/x/magi", U))
+    velho = proj / "velho.jsonl"
+    velho.write_text(line("2026-10-01T12:00:00Z", "/home/x/velho", U) * 3)
+    ontem = datetime(2026, 10, 5, 12, 0, tzinfo=UTC).timestamp()
+    os.utime(velho, (ontem, ontem))
+    lidos = []
+
+    class Leitor(cu.UsageReader):
+        def _read(self, path, day, piso=None):
+            antes = self._offsets.get(path)
+            super()._read(path, day, piso)
+            if self._offsets.get(path) != antes:
+                lidos.append(path.name)
+
+    r = Leitor(tmp_path, now=lambda: NOW, running_cwds=set)
+    s = r.summary()
+    tudo = UsageReader(tmp_path, now=lambda: NOW, running_cwds=set)
+    tudo._read = lambda path, day, piso=None: UsageReader._read(tudo, path, day, None)
+    assert s == tudo.summary() and lidos == ["hoje.jsonl"]
+    assert s.tokens.replies == 1 and [x.id for x in s.active] == ["hoje"]
+
+    # alguém escreve no arquivo velho: agora ele é lido inteiro, e a linha nova entra
+    with velho.open("a") as f:
+        f.write(line("2026-10-06T21:57:00Z", "/home/x/velho", U))
+    s = r.summary()
+    assert lidos == ["hoje.jsonl", "velho.jsonl"] and s.tokens.replies == 2
+    assert [x.id for x in s.active] == ["velho", "hoje"]
+
+
+def test_piso_tem_folga_e_respeita_o_dia_local(tmp_path):
+    """Escrito há pouco antes da meia-noite de São Paulo (dentro da folga) ainda é lido."""
+    import os
+
+    from magi.maintenance import claude_usage as cu
+
+    proj = tmp_path / "p"
+    proj.mkdir()
+    f = proj / "s.jsonl"
+    f.write_text(line("2026-10-06T02:30:00Z", "/a", U))  # 23:30 do dia 5 em SP
+    t = datetime(2026, 10, 6, 2, 30, tzinfo=UTC).timestamp()  # 30 min antes do dia local
+    os.utime(f, (t, t))
+    noite = datetime(2026, 10, 7, 2, 0, tzinfo=UTC)  # 23:00 do dia 6 em SP: o horizonte de 10 h já passou
+    r = cu.UsageReader(tmp_path, now=lambda: noite, running_cwds=set)
+    r.summary()
+    assert f in r._offsets  # 30 min < FOLGA_MTIME_S: lido (a linha cai fora do dia, mas ele foi aberto)

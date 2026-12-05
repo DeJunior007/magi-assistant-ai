@@ -49,6 +49,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
+from . import pre_carga
 from . import santuario_luz as luz
 from . import santuario_pecas as pecas
 from . import santuario_pontos as sp
@@ -294,7 +295,7 @@ def frentes(m: pecas.Montagem, tamanho: QSize, ambiente: QImage | None = None, h
 def _original(path: Path) -> QImage | None:
     chave = str(path)
     if chave not in _ORIGINAL:
-        img = QImage(chave)
+        img = pre_carga.imagem(chave)
         _ORIGINAL[chave] = None if img.isNull() else img.convertToFormat(
             QImage.Format.Format_ARGB32_Premultiplied)
     return _ORIGINAL[chave]

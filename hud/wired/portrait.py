@@ -55,6 +55,7 @@ from PySide6.QtGui import (
     QTransform,
 )
 
+from . import pre_carga
 from .mascot import BLINK_EVERY, BLINK_LEN, EXPRESSIONS, FPS_AWAKE, Mascot
 
 log = logging.getLogger(__name__)
@@ -429,7 +430,7 @@ class PartsAssets:
     def pix(self, rel: str) -> QPixmap | None:
         if rel not in self._cache:
             path = self.folder / rel
-            pm = QPixmap(str(path)) if path.is_file() else None
+            pm = pre_carga.pixmap(path) if path.is_file() else None
             self._cache[rel] = None if pm is None or pm.isNull() else pm
         return self._cache[rel]
 

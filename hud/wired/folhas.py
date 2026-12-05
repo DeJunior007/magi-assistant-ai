@@ -28,8 +28,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from PySide6.QtCore import qVersion
 from PySide6.QtGui import QImage
 
+from . import cache_disco
 from .sprites import Folha, Quadro, Tag
 
 _FMT = QImage.Format.Format_ARGB32_Premultiplied
@@ -136,8 +138,37 @@ def _np_qimage(a: np.ndarray) -> QImage:
     return QImage(a.tobytes(), w, h, w * 4, _FMT).copy()
 
 
+def _imagens(quadros) -> set[str]:
+    """As PNG de onde saem os pixels dos quadros (as das misturas também)."""
+    out: set[str] = set()
+    vistos: set[int] = set()
+    todo = list(quadros)
+    while todo:
+        q = todo.pop()
+        if id(q) in vistos:
+            continue
+        vistos.add(id(q))
+        if q.img:
+            out.add(q.img)
+        if q.mistura is not None:
+            todo += [q.mistura[0], q.mistura[1]]
+    return out
+
+
+def _cache_ok(salvo, n: int) -> bool:
+    """O que veio do ``cache_disco`` tem a forma de (chaves, dados) para ``n`` quadros?"""
+    if not (isinstance(salvo, tuple) and len(salvo) == 2):
+        return False
+    chaves, dados = salvo
+    return (isinstance(chaves, list) and isinstance(dados, dict) and len(chaves) == n
+            and all(k in dados for k in chaves))
+
+
 class Quadros:
     """Os quadros de uma folha (montada ou não), comprimidos; ``imagem(i)`` decodifica sob demanda (LRU).
+
+    Montar (ler as PNG, achar a caixa opaca, comprimir) levava ~1,2 s na abertura do HUD: o resultado fica no
+    ``cache_disco``, refeito quando a lista de quadros ou uma das PNG muda.
 
     ``chaves[i]``: hash dos pixels **e** do ponto de encaixe (dois quadros só são "o mesmo" se também
     caem no mesmo lugar)."""
@@ -148,9 +179,21 @@ class Quadros:
         self.chaves: list[bytes] = []
         self._cache_n = cache
         self._memo: dict[QuadroM, np.ndarray] = {}
-        for q in folha.quadros:
-            if not isinstance(q, QuadroM):
-                q = QuadroM(q.x, q.y, q.w, q.h, q.dur, img=str(folha.imagem))
+        self._cache: OrderedDict[bytes, QImage] = OrderedDict()
+        quadros = [q if isinstance(q, QuadroM) else QuadroM(q.x, q.y, q.w, q.h, q.dur, img=str(folha.imagem))
+                   for q in folha.quadros]
+        # o resultado (chaves + recortes comprimidos) só depende da lista de quadros e das PNG: fica em disco
+        k = cache_disco.chave("folhas.Quadros", NIVEL_ZLIB, qVersion(), quadros)
+        assin = cache_disco.assinatura(_imagens(quadros))
+        salvo = cache_disco.ler("quadros", k, assin)
+        if _cache_ok(salvo, len(quadros)):
+            self.chaves, self._dados = salvo
+            return
+        self._montar(quadros)
+        cache_disco.gravar("quadros", k, assin, (self.chaves, self._dados))
+
+    def _montar(self, quadros: list[QuadroM]) -> None:
+        for q in quadros:
             px = self._pixels(q)
             k = hashlib.blake2b(px.tobytes() + repr((q.w, q.h, q.ref)).encode(), digest_size=16).digest()
             self.chaves.append(k)
@@ -163,7 +206,6 @@ class Quadros:
                 self._dados[k] = (q.w, q.h, cx, zlib.compress(corte.tobytes(), NIVEL_ZLIB))
         self._fontes.clear()
         self._memo.clear()
-        self._cache: OrderedDict[bytes, QImage] = OrderedDict()
 
     def _fonte(self, path: str) -> np.ndarray:
         a = self._fontes.get(path)

@@ -549,8 +549,9 @@ class ClaudeStats:
     começo. ``last_event`` guarda o último evento válido visto."""
 
     def __init__(self, every: float = 15.0, autofix_state: Path = AUTOFIX_STATE, reader=None,
-                 events_file: Path = CLAUDE_EVENTS):
+                 events_file: Path = CLAUDE_EVENTS, atraso: float = 0.0):
         self.every = every
+        self.atraso = atraso  # s antes da 1ª leitura (o HUD: depois da foto da abertura, sem disputar o GIL)
         self.autofix_state = autofix_state
         self.events_file = events_file
         self.view = ClaudeView()
@@ -632,6 +633,8 @@ class ClaudeStats:
             return
 
         def loop():
+            if self.atraso > 0:
+                self._stop.wait(self.atraso)
             while not self._stop.is_set():
                 try:
                     self.refresh()

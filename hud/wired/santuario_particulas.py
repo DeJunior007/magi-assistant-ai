@@ -44,8 +44,8 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import cache_disco, santuario, vivo_tecnica
 from . import cenario_particulas as _cp
-from . import santuario, vivo_tecnica
 from . import santuario_pontos as SP
 from .cenario_particulas import DEITADA, PETALA, PETALA_PEQ, tom
 
@@ -84,12 +84,30 @@ QUARTO = (700, 170, 2100, 1030)  # o recorte da cena (``tela_santuario.QUARTO``)
 def _alfa(img: QImage) -> np.ndarray:
     img = img.convertToFormat(QImage.Format.Format_RGBA8888)
     a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4)
-    return a[:, :img.width()]
+    # cópia enquanto ``img`` vive: a vista sobre ``constBits`` não segura a imagem, e lida depois do return
+    # trazia lixo do alocador nos primeiros pixels (a máscara mudava de uma abertura para outra)
+    return a[:, :img.width()].copy()
 
 
 @lru_cache(maxsize=1)
 def mascara_molduras() -> np.ndarray | None:
-    """``True`` onde a moldura é opaca (α ≥ ``ALFA_MOLDURA``), em px QHD; ``None`` sem a camada."""
+    """``True`` onde a moldura é opaca (α ≥ ``ALFA_MOLDURA``), em px QHD; ``None`` sem a camada (no
+    ``cache_disco``, em bits: ler a camada QHD custava ~50 ms na abertura)."""
+    k = cache_disco.chave("mascara_molduras", SP.QHD, ALFA_MOLDURA, str(santuario.MOLDURAS_PATH))
+    assin = cache_disco.assinatura((santuario.MOLDURAS_PATH,))
+    salvo = cache_disco.ler("particulas", k, assin)
+    if salvo is not None:
+        if salvo == ():
+            return None
+        h, w, bits = salvo
+        return np.unpackbits(cache_disco.np_de_simples(bits), count=h * w).reshape(h, w).astype(bool)
+    m = _mascara_molduras()
+    gravar = () if m is None else (*m.shape, cache_disco.np_para_simples(np.packbits(m)))
+    cache_disco.gravar("particulas", k, assin, gravar)
+    return m
+
+
+def _mascara_molduras() -> np.ndarray | None:
     img = QImage(str(santuario.MOLDURAS_PATH))
     if img.isNull():
         return None
@@ -100,7 +118,22 @@ def mascara_molduras() -> np.ndarray | None:
 
 @lru_cache(maxsize=1)
 def pontos_copa() -> np.ndarray:
-    """(x, y) px QHD dos pixels rosa da copa fora das molduras (onde nascem); sem a arte, a caixa toda."""
+    """(x, y) px QHD dos pixels rosa da copa fora das molduras (onde nascem); sem a arte, a caixa toda.
+
+    Ler as duas imagens QHD levava ~0,25 s na abertura do HUD: o resultado fica no ``cache_disco``,
+    refeito quando a arte muda."""
+    artes = (santuario.AMBIENTE_PATH, santuario.MOLDURAS_PATH)
+    k = cache_disco.chave("pontos_copa", SP.SAKURA_COPA, SP.QHD, ALFA_MOLDURA, tuple(map(str, artes)))
+    assin = cache_disco.assinatura(artes)
+    salvo = cache_disco.ler("particulas", k, assin)
+    if salvo is not None:
+        return cache_disco.np_de_simples(salvo)
+    out = _pontos_copa()
+    cache_disco.gravar("particulas", k, assin, cache_disco.np_para_simples(out))
+    return out
+
+
+def _pontos_copa() -> np.ndarray:
     x0, y0, w, h = SP.SAKURA_COPA
     img = QImage(str(santuario.AMBIENTE_PATH))
     ys, xs = np.mgrid[y0:y0 + h, x0:x0 + w]

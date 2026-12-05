@@ -27,6 +27,7 @@ import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import time as dt_time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -36,6 +37,7 @@ PROJECTS_DIR = Path.home() / ".claude/projects"
 ACTIVE_MIN = 10
 WINDOW_H = 5
 TZ = ZoneInfo("America/Sao_Paulo")
+FOLGA_MTIME_S = 3600.0  # folga do mtime contra o horário das linhas (relógio ajustado, gravação atrasada)
 
 
 @dataclass(slots=True)
@@ -119,10 +121,13 @@ class UsageReader:
             return []
         return self.root.glob("*/*.jsonl")
 
-    def _read(self, path: Path, day: str) -> None:
+    def _read(self, path: Path, day: str, piso: float | None = None) -> None:
         start = self._offsets.get(path, 0)
         try:
-            size = path.stat().st_size
+            st = path.stat()
+            size = st.st_size
+            if piso is not None and start == 0 and st.st_mtime < piso:
+                return  # mexido pela última vez antes do dia e das janelas: nada dele conta (ver summary)
             if size < start:  # arquivo encolheu (reescrito): relê
                 start = 0
             if size == start:
@@ -167,8 +172,13 @@ class UsageReader:
         self._horizon = now - timedelta(hours=2 * WINDOW_H)
         if day != self._day:
             self._reset_day(day)
+        # Arquivo sem escrita desde antes do começo do dia local e das 2 janelas de 5 h (com folga) não tem
+        # resposta do dia, da janela nem evento dos últimos ACTIVE_MIN: nem é aberto. Antes, a 1ª leitura
+        # passava por todos os registros (mais de 1 GB) e travava a abertura do HUD por segundos.
+        inicio_dia = datetime.combine(now.astimezone(self.tz).date(), dt_time.min, tzinfo=self.tz)
+        piso = min(inicio_dia, self._horizon).timestamp() - FOLGA_MTIME_S
         for path in self._files():
-            self._read(path, day)
+            self._read(path, day, piso)
         try:
             running = self.running_cwds()
         except Exception as e:  # noqa: BLE001 - lista de processos é só um extra

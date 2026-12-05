@@ -41,6 +41,7 @@ from turn_phase import TurnPhase  # noqa: E402
 from wired import abertura as wabertura  # noqa: E402
 from wired import fila_jogo as wfila  # noqa: E402
 from wired import fonts as wfonts  # noqa: E402
+from wired import pre_carga  # noqa: E402
 from wired import learning_topic as wtopic  # noqa: E402
 from wired import theme as wtheme  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
@@ -88,6 +89,7 @@ IDLE_AVG_S = 300       # tela de ociosidade: média de FPS atualizada a cada 5 m
 TRANSITION_S = 0.55    # cortina ao trocar de tela (Meta+M)
 UI_DEFAULT = "wired"   # settings.json "ui": "wired" (R23) | "eva" (tema antigo, R23.9)
 DEFAULT_RGB = (255, 140, 26, 1.0)   # laranja NERV quando o OpenRGB não responde
+CLAUDE_ATRASO_S = 1.5  # o painel "Claude Code" lê os registros depois da foto da abertura (antes: ao montar)
 
 DIAS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
 DIAS_JP = ["月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日", "日曜日"]
@@ -1155,7 +1157,7 @@ class HUD(QWidget):
         if self.wired is None or os.environ.get("MAGI_NO_CLAUDE_STATS") == "1":
             return
         if self.claude_stats is None:
-            self.claude_stats = ClaudeStats()
+            self.claude_stats = ClaudeStats(atraso=CLAUDE_ATRASO_S)
             self.claude_stats.start()
         self.wired.claude = self.claude_stats
 
@@ -2056,6 +2058,7 @@ class HUD(QWidget):
     def iniciar_abertura(self, capa=None):
         """Liga a abertura (só no tema wired): o HUD nasce pintando a capa e segue a sequência."""
         if not self.wired:
+            pre_carga.encerrar()
             if capa is not None:
                 capa.close()
             return False
@@ -2090,6 +2093,7 @@ class HUD(QWidget):
                 print(f"abertura: luz {'pronta' if pronta else 'sem esperar mais'} em {espera:.1f} s",
                       file=sys.stderr, flush=True)
                 ab.comecar(now, *self.foto_abertura(now))
+                pre_carga.encerrar()   # a foto já leu o que a abertura precisa: grava a lista para a próxima
         elif ab.acabou(now):
             self.abertura = None
             self.boot_timer.stop()
@@ -2963,12 +2967,17 @@ def main():
     if screen is None:
         screen = next((sc for sc in screens if sc != app.primaryScreen()), app.primaryScreen())
 
+    # as imagens da abertura passada começam a ser lidas noutra thread enquanto a capa esmaece
+    pre_carga.iniciar()
+    QTimer.singleShot(20000, pre_carga.encerrar)   # por garantia: a abertura já encerra antes
     # a capa escura cobre o monitor na hora, enquanto o HUD carrega (antes: 2–3 s de área de trabalho)
     capa = wabertura.Capa()
     capa.setScreen(screen)
     capa.setGeometry(screen.geometry())
     capa.abrir()
     w = HUD(fonts, fila=wfila.FilaJogo())   # as trocas do jogo esperam a abertura e mais 10 s, uma por vez
+    print(f"abertura: HUD montado {time.monotonic() - INICIO:.1f} s depois de abrir", file=sys.stderr,
+          flush=True)
     guard.window = w
     w.on_close = guard.finish
     prepare_wallpapers()   # antes de mostrar o HUD, pro print pegar o wallpaper limpo
