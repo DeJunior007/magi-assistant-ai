@@ -274,6 +274,7 @@ class TelaSantuario(MainScreen):
         self.letreiros = [santuario_letreiro.Letreiro(troca_s=1.0) for _ in range(3)]
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
         self.camera_k = camera.FATOR_PADRAO  # ``[hud] camera``: quanto da amplitude vale (0 = parada)
+        self._cenario_temas: tuple[str, tuple[str, ...]] | None = None  # (o tema do cenário, a cadeia dele)
 
         self.bandeiras: santuario_bandeiras.Bandeiras | None = None  # só com ``[hud] pokemon_equipe``
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
@@ -321,6 +322,14 @@ class TelaSantuario(MainScreen):
     def fechar_luz(self) -> None:
         if self.luz is not None:
             self.luz.fechar()
+
+    def cenario_temas(self) -> tuple[str, ...]:
+        """O tema do cenário de agora e os que ele herda (até a base): onde ela está. A Condessa pergunta
+        antes de cada ida (o teletransporte é só em Night City). Lê os ``tema.toml`` só quando o tema muda."""
+        nome = self._cfg_temas.da_camada("cenario")
+        if self._cenario_temas is None or self._cenario_temas[0] != nome:
+            self._cenario_temas = (nome, tuple(PC.cadeia_temas(nome)))
+        return self._cenario_temas[1]
 
     # ---------------------------------------------------------------- temas (santuario-pecas)
 

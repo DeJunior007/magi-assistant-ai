@@ -86,7 +86,8 @@ def test_pulso_agenda_dura_e_reagenda():
         p.tick(ini)
         assert p.ativo(ini) and 0.3 <= p.dura <= 0.5 and p.prazo(ini) == pytest.approx(ini + 1 / 30)
         e = p.estado(ini + 0.1)
-        assert 0 < e.forca <= gl.PULSO_FORCA and e.cacos == 0 and e.troca == 1 and not e.clarao
+        assert 0 < e.forca <= gl.PULSO_FORCA and e.cacos < e.forca and e.troca == 1 and not e.clarao
+        assert e.nivel == gl.PULSO_NIVEL
         fim = ini + p.dura + 0.001
         p.tick(fim)
         assert not p.ativo(fim) and 40.0 <= p.proximo - fim <= 120.0
@@ -115,19 +116,61 @@ def test_compor_nas_pontas_e_o_corpo_intacto():
         r = mg._np(gl.compor(a, d, gl.Estado(3, 0.0, 0.0, troca), 7))
         assert (r[mc:mc + 120, me:me + 60] == mg._np(alvo)).all()
         assert r[..., 3].sum() == mg._np(alvo)[..., 3].sum()          # nada na margem
-    # as lascas ficam atrás dela
-    r = mg._np(gl.compor(a, d, gl.Estado(3, 0.0, 1.0, 1.0), 7))[mc:mc + 120, me:me + 60]
+    # as lasquinhas pulam da borda para fora: o corpo fica intacto
+    r = mg._np(gl.compor(a, d, gl.Estado(3, 0.0, 1.0, 1.0), 7))
     op = mg._np(d)[..., 3] > 0
-    assert (r[op] == mg._np(d)[op]).all()
+    assert (r[mc:mc + 120, me:me + 60][op] == mg._np(d)[op]).all()
+    assert r[..., 3].sum() > mg._np(d)[..., 3].sum()
 
 
-def test_lascas_pontudas_cabem_no_canvas():
+def test_lasquinhas_pequenas_e_no_canvas():
     for caixa in ((53, 51, 184, 278), (62, 185, 223, 286)):           # em pé e deitada
         for passo in range(20):
-            ls = gl.cacos(306, 300, caixa, 1.1, 4, passo)
-            assert len(ls) == gl.N_CACOS and {c for c, _ in ls} == {gl.VERM, gl.VERDE}
-            for _, pts in ls:
-                assert 0 <= pts[1][0] < 306 and 0 <= pts[1][1] <= caixa[3] + 2
+            ls = gl.lascas(caixa, 1.1, 4, passo, 16, 306, 300)
+            assert 0 < len(ls) <= 20
+            for cor, x, y, lado in ls:
+                assert lado in (1, 2) and cor in (gl._VERM, gl._VERDE, gl._CIANO)
+                assert 0 <= x <= 306 - 2 and 0 <= y <= 300 - 2
+    assert gl.lascas((53, 51, 184, 278), 0.0, 4, 0, 16, 306, 300) == []
+
+
+def _corrompido(nivel: int, quadros=range(0, 40, 2)) -> tuple[float, float]:
+    """(fração de pixels do canvas que mudam, fração das linhas do corpo que mudam), na média."""
+    d = _boneco("#208040")
+    me, mc, md, mb = gl.MARGEM
+    limpo = mg._np(gl.compor(d, d, gl.Estado(0, 0.0), 1))
+    px, ln = [], []
+    for semente in range(4):
+        for q in quadros:
+            r = mg._np(gl.compor(d, d, gl.Estado(q, 1.0, nivel=nivel), semente))
+            muda = (r != limpo).any(-1)
+            px.append(muda.mean())
+            ln.append(muda[mc + 10:mc + 110].any(1).mean())
+    return float(np.mean(px)), float(np.mean(ln))
+
+
+def test_o_corpo_todo_glitcha_e_o_nivel_2_mais_que_o_1():
+    p1, l1 = _corrompido(1)
+    p2, l2 = _corrompido(2)
+    assert l1 > 0.5 and l2 > 0.6            # não só as pontas: a maior parte das linhas do corpo falha
+    assert p2 > 1.3 * p1                     # o nível 2 é mais forte
+    assert set(gl.NIVEIS) == {1, 2} and gl.NIVEL in gl.NIVEIS and gl.PULSO_NIVEL in gl.NIVEIS
+
+
+def test_separar_canais_vermelho_para_a_esquerda_azul_para_a_direita():
+    a = np.zeros((1, 9, 4), np.uint8)
+    a[0, 4] = (200, 100, 50, 255)
+    r = gl.separar(a, 2)
+    assert tuple(r[0, 2]) == (200, 0, 0, 255) and tuple(r[0, 6]) == (0, 0, 50, 255)
+    assert tuple(r[0, 4]) == (0, 100, 0, 255)
+    assert (gl.separar(a, 0) == a).all()
+
+
+def test_passo_trava_e_volta_mas_sem_pular_para_frente():
+    ps = [gl.passo(q, 9, 0.25) for q in range(400)]
+    assert all(q // gl.PASSO_Q - 3 <= p <= q // gl.PASSO_Q for q, p in enumerate(ps))
+    assert sum(p < q // gl.PASSO_Q for q, p in enumerate(ps)) > 20      # congela às vezes
+    assert [gl.passo(q, 9, 0.0) for q in range(40)] == [q // gl.PASSO_Q for q in range(40)]
 
 
 # ---------------------------------------------------------------- no ator

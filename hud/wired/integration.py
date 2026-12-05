@@ -257,6 +257,8 @@ class WiredUI:
             condessa = condessa_ator.criar(geo=geometria.SANTUARIO if santo else geometria.PALCO_PIXEL)
         self.condessa = condessa
         self.main.palco.ator = condessa
+        if santo and condessa is not None:  # o teletransporte dela é só em Night City (o tema do cenário)
+            condessa.cenario_temas = self.main.cenario_temas
         self.sons = sons_bichos.Sons()  # (condessa-voz A2) sons raros dos animais; nascem mudos no config
         self._falando = False
         self.standby = StandbyScreen(self.mascot)

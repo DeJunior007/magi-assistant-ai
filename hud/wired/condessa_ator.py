@@ -101,6 +101,7 @@ from . import acessorio_glitch as glitch
 from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
+from . import glitch_areia as areia
 from . import palco
 from . import rotinas_vida as rv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
@@ -138,6 +139,12 @@ PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terr
 #: (Pedro, 2026-12-02, depois de ver os GIFs). O onigiri da folha ``comer2`` começa e acaba no idle, sem
 #: dissolve, mas segue a mesma regra: a tela "pixel" não muda
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
+#: (2026-12-04) o teletransporte por areia de glitch no lugar de andar, só em Night City e com qualquer roupa
+#: (Pedro): sempre que muda de piso (no lugar da escada) e nas idas longas do mesmo piso (base 1920).
+#: "Em Night City" = o cenário da tela num destes temas (ou num que herda deles; ``cenario_temas``).
+#: ``MAGI_NO_TELEPORTE=1`` desliga
+TELEPORTE_LONGE = 420.0
+TELEPORTE_TEMAS = frozenset({"night-city"})
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
 
 
@@ -559,6 +566,11 @@ class CondessaAtor:
         # (A3) o glitch do Cyberpunk: o curto, com o visual vestido, e os últimos quadros compostos
         self._pulso: glitch.Pulso | None = None
         self._glitch_cache: OrderedDict = OrderedDict()
+        # o teletransporte em curso: (Teleporte, ponto de destino, escala, origem da tela)
+        self._teleporte: tuple[areia.Teleporte, str, float, tuple[float, float]] | None = None
+        #: () -> os temas do cenário da tela (o tema e os que ele herda); a tela do santuário põe o dela
+        #: (``TelaSantuario.cenario_temas``). Sem tela, nenhum: ela sempre anda
+        self.cenario_temas = tuple
 
     # ---------------------------------------------------------------- o que existe
 
@@ -787,10 +799,77 @@ class CondessaAtor:
             else:
                 pernas.append((xi, None))
             piso_ant = pi
+        if self._teleporte_pode(ponto):
+            return self._teleportar(ponto)
         self._plano = pernas
         if not self._nova_perna():
             self._plano = None
         return True
+
+    # ---------------------------------------------------------------- teletransporte por areia (Night City)
+
+    def em_night_city(self) -> bool:
+        try:
+            return not TELEPORTE_TEMAS.isdisjoint(self.cenario_temas())
+        except Exception:  # noqa: BLE001 - na dúvida, ela anda
+            log.exception("condessa: o tema do cenário falhou; ela anda")
+            return False
+
+    def _teleporte_pode(self, ponto: str) -> bool:
+        if os.environ.get("MAGI_NO_TELEPORTE") == "1" or self._magia is not None \
+                or self._teleporte is not None:
+            return False
+        if not self.em_night_city():   # só em Night City, com qualquer roupa (ou sem nenhuma)
+            return False
+        x, piso = self.geo.pontos[ponto]
+        return piso != self._piso or abs(x - self._x) >= TELEPORTE_LONGE
+
+    def _teleportar(self, ponto: str) -> bool:
+        """Some daqui em areia de glitch e se remonta em ``ponto`` (o idle de frente lá)."""
+        s, o = self._escala, self._origem
+        k = self.escala_inteira(s)
+        mono = self._agora_ms / 1000.0 if self._agora_ms is not None else self.relogio()
+        img = self.imagem_atual()
+        a = self.rect_dispositivo(s, o)
+        x0, p0 = self._x, self._piso
+        self._x, self._piso = self.geo.pontos[ponto]
+        b = self.rect_dispositivo(s, o)
+        self._x, self._piso = x0, p0
+        ox, oy = o
+
+        def canto(r: QRect) -> tuple[int, int]:
+            return round((r.x() - ox) / k), round((r.y() - oy) / k)
+
+        semente = hash((ponto, round(mono * 10))) & 0xffff
+        tp = areia.Teleporte(img, canto(a), img, canto(b), mono, semente=semente)
+        self._teleporte = (tp, ponto, s, o)
+        self._plano = []   # ocupada e fora de qualquer ponto até chegar
+        return True
+
+    def _teleporte_tick(self, mono: float) -> None:
+        if self._teleporte is None:
+            return
+        tp, ponto, s, _o = self._teleporte
+        if tp.acabou(mono) or s != self._escala:   # a escala da tela mudou: chega já (o parallax só desloca)
+            self._x, self._piso = self.geo.pontos[ponto]
+            self._teleporte = None
+            self._plano = None
+
+    @property
+    def teleportando(self) -> bool:
+        return self._teleporte is not None
+
+    def _teleporte_rect(self, mono: float) -> QRect | None:
+        """Onde o quadro do teletransporte cai (dispositivo) e a caixa do que tem desenho nele."""
+        if self._teleporte is None:
+            return None
+        tp, _p, s, _o = self._teleporte
+        o = self._origem
+        k = self.escala_inteira(s)
+        qd = tp.quadro(mono)
+        x, y = round(o[0]) + qd.x * k, round(o[1]) + qd.y * k
+        x0, y0, x1, y1 = qd.caixa
+        return QRect(x + x0 * k, y + y0 * k, max(1, (x1 - x0) * k), max(1, (y1 - y0) * k))
 
     def _disp_x(self, x: float) -> int:
         return round(x * self._escala + self._origem[0])
@@ -1141,7 +1220,7 @@ class CondessaAtor:
             return
         if self._pulso is None:
             self._pulso = glitch.Pulso(mono, semente=hash((id_, round(mono))) & 0xffff)
-        if self._magia is None:
+        if self._magia is None and self._teleporte is None:
             self._pulso.tick(mono)
 
     def glitchar(self, mono: float) -> bool:
@@ -1511,6 +1590,7 @@ class CondessaAtor:
         self._queda_tick(mono)
         self._pontas_tick(mono)
         self._pulso_tick(mono)
+        self._teleporte_tick(mono)
         visto = self._desenho()
         mudou = visto != self._visto
         self._visto = visto
@@ -1523,6 +1603,8 @@ class CondessaAtor:
             prazo = min(prazo, v.prazo(mono))
         if self._pulso is not None and self._magia is None:
             prazo = min(prazo, self._pulso.prazo(mono))
+        if self._teleporte is not None:
+            prazo = min(prazo, self._teleporte[0].prazo(mono))
         if self._queda is not None:
             prazo = min(prazo, self._queda[1].prazo(mono))
         if self._pontas is not None:
@@ -1553,7 +1635,8 @@ class CondessaAtor:
                 round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual),
                 None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
                 self._vivo_estado(self._vivo_mono), pulso,
-                0 if self._queda is None else self._queda[1].tcham(self._vivo_mono))
+                0 if self._queda is None else self._queda[1].tcham(self._vivo_mono),
+                None if self._teleporte is None else self._teleporte[0].quadro_n(self._vivo_mono))
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -1562,6 +1645,9 @@ class CondessaAtor:
     def _rect_sujo(self) -> QRectF:
         """O quadro e as peças do acessório (que podem passar da caixa do quadro), na base 1920."""
         s, o = self._escala, self._origem
+        tr = self._teleporte_rect(self._vivo_mono)
+        if tr is not None:
+            return pontos.rect_base(tr, s, o)
         d = self.rect_dispositivo(s, o)
         r = d
         k = self.escala_inteira(s)
@@ -1589,6 +1675,9 @@ class CondessaAtor:
         t = p.worldTransform()
         s = t.m11() or 1.0
         self._escala, self._origem = s, (t.dx(), t.dy())
+        if self._teleporte is not None and self._pintar_teleporte(p, mono):
+            self.pinturas += 1
+            return
         dst = self.rect_dispositivo(s, self._origem)
         corpo_g = self._corpo_glitch(mono)
         img = self.imagem_atual(mono) if corpo_g is None else corpo_g
@@ -1624,6 +1713,31 @@ class CondessaAtor:
         pontos.pintar_frente(p, self.geo, self.piso_frente, area, s, self._origem)
         p.restore()
         self.pinturas += 1
+
+
+    def _pintar_teleporte(self, p: QPainter, mono: float) -> bool:
+        tp, ponto, s, _o = self._teleporte
+        if s != self._escala:
+            return False
+        o = self._origem   # o parallax desloca a areia junto com o quarto
+        k = self.escala_inteira(s)
+        qd = tp.quadro(mono)
+        img = qd.imagem
+        if img.isNull():
+            return True
+        ox, oy = round(o[0]), round(o[1])
+        dst = QRect(ox + qd.x * k, oy + qd.y * k, img.width() * k, img.height() * k)
+        p.save()
+        p.resetTransform()
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        p.drawImage(dst, img)
+        # o guarda-corpo do piso por cima dela lá e cá; a areia no ar passa na frente
+        for (x, y, w, h), piso in zip(tp.caixas(), (self._piso, self.geo.pontos[ponto][1]), strict=True):
+            r = QRect(ox + (tp.x + x) * k, oy + (tp.y + y) * k, w * k, h * k).intersected(dst)
+            if not r.isEmpty():
+                pontos.pintar_frente(p, self.geo, piso, r, s, self._origem)
+        p.restore()
+        return True
 
 
 def criar(json_path: str | Path = FOLHA_JSON, **kw) -> CondessaAtor | None:
