@@ -378,3 +378,53 @@ que monta alguma coisa; ao fechar, volta à escolha. Nada é gravado na escolha.
 - **Sem o nome do tema** ela só diz quais há. O nome vale sem acento nem maiúscula, e basta o começo quando só um casa.
 - **Para o turno dela:** a ferramenta grava e a fala vem em seguida; a magia começa até 2 s depois de gravar. Para a fala
   vir sempre antes, o turno precisaria de um gancho "depois de falar", que o núcleo não tem.
+
+### 12.7 Molduras por tema: vidro, fita de LED e bordas (2026-12-04, tema `night-city`)
+
+- **Peças:** `molduras-inteira` (o vidro e o metal, com a fita apagada) e a nova `molduras-led` (só a luz, com alfa),
+  ambas na camada `graficos`, 2560×1440. A fita só vale com as molduras do mesmo tema (`Montagem.led`). Os temas sem
+  fita, e a `base`, ficam como hoje.
+- **T1:** as molduras guardam o vidro translúcido (alfa ≥ 128; abaixo vira 0) e a fita guarda o alfa inteiro. A
+  conferência deixou de exigir o recorte exato das de hoje: nada (nem o brilho da fita) pode tampar as aberturas do
+  `molduras.webp`, e as caixas de texto (`santuario_layout.CAIXAS`) têm de ficar cobertas. Entre uma caixa e outra
+  o cenário pode aparecer.
+- **Geometria (`santuario_molduras.py`, sem Qt):** a tabela `NIGHT_CITY` (caixa por fora, material, espessura,
+  fita) é a fonte da verdade; a arte, gerada fora do repo, só pinta por cima dela. `bordas(tema, escala)` dá os lados
+  de cada moldura com o `uso` (cima: apoiar e sentar; baixo: pendurar; lados: encostar) para a brincadeira da
+  Condessa com as molduras (quarta parede), que ainda não existe.
+- **Fita na tela (`TelaSantuario`):** pintada por cima das molduras. Liga ao abrir o HUD com o tema e no fim da troca
+  que traz as molduras novas: o tubo engasga duas vezes, acende e dá o "tcham" (um clarão somado). Na troca que tira
+  o tema, ela desliga piscando antes de os blocos começarem. Fora disso, **pulso** leve (6 degraus em 6 s, de 0,8 a
+  1), só no canal da fita do metal (`Moldura.canal`, 4 px QHD sobre o metal opaco): o neon do vidro, o gato e o livro
+  ficam no cheio. O canal repinta pelo caminho curto (moldura + fita, sem fundo, cena nem textos), a não ser que o
+  balão ou os cartões estejam por cima.
+- **Quieto:** com jogo aberto ou `graficos_animados = false`, a fita fica no cheio e não repinta.
+- **Custo** (QHD, desenho por software, a Condessa parada em casa, sem as pétalas, 20 s, o menor de 5 rodadas):
+  hoje 2,3 ms/s; com as molduras do tema e sem fita, 2,4; com a fita pulsando, 3,5 (a fita: 10 repinturas/s,
+  0,9 ms/s, ≈ 0,09% de um núcleo); com jogo aberto, 2,6 (sem custo da fita). A fita ocupa mais uma imagem da tela
+  inteira na memória (≈ 15 MB em QHD).
+
+### 12.8 Cores do texto, das barras e dos gráficos por tema (2026-12-04, tema `night-city`)
+
+- **Como a cor é escolhida:** cada texto, barra e gráfico do `santuario_layout` guarda uma *chave* da `PALETA` (`tx`
+  valor, `mu` rótulo, `ti` título, `vi`/`gr`/`bl` as unidades, `pk` enfeite, `ok`/`alerta`/`perigo` estado, `cr`/`dr`
+  a madeira, `fundo` trilho, `grade`). Quem pinta (`santuario_textos`) pede o hex a `santuario_layout.cor(chave,
+  caixa, papel)`, com o papel de quem pede: `texto`, `barra` (e o trilho) ou `linha` (o gráfico, a grade, e as
+  legendas ■ e setas ↓ ↑, que levam a cor da linha).
+- **Tema:** `cores_do_tema(paleta, madeira, papeis, quente)` resolve de uma vez a tabela `(papel, na madeira?) →
+  chave → hex`; `definir_cores` a põe em uso. A pintura é a mesma para todos os temas: só a tabela muda. Sem tabela
+  (os temas de hoje e a `base`), `cor` lê a `PALETA` e a `MADEIRA` como antes: o lilás, o verde e o azul-gelo ficam.
+- **`night-city`** (`santuario_molduras.CORES`, a paleta da pesquisa em um lugar só): rótulo `#b5534e`, título e
+  nome das unidades `#ff5e56`, valor `#5ef6ff`, NORMAL/ONLINE `#1ed676`, aviso, LIVE e 80°+ `#f2b636`. Toda barra em
+  ciano sobre o trilho `#1e5a5e` (também a grade); a barra da leitura da unidade (TEMP da CPU e da GPU, RAM) fica
+  amarela quando o estado sobe (`quente`: só neste tema). Linhas: CPU ciano, GPU ciano médio `#5a9ea2`, RAM vermelho
+  médio `#ca363a` (as três do LOAD HISTORY continuam diferentes); na rede, ↓ vermelho médio e ↑ ciano médio. A rádio é
+  de vidro: sem a troca da madeira.
+- **Faixa de título** (arte, fora do repo): vermelho bem escuro `#3e161a` com contorno `#7a2626`, opaca, no miolo do
+  MAGI SYSTEM, SYSTEM ACTIVITY, NETWORK, LOAD HISTORY, UNIT SPEC e PILOTS. Sai do mesmo gerador das molduras.
+- **Troca:** abrir o HUD com o tema já põe as cores dele. Na troca de tema que muda as molduras, as cores vão das de
+  antes às novas em `CORES_DEGRAUS` (6) degraus durante a varredura dos blocos (`misturar`, cor a cor); cada degrau
+  repinta as caixas de texto. O "tcham" da troca cai por cima das novas. Se a troca falhar, voltam as de antes.
+- **Custo:** nenhum fora da troca (a tabela é resolvida uma vez; a pintura pede um dicionário). Na troca, 7
+  repinturas das caixas. Medido com as molduras v2 (mesma máquina, com outros testes rodando): fita 0,9 ms/s, 10
+  repinturas/s, como na §12.7.

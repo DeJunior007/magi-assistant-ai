@@ -15,8 +15,9 @@
   arquivo iguais aos gravados; sem ``conferencia.json`` o tema não entra (cai no próximo da cadeia).
 - **Três camadas** (2026-12-02, design §12), cada uma com o seu tema: ``fundo`` (``ceu``), ``cenario`` (as 27
   peças, ou a ``estrutura-inteira`` no lugar de paredes, madeira, piso e viga) e ``graficos``
-  (``molduras-inteira``, ``placa``, ``musgo``). ``resolver(cfg)`` diz que arquivos montam a tela; o que ficar
-  ``None`` é o ``.webp`` de hoje, e uma pilha incompleta vale ``None`` (o ``ambiente.webp`` inteiro).
+  (``molduras-inteira``, ``molduras-led``, ``placa``, ``musgo``). ``resolver(cfg)`` diz que arquivos montam a
+  tela; o que ficar ``None`` é o ``.webp`` de hoje, e uma pilha incompleta vale ``None`` (o ``ambiente.webp``
+  inteiro).
 - **Fundo na luz em shader** (``santuario-luz``, só com ``[hud] luz = "gpu"``): a tabela ``[fundo]`` do
   ``tema.toml`` (``Fundo``) diz o que o shader põe no céu do tema, e ``ceu-profundidade.png`` (opcional)
   o que está perto.
@@ -335,6 +336,8 @@ PECAS_MOLDURAS: tuple[Peca, ...] = (
 )
 #: peças de tela inteira (2026-12-02): o céu, as molduras e a varanda vazia numa peça só
 CEU, ESTRUTURA, MOLDURAS = "ceu", "estrutura-inteira", "molduras-inteira"
+#: (§12.7) a fita de LED das molduras do tema, só a luz, com alfa: a tela a pinta por cima delas, com o pulso
+LED = "molduras-led"
 CEUS_LUZ = ("ceu-dia", "ceu-tarde")  # com o ``ceu`` (a noite), os três do tema; os dois ou nenhum
 CEU_PROF = "ceu-profundidade"  # em cinza, preto = longe; só a luz em shader usa
 #: (§10 da santuario-luz) o fundo em planos, por cima do ``ceu``: o longe e o perto, com alfa, cada um nas
@@ -345,6 +348,7 @@ PECAS_INTEIRAS: tuple[Peca, ...] = (
     *(Peca(n, 0, "fundo", None, "travada", (0, 0, *TELA)) for n in (*CEUS_LUZ, CEU_PROF, *CEUS_PLANOS)),
     Peca(ESTRUTURA, 0, "atras", None, "livre", (0, 0, *TELA)),
     Peca(MOLDURAS, 0, "molduras", None, "livre", (0, 0, *TELA)),
+    Peca(LED, 0, "molduras", None, "livre", (0, 0, *TELA)),
 )
 #: a lanterna acesa (só o vidro dela é usado), na caixa da apagada
 PECAS_ACESAS: tuple[Peca, ...] = tuple(
@@ -638,6 +642,7 @@ class Montagem:
     ceu_prof: Arte | None = None  # só a luz em shader usa estes dois; sem ``ceu`` do tema são ``None``
     fundo: Fundo | None = None
     planos: tuple[Arte | None, ...] = ()  # na ordem de ``CEUS_PLANOS``; vazio = o fundo é uma imagem só
+    led: Arte | None = None  # (§12.7) a fita de LED das molduras do tema; só com as molduras do mesmo tema
 
     def plano(self, nome: str, hora: int) -> Arte | None:
         """O plano ``nome`` (``"longe"`` ou ``"perto"``) na hora (0 dia, 1 tarde, 2 noite; a que falta é a
@@ -654,7 +659,7 @@ class Montagem:
     def da_camada(self, camada: str) -> tuple:
         return {"fundo": (self.ceu, self.ceus, self.ceu_prof, self.fundo, self.planos),
                 "cenario": (self.pilha, self.braseiro, self.luz, self.acesas),
-                "graficos": (self.molduras, self.enfeites)}[camada]
+                "graficos": (self.molduras, self.enfeites, self.led)}[camada]
 
 
 PADRAO = Montagem()
@@ -706,6 +711,10 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
             pilha = tuple(itens)
     molduras = de_tema(MOLDURAS)
     musgo = de_tema("musgo")
+    led = de_tema(LED) if molduras is not None else None
+    if led is not None and led.caminho.parent != molduras.caminho.parent:
+        log.warning("fita de LED de outro tema que não o das molduras: ignorada")
+        led = None
     if musgo is not None and molduras is None:
         log.warning("musgo do tema sem as molduras dele: ignorado (o antigo apareceria por baixo)")
         musgo = None
@@ -725,7 +734,7 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
     acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz else ()
     return Montagem(ceu, pilha, molduras, (musgo,) if musgo is not None else (), de_tema("braseiro"),
                     ceus, luz, acesas, prof if prof_tema == ceu_tema else None,
-                    do_ceu.fundo if do_ceu is not None else None, planos)
+                    do_ceu.fundo if do_ceu is not None else None, planos, led)
 
 
 def temas_da_camada(camada: str, pastas: list[Path] | None = None) -> list[str]:

@@ -14,17 +14,19 @@ Cada peça:
 1. **caixa**: o tamanho exato, ou um múltiplo com a mesma proporção (± 1%), reduzido por vizinho mais
 próximo; outro
    tamanho é recusado (esticar esconderia uma forma errada);
-2. **alfa** 0 ou 255 (beirada dura: sem franja de céu); o ``ceu*`` tem de ser todo opaco;
+2. **alfa** 0 ou 255 (beirada dura: sem franja de céu); o ``ceu*`` tem de ser todo opaco. Exceções (§12.7): as
+   ``molduras`` guardam o vidro translúcido (alfa de ``OPACO`` para cima; abaixo dele vira 0) e a fita
+   ``molduras-led`` é só luz, com o alfa inteiro;
 3. com ``--base`` (a pilha aprovada, D14), as ``travada`` são **alinhadas** (± 6 px, pelo alfa), recortadas
 pela
    silhueta dela, com os buracos preenchidos pela cor vizinha, e todas passam pela conferência relativa
    (``santuario_pecas_check``). Sem ``--base``, vale a **absoluta**: os números do contrato, medidos na
    própria peça.
 
-A **pilha** inteira é conferida pelo alfa do ``ambiente.webp`` (folga de 4 px): buraco, abertura tampada; e
-as molduras
-pelo do ``molduras.webp``. Se a pilha falha, as peças do cenário entram como ``falha`` e o HUD fica no
-quarto de sempre.
+A **pilha** inteira é conferida pelo alfa do ``ambiente.webp`` (folga de 4 px): buraco, abertura tampada. As
+molduras (e a fita) não podem tampar as aberturas do ``molduras.webp`` e têm de cobrir as caixas de texto
+(``santuario_layout.CAIXAS``); entre uma caixa e outra elas podem deixar o cenário aparecer. Se a pilha
+falha, as peças do cenário entram como ``falha`` e o HUD fica no quarto de sempre.
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ sys.path.insert(0, str(RAIZ / "hud"))
 sys.path.insert(0, str(RAIZ / "hud" / "tools"))
 
 import santuario_pecas_check as ck  # noqa: E402
+from wired import santuario_layout as lay  # noqa: E402
 from wired import santuario_pecas as pc  # noqa: E402
 
 FOLGA = 4  # px das beiradas que podem variar
@@ -75,6 +78,13 @@ def alfa_duro(img: np.ndarray) -> np.ndarray:
     out = img.copy()
     out[..., 3] = np.where(img[..., 3] >= ck.OPACO, 255, 0)
     out[out[..., 3] == 0] = 0
+    return out
+
+
+def alfa_vidro(img: np.ndarray) -> np.ndarray:
+    """(§12.7) As molduras: o vidro fica translúcido; só o quase transparente (franja) vira 0."""
+    out = img.copy()
+    out[out[..., 3] < ck.OPACO] = 0
     return out
 
 
@@ -199,6 +209,27 @@ def comparar_alfa(alfa: np.ndarray, ref: np.ndarray, zona: np.ndarray | None = N
     return out
 
 
+def conferir_molduras(alfa: np.ndarray, ref: np.ndarray, fita: np.ndarray | None = None) -> list[str]:
+    """(§12.7) As molduras de um tema: nenhuma abertura do ``ref`` (o alfa de hoje) tampada, nem pela fita, e
+    nenhuma caixa de texto descoberta (alfa abaixo de ``OPACO``: o texto ficaria solto no cenário)."""
+    k = np.ones((3, 3), bool)
+    fora = ndimage.binary_erosion(ref <= 25, k, FOLGA, border_value=1)
+    caixas = np.zeros(ref.shape, bool)
+    for c in lay.CAIXAS.values():
+        x0, y0, x1, y1 = lay.caixa_tela(c, ref.shape[1], ref.shape[0])
+        caixas[y0:y1, x0:x1] = True
+    testes = [("caixa de texto descoberta", caixas & (alfa < ck.OPACO)),
+              ("abertura tampada", fora & (alfa > 5))]
+    if fita is not None:
+        testes.append(("abertura tampada pela fita", fora & (fita > 5)))
+    out = []
+    for nome, m in testes:
+        ms = _manchas(m)
+        if ms:
+            out.append(f"{len(ms)} {nome}(s): a maior com {ms[0][0]} px em x {ms[0][1]}, y {ms[0][2]}")
+    return out
+
+
 def _alfa_de(caminho: Path) -> np.ndarray:
     return np.asarray(Image.open(caminho).convert("RGBA"))[..., 3]
 
@@ -233,7 +264,10 @@ def preparar(origem: Path, base: Path | None) -> tuple[dict[str, np.ndarray], di
                     f"tamanho {bruta.shape[1]}×{bruta.shape[0]}; a caixa é {peca.caixa[2]}×{peca.caixa[3]}"
                 )
                 continue
-            img = alfa_duro(img)
+            if nome == pc.MOLDURAS:
+                img = alfa_vidro(img)
+            elif nome != pc.LED:
+                img = alfa_duro(img)
             ref = ck.base_da_peca(nome, base) if base is not None else None
             if ref is not None and peca.modo == "travada" and peca.plano != "fundo":
                 img = travar(img, ref)
@@ -293,10 +327,16 @@ def conferir_conjunto(nome: str, raizes: list[Path], prontas: dict, res: dict) -
     elif any(pc.camada_da(n) == "cenario" for n in prontas):
         out.append("cenário: pilha incompleta (fica o quarto de sempre)")
     if pc.MOLDURAS in prontas:
-        erros = comparar_alfa(prontas[pc.MOLDURAS][..., 3], mold)
+        fita = prontas[pc.LED][..., 3] if pc.LED in prontas else None
+        erros = conferir_molduras(prontas[pc.MOLDURAS][..., 3], mold, fita)
         if erros:
-            res[pc.MOLDURAS].falha("as molduras não têm o recorte das de hoje")
+            res[pc.MOLDURAS].falha("as molduras tampam o cenário ou deixam texto descoberto")
+            if pc.LED in res:
+                res[pc.LED].falha("as molduras do tema não passaram")
         out += [f"gráficos: {e}" for e in erros]
+    elif pc.LED in prontas:
+        res[pc.LED].falha("fita de LED sem as molduras do tema")
+        out.append("gráficos: fita de LED sem as molduras")
     return out
 
 

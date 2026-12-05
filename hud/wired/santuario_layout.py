@@ -31,6 +31,12 @@ que está ruim. As medidas (contraste, distância, daltonismo) estão no ``specs
 - ``ok`` estado bom (calmo, a cor dos rótulos); ``alerta`` âmbar e ``perigo`` coral, só para o que está ruim.
 - ``cr`` e ``dr``: valor e rótulo sobre a madeira (card da rádio).
 - ``fundo`` o trilho das barras e ``grade`` as linhas dos gráficos.
+
+**Cores por tema** (§12.8 do ``specs/santuario-pecas``): um tema pode trocar a paleta sem mudar a pintura.
+``cores_do_tema`` resolve, para cada papel (``texto``, ``barra``, ``linha``) e para dentro ou fora da madeira,
+a cor de cada chave; ``definir_cores`` põe a tabela em uso e ``cor`` a consulta. Sem tema, vale a paleta acima
+(lida na hora, como sempre). ``misturar`` dá o meio do caminho entre duas tabelas: a troca de tema anima as
+cores com ela.
 """
 
 from __future__ import annotations
@@ -52,6 +58,69 @@ PALETA = {
 }
 NA_COR = "mu"  # valor sem dado ("– –") sai na cor de rótulo
 MADEIRA = {"tx": "cr", "mu": "dr", "ok": "dr"}  # troca de cor nas caixas de madeira
+PAPEIS = ("texto", "barra", "linha")  # quem pede a cor: o texto, a barra (e trilho) ou o gráfico (e grade)
+MARCAS_DE_LINHA = ("■", "↓", "↑")  # textos que levam a cor da linha do gráfico (legendas e setas)
+
+
+@dataclass(frozen=True)
+class Cores:
+    """As cores de um tema já resolvidas: ``tabelas[(papel, na madeira?)][chave]`` → "#rrggbb". ``quente``
+    (0 a 1): quanto a barra da leitura da unidade (temperatura, RAM) pega a cor do estado quando ele sobe."""
+
+    tabelas: dict[tuple[str, bool], dict[str, str]]
+    quente: float = 0.0
+
+
+_TEMA: Cores | None = None  # None: a paleta de sempre (``PALETA`` e ``MADEIRA`` lidas na hora)
+
+
+def cores_do_tema(paleta: dict[str, str] | None = None, madeira: dict[str, str] | None = None,
+                  papeis: dict[str, dict[str, str]] | None = None, quente: float = 0.0) -> Cores:
+    """A tabela de um tema: ``paleta`` troca as cores de ``PALETA`` que ele quiser; ``madeira`` troca a de
+    ``MADEIRA`` (None = a de sempre; {} = o tema não tem madeira); ``papeis[papel]`` troca uma chave por outra
+    só naquele papel (ex.: o nome da unidade na cor do título, a barra sempre na cor do valor)."""
+    pal = {**PALETA, **(paleta or {})}
+    mad = MADEIRA if madeira is None else madeira
+    tabs = {}
+    for papel in PAPEIS:
+        troca = (papeis or {}).get(papel, {})
+        for na_madeira in (False, True):
+            def resolve(k: str, troca=troca, na_madeira=na_madeira) -> str:
+                k = troca.get(k, k)
+                return pal[mad.get(k, k) if na_madeira else k]
+            tabs[papel, na_madeira] = {k: resolve(k) for k in pal}
+    return Cores(tabs, quente)
+
+
+def definir_cores(c: Cores | None) -> None:
+    """Põe ``c`` em uso (None = a paleta de sempre)."""
+    global _TEMA
+    _TEMA = c
+
+
+def cores_definidas() -> Cores | None:
+    """A tabela em uso (``None`` = a paleta de sempre)."""
+    return _TEMA
+
+
+def cores_agora() -> Cores:
+    return _TEMA if _TEMA is not None else cores_do_tema()
+
+
+def misturar_hex(a: str, b: str, f: float) -> str:
+    ca, cb = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in (a, b))
+    return "#" + "".join(f"{round(x + (y - x) * f):02x}" for x, y in zip(ca, cb, strict=True))
+
+
+def misturar(a: Cores, b: Cores, f: float) -> Cores:
+    """O caminho de ``a`` (f = 0) a ``b`` (f = 1), cor a cor."""
+    f = max(0.0, min(1.0, f))
+    if f <= 0:
+        return a
+    if f >= 1:
+        return b
+    return Cores({k: {n: misturar_hex(ta[n], b.tabelas[k][n], f) for n in ta} for k, ta in a.tabelas.items()},
+                 a.quente + (b.quente - a.quente) * f)
 
 
 @dataclass(frozen=True)
@@ -368,13 +437,25 @@ GRAFICOS: tuple[Grafico, ...] = tuple(_G)
 LINHAS: tuple[Linha, ...] = tuple(_L)
 
 
-def cor(nome: str, caixa: Caixa) -> str:
-    """Hex da cor ``nome`` (chave de ``PALETA`` ou "#rrggbb"), com a troca da madeira."""
+def cor(nome: str, caixa: Caixa | None = None, papel: str = "texto") -> str:
+    """Hex da cor ``nome`` (chave de ``PALETA`` ou "#rrggbb") pedida por ``papel``, com a troca da madeira
+    e a do tema (``definir_cores``)."""
     if nome.startswith("#"):
         return nome
-    if caixa.madeira:
+    madeira = caixa is not None and caixa.madeira
+    if _TEMA is not None:
+        return _TEMA.tabelas[papel, madeira][nome]
+    if madeira:
         nome = MADEIRA.get(nome, nome)
     return PALETA[nome]
+
+
+def cor_quente(base: str, estado: str, caixa: Caixa | None = None) -> str:
+    """A barra da leitura da unidade quando o estado subiu: ``base`` puxada para a cor de ``estado`` no tanto
+    que o tema pede (``Cores.quente``)."""
+    q = _TEMA.quente if _TEMA is not None else 0.0
+    a = cor(base, caixa, "barra")
+    return a if q <= 0 else misturar_hex(a, cor(estado, caixa, "barra"), q)
 
 
 def fator(largura: int) -> float:

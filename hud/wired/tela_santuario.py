@@ -11,8 +11,10 @@ Ordem da pintura (de trás para a frente), sempre só na região pedida:
 2. os elementos do cenário (os do SDD ``santuario-vivo``: por ora as pétalas, ``santuario_particulas``,
    na camada "cima") e os do ator (a gata, o Pikachu), a
    Condessa no meio, tudo recortado a ``QUARTO``;
-3. as molduras (``santuario.paint_molduras``), recortadas à região (escondem quem passa atrás delas);
-4. os textos, barras e gráficos das caixas que tocam a região (``santuario_textos.desenhar``);
+3. as molduras (``santuario.paint_molduras``), recortadas à região (escondem quem passa atrás delas), e, num
+   tema com fita de LED (§12.7), a fita por cima delas com o nível de ``self.fita`` (``santuario_molduras``);
+4. os textos, barras e gráficos das caixas que tocam a região (``santuario_textos.desenhar``), nas cores do
+   tema (§12.8, ``santuario_layout.definir_cores``);
 5. o balão de fala (``santuario_balao``: segue a cabeça dela, no ritmo da voz), em px de tela;
 6. os cartões LAST SESSION / pareamento (os do ``MainScreen``, por cima do UNIT SPEC).
 
@@ -79,6 +81,7 @@ from . import (
     santuario_jogo,
     santuario_letreiro,
     santuario_luz,
+    santuario_molduras,
     santuario_particulas,
     santuario_player,
     santuario_troca,
@@ -184,6 +187,9 @@ def _uniao(*rs: QRectF) -> QRectF:
 
 CAIXAS_RECT = {nome: _caixa_mq(nome) for nome in L.CAIXAS}
 
+
+#: (§12.8) degraus da troca das cores do tema (cada um repinta as caixas de texto)
+CORES_DEGRAUS = 6
 
 #: o valor do STEAM no NETWORK: o que a troca de estado dele repinta
 STEAM_RECT = _caixa_mq("rede")
@@ -298,6 +304,11 @@ class TelaSantuario(MainScreen):
         self._vigia_em = 0.0
         self._caminho_cfg: Path | None = None
         self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
+        self.fita = santuario_molduras.Fita()  # (§12.7) a fita de LED das molduras do tema
+        self._fita_ligar = False  # liga no próximo ``scene_tick`` (abrir o HUD já com o tema)
+        self._fita_quieto = False  # jogo aberto ou ``graficos_animados = false``: sem pulso
+        self._canais_de: tuple[tuple, list[QRect]] | None = None
+        self._cores: tuple | None = None  # (§12.8) na troca: (as de antes, as do tema novo, o último passo)
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -356,6 +367,10 @@ class TelaSantuario(MainScreen):
         santuario.definir_montagem(m)
         self._static = None
         self._por_chamas()
+        L.definir_cores(santuario_molduras.cores(santuario_molduras.tema_das_molduras(m)))
+        self._cores = None
+        self.fita.apagar()
+        self._fita_ligar = m.led is not None  # aparece ligando, com o "tcham" da fita
 
     def _por_chamas(self) -> None:
         cor = santuario.montagem().luz
@@ -472,6 +487,8 @@ class TelaSantuario(MainScreen):
             return [], float("inf")
         if t.aparece and t.passo < 0 and self.luz is not None and self.luz.k > 0 and self.a_vista:
             return [], t.prazo(mono)  # a luz na GPU sai primeiro: a magia é da pintura de sempre
+        if t.aparece and "graficos" in t.camadas and self.fita.acesa:
+            self.fita.desligar(mono)  # a fita apaga piscando antes de as molduras trocarem
         rects = t.avancar(mono)
         if t.passo >= 0 and size != t.tam and not t.fim and t.para is not None:
             # a tela mudou de tamanho no meio: vai para o fim
@@ -479,15 +496,49 @@ class TelaSantuario(MainScreen):
             rects = [QRect(0, 0, size.width(), size.height())]
         if rects:
             self._refazer_static(rects if t.refazer is None or t.fim else t.refazer, size)
+        rects = rects + self._cores_tick(t, size)
         if t.fim:
             self.troca = None
             if t.cfg is None:
                 self._anotar_hora(t, mono)
             self._por_chamas()
+            if "graficos" in t.camadas and not t.erro:
+                if santuario.montagem().led is not None:
+                    self.fita.ligar(mono)  # as molduras novas chegaram: a fita acende e dá o "tcham"
+                else:
+                    self.fita.apagar()
             if self._proxima is not None:
                 cfg, self._proxima = self._proxima, None
                 self.trocar_tema(cfg, size)
         return rects, t.prazo(mono)
+
+    def _cores_tick(self, t: santuario_troca.Troca, size: QSize) -> list[QRect]:
+        """(§12.8) As cores dos textos, das barras e dos gráficos andam com a magia: das de antes às do tema
+        novo em ``CORES_DEGRAUS`` degraus durante a varredura (cada degrau repinta as caixas); o "tcham" da
+        troca já cai sobre as novas. Com erro, voltam as de antes."""
+        if self._cores is None:
+            if t.fim or t.erro or t.passo < 0 or t.para is None or "graficos" not in t.camadas:
+                return []
+            para = santuario_molduras.cores(santuario_molduras.tema_das_molduras(t.para))
+            de = L.cores_definidas()
+            if para == de:
+                return []
+            self._cores = (de, para, -1)
+        de, para, antes = self._cores
+        if t.fim or t.erro:
+            self._cores = None
+            L.definir_cores(de if t.erro else para)
+            degrau = -2
+        else:
+            k = (t.passo - santuario_troca.ABRE) / santuario_troca.VARREDURA
+            degrau = round(max(0.0, min(1.0, k)) * CORES_DEGRAUS)
+            if degrau == antes:
+                return []
+            self._cores = (de, para, degrau)
+            hoje = L.cores_do_tema()
+            L.definir_cores(L.misturar(de or hoje, para or hoje, degrau / CORES_DEGRAUS))
+        s = self.scale(size)
+        return [dev_rect(r, s) for r in CAIXAS_RECT.values()]
 
     def _refazer_static(self, rects: list[QRect], size: QSize) -> None:
         """Repinta só ``rects`` no fundo em cache (o resto dele não mudou)."""
@@ -746,6 +797,8 @@ class TelaSantuario(MainScreen):
         nxt = min(nxt, prazo)
         capa, prazo = self.player.tick(self._snap, mono, size.width())
         tema, nxt = tema + capa, min(nxt, prazo)
+        fita, prazo = self._fita_tick(mono, size)
+        tema, nxt = tema + fita, min(nxt, prazo)
         if self._snap is not None:
             quieto = not self.player.animado or self._snap.gaming
             sujo, prazo = self.steam.tick(self._snap.steam, mono, quieto)
@@ -775,6 +828,48 @@ class TelaSantuario(MainScreen):
             self._balao_deve = False
             rects = rects + self._balao_sujos(s)
         return rects + tema, min(nxt, mono + self.balao.prazo(agora) - agora)
+
+    def _fita_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
+        """(§12.7) A fita de LED: (os retângulos dela, se o nível mudou; o próximo prazo). Sem fita no tema,
+        nada."""
+        led = santuario.led_no_dispositivo(size)
+        if led is None:
+            return [], float("inf")
+        if self._fita_ligar:
+            self._fita_ligar = False
+            self.fita.ligar(mono)
+        snap = self._snap
+        self._fita_quieto = not self.player.animado or (snap is not None and snap.gaming)
+        sujo, prazo = self.fita.tick(mono, self._fita_quieto)
+        if sujo == "tudo":
+            return list(led[1]), prazo
+        return (self._canais(size.width()) if sujo == "canais" else []), prazo
+
+    def _canais(self, largura: int) -> list[QRect]:
+        """Os canais das fitas do tema das molduras de agora, em px desta tela (guardados: o pulso pergunta
+        muito)."""
+        m = santuario.montagem().molduras
+        if self._canais_de is None or self._canais_de[0] != (m, largura):
+            tema = santuario_molduras.tema_das_molduras(santuario.montagem())
+            self._canais_de = ((m, largura), [QRect(*r) for r in santuario_molduras.canais(tema, largura)])
+        return self._canais_de[1]
+
+    def _so_canal(self, dev: QRect, s: float) -> bool:
+        """``dev`` cabe num canal da fita e nada além da moldura e da fita pinta ali: o caminho curto do
+        pulso."""
+        if self.troca is not None or not self.fita.acesa:
+            return False
+        if not any(c.contains(dev) for c in self._canais(self._larg)):
+            return False
+        por_cima = [ms.SUMMARY_RECT]  # os cartões LAST SESSION e de pareamento
+        if self.balao.vivo or self._balao_pintado is not None:
+            por_cima.append(self.balao_area())
+        return not any(dev.intersects(dev_rect(r, s)) for r in por_cima)
+
+    def _pintar_fita(self, p: QPainter, dev: QRect, s: float, mono: float) -> None:
+        f = self.fita
+        santuario.paint_led(p, dev, santuario.tamanho_dispositivo(s), f.nivel_base(mono),
+                            f.nivel(mono, self._fita_quieto), self._canais(self._larg))
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -1034,6 +1129,15 @@ class TelaSantuario(MainScreen):
             self.player.pintar(p, self._larg)
             p.restore()
             return
+        elif region is not None and self._so_canal(dev, s):  # um degrau do pulso da fita: só moldura e fita
+            mold = santuario.no_dispositivo("molduras", santuario.tamanho_dispositivo(s))
+            if mold is not None:
+                p.save()
+                p.setClipRect(dev)
+                p.drawPixmap(dev, mold, dev)
+                self._pintar_fita(p, dev, s, mono)
+                p.restore()
+                return
         fundo = self.static_pixmap(size)
         self.sync(snap)
         self._snap = snap
@@ -1064,6 +1168,7 @@ class TelaSantuario(MainScreen):
             p.save()
             p.resetTransform()
             p.drawPixmap(dev, mold, dev)
+            self._pintar_fita(p, dev, s, mono)
             if self.troca is not None:
                 self.troca.brilho(p, ("graficos",), dev)
                 self.troca.estrelas(p, dev)

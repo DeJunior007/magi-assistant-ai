@@ -27,9 +27,10 @@ liso, e se existir ``papel.png`` + ``papel.json`` (``x, y, w, h`` em ``REF``) em
 
 TEMAS (SDD ``santuario-pecas``, design §12): cada camada pode vir de um tema (``definir_montagem``, uma
 ``santuario_pecas.Montagem``): o ``ceu`` do tema, a pilha de peças no lugar do ``ambiente.webp`` e as molduras
-com o musgo. O que for ``None`` é o ``.webp`` de hoje. Com uma pilha, o recorte da frente de cima
-sai
-dela (``frentes``). A troca com a tela aberta é animada (``santuario_troca``): enquanto ela corre,
+com o musgo. O que for ``None`` é o ``.webp`` de hoje. A fita de LED das molduras do tema (§12.7,
+``molduras-led``) é pintada pela tela por cima delas (``paint_led``), com o nível do pulso. Com uma pilha, o
+recorte da frente de cima sai dela (``frentes``). A troca com a tela aberta é animada (``santuario_troca``):
+enquanto ela corre,
 ``_EM_TROCA`` tem as camadas em obras. Se o tema traz a luz (três céus, peças apagadas), a ``hora`` entra na
 montagem e no cache (``santuario_luz``); no padrão ela não muda um pixel.
 
@@ -47,7 +48,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 
 from . import pre_carga
 from . import santuario_luz as luz
@@ -99,6 +100,7 @@ _hora = luz.Hora()  # só conta quando a montagem traz a luz (``usa_hora``)
 #: durante a troca animada: camada ("ceu", "ambiente" já com a borda, "molduras") → pixmap em obras
 _EM_TROCA: dict[str, QPixmap] = {}
 _FRENTES: dict[tuple, dict[str, tuple[QImage, QRect]]] = {}
+_LED: dict[tuple, tuple[QPixmap, list[QRect]] | None] = {}  # (§12.7) só o atual
 
 
 def limpar_cache() -> None:
@@ -106,6 +108,7 @@ def limpar_cache() -> None:
     _NO_DISP.clear()
     _EM_TROCA.clear()
     _FRENTES.clear()
+    _LED.clear()
 
 
 def montagem() -> pecas.Montagem:
@@ -434,6 +437,77 @@ def paint_fundo(p: QPainter, s: float, fracao_ceu: float = FRACAO_CEU, fallback:
     amb, b = ambiente_estendido(tam)
     if amb is not None:
         _colar(p, amb, dx - b, dy)
+
+
+def led_no_dispositivo(tamanho: QSize, m: pecas.Montagem | None = None) -> tuple[QPixmap, list[QRect]] | None:
+    """(§12.7) A fita de LED das molduras do tema no dispositivo e os retângulos dela (o que repinta a cada
+    degrau do pulso). ``None`` sem fita (a base e os temas sem ``molduras-led``) ou com a arte ilegível."""
+    m = m or _montagem
+    if m.led is None:
+        return None
+    key = (m.led, tamanho.width(), tamanho.height())
+    if key not in _LED:
+        _LED.clear()
+        img = QImage(str(m.led.caminho))
+        if img.isNull() or img.size() != QSize(*REF):
+            log.warning("santuário: a fita de LED %s está ilegível ou com outro tamanho: sem fita",
+                        m.led.caminho)
+            _LED[key] = None
+        else:
+            import numpy as np
+
+            from . import santuario_molduras
+
+            img = _escalar(img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied), tamanho)
+            bits = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4)
+            alfa = bits[:, : img.width(), 3]
+            rects = [QRect(*r) for r in santuario_molduras.faixas(alfa)]
+            _LED[key] = (QPixmap.fromImage(img), rects)
+    return _LED[key]
+
+
+def _luz(p: QPainter, pm: QPixmap, dev: QRect, nivel: float) -> None:
+    if nivel <= 0:
+        return
+    p.setOpacity(min(1.0, nivel))
+    p.drawPixmap(dev, pm, dev)
+    if nivel > 1:  # o clarão do "tcham": a fita somada de novo, com ``nivel − 1``
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+        p.setOpacity(min(1.0, nivel - 1))
+        p.drawPixmap(dev, pm, dev)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+
+
+def paint_led(p: QPainter, dev: QRect, tamanho: QSize, base: float, canal: float | None = None,
+              canais: list[QRect] | tuple = ()) -> None:
+    """A fita por cima das molduras, em px do dispositivo (o painter sem escala): a luz toda com a opacidade
+    ``base`` e, dentro de ``canais`` (o risco aceso da fita do metal), com ``canal`` (o pulso)."""
+    canal = base if canal is None else canal
+    if max(base, canal) <= 0:
+        return
+    led = led_no_dispositivo(tamanho)
+    if led is None:
+        return
+    pm = led[0]
+    p.save()
+    p.setClipRect(dev, Qt.ClipOperation.IntersectClip)
+    if canal == base or not canais:
+        _luz(p, pm, dev, base)
+    else:
+        dentro = QRegion()
+        for r in canais:
+            if r.intersects(dev):
+                dentro = dentro.united(r.intersected(dev))
+        if dentro.isEmpty():
+            _luz(p, pm, dev, base)
+        else:
+            p.save()
+            p.setClipRegion(QRegion(dev).subtracted(dentro), Qt.ClipOperation.IntersectClip)
+            _luz(p, pm, dev, base)
+            p.restore()
+            p.setClipRegion(dentro, Qt.ClipOperation.IntersectClip)
+            _luz(p, pm, dev, canal)
+    p.restore()
 
 
 def paint_molduras(p: QPainter, s: float) -> None:

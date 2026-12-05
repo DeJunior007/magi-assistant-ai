@@ -130,8 +130,7 @@ def cor_bateria(pl: ms.Pilot) -> str | None:
 
 def _meio(a: str, b: str, f: float) -> str:
     """A cor entre ``a`` e ``b`` (nomes da paleta), em "#rrggbb"."""
-    ca, cb = ([int(L.PALETA[c][i:i + 2], 16) for i in (1, 3, 5)] for c in (a, b))
-    return "#" + "".join(f"{round(x + (y - x) * f):02x}" for x, y in zip(ca, cb, strict=True))
+    return L.misturar_hex(L.cor(a), L.cor(b), f)
 
 
 def estado_unidade(u: int, campo: str, snap: ms.Snapshot, dados: dict) -> tuple[str, str, str]:
@@ -279,6 +278,22 @@ def fracao(chave: str, snap: ms.Snapshot) -> float | None:
     return None if pct is None else max(0.0, min(1.0, float(pct) / 100))
 
 
+LEITURA = (1, 1, 0)  # a linha de cada unidade que é a leitura do estado: TEMP, TEMP e RAM
+
+
+def quente_barra(chave: str, snap: ms.Snapshot, dados: dict) -> str | None:
+    """A cor do estado (80°+, 90°+…) para a barra da leitura da unidade quando ele subiu; None no normal. O
+    tema diz quanto ela pesa (``L.cor_quente``): nos de hoje, nada."""
+    nome, _, resto = chave.partition(".")
+    if nome != "unidade":
+        return None
+    u, j = (int(x) for x in resto.split(".")[:2])
+    if j != LEITURA[u]:
+        return None
+    n = dados["estados"][u][1] if dados.get("estados") else SE.nivel(u, SE.leitura(snap, u))
+    return ESTADOS[u][n][2] if n else None
+
+
 def cor_barra(chave: str, snap: ms.Snapshot) -> str | None:
     """A cor que troca a da tabela (a bateria fraca)."""
     nome, _, resto = chave.partition(".")
@@ -361,7 +376,7 @@ class _Tela:
         dot = px / L.PX_PONTO
         base = round(L.tela_y(it.y, self.h) + 9 * dot / 2)
         self.p.setFont(fonts.font("pixel", px))
-        hexa = L.cor(cor or it.cor, cx)
+        hexa = L.cor(cor or it.cor, cx, "linha" if it.fixo in L.MARCAS_DE_LINHA else "texto")
         self.p.setPen(QColor(hexa))
         self.p.drawText(QPoint(xx, base), s)
         tinta = fm.tightBoundingRect(s).translated(xx, base)
@@ -395,33 +410,35 @@ class _Tela:
         cel = max(2, round(self.w / L.GRADE_W))
         bx0, bx1 = L.grade_x(L.qx(x), self.w), L.grade_x(L.qx(direita), self.w)
         r = QRect(bx0, round(L.tela_y(L.qy(c["barra"]), self.h)), bx1 - bx0, 2 * cel)
-        self.p.fillRect(r, QColor(L.PALETA["fundo"]))
+        self.p.fillRect(r, QColor(L.cor("fundo", papel="barra")))
         f = min(1.0, max(0.0, (t.position or 0) / t.length)) if t.length else 0.0
         cheio = min(r.width(), round(r.width() * f / cel) * cel)
         if cheio:
-            self.p.fillRect(QRect(bx0, r.y(), cheio, 2 * cel), QColor(L.PALETA["pk"]))
+            self.p.fillRect(QRect(bx0, r.y(), cheio, 2 * cel), QColor(L.cor("pk", papel="barra")))
         self.regs.append(Registro("player", r, "", "barra"))
         self.texto(L._t("player", x, c["tempos"], 2, cor="mu"), ms.mmss(t.position), None)
         self.texto(L._t("player", direita, c["tempos"], 2, cor="mu", alinha="r"), ms.mmss(t.length), None)
 
-    def barra(self, b: L.Barra, v: float | None, cor: str | None = None) -> None:
+    def barra(self, b: L.Barra, v: float | None, cor: str | None = None, quente: str | None = None) -> None:
         cx = L.CAIXAS[b.caixa]
         x0, x1 = L.grade_x(b.x, self.w), L.grade_x(b.x + b.w, self.w)
         hh = max(2, round(b.celulas * self.w / L.GRADE_W))
         y0 = round(L.tela_y(b.y, self.h) - hh / 2)
         trilho = QRect(x0, y0, x1 - x0, hh)
-        self.p.fillRect(trilho, QColor(L.cor("fundo", cx)))
+        self.p.fillRect(trilho, QColor(L.cor("fundo", cx, "barra")))
         if v is not None:
             cel = round(b.w * L.GRADE_W / L.MOCK_W)  # largura em células da arte
             n = max(round(max(v, b.minimo) * cel), 1 if v > 0 or b.minimo else 0)
             if n:
                 fim = x0 + round(min(n, cel) * self.w / L.GRADE_W)
-                self.p.fillRect(QRect(x0, y0, min(fim, x1) - x0, hh), QColor(L.cor(cor or b.cor, cx)))
+                hexa = L.cor(cor, cx, "barra") if cor else L.cor_quente(b.cor, quente, cx) if quente else \
+                    L.cor(b.cor, cx, "barra")
+                self.p.fillRect(QRect(x0, y0, min(fim, x1) - x0, hh), QColor(hexa))
         self.regs.append(Registro(b.caixa, trilho, "", "barra"))
 
     def _tracar(self, r: QRect, cheia: bool, cx: L.Caixa) -> None:
         """Um traço da grade: cheio ou pontilhado na célula da arte."""
-        cor = QColor(L.cor("grade", cx))
+        cor = QColor(L.cor("grade", cx, "linha"))
         if cheia:
             self.p.fillRect(r, cor)
             return
@@ -462,7 +479,7 @@ class _Tela:
                 continue
             dx = (r.width() - 1 - folga) / (n - 1)
             xs = r.right() - folga - dx * (len(vals) - 1)
-            cor = QColor(L.cor(c, cx))
+            cor = QColor(L.cor(c, cx, "linha"))
             pen = QPen(cor, max(2, round(3 * L.fator(self.w))))
             pen.setCapStyle(Qt.PenCapStyle.SquareCap)
             pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
@@ -535,7 +552,7 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
         tela.texto(it, s_, c, x, cheio)
     for b in L.BARRAS:
         if so is None or b.caixa in so:
-            tela.barra(b, fracao(b.chave, snap), cor_barra(b.chave, snap))
+            tela.barra(b, fracao(b.chave, snap), cor_barra(b.chave, snap), quente_barra(b.chave, snap, dados))
     for g in L.GRAFICOS:
         if so is None or g.caixa in so:
             tela.grafico(g, [(serie(k, snap, dados), c) for k, c in g.series])
