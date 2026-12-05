@@ -105,7 +105,7 @@ M1, M2, M3, L2 e B1 mexem em módulos diferentes. A M1 e a M4 tocam o `diretor.p
   - **Escreve:** `hud/wired/assento.py`, o passo `("assento", bool)` no `diretor.py` e no ator,
     `tests/hud/test_rotinas_assento.py`.
   - **Depende:** F0 (D2). A ligação no diretor e no ator é da M4.
-  - **Pronto:** assento sintético, com encosto na camada `frente`, surge em 2–3 s e some com "tcham"; troca de jogo com ela sentada espera; sem arte, a visita
+  - **Pronto:** assento sintético, com encosto na camada `frente`, surge em 2–3 s e some com "tcham"; troca de jogo com ela sentada é embaixo dela (R9, 2026-12-03); sem arte, a visita
     sai do sorteio e vale o PC de hoje.
 - [ ] **B2 — Arte dos assentos (D1).**
   - **Lê:** `V/02-assentos-dela.jpg`, `V/03-assentos-por-jogo.jpg`.

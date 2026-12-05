@@ -134,8 +134,9 @@ quiosque, e depois lê, joga, cuida do santuário e brinca com os pets. Nada dis
 - **R8 — Assento.** O assento DEVE ser desenhado separado do corpo, sem passar pelo recolor, e aparecer e sumir
   com animação de 2–3 s (D2). SE o do jogo faltar, ENTÃO vale o padrão; SE o padrão faltar, ENTÃO
   a visita sai do sorteio e vale o PC de hoje (R14).
-- **R9 — Troca de jogo sentada.** QUANDO o jogo mudar com ela sentada, o assento SÓ DEVE trocar depois que ela
-  levantar.
+- **R9 — Troca embaixo dela.** QUANDO o assento mudar com ela sentada (troca de jogo e, no futuro, de tema), ela
+  NÃO DEVE levantar: o velho DEVE sair e o novo entrar no mesmo lugar, ao mesmo tempo, animados e com o "tcham",
+  em 2–3 s, sem nenhum quadro vazio embaixo dela (o Pedro, 2026-12-03; antes a troca esperava ela levantar).
 - **R10 — Acessórios e visuais.** Todo quadro novo DEVE ter âncora (ou `null` justificado) e máscara de braços
   onde eles cruzam o peito. O recolor DEVE sair sem mancha. QUANDO um acessório não tiver peça na vista, ele
   DEVE sumir e voltar com transição (pontilhado de 160 ms), nunca seco.

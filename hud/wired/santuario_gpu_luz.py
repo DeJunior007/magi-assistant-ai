@@ -581,12 +581,13 @@ class LuzGpu:
             if not solto or fora:
                 por(a, a.rect_dispositivo(s, o), solto)
         cadeira = getattr(a, "assento", None)
-        if cadeira is not None and cadeira.visivel and cadeira.arte is not None and cadeira.piso == "baixo":
-            chave = ("assento", id(cadeira.arte))
+        arte = getattr(cadeira, "arte_sombra", None)   # na troca embaixo dela, o velho até a metade
+        if cadeira is not None and cadeira.visivel and arte is not None and cadeira.piso == "baixo":
+            chave = ("assento", id(arte))
             if chave not in self._solas:
-                self._solas[chave] = solas(_alfa(cadeira.arte.inteira))
+                self._solas[chave] = solas(_alfa(arte.inteira))
             if self._solas[chave] is not None:
-                x, y, k = cadeira._canto(s, o)
+                x, y, k = cadeira._canto(s, o, arte)
                 out.append(_uniformes(self._solas[chave], (x, y), k, chao, incl))
         for e in pc.elementos:
             if len(out) >= gpu.N_ATORES:

@@ -182,6 +182,13 @@ servem a todos. O assento não pode estar no quadro do corpo: o recolor trocaria
 pele e da bota. A magia é a `acessorio_magia`, com a
 entrada de 2 a 3 s e o "tcham" (D2); o encosto surge junto, antes de ela sentar, e some depois de ela levantar.
 
+**Troca embaixo dela (R9, 2026-12-03).** Com o assento inteiro e pedido (ela sentada ou de pé ao lado), a troca
+não passa pelo vazio: em 1,9 s o velho pisca branco (0,4 s) e, de 0,3 a 1,7 s, cada pixel dele que sai dá lugar ao
+do novo, no mesmo pontilhado Bayer alinhado no pivo (que cai no mesmo ponto da tela em todo assento); o contorno
+do novo, a estrela no tampo e as faíscas acompanham, e no fim vem o "tcham" (0,7 s). Total 2,6 s. Ela pode sentar
+no meio da troca. Uma troca nova no meio espera esta acabar e vem logo depois. A sombra (luz em GPU) passa do velho
+para o novo na metade. Com o assento ainda surgindo ou sumindo, vale o de antes: volta a zero e o novo surge.
+
 ### 3.6 Tela do quiosque (L2 do `santuario-vivo`)
 
 O design de lá lê `ator.rotina == "pc"`, mas `rotina` só existe no `diretor` (`diretor.py:305`), e "estar na
@@ -313,5 +320,6 @@ Medido hoje: 1635 quadros montados, **814 distintos**, 9,9 MB comprimidos na mem
 - **Interrupção:** em cada quadro de cada ação, um pedido de fala leva ao idle em ≤ 3,0 s (R6).
 - **Geometria:** `SANTUARIO.validar() == []`; um ator simulado nunca para com um pet dentro da faixa dele.
 - **Mão no teclado:** o pixel de pele mais à direita dos quadros de teclar cai na caixa da R4.
-- **Assento:** nenhum pixel dele muda com o visual ligado; a troca de jogo com ela sentada espera (R9).
+- **Assento:** nenhum pixel dele muda com o visual ligado; a troca de jogo com ela sentada é embaixo dela, sem
+  buraco no tampo em nenhum quadro, e ela não levanta (R9).
 - **Folhas:** toda cor está na paleta da oficial ou na lista de objetos; todo quadro tem âncora ou motivo.

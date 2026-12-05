@@ -84,3 +84,10 @@ Os sete assentos na cena estão aprovados. Entram junto com a sentada, depois qu
 - **Comer novo (V/47): aprovado e instalado** junto. As luvas do Pokémon ficaram para uma pergunta à parte.
 - **Lobo (P/37, 38, 40, 42) e gata (P/35, 39, 41): aprovados como estão.**
 - **Corvo (P/43, 44): quer o planar antes** de aprovar o conjunto.
+
+## Troca embaixo dela (2026-12-03, noite)
+
+- **Assento que muda com ela sentada** (troca de jogo, de tema ou uma cadeira por tema): ela **não levanta**. A
+  cadeira velha sai e a nova entra embaixo dela, animada e com o "tcham". Muda a R9, que fazia a troca esperar ela
+  levantar. Ele dispensou prévia.
+- Os pés dela seguirem o apoio de cada cadeira é tarefa de arte à parte.

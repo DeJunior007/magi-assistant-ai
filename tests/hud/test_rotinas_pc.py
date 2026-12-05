@@ -279,20 +279,19 @@ def test_cochilo_na_visita_acaba_no_repouso(folhas, fora):
 # ------------------------------------------------------------------ o assento do jogo (R8, R9)
 
 
-def test_troca_de_jogo_com_ela_sentada_espera(folhas, fora):
-    gravar_assento(fora / "fora" / "lego" / "assento", "#d01010")
+def test_troca_de_jogo_com_ela_sentada_troca_embaixo_dela(folhas, fora):
+    """R9 (o Pedro, 2026-12-03): ela não levanta; a cadeira troca embaixo dela e a visita segue."""
+    gravar_assento(fora / "fora" / "jogo-a" / "assento", "#d01010")
     c = Cena(folhas)
     c.d.iniciar_rotina("pc")
     assert c.rodar(60, lambda c: c.a.player.tag == "pcsentada:teclar")
-    c.a.trocar_acessorio("lego", None, c.t)
-    c.rodar(5)
-    assert c.a.assento.jogo == "lego" and c.a.assento.arte.id is None and c.a.assento.fase == "pronto"
-    c.a.assento.levantar()
-    c.a.player.tocar(rv.EM_PE, c.t * 1000)
-    c.d._cancelar_rotina(c.t)
-    c.a.assento.pedir(True)
-    c.rodar(8)
-    assert c.a.assento.arte.id == "lego"
+    c.quadros.clear()
+    c.a.trocar_acessorio("jogo-a", None, c.t)
+    assert c.rodar(0.1, lambda c: c.a.assento.fase == "trocando")
+    assert c.rodar(3.0, lambda c: c.a.assento.pronto)
+    assert c.a.assento.arte.id == "jogo-a" and c.a.assento.sentada
+    assert all(t in ca.NO_ASSENTO for t in c.tags), c.tags     # sentada o tempo todo
+    assert c.d.rotina == "pc"
 
 
 def test_nao_senta_sem_o_assento_pronto(folhas, fora):

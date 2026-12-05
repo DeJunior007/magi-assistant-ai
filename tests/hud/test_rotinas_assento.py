@@ -178,26 +178,139 @@ def test_pausa_longa_do_hud_nao_pula_a_magia(ator, padrao):
     assert c.a.nivel() == 64 and c.a.fase == "sumindo"
 
 
-def test_troca_de_jogo_sentada_espera_levantar(ator, padrao):
-    gravar(padrao / "fora" / "lego" / "assento", cor="#ff0000", frente=False)
+def _opacos(img):
+    return 0 if img is None else sum(img.pixelColor(x, y).alpha() > 0
+                                     for x in range(img.width()) for y in range(img.height()))
+
+
+def _cobertos(img, caixa):
+    """Os pixels pintados (não pretos) dentro de ``caixa`` (x0, y0, x1, y1), na tela."""
+    return {(x, y) for x in range(caixa[0], caixa[2]) for y in range(caixa[1], caixa[3])
+            if img.pixelColor(x, y) != QColor("#000000")}
+
+
+TAMPO = (1596 - 29, sp.PISO_BAIXO - 65 - 2, 1596 + 29, sp.PISO_BAIXO - 65 + 6)   # o tampo nos dois assentos
+
+
+def test_troca_de_jogo_sentada_troca_embaixo_dela(ator, padrao):
+    """R9 (o Pedro, 2026-12-03): ela não levanta; o velho sai e o novo entra embaixo dela, sem buraco, com
+    o "tcham", em 2 a 3 s."""
+    gravar(padrao / "fora" / "jogo-a" / "assento", cor="#ff0000", frente=False)
     c = Cena(ator)
     assert not c.a.sentar()    # nada pronto: não senta
     c.a.pedir(True)
     c.andar(4)
-    antes = c.inteira()
+    cheio = _cobertos(c.inteira(), TAMPO)
     assert c.a.sentar()
-    c.a.definir_jogo("lego")
-    c.a.pedir(False)
-    c.andar(10)
-    assert c.a.pronto and c.inteira() == antes
-    c.a.pedir(True)
-    c.a.levantar()             # ainda pedido: o velho some, o novo surge
+    c.a.definir_jogo("jogo-a")
     c.andar(DT)
-    assert c.a.fase == "sumindo" and not c.a.pronto and c.a.arte.id is None
+    assert c.a.fase == "trocando" and c.a.sentada and c.a.velha.id is None and c.a.arte.id == "jogo-a"
+    t0, fases, niveis, vermelhos = c.t, [], [], []
+    while c.a.fase != "pronto":
+        img = c.inteira()
+        assert _cobertos(img, TAMPO) >= cheio, c.a.fase   # nunca fica vazio embaixo dela
+        fases.append(c.a.fase)
+        niveis.append((c.a.nivel(), c.a.nivel_velha()))
+        vermelhos.append((_opacos(c.a.imagem("atras")), _opacos(c.a.imagem_velha("atras"))))
+        c.andar(DT)
+        assert c.t - t0 < 4
+    assert 2.0 <= c.t - t0 + DT <= 3.0
+    assert [f for i, f in enumerate(fases) if i == 0 or f != fases[i - 1]] == ["trocando", "tcham"]
+    novos = [n for n, _ in niveis]
+    assert novos == sorted(novos) and novos[-1] == 64
+    assert max(b - a for a, b in zip(novos, novos[1:], strict=False)) <= 3   # nada seco
+    na_troca = [i for i, f in enumerate(fases) if f == "trocando"]
+    assert all(sum(niveis[i]) == 64 for i in na_troca)            # cada pixel que sai dá lugar a um do novo
+    novo, velho = zip(*(vermelhos[i] for i in na_troca), strict=True)   # o novo toma o lugar aos poucos
+    assert list(novo) == sorted(novo) and list(velho) == sorted(velho, reverse=True)
+    assert novo[0] == 0 and velho[-1] == 0 and novo[-1] == _opacos(c.a.arte.atras) > 0
+    assert c.a.sentada
+    assert c.inteira().pixelColor(1596, sp.PISO_BAIXO - 65) == QColor("#ff0000")
+    c.andar(1)
+    assert c.a.velha is None and not c.a._vivo
+
+
+def test_troca_de_pe_ao_lado_tambem_e_embaixo(ator, padrao):
+    """De pé, com o assento inteiro e pedido (antes de sentar ou logo depois de levantar), é a mesma troca."""
+    gravar(padrao / "fora" / "jogo-a" / "assento", cor="#ff0000")
+    c = Cena(ator)
+    c.a.pedir(True)
+    c.andar(4)
+    c.a.definir_jogo("jogo-a")
+    c.andar(DT)
+    assert c.a.fase == "trocando" and c.a.sentar()   # no meio da troca ela pode sentar: nunca está vazio
+    c.ate("pronto")
+    assert c.a.arte.id == "jogo-a" and c.a.sentada
+
+
+def test_troca_no_meio_espera_a_outra_acabar(ator, padrao):
+    """Uma troca nova no meio da troca: esta termina (com o "tcham") e a próxima vem logo depois."""
+    gravar(padrao / "fora" / "jogo-a" / "assento", cor="#ff0000")
+    gravar(padrao / "fora" / "jogo-b" / "assento", cor="#00ff00")
+    c = Cena(ator)
+    c.a.pedir(True)
+    c.andar(4)
+    c.a.sentar()
+    c.a.definir_jogo("jogo-a")
+    c.andar(0.8)
+    c.a.definir_jogo("jogo-b")
+    c.andar(DT)
+    assert c.a.fase == "trocando" and c.a.arte.id == "jogo-a"
+    c.ate("tcham")
+    c.ate("trocando")
+    assert c.a.velha.id == "jogo-a" and c.a.arte.id == "jogo-b"
+    c.a.definir_jogo(None)          # e volta: a de agora termina e o padrão vem depois
+    c.ate("tcham")
+    assert c.a.arte.id == "jogo-b"
+    assert c.ate("trocando", limite=1.0) > 0.6
+    assert c.a.arte.id is None
+    c.ate("pronto")
+    assert c.a.sentada
+
+
+def test_levantar_no_meio_da_troca_termina_e_some(ator, padrao):
+    gravar(padrao / "fora" / "jogo-a" / "assento", cor="#ff0000")
+    c = Cena(ator)
+    c.a.pedir(True)
+    c.andar(4)
+    c.a.sentar()
+    c.a.pedir(False)              # o fim da visita: guardado enquanto ela está sentada
+    c.a.definir_jogo("jogo-a")
+    c.andar(0.5)
+    c.a.levantar()
+    c.andar(DT)
+    assert c.a.fase == "trocando"
+    c.ate("sumindo")
+    assert c.a.arte.id == "jogo-a"
+    c.ate("fora")
+
+
+def test_troca_surgindo_ainda_volta_a_zero(ator, padrao):
+    """Com o assento ainda surgindo (ela nunca está em cima), vale o de antes: some e o novo surge."""
+    gravar(padrao / "fora" / "jogo-a" / "assento", cor="#ff0000")
+    c = Cena(ator)
+    c.a.pedir(True)
+    c.andar(1.0)
+    c.a.definir_jogo("jogo-a")
+    c.andar(DT)
+    assert c.a.fase == "sumindo"
     c.ate("fora")
     c.ate("pronto")
-    assert c.a.arte.id == "lego"
-    assert c.inteira().pixelColor(1596, sp.PISO_BAIXO - 65) == QColor("#ff0000")
+    assert c.a.arte.id == "jogo-a"
+
+
+def test_sombra_troca_na_metade(ator, padrao):
+    gravar(padrao / "fora" / "jogo-a" / "assento", cor="#ff0000")
+    c = Cena(ator)
+    c.a.pedir(True)
+    c.andar(4)
+    velho = c.a.arte
+    c.a.sentar()
+    c.a.definir_jogo("jogo-a")
+    c.andar(0.5)
+    assert c.a.arte_sombra is velho
+    c.andar(1.0)
+    assert c.a.arte_sombra is c.a.arte and c.a.arte.id == "jogo-a"
 
 
 def test_levantar_com_sumir_pedido_some(ator, padrao):
@@ -289,6 +402,8 @@ def test_repintura_parcial_nao_deixa_rastro(ator, padrao):
     c = Cena(ator)
     for pedido, s in ((lambda: c.a.pedir(True), 1.3), (lambda: c.a.pedir(False), 0.4),
                       (lambda: c.a.pedir(True), 1.4), (lambda: c.a.definir_jogo("lego"), 6.0),
+                      (lambda: c.a.sentar(), 0.2), (lambda: c.a.definir_jogo(None), 1.0),
+                      (lambda: c.a.definir_jogo("lego"), 4.0), (c.a.levantar, 0.1),
                       (lambda: c.a.pedir(False), 3.5)):
         pedido()
         for _ in range(round(s / 0.1)):

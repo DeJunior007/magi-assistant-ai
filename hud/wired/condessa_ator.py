@@ -737,7 +737,7 @@ class CondessaAtor:
         self._encadear(tag, bool(pressa))
 
     def _assento_tick(self) -> None:
-        """Ela já está de pé (ou o sentar nem começou e foi esquecido): o assento fica livre (R9)."""
+        """Ela já está de pé (ou o sentar nem começou e foi esquecido): o assento fica livre."""
         a, p = self.assento, self.player
         if a is not None and a.sentada and p.tag not in NO_ASSENTO and "pcsentada:sentar" not in p.fila:
             a.levantar()
@@ -1248,7 +1248,7 @@ class CondessaAtor:
             self._assento_jogo(self._acessorio)
 
     def _assento_jogo(self, id_: str | None) -> None:
-        if self.assento is not None:  # com ela sentada, só troca depois que ela levantar (R9)
+        if self.assento is not None:  # com ela sentada, troca embaixo dela, sem ela levantar (R9)
             self.assento.definir_jogo(id_)
 
     def definir_visual(self, fn=None) -> None:
