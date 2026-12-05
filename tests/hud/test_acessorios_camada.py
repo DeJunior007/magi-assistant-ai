@@ -170,6 +170,62 @@ def test_peca_gira_com_a_cabeca(tmp_path, monkeypatch):
     assert im.pixelColor(4, 6).name() == QColor(*COR["frente"]).name()
 
 
+def test_cabeca_torta_gira_so_a_peca_da_cabeca(tmp_path, monkeypatch):
+    """A cabeça torta sobre o corpo reto (``inclina_cabeca``, a do PC): o chapéu gira com ela, o lenço não."""
+    peca(tmp_path)
+    pasta = tmp_path / "teste"
+    im = QImage(4, 2, QImage.Format.Format_ARGB32)
+    im.fill(QColor(1, 2, 3))
+    im.save(str(pasta / "pescoco-frente.png"))
+    j = json.loads((pasta / "acessorio.json").read_text())
+    j["pescoco"] = {"frente": {"pivo": [2, 0]}}
+    (pasta / "acessorio.json").write_text(json.dumps(j))
+    a = ator(tmp_path)
+    a.definir_acessorio("teste")
+    tocar(a, "idle", 3)
+    an = _ancora_fixa(monkeypatch, a, inclina_cabeca=90)
+    cab, pes = a.pecas_visiveis()
+    assert (cab[0].width(), cab[0].height()) == (8, 12)          # o chapéu deitado de lado, como a ``inclina``
+    assert (cab[1], cab[2]) == (an.cabeca[0], an.cabeca[1] - 6)
+    assert (pes[0].width(), pes[0].height()) == (4, 2)            # o lenço segue reto
+    assert (pes[1] + 2, pes[2]) == an.pescoco
+
+
+def test_ancora_do_pc_traz_a_cabeca_torta():
+    """Sentada no PC a cabeça é desenhada −6° (``CABECA_TORTA``): a âncora do ator traz o giro só da cabeça."""
+    a = ator()
+    an = a.camada_acessorio.ancoras
+    t = a.folha.tags["pcsentada:teclar"]
+    for i in range(t.de, t.ate + 1):
+        x = an.do_indice(i)
+        assert (x.inclina, x.inclina_cabeca) == (0, -6), i
+    t = a.folha.tags["pcsentada:em-pe"]
+    assert all(an.do_indice(i).inclina_cabeca == 0 for i in range(t.de, t.ate + 1))
+
+
+def test_giro_pixel_sem_cor_nova_e_no_lugar_do_qt():
+    """O RotSprite (``girar_pixel``): o tamanho do ``QImage.transformed``, nenhuma cor nova, e no ângulo reto é
+    o mesmo giro do vizinho mais próximo."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QTransform
+    im = QImage(13, 9, QImage.Format.Format_ARGB32_Premultiplied)
+    im.fill(0)
+    p = QPainter(im)
+    p.fillRect(0, 0, 13, 5, QColor(200, 30, 40))
+    p.fillRect(0, 5, 13, 4, QColor(240, 240, 240))
+    p.fillRect(6, 0, 1, 9, QColor(20, 10, 10))
+    p.end()
+    cores = {im.pixel(x, y) for x in range(13) for y in range(9)} | {0}
+    for g in (-6, 7, -45, 90):
+        t = QTransform().rotate(g)
+        r = ac.girar_pixel(im, t)
+        q = im.transformed(t, Qt.TransformationMode.FastTransformation)
+        assert r.size() == q.size(), g
+        assert {r.pixel(x, y) for x in range(r.width()) for y in range(r.height())} <= cores, g
+        if g == 90:
+            assert all(r.pixel(x, y) == q.pixel(x, y) for x in range(q.width()) for y in range(q.height()))
+
+
 def test_deitada_sem_arte_usa_a_de_perfil_girada(tmp_path, monkeypatch):
     """A arte ``deitada`` já é desenhada a −45° (INCLINA_ARTE): com ela, a cabeça a −45° não gira a peça.
     Sem ela, a peça é a ``virada`` (RESERVA, desenhada em pé), girada os −45° inteiros."""

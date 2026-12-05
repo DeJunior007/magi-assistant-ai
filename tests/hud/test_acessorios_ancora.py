@@ -232,3 +232,27 @@ def test_quadros_chave_estao_no_json(ancora):
         n = gerador.quadros_chave(nome, [a["tag"] for a in novo], novo)
         assert novo == t["quadros"], nome
         assert n == sum(a["fonte"] == "chave" for a in t["quadros"]), nome
+
+
+def test_cabeca_torta_so_no_pc_e_medida(ancora):
+    """``inclina_cabeca`` (a cabeça torta sobre o corpo reto): só na Condessa sentada no PC, −6°, e é o que
+    se mede girando o molde de costas; a cabeça em pé do PC e as de outras folhas medem reta."""
+    import sys
+    sys.path.insert(0, str(PASTA.parents[1] / "tools"))
+    import condessa_ancora as gerador
+    tortas = {(nome, i): a["inclina_cabeca"] for nome, _rel, qs in _todas(ancora)
+              for i, a in enumerate(qs) if a.get("inclina_cabeca")}
+    assert {n for n, _i in tortas} == {"pcsentada"} and set(tortas.values()) == {-6}
+    assert len(tortas) == 86
+    folhas = {n: gerador.ler_folha(r) for n, r in (("main", "condessa-sheet.json"), *gerador.TEMAS.items(),
+                                                     ("pcsentada", ancora["temas"]["pcsentada"]["folha"]))}
+    moldes = gerador.preparar_moldes(folhas)
+
+    def mede(nome, i):
+        qs = ancora["quadros"] if nome == "main" else ancora["temas"][nome]["quadros"]
+        return gerador.medir_inclinacao(folhas[nome][0][i], qs[i], moldes, graus=range(-9, 4, 1))[0]
+
+    for i in (35, 70, 130):                       # sentada, teclar, espreguiçar
+        assert abs(mede("pcsentada", i) - tortas["pcsentada", i]) <= 2, i
+    for nome, i in (("pcsentada", 12), ("pcsentada", 26), ("costas2", 20)):   # em pé, sentando, costas2
+        assert abs(mede(nome, i)) < 4, (nome, i)       # reta: até 3° é o ruído do giro sem filtro

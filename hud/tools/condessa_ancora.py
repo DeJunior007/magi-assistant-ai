@@ -43,6 +43,10 @@ Como mede (plano B do design §4.1, os scripts de composição ficam fora do rep
   reta de um lado ao outro (``fonte: "interpolada"``).
   (5) **Quadros-chave:** as transições em que o resto erra vão medidas à mão em ``QUADROS_CHAVE`` e
   gravam por cima (``fonte: "chave"``); o teste confere todas pelas presilhas pretas do cabelo.
+- **Cabeça torta sobre o corpo reto (2026-12-04):** ``inclina_cabeca`` (graus, + = horário) gira só a peça da
+  cabeça (o boné); o lenço e o medalhão seguem a ``inclina`` do corpo. Vem de ``CABECA_TORTA``, medida com
+  ``medir_inclinacao`` (o molde da vista girado de 1 em 1° casado no quadro; ``--inclinacoes`` lista todas):
+  na folha toda, só a cabeça da Condessa sentada no PC é torta (−6°, a coroa 3 px à esquerda e 1 abaixo).
 
 Não mexe nas folhas nem nos json existentes (só leitura). Precisa de numpy, scipy e Pillow.
 """
@@ -531,6 +535,87 @@ QUADROS_CHAVE = {
 VISTA_CHAVE = {"fogueira": {"sentada": (8, 9, 10, 11, 12, 13, 166, 167)}}
 
 
+# folha → [(quadros, inclina_cabeca, (dx, dy) da coroa)]: a cabeça desenhada torta, medida por
+# ``medir_inclinacao`` (o molde ``costas`` girado −6° e a 0,90–0,95 casa melhor que reto em todos esses
+# quadros; os outros quadros de todas as folhas medem 0 ± 2°). Só nos quadros ainda com a âncora da coroa
+# (``fonte``): reaplicar não desloca de novo.
+CABECA_TORTA = {
+    # sentar 10–16, sentada, levantar 0–2, teclar e espreguiçar
+    "pcsentada": [(tuple(range(28, 45)) + tuple(range(67, 136)), -6, (-3, 1))],
+}
+FONTE_TORTA = "molde da coroa"
+
+
+def cabeca_torta(tema: str, out: list) -> int:
+    """Grava ``CABECA_TORTA[tema]``: ``inclina_cabeca`` e a coroa deslocada (``fonte`` ganha ", torta")."""
+    n = 0
+    for quadros, graus, (dx, dy) in CABECA_TORTA.get(tema, ()):
+        for i in quadros:
+            a = out[i]
+            if a.get("fonte") != FONTE_TORTA:
+                continue
+            a["cabeca"] = [a["cabeca"][0] + dx, a["cabeca"][1] + dy]
+            a["inclina_cabeca"] = graus
+            a["fonte"] = FONTE_TORTA + ", torta"
+            n += 1
+    return n
+
+
+REF_INCLINA = {"frente": "frente", "virada": "virada", "costas": "costas", "sentada": "sentada-dormindo"}
+
+
+def medir_inclinacao(quadro: np.ndarray, a: dict, moldes, graus=range(-12, 13), escalas=(0.9, 0.95, 1.0),
+                     margem: int = 26) -> tuple[int, float, float]:
+    """(graus, resíduo, resíduo a 0°) do molde da vista do quadro ``a`` girado (vizinho mais próximo, em
+    volta do alto da cabeça) e escalado, casado num recorte em volta da âncora: quanto a cabeça está torta."""
+    nome = (a.get("molde") or "").rstrip("~")
+    esp = (a.get("molde") or "").endswith("~")
+    if nome not in {m.nome for m in MOLDES if not m.de}:
+        nome, esp = REF_INCLINA[a["vista"]], False
+    mo, _e, t, m = next(o for o in moldes if o[0].nome == nome and o[1] == esp)
+    c = (mo.cabeca[0] - mo.caixa[0], mo.cabeca[1] - mo.caixa[1])
+    if esp:
+        c = (m.shape[1] - 1 - c[0], c[1])
+    (hx, hy), (px, py) = a["cabeca"], a["pescoco"]
+    L = float(np.hypot(px - hx, py - hy))
+    H, W = quadro.shape[:2]
+    x0, y0 = max(0, int(hx - 0.8 * L - margem)), max(0, int(hy - margem))
+    cas = Casador(quadro[y0:int(hy + 1.05 * L + margem), x0:int(hx + 0.8 * L + margem)], pad=40)
+    melhor, zero = None, None
+    for s in escalas:
+        ts, ms = _escalar(t, m, s)
+        for g in graus:
+            t2, m2, _o = _rodar_recorte(ts, ms, (c[0] * s, c[1] * s), g)
+            r, _dx, _dy = cas.ssd(t2, m2)
+            _NUCLEOS.clear()
+            if melhor is None or r < melhor[1]:
+                melhor = (int(g), r)
+            if g == 0 and (zero is None or r < zero):
+                zero = r
+    return melhor[0], melhor[1], zero
+
+
+def inclinacoes(dados: dict, minimo: int = 3) -> list[tuple[str, int, str, int, int, float, float]]:
+    """[(folha, quadro, tag, graus medidos, ``inclina_cabeca`` gravada, resíduo, resíduo reto)] dos quadros em
+    que a cabeça mede torta (``minimo``° ou mais, casando 5 % melhor que reta), fora os de molde colado
+    (resíduo ~0) e os deitados. Medida e gravada a ``minimo``° ou mais uma da outra = o boné não acompanha."""
+    folhas = {"main": ler_folha("condessa-sheet.json"),
+              **{n: ler_folha(t["folha"]) for n, t in dados["temas"].items()}}
+    moldes = preparar_moldes(folhas)
+    out = []
+    for nome, qs in [("main", dados["quadros"])] + [(n, t["quadros"]) for n, t in dados["temas"].items()]:
+        for i, a in enumerate(qs):
+            if a.get("vista") not in REF_INCLINA or a.get("inclina") or a.get("fonte") == "roteiro":
+                continue
+            colado = a.get("residuo") is not None and a["residuo"] < 0.004
+            if colado and "coroa" not in (a.get("fonte") or ""):
+                continue
+            g, r, r0 = medir_inclinacao(folhas[nome][0][i], a, moldes)
+            if abs(g) >= minimo and r <= LIMITE and r < 0.95 * r0:
+                out.append((nome, i, a["tag"], g, a.get("inclina_cabeca", 0), round(r, 4), round(r0, 4)))
+    return out
+
+
 def quadros_chave(tema: str, tags: list, out: list) -> int:
     """Grava ``QUADROS_CHAVE[tema]`` por cima da medida; sem o pescoço medido, é o do molde, escalado
     e girado."""
@@ -632,6 +717,16 @@ def _estimar_costas(q: np.ndarray, tag: str, residuo: float) -> dict:
             "inclina": 0, "frente_da_cabeca": False, "molde": "cabelo", "residuo": residuo, "fonte": "estimada"}
 
 
+EXPLICACAO = ("quadros[i] = âncora do quadro i (px do quadro): cabeca = alto da cabeça (de onde a "
+              "franja nasce), pescoco = meio da base do pescoço, inclina em graus (passos de 15°, "
+              "+ = horário); vista null = sem acessório neste quadro (motivo). fonte 'roteiro' = "
+              "molde + dy da condessa-cabeca.json; 'medida' = casamento do molde nos pixels; "
+              "'estimada' = topo do cabelo (escada de costas); 'escala' = molde reescalado; "
+              "'rastreada' = cabeça do quadro vizinho, girada (inclina acumula); 'chave' = medida à mão. "
+              "inclina_cabeca (opcional) = graus a mais só na peça da cabeça (a cabeça torta). "
+              "Gerado por hud/tools/condessa_ancora.py.")
+
+
 def gerar() -> dict:
     folhas = {"main": ler_folha("condessa-sheet.json")}
     for nome, rel in TEMAS.items():
@@ -644,6 +739,8 @@ def gerar() -> dict:
     temas = {nome: _tema(nome, folhas, moldes, escalados) for nome in TEMAS}
     if SAIDA.exists():   # as folhas que trazem a própria âncora (``pcsentada``, medida com a arte dela) ficam como estão
         temas |= {n: v for n, v in json.loads(SAIDA.read_text())["temas"].items() if n not in TEMAS}
+    for nome, t in temas.items():
+        cabeca_torta(nome, t["quadros"])
     erros = np.array(erros)
     meta = {"erro_px": {"quadros": int(len(erros)), "medio": round(float(erros.mean()), 3),
                         "max": int(erros.max()), "acima_de_1": int((erros > 1).sum())},
@@ -652,13 +749,7 @@ def gerar() -> dict:
                                 "cabeca": list(m.cabeca), "pescoco": list(m.pescoco), "inclina": m.inclina}
                        for m in (MOLDES_EFETIVOS.get(m.nome, m) for m in MOLDES)}}
     return {"folha": "condessa-sheet.json", "total": len(principal),
-            "explicacao": "quadros[i] = âncora do quadro i (px do quadro): cabeca = alto da cabeça (de onde a "
-                          "franja nasce), pescoco = meio da base do pescoço, inclina em graus (passos de 15°, "
-                          "+ = horário); vista null = sem acessório neste quadro (motivo). fonte 'roteiro' = "
-                          "molde + dy da condessa-cabeca.json; 'medida' = casamento do molde nos pixels; "
-                          "'estimada' = topo do cabelo (escada de costas); 'escala' = molde reescalado; "
-                          "'rastreada' = cabeça do quadro vizinho, girada (inclina acumula); 'chave' = medida à mão. "
-                          "Gerado por hud/tools/condessa_ancora.py.",
+            "explicacao": EXPLICACAO,
             "quadros": [_limpo(a) for a in principal], "temas": temas, "meta": meta}
 
 
@@ -751,8 +842,24 @@ def main() -> None:
     ap.add_argument("--so-previa", action="store_true", help="não regera; usa o json gravado")
     ap.add_argument("--so-chave", action="store_true", help="não mede: reaplica QUADROS_CHAVE sobre o json gravado")
     ap.add_argument("--so-tema", choices=list(TEMAS), help="mede só este tema, sobre o json gravado")
+    ap.add_argument("--so-torta", action="store_true",
+                    help="não mede: reaplica CABECA_TORTA sobre o json gravado")
+    ap.add_argument("--inclinacoes", action="store_true",
+                    help="não grava: lista os quadros em que a cabeça mede torta (minutos)")
     args = ap.parse_args()
-    if args.so_tema:
+    if args.inclinacoes:
+        linhas = inclinacoes(json.loads(SAIDA.read_text()))
+        for linha in linhas:
+            print(*linha, "FALTA" if abs(linha[3] - linha[4]) >= 3 else "ok")
+        print(len(linhas), "quadros com a cabeça torta;", sum(abs(x[3] - x[4]) >= 3 for x in linhas), "sem o giro")
+        return
+    if args.so_torta:
+        dados = json.loads(SAIDA.read_text())
+        for nome, t in dados["temas"].items():
+            print(nome, cabeca_torta(nome, t["quadros"]))
+        dados["explicacao"] = EXPLICACAO
+        gravar(dados)
+    elif args.so_tema:
         dados = json.loads(SAIDA.read_text())
         folhas = {"main": ler_folha("condessa-sheet.json"), **{n: ler_folha(r) for n, r in TEMAS.items()}}
         moldes = preparar_moldes(folhas)

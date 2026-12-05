@@ -136,6 +136,7 @@ class Ancora:
     escala: float = 1.0
     espelho: bool = False
     inclina: int = 0          # graus, + = horário (a cabeça girada; a peça gira junto)
+    inclina_cabeca: int = 0   # graus a mais só na peça da cabeça (a cabeça torta sobre o corpo reto, no PC)
     frente: tuple[int, int, int] | None = None   # (máscara, x, y) do que passa na frente do peito
     ofuda: tuple[int, int, int] | None = None    # o brinco, na frente das peças do pescoço
     maos: tuple[int, int, int] | None = None     # os punhos na frente das peças da cabeça
@@ -260,7 +261,8 @@ class Ancoras:
                 esp = bool(a.get("espelho"))      # a folha já traz o quadro virado (o giro da ``pcsentada``)
                 ms = {c: m[i] for c, m in masc.items()}
                 ancs.append(Ancora(a["vista"], tuple(a["cabeca"]), tuple(a["pescoco"]), a.get("tag", ""),
-                                   float(esc), esp, int(a.get("inclina") or 0), sono=sonos[i],
+                                   float(esc), esp, int(a.get("inclina") or 0),
+                                   inclina_cabeca=int(a.get("inclina_cabeca") or 0), sono=sonos[i],
                                    **(self._virar(ms, fr["w"]) if esp else ms)))
             self._trechos(ancs)
             for chave, an in zip(chaves, ancs, strict=True):
@@ -324,7 +326,7 @@ class Ancoras:
         if an is None or not q.espelho:
             return an
         return replace(an, cabeca=(q.w - an.cabeca[0], an.cabeca[1]), pescoco=(q.w - an.pescoco[0], an.pescoco[1]),
-                       espelho=not an.espelho, inclina=-an.inclina,
+                       espelho=not an.espelho, inclina=-an.inclina, inclina_cabeca=-an.inclina_cabeca,
                        **self._virar({c: getattr(an, c) for c in CANAIS}, q.w))
 
     def _virar(self, ms: dict, w: int) -> dict:
@@ -632,6 +634,47 @@ def _colar(base: np.ndarray, m: np.ndarray, x: int, y: int) -> None:
         base[y0:y1, x0:x1] |= m[y0 - y:y1 - y, x0 - x:x1 - x]
 
 
+def _scale2x(a: np.ndarray) -> np.ndarray:
+    """Scale2x (EPX) de uma imagem de cores empacotadas (h, w) uint32: o dobro, com as diagonais do desenho
+    seguidas e nenhuma cor nova."""
+    p = np.pad(a, 1, mode="edge")
+    e, b, h, d, f = p[1:-1, 1:-1], p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]
+    o = np.empty((a.shape[0] * 2, a.shape[1] * 2), a.dtype)
+    o[0::2, 0::2] = np.where((d == b) & (b != f) & (d != h), d, e)
+    o[0::2, 1::2] = np.where((b == f) & (b != d) & (f != h), f, e)
+    o[1::2, 0::2] = np.where((d == h) & (d != b) & (h != f), d, e)
+    o[1::2, 1::2] = np.where((h == f) & (d != h) & (b != f), f, e)
+    return o
+
+
+GIRO_ZOOM = 3   # Scale2x três vezes (8×) antes de girar
+
+
+def girar_pixel(img: QImage, t: QTransform) -> QImage:
+    """``img`` (``_FMT``) girada por ``t`` como o ``QImage.transformed`` (mesmo tamanho e lugar), mas pelo
+    RotSprite: a peça é ampliada 8× com Scale2x e cada pixel novo pega a cor do ponto girado nela. Sem
+    borrar nem cor nova, e as linhas finas (costura, aba) seguem inteiras em vez de quebrar em escadinha."""
+    w, h = img.width(), img.height()
+    m = QImage.trueMatrix(t, w, h)
+    W, H = img.transformed(t, Qt.TransformationMode.FastTransformation).size().toTuple()
+    inv, _ok = m.inverted()
+    px = _pixels(img)
+    px[px[..., 3] == 0] = 0                       # transparente é uma cor só (o Scale2x compara cores)
+    a = np.ascontiguousarray(px).view(np.uint32)[..., 0]
+    for _ in range(GIRO_ZOOM):
+        a = _scale2x(a)
+    k = 2 ** GIRO_ZOOM
+    yy, xx = np.mgrid[0:H, 0:W] + 0.5
+    sx = inv.m11() * xx + inv.m21() * yy + inv.dx()
+    sy = inv.m12() * xx + inv.m22() * yy + inv.dy()
+    ix, iy = np.floor(sx * k).astype(int), np.floor(sy * k).astype(int)
+    ok = (ix >= 0) & (iy >= 0) & (ix < w * k) & (iy < h * k)
+    out = np.zeros((H, W), np.uint32)
+    out[ok] = a[iy[ok], ix[ok]]
+    b = np.ascontiguousarray(out.view(np.uint8).reshape(H, W, 4))
+    return QImage(b.tobytes(), W, H, W * 4, _FMT).copy()
+
+
 def _escalar(img: QImage, e: float) -> QImage:
     w, h = max(1, round(img.width() * e)), max(1, round(img.height() * e))
     return img.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
@@ -781,11 +824,11 @@ class CamadaAcessorio:
         if espelho:
             img = img.flipped(Qt.Orientation.Horizontal)
             px = img.width() - px
-        if giro:   # a cabeça inclinada: a peça gira em volta do pivô (vizinho mais próximo, pixel art)
+        if giro:   # a cabeça inclinada: a peça gira em volta do pivô (RotSprite: pixel art, sem cor nova)
             t = QTransform().rotate(giro)
             m = QImage.trueMatrix(t, img.width(), img.height())
             p = m.map(QPointF(px, py))
-            img = img.convertToFormat(_FMT).transformed(t, Qt.TransformationMode.FastTransformation)
+            img = girar_pixel(img.convertToFormat(_FMT), t)
             px, py = round(p.x()), round(p.y())
         r = (img, (px, py))
         self._imgs[chave] = r
@@ -838,7 +881,7 @@ class CamadaAcessorio:
                 continue
             sono = par[1] if vista == an.vista else None
             peca = _do_quadro(par[0], sono, an)
-            giro = an.inclina - INCLINA_ARTE.get(vista, 0)
+            giro = an.inclina + (an.inclina_cabeca if ponto == "cabeca" else 0) - INCLINA_ARTE.get(vista, 0)
             img, (px, py) = self._pronta(peca, an.espelho, an.escala, giro)
             ax, ay = an.ponto(ponto)
             x, y = ax - px, ay - py
