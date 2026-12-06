@@ -495,7 +495,8 @@ PLANOS_ELEMENTO = ("atras", "frente")
 class ElementoTema(NamedTuple):
     """(I7) ``[[cenario.elemento]]``: uma peça própria do cenário inteiro, animada pelo HUD. ``folha``: o PNG
     (quadros na horizontal) com o ``.json`` ao lado (tags ``apagada``/``acender``/``acesa``/``apagar``, ou só
-    ``parada``); ``caixa``: onde ela cola (px QHD); ``quando``: ``sempre``, ``noite`` ou ``rotina:<nome>``."""
+    ``parada``); ``caixa``: onde ela cola (px QHD); ``quando``: ``sempre``, ``noite`` ou ``rotina:<nome>``, ou
+    uma lista deles (I10: a lareira holo na noite **e** no chá), guardada com ``|``."""
 
     nome: str
     folha: Path
@@ -530,9 +531,12 @@ def ler_elementos(bruto: object, pasta: Path, tema: str = "") -> tuple[ElementoT
         ok = ok and isinstance(caixa, list) and len(caixa) == 4 and all(_int(c) for c in caixa)
         folha = e.get("folha", "") if ok else ""
         quando = e.get("quando", "sempre") if ok else ""
+        partes = quando if isinstance(quando, list) and quando else [quando]
         ok = ok and folha.endswith(".png") and ".." not in folha and folha.count("/") <= 1 \
             and not folha.startswith("/") and e.get("plano", "atras") in PLANOS_ELEMENTO \
-            and (quando in QUANDO or (isinstance(quando, str) and quando.startswith("rotina:")))
+            and all(q in QUANDO or (isinstance(q, str) and q.startswith("rotina:") and "|" not in q)
+                    for q in partes)
+        quando = "|".join(partes) if ok else quando
         if not ok:
             log.warning("tema %s: [[cenario.elemento]] %r ignorado", tema, e)
             continue

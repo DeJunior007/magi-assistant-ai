@@ -176,6 +176,10 @@ def test_o_plano_desce_ate_a_borda_dos_vaos():
     sem_folga[960 + ic.FOLGA_CAMERA - 10:, :, 3] = 0   # até a borda, mas sem a folga da câmera
     r, _ = _conferir(planos={"ceu-perto": sem_folga})
     assert r.resultado == "falha"
+    ceu_no_meio = bom.copy()
+    ceu_no_meio[700:720, 400:403, 3] = 0           # (I10) o céu entre dois prédios, no meio do plano: é arte
+    r, _ = _conferir(planos={"ceu-perto": ceu_no_meio})
+    assert r.resultado == "ok", r.motivos
 
 
 def test_o_por_cima_e_recorte_da_estrutura():

@@ -275,3 +275,26 @@ def test_a_t1_confere_os_elementos(tmp_path):
     d["meta"]["frameTags"] = d["meta"]["frameTags"][:2]
     js.write_text(json.dumps(d), encoding="utf-8")
     assert any("tags" in m for m in _conf(tab, pasta)[0].motivos)
+
+
+def test_quando_lista_noite_e_cha(tmp_path):
+    """(I10) A lareira holo de Night City: acesa na noite **e** no chá (``quando`` em lista)."""
+    (e,) = pc.ler_elementos([sint.ELEMENTO | {"quando": ["noite", "rotina:cha"]}], tmp_path)
+    assert e.quando == "noite|rotina:cha"
+    assert pc.ler_elementos([sint.ELEMENTO | {"quando": ["noite", "domingo"]}], tmp_path) == ()
+
+    class D:
+        rotina = None
+
+    class A:
+        diretor, lugar = D(), "lareira"
+        geo = gt.ler(sint.GEOMETRIA | {"rotinas": {"cha": "lareira"}}, "t")[0]
+
+    noite = [False]
+    f = se.ligado_por(e.quando, lambda: noite[0], A())
+    assert not f()
+    A.diretor.rotina = "cha"
+    assert f()
+    A.diretor.rotina = None
+    noite[0] = True
+    assert f()

@@ -257,7 +257,10 @@ class Elemento:
 
 def ligado_por(quando: str, noite, ator) -> callable:
     """O ``quando`` do elemento como função: ``sempre``; ``noite`` (``noite()``: as lâmpadas acesas);
-    ``rotina:<nome>`` (ela parada no ponto da rotina, com a rotina em curso)."""
+    ``rotina:<nome>`` (ela parada no ponto da rotina, com a rotina em curso); ``a|b``: qualquer um deles."""
+    if "|" in quando:
+        fs = [ligado_por(q, noite, ator) for q in quando.split("|")]
+        return lambda: any(f() for f in fs)
     if quando == "sempre":
         return lambda: True
     if quando == "noite":

@@ -53,7 +53,8 @@ def vaos(est: np.ndarray) -> np.ndarray:
 
 def plano_nos_vaos(plano_alfa: np.ndarray, vao: np.ndarray, folga: int = FOLGA_CAMERA) -> tuple[int, int]:
     """(colunas de vão conferidas, colunas com buraco): em cada coluna e em cada vão dela, o plano, onde
-    começa, tem de seguir opaco até a borda de baixo do vão mais ``folga``."""
+    aparece, tem de descer opaco da borda de baixo do vão até ela mais ``folga`` (o que a câmera mostra). Um
+    vão de céu no meio do plano (entre dois prédios, na torre) é da arte e anda junto com ele (I10)."""
     h = vao.shape[0]
     conferidas = ruins = 0
     op = plano_alfa >= 128
@@ -65,7 +66,7 @@ def plano_nos_vaos(plano_alfa: np.ndarray, vao: np.ndarray, folga: int = FOLGA_C
             if not seg.any():
                 continue
             conferidas += 1
-            if not seg[int(seg.argmax()):].all():
+            if not seg[max(int(seg.argmax()), y1 - 1 - y0):].all():
                 ruins += 1
     return conferidas, ruins
 
@@ -216,9 +217,9 @@ def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None) -> Non
             continue
         for m in se.conferir_folha(d.folha, d.caixa):
             r.falha(f"elemento {n}: {m}")
-        if d.quando.startswith("rotina:"):
-            rot = d.quando.removeprefix("rotina:")
-            if geo.rotinas.get(rot) not in geo.pontos:
+        for q in d.quando.split("|"):
+            rot = q.removeprefix("rotina:")
+            if q.startswith("rotina:") and geo.rotinas.get(rot) not in geo.pontos:
                 r.falha(f"elemento {n}: a rotina {rot!r} não tem ponto na geometria")
     for v in cen.get("luz") or ():
         el = v.get("elemento", "") if isinstance(v, dict) else ""
