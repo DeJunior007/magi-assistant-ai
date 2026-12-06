@@ -158,10 +158,12 @@ def mapa_dos_planos(longe: QImage | None, perto: QImage | None, fundo, mapa: QIm
 
 
 class Motor:
-    """``ceu`` e ``ambiente``: as camadas inteiras, em px QHD. ``mapas``: a pasta com os PNG. Com
+    """``ceu`` e ``ambiente``: as camadas inteiras, em px QHD. ``mapas``: a pasta com os PNG, ou já as duas
+    imagens (``mapa-profundidade``, ``mapa-atras``) no recorte ``TEX`` (um cenário inteiro, I8). Com
     ``profundidade`` (§10) há mais um mapa (``mapa-quarto.png``) e os dois passes parados."""
 
-    def __init__(self, ceu: QImage, ambiente: QImage, mapas: Path, profundidade: bool = False) -> None:
+    def __init__(self, ceu: QImage, ambiente: QImage, mapas: Path | tuple[QImage, QImage],
+                 profundidade: bool = False) -> None:
         self.profundidade = profundidade
         self._parados: dict[str, tuple] = {}  # passe parado → a chave com que foi feito
         self._fundo_n = 0
@@ -191,10 +193,17 @@ class Motor:
 
     # ------------------------------------------------------------------ abrir e fechar
 
-    def _abrir(self, ceu: QImage, ambiente: QImage, mapas: Path) -> None:
-        prof = QImage(str(mapas / "mapa-profundidade.png")).convertToFormat(RGBA)
-        atras = QImage(str(mapas / "mapa-atras.png")).convertToFormat(RGBA)
-        quarto = QImage(str(mapas / "mapa-quarto.png")).convertToFormat(RGBA) if self.profundidade else prof
+    def _abrir(self, ceu: QImage, ambiente: QImage, mapas: Path | tuple[QImage, QImage]) -> None:
+        if isinstance(mapas, tuple):   # (I8) os mapas feitos na hora de um cenário inteiro: sem o do quarto
+            prof, atras = (m.convertToFormat(RGBA) for m in mapas)
+            self.profundidade = False
+            quarto = prof
+        else:
+            prof = QImage(str(mapas / "mapa-profundidade.png")).convertToFormat(RGBA)
+            atras = QImage(str(mapas / "mapa-atras.png")).convertToFormat(RGBA)
+            quarto = prof
+            if self.profundidade:
+                quarto = QImage(str(mapas / "mapa-quarto.png")).convertToFormat(RGBA)
         for img in (prof, atras, quarto):
             if (img.width(), img.height()) != TEX[2:]:
                 raise Falhou(f"mapas do santuário ausentes ou de outro tamanho em {mapas}")

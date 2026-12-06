@@ -203,7 +203,16 @@ class Elemento:
         fmt = QImage.Format.Format_ARGB32_Premultiplied
         return QImage(np.ascontiguousarray(a).data, w, h, w * 4, fmt).copy()
 
-    def paint(self, p: QPainter, mono: float, sky) -> None:
+    def nivel_luz(self, mono: float) -> float:
+        """(I8) O nível (0…1) da luz ligada a ele agora, com o pontilhado de surgir e sumir."""
+        if self.removido:
+            return 0.0
+        nivel = self._quadro(mono)[1]
+        fase = self._fase_surge(mono)
+        return nivel if fase is None else nivel * fase
+
+    def paint(self, p: QPainter, mono: float, sky, com_luz: bool = True) -> None:
+        """``com_luz=False``: só o desenho (na GPU, a luz dele é uma lâmpada do shader)."""
         if self.removido:
             return
         q, nivel = self._quadro(mono)
@@ -217,7 +226,7 @@ class Elemento:
         p.scale(sp.BASE_K, sp.BASE_K)   # px QHD
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.drawImage(QRect(x, y, w, h), img)
-        if nivel > 0 and self.luzes:
+        if com_luz and nivel > 0 and self.luzes:
             p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
             p.setOpacity(luz.BRILHO_TEMA * nivel)
             for li, lr in self.luzes:

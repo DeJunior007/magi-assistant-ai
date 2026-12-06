@@ -15,8 +15,12 @@ e cartões continuam pintados por cima, sem a luz.
   no palco aparece no próximo quadro da luz, não antes;
 - **mistura**: entrar, sair e falhar levam ``MISTURA_S`` (a pintura de sempre por baixo, o último
   quadro bom por cima);
-- **só QHD e o quarto de sempre**: noutro tamanho, com outro tema de cenário, ou durante a magia da
-  troca, a tela volta para a pintura de sempre (e a luz volta depois);
+- **só QHD, o quarto de sempre ou um cenário inteiro**: noutro tamanho, com um tema de peças com ``luz``,
+  ou durante a magia da troca, a tela volta para a pintura de sempre (e a luz volta depois). Num cenário
+  inteiro (I8, D6) a luz é a **básica** (``santuario_gpu_inteiro``): mapas feitos do alfa da estrutura, as
+  lâmpadas do tema no lugar das 6 lanternas e a sombra no piso da geometria do tema. Trocar de cenário
+  inteiro (ou voltar ao quarto) solta a placa com a luz já fora da tela e abre de novo com as texturas do
+  novo;
 - **tema de fundo**: os três céus dele vão para a placa (``_por_ceu``), abertos noutra thread. A troca: a
   luz sai, a magia corre na pintura de sempre, e a luz volta já com o céu novo. Um céu só = a luz da noite
   o dia todo. O que o shader põe nele (chuva, nuvens, sol, lua) é o ``[fundo]`` do ``tema.toml``;
@@ -57,6 +61,7 @@ from . import condessa_pontos as cp
 from . import santuario, santuario_clima, santuario_luz
 from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
+from . import santuario_gpu_inteiro as gi
 from . import santuario_gpu_vigia as vg
 from . import santuario_pecas as pecas
 from . import santuario_pontos as sp
@@ -172,11 +177,14 @@ def _alfa(img: QImage) -> np.ndarray:
     return a[:, 3 : 4 * img.width() : 4]
 
 
-def inclinacao(x: float, sol_x: float, forca: float) -> float:
+def inclinacao(x: float, sol_x: float, forca: float, postes: list[float] | None = None) -> float:
     """Para que lado a sombra cai: longe das lanternas de poste (a mais perto pesa mais, sem troca
     brusca quando quem anda passa do meio) ou, com elas apagadas, longe do sol. ``x`` em px do
-    recorte."""
-    postes = [v["chama"][0] - gpu.REC[0] for k, v in sp.LANTERNAS.items() if k.startswith("poste")]
+    recorte. ``postes``: os x das lâmpadas (``None`` = os postes do quarto)."""
+    if postes is None:
+        postes = [v["chama"][0] - gpu.REC[0] for k, v in sp.LANTERNAS.items() if k.startswith("poste")]
+    if not postes:
+        return max(-2.0, min(2.0, (x - sol_x) / 45))
     pesos = [math.exp(-(((x - lx) / ALCANCE) ** 2)) + 1e-6 for lx in postes]
     lanterna = sum(p * max(-2.0, min(2.0, (x - lx) / 45)) for p, lx in zip(pesos, postes, strict=True)) / sum(
         pesos
@@ -317,6 +325,7 @@ class LuzGpu:
         self._t0: float | None = None
         self._solas: dict[tuple, Solas | None] = {}
         self._visivel: tuple[int | None, list[QRect]] = (None, [RECT])
+        self._cenario: tuple | None = None  # (I8) o cenário inteiro cujas texturas estão na placa
         app = QCoreApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.fechar)
@@ -335,8 +344,7 @@ class LuzGpu:
             not self.morta
             and size == TAMANHO
             and not (self.tela.troca is not None and self.tela.troca.aparece)
-            and m.pilha is None
-            and not m.luz
+            and ((m.pilha is None and not m.luz) or m.inteiro)
             and not (self.cfg.jogo == "cpu" and self.jogo_aberto())
         )
 
@@ -378,6 +386,27 @@ class LuzGpu:
             self.clima.fechar()
         self._camadas = {}
         self._carga, self._falta_ceu = None, False
+        self._ceu, self._com_tema, self._cenario = None, False, None   # a placa nova começa no céu de sempre
+        self._solas = {}
+
+    @staticmethod
+    def _chave_cenario() -> tuple | None:
+        """(I8) O que as texturas do cenário dependem: ``None`` no quarto de sempre."""
+        m = santuario.montagem()
+        if not m.inteiro or not m.pilha:
+            return None
+        return (str(m.pilha[0].caminho), m.pilha[0].mtime, m.geometria)
+
+    def _por_cenario(self) -> bool:
+        """(I8) As texturas na placa são as do cenário de agora? Se não, espera a luz sair da tela e solta a
+        placa (a próxima ``_abrir`` sobe as do novo). True = pode desenhar."""
+        if self.motor is None or self._chave_cenario() == self._cenario:
+            return True
+        if self.k > 0:
+            return False
+        self._soltar()
+        self.disjuntor.fechar()   # uma saída limpa: a placa abre de novo já com o cenário novo
+        return False
 
     def fechar(self) -> None:
         """O HUD fechou: solta a placa e tira a marca do disjuntor."""
@@ -393,11 +422,17 @@ class LuzGpu:
             self.morta = "disjuntor"
             return
         ceu, amb = (santuario._original(santuario.caminhos()[n]) for n in ("ceu", "ambiente"))
+        chave = self._chave_cenario()
+        m = santuario.montagem()
+        if chave is not None:   # (I8) a estrutura do cenário inteiro no lugar do ambiente do quarto
+            amb = santuario._original(m.pilha[0].caminho)
         if ceu is None or amb is None or ceu.size() != TAMANHO or amb.size() != TAMANHO:
             self.falhar("as camadas do santuário não são as de sempre")
             return
-        extra = {"profundidade": True} if self.cfg.profundidade else {}
-        self.motor = self._criar(ceu, amb, santuario.SANTUARIO_DIR, **extra)
+        extra = {"profundidade": True} if self.cfg.profundidade and chave is None else {}
+        mapas = santuario.SANTUARIO_DIR if chave is None else gi.mapas(amb, gi.pisos_qhd(m.geometria))
+        self.motor = self._criar(ceu, amb, mapas, **extra)
+        self._cenario = chave
         for n in gpu.CAMADAS:
             self._camadas[n] = QImage(TEX.size(), QImage.Format.Format_ARGB32_Premultiplied)
             self._camadas[n].fill(0)
@@ -421,6 +456,7 @@ class LuzGpu:
         try:
             self._sujar(sujos)
             pode = self.pode(size)
+            pode = pode and self._por_cenario()
             if pode and self.motor is None:
                 self._abrir()
                 pode = self.pode(size)
@@ -516,9 +552,15 @@ class LuzGpu:
             r = horas.do_tema(r, fundo, self.transicao.agora(mono).pesos, tempo)
         if tempo.raio > 0 and (self.clima is None or self.clima.clarao):
             r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
+        if self._cenario is not None:   # (I8) a arte do cenário inteiro já vem na luz dela: perto da neutra
+            r = gi.receita(r)
         t = mono - self._t0
         lanternas = []
+        if self._cenario is not None:   # (I8) as lâmpadas do tema
+            lanternas = gi.lampadas(m.luzes, max(r["lanternas"]), t, lambda n: self._nivel_elemento(n, mono))
         for n, (lt, forca) in enumerate(zip(sp.LANTERNAS.values(), r["lanternas"], strict=True)):
+            if self._cenario is not None:
+                break
             x, y = lt["chama"]
             treme = 1 + 0.06 * math.sin(t * 7.3 + n * 2.1) + 0.04 * math.sin(t * 12.7 + n)
             lanternas.append((x - gpu.REC[0], y - gpu.REC[1], 320.0, forca * treme))
@@ -536,11 +578,24 @@ class LuzGpu:
             tem_vivo=self._tem_vivo,
         )
 
+    def _nivel_elemento(self, nome: str, mono: float) -> float | None:
+        """(I8) O nível da luz do elemento ``nome`` no palco (``None``: não está lá)."""
+        for e in self.tela.palco.elementos:
+            if getattr(e, "nome", None) == nome and hasattr(e, "nivel_luz"):
+                return e.nivel_luz(mono)
+        return None
+
     def _fogo(self, t: float) -> tuple[float, float, float, float]:
         """O braseiro aceso, a 7ª lanterna: a chama fica um pouco acima das brasas."""
         for e in self.tela.palco.elementos:
             if isinstance(e, cp.Braseiro) and e.nivel > 0:
                 x, y = sp.BRASEIRO_CHAMA
+                if self._cenario is not None:   # (I8) a fogueira dela no ponto da geometria do tema
+                    try:
+                        q = e.itens.rect("fogueira_chama", e.ponto, 1 / sp.BASE_K, (0.0, 0.0))
+                    except Exception:  # noqa: BLE001 - sem o item, sem a luz do fogo
+                        return (0.0, 0.0, 1.0, 0.0)
+                    x, y = q.center().x(), q.bottom()
                 treme = 1 + 0.09 * math.sin(t * 9.1) + 0.06 * math.sin(t * 15.3 + 1)
                 return (x - gpu.REC[0], y - 26 - gpu.REC[1], 250.0, 0.9 * e.nivel / cp.FOGO_PASSOS * treme)
         return (0.0, 0.0, 1.0, 0.0)
@@ -554,51 +609,67 @@ class LuzGpu:
         return self._solas[chave]
 
     def atores(self, receita: dict) -> list[tuple[tuple[float, ...], tuple[float, ...]]]:
-        """Quem faz sombra no piso de baixo, pelo quadro de agora: ela, o assento e os pets."""
+        """Quem faz sombra no piso de baixo, pelo quadro de agora: ela, o assento e os pets. Num cenário
+        inteiro (I8), quem está em qualquer piso da geometria do tema faz sombra no chão dele."""
         pc, s = self.tela.palco, 1 / sp.BASE_K
         o = (-float(RECT.x()), -float(RECT.y()))
         chao = cp.disp(0, sp.base(sp.PISO_BAIXO), s, o)[1]
         forca = max(receita["lanternas"])
+        geo = santuario.montagem().geometria if self._cenario is not None else None
+        postes = gi.postes(santuario.montagem().luzes) if geo is not None else None
+
+        def chao_de(piso) -> int | None:
+            if geo is None:
+                return chao if piso == "baixo" else None
+            y = geo.pisos.get(piso)
+            return None if y is None else cp.disp(0, y, s, o)[1]
 
         def incl(x: float) -> float:
-            return inclinacao(x, receita["sol_em"][0], forca)
+            return inclinacao(x, receita["sol_em"][0], forca, postes)
 
         out = []
-        fora = self.cfg.profundidade  # §10: quem está na escada ou lá em cima também faz sombra
+        fora = self.cfg.profundidade and geo is None  # §10: quem está na escada ou lá em cima faz sombra
 
-        def por(dono, dst: QRect, solto: bool = False) -> None:
+        def por(dono, dst: QRect, solto: bool = False, chao_y: int | None = None) -> None:
             i = dono.player.indice
             so = self._solas_de(dono, i)
             if so is not None:
                 k = max(1, dst.width() // max(1, dono.folha.quadros[i].w))
                 pe = dst.y() + so.baixa * k
-                u = _uniformes(so, (dst.x(), dst.y()), k, pe if solto else chao, incl)
+                base = chao if chao_y is None else chao_y
+                u = _uniformes(so, (dst.x(), dst.y()), k, pe if solto else base, incl)
                 out.append((*u, sombra_na_parede(u[0][0], pe, receita)) if solto else u)
 
         a = pc.ator
-        if a is not None and hasattr(a, "rect_dispositivo"):
+        if a is not None and hasattr(a, "rect_dispositivo") and geo is not None:
+            ch = chao_de(a.posicao[1])
+            if ch is not None and not a.na_escada and not getattr(a, "teleportando", False):
+                por(a, a.rect_dispositivo(s, o), chao_y=ch)
+        elif a is not None and hasattr(a, "rect_dispositivo"):
             solto = a.posicao[1] != "baixo" or a.na_escada
             if not solto or fora:
                 por(a, a.rect_dispositivo(s, o), solto)
         cadeira = getattr(a, "assento", None)
         arte = getattr(cadeira, "arte_sombra", None)   # na troca embaixo dela, o velho até a metade
-        if cadeira is not None and cadeira.visivel and arte is not None and cadeira.piso == "baixo":
+        ch = chao_de(getattr(cadeira, "piso", None))
+        if cadeira is not None and cadeira.visivel and arte is not None and ch is not None:
             chave = ("assento", id(arte))
             if chave not in self._solas:
                 self._solas[chave] = solas(_alfa(arte.inteira))
             if self._solas[chave] is not None:
                 x, y, k = cadeira._canto(s, o, arte)
-                out.append(_uniformes(self._solas[chave], (x, y), k, chao, incl))
+                out.append(_uniformes(self._solas[chave], (x, y), k, ch, incl))
         for e in pc.elementos:
             if len(out) >= gpu.N_ATORES:
                 break
-            if (
-                hasattr(e, "disp")
-                and hasattr(e, "player")
-                and hasattr(e, "quadros")
-                and (getattr(e, "piso", None) == "baixo" or (fora and getattr(e, "piso", None) == "cima"))
-                and getattr(e, "visivel", True)
-            ):
+            if not (hasattr(e, "disp") and hasattr(e, "player") and hasattr(e, "quadros")
+                    and getattr(e, "visivel", True)):
+                continue
+            if geo is not None:
+                ch = chao_de(getattr(e, "piso", None))
+                if ch is not None:
+                    por(e, e.disp(s, o), chao_y=ch)
+            elif getattr(e, "piso", None) == "baixo" or (fora and getattr(e, "piso", None) == "cima"):
                 por(e, e.disp(s, o), e.piso != "baixo")
         return out
 
@@ -679,6 +750,8 @@ class LuzGpu:
                     self._braseiro(e, ps, mono)
                 elif tela._tem_luz_propria(e):
                     e.paint(ps["vivo"], mono, pc.sky)
+                elif hasattr(e, "nivel_luz"):  # (I8) um elemento do tema: a luz dele é uma lâmpada do shader
+                    e.paint(ps["ela"], mono, pc.sky, com_luz=False)
                 elif hasattr(e, "paint_brilho"):  # as bandeiras: o pano recebe a luz; o clarão, não
                     e.paint(ps["ela"], mono, pc.sky, brilho=False)
                     e.paint_brilho(ps["vivo"], mono)

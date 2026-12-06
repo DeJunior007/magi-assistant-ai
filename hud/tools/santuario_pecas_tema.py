@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -620,12 +621,14 @@ def main(argv: list[str] | None = None) -> int:
             a.pasta / "cenario" if inteiro else None)
     with tempfile.TemporaryDirectory() as tmp:  # confere montado como o HUD monta, antes de gravar no lugar
         if inteiro and antiga is not None:   # o que esta rodada não refaz vem do tema instalado
+            (Path(tmp) / a.nome).mkdir(parents=True, exist_ok=True)
             for arq in antiga.glob("*.png"):
-                (Path(tmp) / a.nome).mkdir(parents=True, exist_ok=True)
                 (Path(tmp) / a.nome / arq.name).write_bytes(arq.read_bytes())
             for f in ("tema.toml", "conferencia.json"):
                 if (antiga / f).is_file():
                     (Path(tmp) / a.nome / f).write_bytes((antiga / f).read_bytes())
+            if (antiga / "elementos").is_dir():
+                shutil.copytree(antiga / "elementos", Path(tmp) / a.nome / "elementos")
         gravar(Path(tmp) / a.nome, *args)
         avisos = conferir_conjunto(a.nome, [Path(tmp), *raizes], prontas, res, cen)
     for n, r in sorted(res.items()):
