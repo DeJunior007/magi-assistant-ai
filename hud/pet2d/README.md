@@ -33,10 +33,10 @@ Clicar nela alterna entre olhar para o lado e olhar para a frente.
 
 Opções: `--rect x,y,w,h` (padrão: proporção do mockup → `747,164,1335,826`), `--escala N`
 (inteira, padrão 1), `--camada overlay|top`, `--tela DP-1`, `--folha <json>`, `--sem-hud`.
-Variáveis: `PET2D_FOLHA` e `PET2D_TELA`.
+Variáveis: `PET2D_FOLHA`, `PET2D_TELA` e `PET2D_NOVA_UI` (a pasta das imagens de origem).
 
 Na primeira vez (ou quando o `--rect` muda), o palco roda o `preparar.py`, que leva ≈1,3 s e
-lê as imagens de `~/Downloads/nova-ui/`. O resultado fica em `assets/` (2,2 MB). Se as camadas
+lê as imagens de `PET2D_NOVA_UI` (sem ela, `~/Downloads/nova-ui/`). O resultado fica em `assets/` (2,2 MB). Se as camadas
 forem ficar no repositório, é só commitar `assets/` e ninguém mais depende de `Downloads`.
 
 ## Como funciona

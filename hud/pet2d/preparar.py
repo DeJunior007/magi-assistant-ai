@@ -1,6 +1,6 @@
 """Prepara as camadas do palco (roda uma vez; o palco chama sozinho se faltar).
 
-Entradas (as imagens do Pedro em ``~/Downloads/nova-ui/``, só lidas):
+Entradas (as imagens do Pedro na pasta de ``PET2D_NOVA_UI``; sem ela, ``~/Downloads/nova-ui/``; só lidas):
   - fundo: cidade, lua e sakuras (JPEG 2752×1536, opaco);
   - frente: ponte de pedra, estandarte e computador (JPEG 2752×1536) sobre um fundo quase preto
     liso (≈ #110a21), sem canal alfa.
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -37,7 +38,7 @@ from PIL import Image
 
 AQUI = Path(__file__).resolve().parent
 ASSETS = AQUI / "assets"
-NOVA_UI = Path.home() / "Downloads" / "nova-ui"
+NOVA_UI = Path(os.environ.get("PET2D_NOVA_UI", "~/Downloads/nova-ui")).expanduser()
 FUNDO_SRC = NOVA_UI / "Generated Image November 09, 2026 - 3_09PM.jpg"
 FRENTE_SRC = NOVA_UI / "Generated Image November 09, 2026 - 3_12PM.jpg"
 
@@ -153,7 +154,8 @@ def preparar(rect: tuple[int, int, int, int] | None = None, tela: tuple[int, int
     fr = _escala_recorta(chroma(Image.open(frente)), rect, DY_FRENTE, tela)
     fr.save(saida / "frente.png", optimize=True)
     meta = {"versao": VERSAO, "rect": list(rect), "tela": list(tela),
-            "fundo": fundo.name, "frente": frente.name,  # só o nome: o caminho é pessoal "baixo": BAIXO, "alto": ALTO, "topo": TOPO}
+            "fundo": fundo.name, "frente": frente.name,  # só o nome: o caminho é pessoal
+            "baixo": BAIXO, "alto": ALTO, "topo": TOPO}
     (saida / "camadas.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta
 

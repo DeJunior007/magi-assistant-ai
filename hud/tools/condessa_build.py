@@ -30,6 +30,7 @@ Roda com o Python do sistema (Pillow + numpy), como o HUD.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import numpy as np
@@ -566,7 +567,8 @@ def build_eyes_brows(src: Path, out: Path, base: Image.Image) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("src", nargs="?", type=Path, default=Path("~/Downloads/Condessa"))
+    fonte = os.environ.get("CONDESSA_FONTE", "~/Downloads/Condessa")  # a pasta dos retratos de origem
+    ap.add_argument("src", nargs="?", type=Path, default=Path(fonte))
     ap.add_argument("--out", type=Path, default=Path("~/.local/share/magi/condessa"))
     args = ap.parse_args()
     report = build(args.src.expanduser(), args.out.expanduser())
