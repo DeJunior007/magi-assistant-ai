@@ -36,6 +36,7 @@ import logging
 import os
 import re
 import tomllib
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -744,14 +745,14 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
                     do_ceu.pasta if do_ceu is not None else None)
 
 
-def temas_da_camada(camada: str, pastas: list[Path] | None = None) -> list[str]:
+def temas_da_camada(camada: str, pastas: list[Path] | None = None, fora: Collection[str] = ()) -> list[str]:
     """Os temas que podem entrar na ``camada`` (o menu da bandeja): a base e os que montam alguma coisa
-    nela."""
+    nela. ``fora``: os que não se escolhem à mão (os temas de jogo, ``santuario_jogo.temas_de_jogo``)."""
     nomes = {p.parent.name for raiz in (pastas if pastas is not None else pastas_temas())
              for p in raiz.glob("*/tema.toml")}
     out = [BASE]
     for n in sorted(nomes):
-        if nome_valido(n) and n != BASE:
+        if nome_valido(n) and n != BASE and n not in fora:
             m = resolver(ConfigPecas(**{camada: n}), pastas, conferir_hash=False)
             if any(m.da_camada(camada)):
                 out.append(n)
@@ -797,9 +798,13 @@ def gravar_escolha(camada: str, tema: str) -> None:
     os.replace(tmp, caminho)  # o HUD nunca lê pela metade
 
 
-def ler_config(caminho: Path | None = None) -> ConfigPecas:
+def ler_config(caminho: Path | None = None, fora: Collection[str] = ()) -> ConfigPecas:
     """``[hud] santuario_tema`` (``MAGI_SANTUARIO_TEMA`` por cima) e ``[hud.santuario_pecas]``. Nomes
-    inválidos e chaves que não são peça nem grupo ficam de fora (com aviso); ausente → a base."""
+    inválidos e chaves que não são peça nem grupo ficam de fora (com aviso); ausente → a base.
+
+    ``fora``: temas que não valem escolhidos à mão (os temas de jogo, Pedro em 2026-12-05: "só com o jogo").
+    Cada nível que pede um deles é pulado: a escolha gravada cai para o ``config.toml``, e ele para a base.
+    ``MAGI_SANTUARIO_TEMA`` (prévias, testes) não é filtrado."""
     try:
         bruto = tomllib.loads((caminho or config_path()).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -813,6 +818,8 @@ def ler_config(caminho: Path | None = None) -> ConfigPecas:
     if not nome_valido(tema):
         log.warning("santuario_tema = %r inválido: usando a base", tema)
         tema = BASE
+    elif not env and tema in fora:
+        tema = BASE
     camadas: dict[str, str] = {}
     for c in () if env else CAMADAS:
         v = hud.get(f"santuario_{c}")
@@ -821,9 +828,11 @@ def ler_config(caminho: Path | None = None) -> ConfigPecas:
         if not nome_valido(v):
             log.warning("santuario_%s = %r inválido: usando a base", c, v)
             v = BASE
+        if v in fora:
+            continue
         camadas[c] = v
-    if not env:
-        camadas.update(ler_escolha())  # o que ele escolheu no menu vale por cima do arquivo
+    if not env:  # o que ele escolheu no menu vale por cima do arquivo
+        camadas.update({c: t for c, t in ler_escolha().items() if t not in fora})
     trocas: dict[str, str] = {}
     brutas = hud.get("santuario_pecas", {})
     for chave, valor in brutas.items() if isinstance(brutas, dict) else ():
@@ -831,6 +840,6 @@ def ler_config(caminho: Path | None = None) -> ConfigPecas:
             log.warning("[hud.santuario_pecas] %r não é peça nem grupo: ignorado", chave)
         elif not nome_valido(valor):
             log.warning("[hud.santuario_pecas] %s = %r inválido: ignorado", chave, valor)
-        else:
+        elif valor not in fora:
             trocas[chave] = valor
     return ConfigPecas(tema, trocas, **camadas)

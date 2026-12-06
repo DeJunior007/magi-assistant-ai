@@ -113,9 +113,23 @@ async def test_com_o_tema_do_jogo_ativo_ela_nao_troca(pc):
     assert r.ok and gravado(pc) == {"cenario": "teste-jardim"}
 
 
+async def test_tema_de_jogo_so_com_o_jogo(pc):
+    """Pedro, 2026-12-05: "só com o jogo". O tema que um jogo pede ela nem lista nem escolhe."""
+    jogo = pc.pastas_temas()[0].parent / "jogos" / "990001"
+    jogo.mkdir(parents=True)
+    (jogo / "santuario.toml").write_text('cenario = "teste-jardim"\n', encoding="utf-8")
+    r = await pedir("cenario", "teste jardim")
+    assert not r.ok and "só vale com ele aberto" in r.speech and gravado(pc) is None
+    assert "o de sempre, torre-a e torre-b" in r.speech
+    r = await pedir("cenario", "")
+    assert r.ok and "teste-jardim" not in r.speech
+    assert (await pedir("cenario", "torre-a")).ok and gravado(pc) == {"cenario": "torre-a"}
+
+
 def test_nao_puxa_o_qt_para_o_nucleo():
     codigo = ("import sys; from magi.agent.tools.santuario import carregar_pecas, carregar_jogo; "
               "pc = carregar_pecas(); pc.temas_da_camada('fundo'); carregar_jogo().ativo(); "
+              "carregar_jogo().temas_de_jogo(); "
               "print([m for m in ('PySide6', 'numpy', 'PIL') if m in sys.modules])")
     out = subprocess.run([sys.executable, "-B", "-c", codigo], cwd=RAIZ, capture_output=True, text=True,
                          timeout=60, check=True)

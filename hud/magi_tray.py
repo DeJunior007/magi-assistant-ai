@@ -108,7 +108,8 @@ def menu_santuario(pai, pecas=None, jogo=None):
     é o HUD
     aberto, com a animação (``santuario_pecas.gravar_escolha``). Montado ao abrir: os temas podem ter
     mudado. Com o tema de um jogo valendo (``santuario_jogo.ativo``), as camadas ficam desabilitadas, com a
-    dica "tema do jogo ativo"."""
+    dica "tema do jogo ativo". Os temas de jogo (``santuario_jogo.temas_de_jogo``) nem aparecem: só valem
+    com o jogo deles aberto (Pedro, 2026-12-05: "só com o jogo")."""
     from PySide6.QtGui import QAction, QActionGroup
 
     if pecas is None:
@@ -131,9 +132,13 @@ def menu_santuario(pai, pecas=None, jogo=None):
         if jogo.ativo() is not None:  # abriu antes de travar: nada para escolher
             sub.addAction(JOGO_ATIVO).setEnabled(False)
             return
-        atual = pecas.ler_config().da_camada(camada)
+        try:
+            fora = jogo.temas_de_jogo()
+        except Exception:  # noqa: BLE001 - pasta dos jogos estranha: o menu abre mesmo assim
+            fora = frozenset()
+        atual = pecas.ler_config(fora=fora).da_camada(camada)
         grupo = QActionGroup(sub)
-        for tema in pecas.temas_da_camada(camada):
+        for tema in pecas.temas_da_camada(camada, fora=fora):
             a = QAction("o de sempre" if tema == pecas.BASE else tema, sub, checkable=True)
             a.setChecked(tema == atual)
             a.triggered.connect(lambda _=False, t=tema: pecas.gravar_escolha(camada, t))

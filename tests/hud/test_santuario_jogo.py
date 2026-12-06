@@ -34,6 +34,7 @@ import santuario_tema_sintetico as sint  # noqa: E402
 QHD = QSize(2560, 1440)
 pytestmark = pytest.mark.skipif(not santuario.camadas_ok(), reason="sem as camadas do santuário")
 _PASTAS_TEMAS = pc.pastas_temas  # a de verdade (o fixture a troca)
+_PASTA_JOGOS = sj.pasta_jogos  # idem
 TEMA, OUTRO = sint.NOME, "outro-sintetico"
 JOGO_A = Jogo("steam", "990001", "Jogo Inventado A")
 JOGO_B = Jogo("steam", "990002", "Jogo Inventado B")
@@ -61,6 +62,7 @@ def _limpo(temas, tmp_path, monkeypatch):
     monkeypatch.setenv("MAGI_CONFIG", str(tmp_path / "nao-existe.toml"))
     monkeypatch.setenv("MAGI_HUD_LUZ_MARCA", str(tmp_path / "luz.marca"))  # nunca a marca de verdade
     monkeypatch.setattr(pc, "pastas_temas", lambda: [temas])
+    monkeypatch.setattr(sj, "pasta_jogos", lambda: tmp_path / "jogos")  # um por teste: nada vaza
     santuario.definir_deslocamento(0, 0)
     yield
     santuario.definir_montagem(pc.PADRAO)
@@ -165,7 +167,7 @@ def test_declaracao_tema_e_por_camada(tmp_path, caplog):
 def test_a_pasta_dos_jogos_e_irma_dos_temas(tmp_path, monkeypatch):
     monkeypatch.setattr(pc, "pastas_temas", _PASTAS_TEMAS)
     monkeypatch.setenv(pc.ENV_DIR, str(tmp_path / "fora"))
-    assert sj.pasta_jogos() == tmp_path / "fora" / "jogos"
+    assert _PASTA_JOGOS() == tmp_path / "fora" / "jogos"
 
 
 def test_so_as_camadas_que_o_tema_monta(temas, tmp_path, caplog):
@@ -528,3 +530,98 @@ def test_na_gpu_a_luz_sai_uma_vez_e_volta_com_os_planos(com_planos, monkeypatch)
     camadas, mono = rodar(None, mono)
     assert camadas == [("fundo", "graficos")]
     assert motor.ceus[-1] is None and santuario.montagem() == pc.PADRAO
+
+
+# ---------------------------------------------------------------- só com o jogo (Pedro, 2026-12-05)
+
+
+def _filho(raiz: Path, nome: str, pai: str) -> None:
+    (raiz / nome).mkdir(parents=True)
+    (raiz / nome / "tema.toml").write_text(f'nome = "{nome}"\nherda = "{pai}"\n', encoding="utf-8")
+
+
+def _tray():
+    import importlib.util
+
+    caminho = Path(ts.__file__).parents[1] / "magi_tray.py"
+    spec = importlib.util.spec_from_file_location("magi_tray_so_jogo", caminho)
+    tray = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tray)
+    return tray
+
+
+def test_temas_de_jogo_sao_os_declarados_e_os_que_herdam(temas, tmp_path):
+    extra = tmp_path / "extra"
+    _filho(extra, "filho-sintetico", TEMA)
+    _filho(extra, "neto-sintetico", "filho-sintetico")
+    raiz = tmp_path / "jogos-x"
+    assert sj.temas_de_jogo(raiz, [temas, extra]) == frozenset()
+    _declarar(raiz, "990001", f'fundo = "{TEMA}"\n')
+    _declarar(raiz, "990002", 'tema = "base"\n')  # a base nunca é de jogo
+    _declarar(raiz, "990003", "tema = \n")  # ilegível: nada
+    assert sj.temas_de_jogo(raiz, [temas, extra]) == {TEMA, "filho-sintetico", "neto-sintetico"}
+
+
+def test_escolha_a_mao_de_tema_de_jogo_cai_para_a_normal(tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(f'[hud]\nsantuario_tema = "{TEMA}"\nsantuario_cenario = "{OUTRO}"\n'
+                   f'[hud.santuario_pecas]\nplaca = "{TEMA}"\n', encoding="utf-8")
+    pc.gravar_escolha("cenario", TEMA)
+    pc.gravar_escolha("fundo", OUTRO)
+    c = pc.ler_config(cfg, fora={TEMA})
+    # a escolha gravada cai para o config.toml, e ele para a base
+    assert [c.da_camada(x) for x in pc.CAMADAS] == [OUTRO, OUTRO, pc.BASE] and c.trocas == {}
+    c = pc.ler_config(cfg)
+    assert [c.da_camada(x) for x in pc.CAMADAS] == [OUTRO, TEMA, TEMA] and c.trocas == {"placa": TEMA}
+
+
+def test_abrir_com_tema_de_jogo_escolhido_abre_na_escolha_normal(temas):
+    _declarar(sj.pasta_jogos(), "990001", f'tema = "{TEMA}"\n')
+    pc.gravar_escolha("fundo", TEMA)
+    pc.gravar_escolha("cenario", OUTRO)
+    t = _tela()
+    assert santuario.montagem() == _montagem(cenario=OUTRO)  # sem o tema de jogo, nem por um quadro
+    d = Diario(t)
+    d.ate(lambda: d.mono > 105.0)
+    assert d.trocas == [] and santuario.montagem() == _montagem(cenario=OUTRO)
+
+
+def test_tema_de_jogo_escolhido_a_mao_sai_com_a_magia_e_so_volta_com_o_jogo(temas):
+    pc.gravar_escolha("fundo", TEMA)
+    pc.gravar_escolha("cenario", TEMA)
+    t = _tela()
+    assert santuario.montagem() == _montagem(fundo=TEMA, cenario=TEMA)  # ainda não era de jogo
+    d = Diario(t)
+    _declarar(sj.pasta_jogos(), "990001", f'tema = "{TEMA}"\n')  # o jogo ganhou o tema
+    d.ate_o_fim()
+    d.ate(lambda: t.troca is not None)  # a tela relê os temas de jogo (``JOGOS_S``)
+    d.ate_o_fim()
+    assert d.camadas == [("fundo", "cenario")] and d.trocas[0][1] >= 20  # com a magia, nada seco
+    assert santuario.montagem() == pc.PADRAO
+    assert pc.ler_escolha() == {"fundo": TEMA, "cenario": TEMA}  # a escolha dele fica gravada
+    d.trocas.clear()
+    pc.gravar_escolha("graficos", TEMA)  # escolher à mão de novo: nada
+    m0 = d.mono
+    d.ate(lambda: d.mono > m0 + 4.5)
+    assert d.trocas == [] and santuario.montagem() == pc.PADRAO
+    t.pedir_jogo(TRES, QHD)  # com o jogo ativo ele entra (no HUD, na vez do cenário da fila)
+    d.ate_o_fim()
+    assert santuario.montagem() == _montagem(**TRES)
+    t.pedir_jogo(None, QHD)
+    d.ate_o_fim()
+    assert santuario.montagem() == pc.PADRAO
+
+
+def test_menu_da_bandeja_nao_mostra_tema_de_jogo(temas):
+    from PySide6.QtWidgets import QMenu
+
+    tray = _tray()
+    pc.gravar_escolha("fundo", TEMA)
+    _declarar(sj.pasta_jogos(), "990001", f'fundo = "{TEMA}"\n')
+    menu = QMenu()
+    sub = tray.menu_santuario(menu, pc).actions()[0].menu()
+    sub.aboutToShow.emit()
+    esperado = [("o de sempre" if n == pc.BASE else n, n == pc.BASE) for n in pc.temas_da_camada("fundo")
+                if n != TEMA]
+    assert [(a.text(), a.isChecked()) for a in sub.actions()] == esperado
+    assert TEMA in pc.temas_da_camada("fundo") and len(esperado) >= 2  # o OUTRO continua

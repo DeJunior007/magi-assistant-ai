@@ -349,6 +349,12 @@ que monta alguma coisa; ao fechar, volta à escolha. Nada é gravado na escolha.
 - **Fecha no meio:** a troca em andamento termina, com o tcham, e a volta vem logo depois, numa segunda magia.
 - **Sem a arte:** nada muda, um aviso no log. Com `MAGI_SANTUARIO_TEMA`, nada.
 - **Sem chave** para desligar: para um jogo não trocar, basta não ter o `santuario.toml` dele.
+- **Só com o jogo** (Pedro, 2026-12-05): o tema de um jogo, e os que herdam dele (`santuario_jogo.temas_de_jogo`), só
+  vale com aquele jogo ativo. Ele some do menu da bandeja e do pedido à Condessa (ela diz que é tema de jogo). Na
+  escolha gravada e no `config.toml`, ele é pulado (`ler_config(fora=…)`): a camada cai para o nível de baixo (escolha →
+  `config.toml` → base). O HUD já abre na escolha normal. Se um jogo ganha o tema com ele escolhido à mão, ele sai com a
+  magia (o HUD relê os temas de jogo a cada 30 s, `JOGOS_S`). A escolha gravada não é apagada: sem o `santuario.toml`,
+  ele volta a ser um tema comum.
 - **Fila do jogo** (início calmo, 2026-12-04; `fila_jogo.py`): o tema é a etapa `cenario`, a primeira da fila. O
   debounce de 5 s anda junto com a espera, mas o tema só chega na tela depois da abertura e dos 10 s da fila
   (`WiredUI._pedir_tema_jogo`); até lá o cenário fica como está, inclusive o tema de um jogo que já valia quando outro

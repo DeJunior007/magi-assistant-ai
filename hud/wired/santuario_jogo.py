@@ -89,15 +89,16 @@ def ids_do_jogo(jogo: Jogo | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys(i for i in out if pc.nome_valido(i)))
 
 
-def ler_declaracao(caminho: Path) -> Pedido | None:
+def ler_declaracao(caminho: Path, quieto: bool = False) -> Pedido | None:
     """O ``santuario.toml`` de um jogo: camada → tema pedido (o ``tema`` vale nas camadas sem chave própria).
-    Ausente → None; ilegível ou sem nada válido → {} (com aviso)."""
+    Ausente → None; ilegível ou sem nada válido → {} (com aviso; ``quieto``: só no debug)."""
+    aviso = log.debug if quieto else log.warning
     try:
         bruto = tomllib.loads(caminho.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
-        log.warning("santuário: %s ilegível (%s): o jogo fica sem tema", caminho, e)
+        aviso("santuário: %s ilegível (%s): o jogo fica sem tema", caminho, e)
         return {}
     out: Pedido = {}
     geral = bruto.get("tema")
@@ -108,10 +109,38 @@ def ler_declaracao(caminho: Path) -> Pedido | None:
         if pc.nome_valido(v):
             out[c] = v
         else:
-            log.warning("santuário: %s: %s = %r inválido: ignorado", caminho, c, v)
+            aviso("santuário: %s: %s = %r inválido: ignorado", caminho, c, v)
     if not out:
-        log.warning("santuário: %s sem tema (chaves: tema, %s)", caminho, ", ".join(pc.CAMADAS))
+        aviso("santuário: %s sem tema (chaves: tema, %s)", caminho, ", ".join(pc.CAMADAS))
     return out
+
+
+def temas_de_jogo(raiz: Path | None = None, pastas: list[Path] | None = None) -> frozenset[str]:
+    """Os temas ligados a um jogo: os que algum ``jogos/<id>/santuario.toml`` pede e os que herdam deles.
+    Pedro, 2026-12-05: "só com o jogo". Eles não se escolhem à mão (o menu da bandeja, o pedido à
+    Condessa, a escolha gravada e o ``config.toml``): só entram com o jogo deles ativo (``TemaDoJogo``).
+    Leve: uns poucos ``.toml``; o HUD relê de tempos em tempos (``tela_santuario.JOGOS_S``)."""
+    raiz = raiz or pasta_jogos()
+    declarados: set[str] = set()
+    for arq in sorted(raiz.glob(f"*/{ARQUIVO}")):
+        declarados.update((ler_declaracao(arq, quieto=True) or {}).values())
+    declarados.discard(pc.BASE)
+    if not declarados:
+        return frozenset()
+    out = set(declarados)
+    nivel = pc.log.level
+    pc.log.setLevel(logging.ERROR)  # um ``herda`` desconhecido já avisou ao instalar
+    try:
+        for raiz_temas in (pastas if pastas is not None else pc.pastas_temas()):
+            for t in raiz_temas.glob("*/tema.toml"):
+                nome = t.parent.name
+                if nome in out or not pc.nome_valido(nome):
+                    continue
+                if declarados & set(pc.cadeia_temas(nome, pastas)):
+                    out.add(nome)
+    finally:
+        pc.log.setLevel(nivel)
+    return frozenset(out)
 
 
 def montavel(pedido: Pedido, pastas: list[Path] | None = None) -> Pedido:
@@ -239,5 +268,5 @@ def ativo() -> Pedido | None:
 
 __all__ = [
     "ARQUIVO", "TemaDoJogo", "ativo", "ativo_path", "gravar_ativo", "ids_do_jogo", "ler_declaracao", "ligado",
-    "montavel", "pasta_jogos", "pedido_do_jogo",
+    "montavel", "pasta_jogos", "pedido_do_jogo", "temas_de_jogo",
 ]

@@ -4,7 +4,8 @@ Só grava a escolha (``santuario_pecas.gravar_escolha``, o mesmo arquivo do menu
 vigia esse arquivo e troca sozinho, com a magia dela, até 2 s depois. Com o HUD fechado, vale quando ele
 abrir. Os temas que existem vêm da mesma função do menu; nome que não existe não grava nada: ela diz quais há.
 Com o tema de um jogo valendo (``santuario_jogo.ativo``, Pedro em 2026-12-03), nada é gravado: ela diz que o
-tema do jogo está ativo.
+tema do jogo está ativo. Os temas de jogo (``santuario_jogo.temas_de_jogo``, Pedro em 2026-12-05: "só com o
+jogo") ela nem lista nem escolhe: só valem com o jogo deles aberto.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ SAY_QUAL_CAMADA = "Em qual parte: fundo, cenário ou gráficos?"
 SAY_FALHOU = "Não consegui guardar o tema."
 SAY_SEM_HUD = "Não achei os temas do santuário."
 SAY_JOGO_ATIVO = "Agora está valendo o tema do jogo. Quando o jogo fechar, dá para trocar."
+SAY_SO_COM_JOGO = "O {tema} é o tema de um jogo: só vale com ele aberto, e aí entra sozinho."
 
 SANTUARIO_TEMA_SPEC = ToolSpec(
     name="santuario_tema",
@@ -110,6 +112,15 @@ class SantuarioTemaTool:
     def name(self) -> str:
         return self.spec.name
 
+    def _temas_de_jogo(self) -> frozenset[str]:
+        """Os temas de jogo (fora da escolha à mão); sem como ler, nenhum."""
+        try:
+            jg = self._jogo = self._jogo or carregar_jogo()
+            return frozenset(jg.temas_de_jogo())
+        except Exception as e:  # noqa: BLE001 - sem como saber: segue como sempre
+            log.warning("santuário: não li os temas de jogo (%s)", type(e).__name__)
+            return frozenset()
+
     async def run(self, args: Mapping[str, Any], ctx: TurnContext, text: str = "") -> ActionResult:
         camada = _slug(arg_str(args, "camada"))
         if camada not in CAMADAS:
@@ -123,7 +134,9 @@ class SantuarioTemaTool:
         except Exception as e:  # noqa: BLE001 - sem o HUD neste PC, ou tema quebrado: o turno segue
             log.warning("santuário: temas indisponíveis (%s)", type(e).__name__)
             return ActionResult(ok=False, speech=SAY_SEM_HUD, expression=Expression.CONFUSED)
-        nomes = [DE_SEMPRE if t == pc.BASE else t for t in temas]
+        do_jogo = self._temas_de_jogo()
+        escolhiveis = [t for t in temas if t not in do_jogo]
+        nomes = [DE_SEMPRE if t == pc.BASE else t for t in escolhiveis]
         ha = (f"Só há {DE_SEMPRE}" if len(nomes) == 1 else f"Há {_lista(nomes)}") + f", {_DA_CAMADA[camada]}."
         if not dito:
             return ActionResult(ok=True, speech=ha)
@@ -135,12 +148,15 @@ class SantuarioTemaTool:
             travado = False
         if travado:
             return ActionResult(ok=False, speech=SAY_JOGO_ATIVO)
-        tema = achar_tema(dito, temas, pc.BASE)
+        tema = achar_tema(dito, escolhiveis, pc.BASE)
         if tema is None:
+            de_jogo = achar_tema(dito, [t for t in temas if t in do_jogo], pc.BASE)
+            if de_jogo is not None and de_jogo != pc.BASE:
+                return ActionResult(ok=False, speech=f"{SAY_SO_COM_JOGO.format(tema=de_jogo)} {ha}")
             return ActionResult(ok=False, speech=f"Esse tema eu não tenho. {ha}",
                                 expression=Expression.CONFUSED)
         try:
-            ja = pc.ler_config().da_camada(camada) == tema
+            ja = pc.ler_config(fora=do_jogo).da_camada(camada) == tema
             pc.gravar_escolha(camada, tema)  # mesmo se já era: o HUD aberto pode estar noutro
         except (OSError, ValueError) as e:
             log.warning("santuário: não gravei a escolha (%s)", type(e).__name__)

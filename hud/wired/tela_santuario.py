@@ -247,6 +247,8 @@ def quebrar(txt: str, fm: QFontMetrics, larg: int) -> list[str]:
 PLANOS = ("ambiente", "molduras")
 HORA_ESPERA_S, HORA_TETO_S = 60.0, 3600.0  # a luz da hora que não monta: tenta de novo em 1, 2, 4… 60 min
 VIGIA_S = 2.0  # de quanto em quanto a escolha gravada é olhada (só um ``stat``)
+#: de quanto em quanto os temas de jogo são relidos (``santuario_jogo.temas_de_jogo``: uns poucos ``.toml``)
+JOGOS_S = 30.0
 
 
 def plano(e) -> str:
@@ -303,6 +305,10 @@ class TelaSantuario(MainScreen):
         self._minuto: tuple[int, int] | None = None
         self._chamas_de = ""  # a cor das lâmpadas com que as chamas foram criadas
         self._vigia_em = 0.0
+        # (Pedro, 2026-12-05: "só com o jogo") os temas de jogo não valem escolhidos à mão; relidos a cada
+        # ``JOGOS_S``
+        self._de_jogo: frozenset[str] = frozenset()
+        self._de_jogo_em = 0.0
         self._caminho_cfg: Path | None = None
         self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
         self.fita = santuario_molduras.Fita()  # (§12.7) a fita de LED das molduras do tema
@@ -360,7 +366,9 @@ class TelaSantuario(MainScreen):
         escolha = PC.escolha_path()
         self._caminho_cfg = caminho or config_path()
         self._vigia = (escolha, self._mtime(escolha))
-        self._cfg_temas = self._cfg_escolhida = PC.ler_config(self._caminho_cfg)
+        self._de_jogo = self._temas_de_jogo()
+        # um tema de jogo escolhido à mão não abre: a tela já começa na escolha normal
+        self._cfg_temas = self._cfg_escolhida = PC.ler_config(self._caminho_cfg, fora=self._de_jogo)
         santuario_jogo.gravar_ativo(None)  # abrindo, nenhum tema de jogo vale ainda
         self.definir_montagem(PC.resolver(self._cfg_temas))
         self.player.animado = graficos_animados(self._caminho_cfg)
@@ -474,12 +482,29 @@ class TelaSantuario(MainScreen):
         self._vigia_em = mono + VIGIA_S
         caminho, visto = self._vigia
         agora = self._mtime(caminho)
-        if agora == visto or agora is None:
+        mudou = agora != visto and agora is not None
+        if mudou:
+            self._vigia = (caminho, agora)
+        if mono >= self._de_jogo_em:  # um jogo ganhou (ou perdeu) tema: o escolhido à mão sai com a magia
+            self._de_jogo_em = mono + JOGOS_S
+            de_jogo = self._temas_de_jogo()
+            mudou, self._de_jogo = mudou or de_jogo != self._de_jogo, de_jogo
+        if not mudou:
             return
-        self._vigia = (caminho, agora)
-        cfg = PC.ler_config(self._caminho_cfg)
+        cfg = PC.ler_config(self._caminho_cfg, fora=self._de_jogo)
         self._cfg_escolhida = cfg  # com o tema do jogo valendo, as camadas dele esperam o jogo fechar
         self.ir_para(self.alvo())
+
+    @staticmethod
+    def _temas_de_jogo() -> frozenset[str]:
+        """Os temas de jogo (fora da escolha à mão); com ``MAGI_SANTUARIO_TEMA`` (prévias) nem lê."""
+        if not santuario_jogo.ligado():
+            return frozenset()
+        try:
+            return santuario_jogo.temas_de_jogo()
+        except Exception:  # noqa: BLE001 - pasta dos jogos estranha não derruba o HUD
+            log.exception("santuário: não li os temas de jogo")
+            return frozenset()
 
     def _troca_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
         self._vigiar(mono)
