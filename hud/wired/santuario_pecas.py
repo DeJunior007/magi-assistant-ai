@@ -41,6 +41,7 @@ import json
 import logging
 import os
 import re
+import sys
 import tomllib
 from collections.abc import Collection
 from dataclasses import dataclass, field
@@ -433,6 +434,8 @@ def ler_fundo(bruto: object, tema: str = "") -> Fundo:
     out = {}
     for k, v in bruto.items() if isinstance(bruto, dict) else ():
         if k == "animado":
+            if "PySide6.QtGui" not in sys.modules:
+                continue  # o núcleo (sem Qt) só lista os temas: os animados são do HUD e puxariam o Qt
             from . import santuario_animados
 
             out["animados"] = santuario_animados.ler(bruto, tema)
