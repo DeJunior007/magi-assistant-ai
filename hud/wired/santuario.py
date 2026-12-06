@@ -392,6 +392,26 @@ def no_dispositivo(nome: str, tamanho: QSize) -> QPixmap | None:
     return pm
 
 
+def plano_no_dispositivo(nome: str, tamanho: QSize) -> QPixmap | None:
+    """Só o plano ``nome`` (``"longe"``/``"perto"``) do céu do tema, no dispositivo, na hora do céu de agora;
+    ``None`` sem planos. As camadas animadas do plano de trás passam por baixo dele."""
+    a = _montagem.plano(nome, _hora.ceu[0]) if _montagem.planos else None
+    if a is None:
+        return None
+    key = (f"plano-{nome}", tamanho.width(), tamanho.height(), a.caminho, a.mtime)
+    pm = _NO_DISP.get(key)
+    if pm is None:
+        img = QImage(str(a.caminho))
+        if img.isNull() or img.size() != QSize(*a.caixa[2:]):
+            return None
+        img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        pm = QPixmap.fromImage(_escalar(img, tamanho))
+        for k in [k for k in _NO_DISP if k[0] == key[0]]:
+            del _NO_DISP[k]
+        _NO_DISP[key] = pm
+    return pm
+
+
 def ambiente_estendido(tamanho: QSize) -> tuple[QPixmap | None, int]:
     """O ambiente no dispositivo com a borda estendida das laterais: (pixmap ``2·b`` px mais largo, ``b``).
     Só ele fica em cache (o ambiente sem borda sai do cache depois de usado)."""

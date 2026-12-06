@@ -73,6 +73,7 @@ from . import main_screen as ms
 from . import (
     palco,
     santuario,
+    santuario_animados,
     santuario_balao,
     santuario_bandeiras,
     santuario_clima,
@@ -309,6 +310,8 @@ class TelaSantuario(MainScreen):
         self._fita_quieto = False  # jogo aberto ou ``graficos_animados = false``: sem pulso
         self._canais_de: tuple[tuple, list[QRect]] | None = None
         self._cores: tuple | None = None  # (§12.8) na troca: (as de antes, as do tema novo, o último passo)
+        self.animados = santuario_animados.Animados([])  # hologramas e veículos do tema de fundo
+        self._animados_de: tuple | None = None  # (a config deles, a pasta) com que foram carregados
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -805,12 +808,15 @@ class TelaSantuario(MainScreen):
             tema, nxt = tema + ([dev_rect(STEAM_RECT, s)] if sujo else []), min(nxt, prazo)
             sujos, prazo = self._estados_tick(self._snap, mono, quieto)
             tema, nxt = tema + [dev_rect(r, s) for r in sujos], min(nxt, prazo)
+        anim, prazo = self._animados_tick(mono, size)
+        tema, nxt = tema + anim, min(nxt, prazo)
         so_gpu = False
         if self.luz is not None:
             da_luz, prazo, por_baixo = self.luz.tick(mono, size, self.palco.sujos())
             nxt, so_gpu = min(nxt, prazo), not por_baixo
             tema = tema + da_luz
         if self._camera_tick(mono, size):  # um passo da câmera: a tela inteira, uma vez
+            self.animados.refazer()
             return [QRect(0, 0, size.width(), size.height())], min(nxt, self.camera.prazo(mono))
         if not so_gpu:  # com a GPU quem anda é o shader, no ritmo da luz
             nxt = min(nxt, self.camera.prazo(mono))
@@ -870,6 +876,34 @@ class TelaSantuario(MainScreen):
         f = self.fita
         santuario.paint_led(p, dev, santuario.tamanho_dispositivo(s), f.nivel_base(mono),
                             f.nivel(mono, self._fita_quieto), self._canais(self._larg))
+
+    def _animados_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
+        """As camadas animadas do tema de fundo (``santuario_animados``): carrega quando o tema muda (só
+        depois da magia da troca: elas entram se materializando) e avança. Paradas com jogo aberto (como o
+        resto da cena), com ``graficos_animados = false`` e com a luz na GPU (o shader pinta o céu)."""
+        if self.troca is not None:
+            return [], float("inf")
+        m = santuario.montagem()
+        fundo = m.fundo or PC.Fundo()
+        de = (fundo.animados, m.pasta_fundo)
+        if de != self._animados_de:
+            self._animados_de = de
+            velhas = self.animados.caixas()
+            self.animados.fechar()
+            conf = PC.ler_conferencia(m.pasta_fundo) if m.pasta_fundo is not None else None
+            self.animados = santuario_animados.Animados.do_tema(fundo.animados, m.pasta_fundo, conf,
+                                                                santuario.FRACAO_CEU)
+            a = self.animados
+            a.desl = santuario.deslocamento
+            a.fundo_px = lambda tam: santuario.no_dispositivo("ceu", tam)
+            a.quarto_px = santuario.ambiente_estendido
+            a.perto_px = lambda tam: santuario.plano_no_dispositivo("perto", tam)
+            if velhas:
+                return velhas, mono
+        self.animados.k = size.width() / santuario.REF[0]
+        gpu = self.luz is not None and self.luz.manda
+        quieto = gpu or self._snap is None or not self.player.animado or self._snap.gaming
+        return self.animados.tick(mono, quieto)
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -1149,6 +1183,8 @@ class TelaSantuario(MainScreen):
         so_gpu = self.luz is not None and self.luz.cobre(dev)
         if not so_gpu:
             p.drawPixmap(dev, fundo, dev)
+            if self.troca is None and self.animados:
+                self.animados.pintar(p, dev, santuario.tamanho_dispositivo(s))
         if self.troca is not None:
             self.troca.brilho(p, ("fundo", "cenario"), dev)
             if self.troca.final is not None and self.troca.passo >= 0:

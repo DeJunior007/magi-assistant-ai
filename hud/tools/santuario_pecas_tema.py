@@ -276,6 +276,42 @@ def preparar(origem: Path, base: Path | None) -> tuple[dict[str, np.ndarray], di
     return prontas, res
 
 
+def _valor_toml(v) -> str:
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{k} = {_valor_toml(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, list):
+        return "[" + ", ".join(_valor_toml(x) for x in v) + "]"
+    return json.dumps(v, ensure_ascii=False)
+
+
+def _tabelas_toml(prefixo: str, itens: list) -> str:
+    out = ""
+    for item in itens:
+        if not isinstance(item, dict):
+            continue
+        filhas = {k: v for k, v in item.items()
+                  if isinstance(v, list) and v and all(isinstance(x, dict) for x in v)}
+        out += f"\n[[{prefixo}]]\n"
+        out += "".join(f"{k} = {_valor_toml(v)}\n" for k, v in item.items() if k not in filhas)
+        for k, v in filhas.items():
+            out += _tabelas_toml(f"{prefixo}.{k}", v)
+    return out
+
+
+def animados_toml(arquivo: Path) -> str:
+    """Os ``[[fundo.animado]]`` do ``tema.toml`` (hologramas, telão, veículos) como estavam, para regravar:
+    são postos à mão, como as chaves do ``[fundo]``. Sem arquivo, ilegível ou sem animados: vazio."""
+    import tomllib
+
+    try:
+        bruto = tomllib.loads(arquivo.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return ""
+    fundo = bruto.get("fundo")
+    itens = fundo.get("animado") if isinstance(fundo, dict) else None
+    return _tabelas_toml("fundo.animado", itens) if isinstance(itens, list) else ""
+
+
 def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: str, descricao: str) -> None:
     pasta.mkdir(parents=True, exist_ok=True)
     # as chaves do fundo são postas à mão: refazer a arte não as tira
@@ -293,12 +329,13 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             "caixa": list(pc.POR_NOME[n].caixa),
         }
     linhas = {"nome": nome, "herda": herda, "descricao": descricao, "luz": luz}
-    mudou = {k: v for k, v in fundo._asdict().items() if v != pc.Fundo._field_defaults[k]}
+    mudou = {k: v for k, v in fundo._asdict().items() if v != pc.Fundo._field_defaults[k] and k != "animados"}
     ceu = "".join(f"{k} = {json.dumps(v)}\n" for k, v in mudou.items() if not isinstance(v, pc.Plano))
     ceu = "\n[fundo]\n" + ceu if ceu else ""
     for k, v in mudou.items():
         if isinstance(v, pc.Plano):
             ceu += f"\n[fundo.{k}]\n" + "".join(f"{c} = {json.dumps(x)}\n" for c, x in v._asdict().items())
+    ceu += animados_toml(pasta / "tema.toml")
     (pasta / "tema.toml").write_text(
         "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in linhas.items() if v) + ceu,
         encoding="utf-8",

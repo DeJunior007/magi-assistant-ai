@@ -406,6 +406,7 @@ class Fundo(NamedTuple):
     lua: bool = False  # desenha a lua do quarto de sempre, de noite
     longe: Plano = Plano(0.10, 0.42, 2.2)
     perto: Plano = Plano(0.28, 0.10, 0.6)
+    animados: tuple = ()  # ``[[fundo.animado]]``: hologramas, telão e veículos (``santuario_animados``)
 
 
 def _ler_plano(bruto: dict, padrao: Plano, tema: str, nome: str) -> Plano:
@@ -424,9 +425,13 @@ def _ler_plano(bruto: dict, padrao: Plano, tema: str, nome: str) -> Plano:
 def ler_fundo(bruto: object, tema: str = "") -> Fundo:
     out = {}
     for k, v in bruto.items() if isinstance(bruto, dict) else ():
-        if k in ("longe", "perto") and isinstance(v, dict):
+        if k == "animado":
+            from . import santuario_animados
+
+            out["animados"] = santuario_animados.ler(bruto, tema)
+        elif k in ("longe", "perto") and isinstance(v, dict):
             out[k] = _ler_plano(v, Fundo._field_defaults[k], tema, k)
-        elif k in Fundo._fields and k not in ("longe", "perto") and isinstance(v, bool):
+        elif k in Fundo._fields and k not in ("longe", "perto", "animados") and isinstance(v, bool):
             out[k] = v
         else:
             log.warning("tema %s: [fundo] %s = %r ignorado (as chaves são %s, true ou false)", tema, k, v,
@@ -643,6 +648,7 @@ class Montagem:
     fundo: Fundo | None = None
     planos: tuple[Arte | None, ...] = ()  # na ordem de ``CEUS_PLANOS``; vazio = o fundo é uma imagem só
     led: Arte | None = None  # (§12.7) a fita de LED das molduras do tema; só com as molduras do mesmo tema
+    pasta_fundo: Path | None = None  # a pasta do tema do céu (a arte dos ``fundo.animados`` mora nela)
 
     def plano(self, nome: str, hora: int) -> Arte | None:
         """O plano ``nome`` (``"longe"`` ou ``"perto"``) na hora (0 dia, 1 tarde, 2 noite; a que falta é a
@@ -734,7 +740,8 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
     acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz else ()
     return Montagem(ceu, pilha, molduras, (musgo,) if musgo is not None else (), de_tema("braseiro"),
                     ceus, luz, acesas, prof if prof_tema == ceu_tema else None,
-                    do_ceu.fundo if do_ceu is not None else None, planos, led)
+                    do_ceu.fundo if do_ceu is not None else None, planos, led,
+                    do_ceu.pasta if do_ceu is not None else None)
 
 
 def temas_da_camada(camada: str, pastas: list[Path] | None = None) -> list[str]:
