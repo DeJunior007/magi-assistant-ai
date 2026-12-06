@@ -1,5 +1,6 @@
 """O teletransporte por areia de glitch (``wired.glitch_areia``, 2026-12-04) e o uso no ator: só em Night City
-(o tema ``night-city`` no cenário da tela), com qualquer roupa.
+(o tema ``night-city`` no cenário da tela) e só com a roupa do Cyberpunk ativa (regra do Pedro de 2026-12-05:
+os itens de um jogo só valem com ele ativo; nunca na roupa padrão nem na de outro jogo).
 
 Desenho sintético, a folha do repo e temas de mentira num ``tmp_path``; nada de arte de jogo.
 """
@@ -127,9 +128,8 @@ def _pintar(a: ca.CondessaAtor, mono: float) -> np.ndarray:
     return mg._np(img)
 
 
-@pytest.mark.parametrize("roupa", [True, False])
-def test_em_night_city_muda_de_piso_por_teletransporte_sem_escada(roupa):
-    a = _ator(roupa=roupa)
+def test_em_night_city_muda_de_piso_por_teletransporte_sem_escada():
+    a = _ator(roupa=True)
     assert a.ir("varanda") and a.teleportando
     assert a.ocupado and a.andando and a.lugar is None
     mono, viu_escada = 0.0, False
@@ -158,8 +158,20 @@ def test_fora_de_night_city_ela_anda_mesmo_com_a_roupa():
     assert a.ir("varanda") and not a.teleportando and a._plano
 
 
+def test_em_night_city_sem_a_roupa_do_cyberpunk_ela_anda():
+    a = _ator(roupa=False)                                    # roupa padrão
+    assert a.ir("varanda") and not a.teleportando and a._plano
+    b = _ator(roupa=False)                                    # a roupa de outro jogo
+    b.definir_acessorio("pokemon")
+    b.definir_visual(_troca_rb)
+    assert b.ir("varanda") and not b.teleportando and b._plano
+    c = _ator(roupa=False)                                    # o acessório sem o visual ainda: anda
+    c.definir_acessorio("cyberpunk")
+    assert c.ir("varanda") and not c.teleportando
+
+
 def test_tema_que_herda_de_night_city_tambem_vale():
-    a = _ator(roupa=False, temas=("nc-chuva", "night-city", "base"))
+    a = _ator(roupa=True, temas=("nc-chuva", "night-city", "base"))
     assert a.ir("varanda") and a.teleportando
 
 
@@ -244,4 +256,11 @@ def test_no_hud_ela_pergunta_a_tela(tmp_path, monkeypatch):
     ui.main._cfg_temas = pc.ConfigPecas()
     assert not a.em_night_city()
     ui.main._cfg_temas = pc.ConfigPecas(cenario="night-city")
-    assert a.em_night_city() and a.ir("varanda") and a.teleportando   # sem roupa nenhuma
+    assert a.em_night_city() and a.ir("varanda") and not a.teleportando   # sem a roupa do Cyberpunk: anda
+    b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=geometria.SANTUARIO)
+    b._escala, b._origem = QHD, (0.0, 0.0)
+    b._x, b._piso = SANT.pontos["casa"]
+    b.cenario_temas = ui.main.cenario_temas
+    b.definir_acessorio("cyberpunk")
+    b.definir_visual(_troca_rb)
+    assert b.ir("varanda") and b.teleportando                          # com ela: teletransporte

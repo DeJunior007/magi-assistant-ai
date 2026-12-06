@@ -139,7 +139,8 @@ PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terr
 #: (Pedro, 2026-12-02, depois de ver os GIFs). O onigiri da folha ``comer2`` começa e acaba no idle, sem
 #: dissolve, mas segue a mesma regra: a tela "pixel" não muda
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
-#: (2026-12-04) o teletransporte por areia de glitch no lugar de andar, só em Night City e com qualquer roupa
+#: (2026-12-04) o teletransporte por areia de glitch no lugar de andar, só em Night City e (2026-12-05) só com
+#: a roupa do Cyberpunk ativa
 #: (Pedro): sempre que muda de piso (no lugar da escada) e nas idas longas do mesmo piso (base 1920).
 #: "Em Night City" = o cenário da tela num destes temas (ou num que herda deles; ``cenario_temas``).
 #: ``MAGI_NO_TELEPORTE=1`` desliga
@@ -819,7 +820,9 @@ class CondessaAtor:
         if os.environ.get("MAGI_NO_TELEPORTE") == "1" or self._magia is not None \
                 or self._teleporte is not None:
             return False
-        if not self.em_night_city():   # só em Night City, com qualquer roupa (ou sem nenhuma)
+        if self._acessorio not in glitch.IDS or self._visual is None:
+            return False   # só com a roupa do Cyberpunk ativa: itens de um jogo só valem com ele (2026-12-05)
+        if not self.em_night_city():   # e só em Night City
             return False
         x, piso = self.geo.pontos[ponto]
         return piso != self._piso or abs(x - self._x) >= TELEPORTE_LONGE
