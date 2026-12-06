@@ -178,10 +178,12 @@ class Diretor:
         self.rng = rng or random.Random()
         #: aonde cada rotina vai (rotina → ponto) e a casa: da ``geometria`` do quarto (``None`` = o palco
         #: antigo, ``geometria.ROTINAS_PIXEL``; sem importar o palco, que é Qt)
-        self.pontos_rotina = dict(ROTINAS_PIXEL if geo is None else geo.rotinas)
-        self.casa = CASA_PIXEL if geo is None else geo.casa
-        #: troca de piso pela escada (santuário, D9): a interrupção pede ao ator que pare no fim do lance
-        self.escada = geo is not None and isinstance(geo.troca, TrocaEscada)
+        self.pontos_rotina: dict[str, str] = {}
+        self.casa = CASA_PIXEL
+        self.escada = False
+        #: (cenário inteiro, D5) a geometria é a de um tema: a ação sem lugar sai do sorteio
+        self.do_tema = False
+        self._por_geo(geo)
         #: a vida do santuário (ritmo de 1–3 min, catálogo, vigília); o palco antigo segue como era
         self.vida = geo is not None and geo.nome == "santuario"
         #: há um jogo aberto? (o sinal dos acessórios, ``WiredUI.set_jogo``); ``None`` = não
@@ -189,6 +191,8 @@ class Diretor:
         #: (M4) o ator (ele se põe aqui a cada ``tick``): dele saem ``licenca`` e ``assento``, se houver
         self.corpo = None
         self._teclado = self.vida and rv.TECLADO in geo.pontos
+        #: (cenário inteiro, I5) a troca de cenário pediu que a ação em curso acabe no próximo repouso
+        self._sair_ja = False
         self._acao_ini = 0.0  # quando começou a ação em curso dentro da visita ao PC
         self.vigilia = rv.Vigilia(self.rng)
         self._agora = 0.0
@@ -242,6 +246,28 @@ class Diretor:
         self._prox_noite = 0.0
         self._voltar = False
         self.log_rotinas: list[tuple[float, str]] = []
+
+    def _por_geo(self, geo) -> None:
+        """Aonde cada rotina vai (rotina → ponto) e a casa: da ``geometria`` (``None`` = o palco antigo,
+        ``geometria.ROTINAS_PIXEL``; sem importar o palco, que é Qt). Com a escada (santuário, D9), a
+        interrupção pede ao ator que pare no fim do lance."""
+        self.pontos_rotina = dict(ROTINAS_PIXEL if geo is None else geo.rotinas)
+        self.casa = CASA_PIXEL if geo is None else geo.casa
+        self.escada = geo is not None and isinstance(geo.troca, TrocaEscada)
+        self.do_tema = bool(getattr(geo, "tema", ""))
+
+    def trocar_geometria(self, geo) -> None:
+        """(cenário inteiro, I5) A geometria mudou no meio da vida (a troca de cenário): os pontos das
+        rotinas, a casa e a escada passam a ser os dela. A ação em curso segue (os passos dela apontam pontos
+        pelo nome: o ``ir`` de volta é sempre para a casa, que toda geometria tem)."""
+        self._por_geo(geo)
+        self._teclado = self.vida and rv.TECLADO in geo.pontos
+
+    def sair_do_repouso(self) -> None:
+        """(cenário inteiro, I5, fase 1) A troca de cenário vai mudá-la de lugar: a ação em curso acaba no
+        próximo repouso, como numa conversa (a noite não: ela dorme durante a troca)."""
+        if self._rotina is not None and self._rotina_nome != "noite":
+            self._sair_ja = True
 
     # ---------------------------------------------------------------- entradas
 
@@ -552,6 +578,7 @@ class Diretor:
             a.pedir(False)  # com ela sentada, só some depois que ela levantar
         if self._rotina_nome:
             self.log_rotinas.append((agora, f"-{self._rotina_nome}"))
+        self._sair_ja = False
         self._rotina = None
         self._rotina_nome = None
         self._passo_ini = None
@@ -573,7 +600,10 @@ class Diretor:
             self._prox_noite = agora + self.rng.uniform(*rv.VOLTA_ESPERA_S)
 
     def _encerrar(self) -> bool:
-        """(R7, santuário) A ação em curso deve acabar no próximo repouso: cochilo ou hora de dormir."""
+        """(R7, santuário) A ação em curso deve acabar no próximo repouso: cochilo, hora de dormir ou a troca
+        de cenário (I5)."""
+        if self._sair_ja and self._rotina is not None:
+            return True
         if self.vida and self.vigilia.voltando and self._rotina_nome == "noite":
             return self.vigilia.resto(self._agora) <= 0  # o jogo fechou: a espera junto do fogo acaba
         if not self.vida or self._rotina_nome not in rv.NOMES:
@@ -586,7 +616,7 @@ class Diretor:
         return rv.Contexto(self.rng, self.pontos_rotina, self.casa, self.rotinas, frozenset(alcanca or ()),
                            self.dia, self.tarde, self.noite,
                            tuple(g for g in pool if g not in ("olhar", self._ultimo_gesto)),
-                           self._senta(), self._humor)
+                           self._senta(), self._humor, tema=self.do_tema)
 
     def _senta(self) -> bool:
         """(R8, R14) A visita sentada ao PC é possível: a folha, o ponto e um assento para o jogo de agora."""
@@ -606,7 +636,7 @@ class Diretor:
         r, rng = self.rotinas, self.rng
         anda = "andar" in r
         if ("fogueira" in r and (self.noite_dormir or self.vigilia.voltando) and agora >= self._prox_noite
-                and (anda or lugar == self.pontos_rotina["noite"])):
+                and (anda or lugar == self.pontos_rotina.get("noite", self.casa))):
             return "noite", self._rotina_noite()
         if agora < self._prox_rotina:
             return None
@@ -638,6 +668,8 @@ class Diretor:
             if nome not in r:
                 continue
             ponto = self.pontos_rotina.get(nome)  # as que vão a algum lugar precisam alcançá-lo
+            if ponto is None and self.do_tema:
+                continue  # (D5) num tema, a rotina sem lugar sai do sorteio
             if ponto is not None and not (anda and ponto in alcanca):
                 continue
             if nome == "petala" and not self.dia or nome == "cha" and not self.tarde:
@@ -808,6 +840,7 @@ class Diretor:
         return False
 
     def _fim_rotina(self, agora: float, falhou: bool = False) -> None:
+        self._sair_ja = False
         if falhou and self._rotina_nome:
             self.log_rotinas.append((agora, f"!{self._rotina_nome}"))
         nome = self._rotina_nome

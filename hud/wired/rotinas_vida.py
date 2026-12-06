@@ -80,6 +80,8 @@ class Contexto:
     gestos: tuple[str, ...] = ()
     sentada: bool = False  # há folha ``pcsentada``, ponto ``teclado`` e assento
     humor: int | None = None  # termômetro 0..4
+    #: (cenário inteiro, D5) a geometria é a de um tema: a ação que pede lugar e não tem ponto sai do sorteio
+    tema: bool = False
 
 
 # ---------------------------------------------------------------- passos
@@ -225,7 +227,9 @@ def noite(c: Contexto, resto: float | None = None, sentada: bool = False) -> lis
     junto do fogo (``None`` = a noite de sempre). ``sentada``: com jogo aberto ela não deita, porque é o
     acordar sentada que tem o espreguiçar."""
     rng = c.rng
-    passos = [("ir", c.pontos["noite"]), ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S)]
+    # (D5) sem ponto da noite no cenário: dorme sentada na casa (dormir nunca sai do sorteio)
+    passos = [("ir", c.pontos.get("noite", c.casa)), ("t", "virar", "idle-virada"),
+              ("t", "fogueira:sentar", S)]
     if resto is not None:
         espera = max(4.0, resto)
         passos += [("ficar", (espera, espera), [("fogueira:cochilar", (40.0, 80.0))])]
@@ -263,7 +267,8 @@ def _sempre(c: Contexto) -> bool:
 @dataclass(frozen=True)
 class Acao:
     """``quando``: cabe agora? ``reserva``: só quando há poucas de verdade. ``folha``: o nome em
-    ``rotinas_disponiveis`` (``""`` = a folha oficial basta)."""
+    ``rotinas_disponiveis`` (``""`` = a folha oficial basta). ``lugar``: a ação pede um lugar (o chá na
+    fogueira, a pétala na varanda); num tema sem o ponto dela, sai do sorteio (D5)."""
 
     nome: str
     peso: int
@@ -271,13 +276,16 @@ class Acao:
     quando: Callable[[Contexto], bool] = field(default=_sempre, repr=False)
     reserva: bool = False
     folha: str | None = None
+    lugar: bool = True
 
     def cabe(self, c: Contexto) -> bool:
         folha = self.nome if self.folha is None else self.folha
         if folha and folha not in c.disponiveis or not self.quando(c):
             return False
         ponto = c.pontos.get(self.nome)
-        return ponto is None or "andar" in c.disponiveis and ponto in c.alcanca
+        if ponto is None:   # no palco antigo, onde ela está; num tema, sem lugar não cabe (D5)
+            return not (c.tema and self.lugar)
+        return "andar" in c.disponiveis and ponto in c.alcanca
 
 
 ACOES: tuple[Acao, ...] = (
@@ -286,8 +294,8 @@ ACOES: tuple[Acao, ...] = (
     Acao("petala", 2, petala, lambda c: c.dia),
     Acao("onigiri", 1, onigiri, lambda c: not c.noite),
     Acao("cha", 2, cha, lambda c: c.tarde),
-    Acao("olhar", 2, olhar, reserva=True, folha=""),
-    Acao("gesto", 1, gesto, lambda c: bool(c.gestos), reserva=True, folha=""),
+    Acao("olhar", 2, olhar, reserva=True, folha="", lugar=False),
+    Acao("gesto", 1, gesto, lambda c: bool(c.gestos), reserva=True, folha="", lugar=False),
 )
 NOMES = frozenset(a.nome for a in ACOES)
 
