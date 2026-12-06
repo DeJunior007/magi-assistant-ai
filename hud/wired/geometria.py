@@ -84,6 +84,17 @@ class TrocaEscada:
 
 
 @dataclass(frozen=True)
+class Teletransporte:
+    """(cenário inteiro, I1/I6) Troca de piso pelo teletransporte em areia (``glitch_areia``), só com a roupa
+    do jogo do tema ativa (Pedro, 2026-12-05; D3 do ``santuario-cenario-inteiro``). Sem a roupa, a
+    ``alternativa``: pela borda, como os pets (``TrocaBastidor`` no x da borda deles, sem conferir os cards,
+    porque a borda do tema já é conferida pela T1). A ``rota`` é sempre a da alternativa: o ator decide, a
+    cada ida, se teletransporta."""
+
+    alternativa: TrocaBastidor
+
+
+@dataclass(frozen=True)
 class Borda:
     """Por onde um pet entra e sai do quarto.
 
@@ -155,7 +166,7 @@ class Geometria:
     rotinas: Mapping[str, str]
     gata_pontos: Mapping[str, Ponto]
     pikachu_pontos: Mapping[str, Ponto]
-    troca: TrocaBastidor | TrocaEscada
+    troca: TrocaBastidor | TrocaEscada | Teletransporte
     bordas: Mapping[str, Borda]
     itens: Mapping[str, str]
     arte: Conversao
@@ -170,10 +181,18 @@ class Geometria:
     folga: float = 0.0
     pets_pontos: Mapping[str, Mapping[str, Ponto]] = field(default_factory=dict)
     gata_fica: str | None = None
+    #: (cenário inteiro) o tema de onde a geometria veio (``geometria_tema``); vazio = a do código. O ``nome``
+    #: continua ``"santuario"`` num tema, para a vida dela não desligar por engano
+    tema: str = field(default="", compare=False)
+    #: (cenário inteiro) as vagas dos enfeites (``[[vaga]]`` do tema): nome → (x, y, w, h) na base 1920
+    vagas: Mapping[str, tuple[float, float, float, float]] = field(default_factory=dict)
+    #: (cenário inteiro) os poleiros do corvo (``[[geometria.poleiro]]``): (nome, grupo, x, y) em **px QHD**,
+    #: como ``corvo_poleiros.Poleiro``; ``None`` = os medidos no quarto (``corvo_poleiros.POLEIROS``)
+    poleiros: tuple[tuple[str, str, float, float], ...] | None = None
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",
-                      "itens", "frentes", "ocupados"):
+                      "itens", "frentes", "ocupados", "vagas"):
             object.__setattr__(self, campo, _congelar(getattr(self, campo)))
         object.__setattr__(self, "larguras",
                            _congelar({n: _congelar(v) for n, v in self.larguras.items()}))
@@ -182,6 +201,11 @@ class Geometria:
                            _congelar({n: _congelar(v) for n, v in self.pets_pontos.items()}))
 
     # -- leituras
+    @property
+    def do_tema(self) -> bool:
+        """(cenário inteiro, D5) A geometria veio de um tema: rotina sem ponto sai do sorteio."""
+        return bool(self.tema)
+
     @property
     def piso_casa(self) -> str:
         return self.pontos[self.casa][1]
@@ -208,6 +232,8 @@ class Geometria:
         if piso == piso_de:
             return [alvo]
         t = self.troca
+        if isinstance(t, Teletransporte):
+            t = t.alternativa
         if isinstance(t, TrocaBastidor):
             return [(t.x, piso_de), (t.x, piso), alvo]
         pe, topo = self.pontos[t.pe], self.pontos[t.topo]
@@ -319,7 +345,7 @@ class Geometria:
         tabelas += [(f"pets_pontos[{pet}]", tab) for pet, tab in self.pets_pontos.items()]
         for tabela, valores in tabelas:
             for nome, (x, piso) in valores.items():
-                if piso not in self.pisos:
+                if piso not in self.pisos or piso not in self.limites:
                     erros.append(f"{tabela}[{nome}]: piso {piso!r}")
                     continue
                 lo, hi = self.limites[piso]
@@ -344,6 +370,10 @@ class Geometria:
                 erros.append(f"escada: pé e topo no mesmo piso {pe[1]!r}")
             if t.frente and t.frente not in self.pisos:
                 erros.append(f"escada: frente do piso {t.frente!r}")
+        if isinstance(t, Teletransporte) and len(self.pisos) > 1:
+            lo = min(v[0] for v in self.limites.values())
+            if t.alternativa.x > lo:
+                erros.append(f"teletransporte: a borda {t.alternativa.x:.1f} dentro do limite {lo:.1f}")
         for pet, b in self.bordas.items():
             for piso in b.pisos:
                 if piso not in self.pisos:
@@ -568,5 +598,5 @@ SANTUARIO: Geometria = _santuario()
 # PALCO_PIXEL: via __getattr__ (preguiçosa, importa palco)
 __all__ = ["BORDA_PETS_X", "BRASEIRO_SANTUARIO", "FOLGA_VAGAS", "LARGURAS_SANTUARIO", "OCUPADOS_SANTUARIO",
            "SOBREPOSICOES_OK_SANTUARIO", "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
-           "SANTUARIO", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto", "TrocaBastidor",
-           "TrocaEscada", "balao_rect"]
+           "SANTUARIO", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto", "Teletransporte",
+           "TrocaBastidor", "TrocaEscada", "balao_rect"]
