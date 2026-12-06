@@ -1069,6 +1069,9 @@ class HUD(QWidget):
         self.wired = WiredUI() if self.ui == "wired" else None   # tema wired (U4)
         if self.wired is not None and fila is not None:
             self.wired.fila = fila   # antes do 1º sample(): nada do jogo sai antes da vez (fila_jogo)
+        # ao sair (SIGTERM também passa por aqui): os gráficos e a conta da energia vão para o disco
+        if QCoreApplication.instance() is not None:
+            QCoreApplication.instance().aboutToQuit.connect(self.gravar_estado)
         self.claude_stats = None
         self.attach_claude()
         # tela de ociosidade: média de FPS que só muda a cada IDLE_AVG_S, e tempo de sessão
@@ -2174,6 +2177,11 @@ class HUD(QWidget):
         self.repaint()
         QApplication.processEvents()
         return True
+
+    def gravar_estado(self):
+        w = self.wired or getattr(self, "wired_keep", None)
+        if w is not None:
+            w.gravar_estado(final=True)
 
     def closeEvent(self, e):
         if self.wired:

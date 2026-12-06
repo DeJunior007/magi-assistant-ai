@@ -156,6 +156,7 @@ class Snapshot:
     net_series_up: list[float] = field(default_factory=list)
     net_total: tuple[int, int] | None = None  # (↓, ↑) bytes desde que o PC ligou (data.NetRate.total)
     steam: str | None = None  # "online" | "offline" | "fechada" | "aberta" (steam_estado); None = sem dado
+    energia: Any = None  # energia.Leitura: watts de agora, média e kWh desde o boot; None = sem dado
     # histórico de 60 min (data.LoadHistory): séries cpu/gpu/ram e eixo [(0..1, "HH:MM")]
     history: dict[str, list[float | None]] = field(default_factory=dict)
     history_axis: list[tuple[float, str]] = field(default_factory=list)
@@ -1776,7 +1777,7 @@ class MainScreen(Screen):
         tx(p, 357, 777, f"↑  {rate(snap.net_up)}", px=12, c=c)
         vals = list(snap.net_series)
         if len(vals) >= 2:
-            hi = max(max(v for v in vals if v is not None), 1.0)
+            hi = max(max((v for v in vals if v is not None), default=1.0), 1.0)
             spark(p, QRectF(256, 806, 202, 42), vals, PX_DIM, 1.3, vmin=0.0, vmax=hi * 1.1, n=60)
 
     # ---------------------------------------------------------------- balão da Condessa (no palco)

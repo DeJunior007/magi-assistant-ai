@@ -15,6 +15,9 @@ os.environ["MAGI_HUD_TELA"] = "pixel"  # T3: a tela antiga nos testes antigos (s
 os.environ["MAGI_SANTUARIO_TEMA"] = "base"  # santuário no tema padrão (sem os temas do config.toml real)
 os.environ["MAGI_HUD_LUZ"] = "cpu"  # a luz na GPU nunca liga nos testes (sem ler o config.toml real)
 os.environ["MAGI_SANTUARIO_ESCOLHA"] = "/nonexistent/santuario-temas.json"  # sem a escolha real do menu
+os.environ["MAGI_NO_ENERGIA"] = "1"  # sem ler o RAPL/hwmon do PC (os testes da energia: /sys de mentira)
+os.environ["MAGI_HUD_GRAFICOS"] = "/nonexistent/hud-graficos.json"  # nunca os gráficos gravados do PC
+os.environ["MAGI_ENERGIA_ESTADO"] = "/nonexistent/energia.json"
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud"))
 
 # QApplication (não só QGuiApplication): o gamerhud.HUD é um QWidget. Criada aqui, antes de
@@ -33,6 +36,8 @@ def _reacoes_isoladas(tmp_path, monkeypatch):
     # o estado comum da Condessa: um arquivo por teste (um teste não lê o que o outro gravou)
     monkeypatch.setenv("MAGI_CONDESSA_ESTADO_FILE", str(tmp_path / "condessa-atividade.json"))
     monkeypatch.setenv("MAGI_PIKACHU_ESTADO", str(tmp_path / "pikachu.json"))  # habituação do Pikachu
+    monkeypatch.setenv("MAGI_HUD_GRAFICOS", str(tmp_path / "hud-graficos.json"))  # os gráficos do HUD
+    monkeypatch.setenv("MAGI_ENERGIA_ESTADO", str(tmp_path / "energia.json"))  # a conta da energia
     from wired import reactions
 
     for name in ("GENRES_FILE", "CLEANUP_FILE", "TASTE_FILE", "SEEN_FILE", "FAVORITES_FILE", "SPEECH_FILE"):

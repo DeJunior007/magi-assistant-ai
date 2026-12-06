@@ -24,8 +24,10 @@ from . import (
     acessorio_regra,
     condessa_ator,
     condessa_estado,
+    energia,
     fila_jogo,
     geometria,
+    graficos_estado,
     kit,
     pokemon_vigia,
     santuario_jogo,
@@ -288,6 +290,18 @@ class WiredUI:
         self.net = net or NetRate()
         self.history = history or LoadHistory()
         self.fps = fps or FpsStats()
+        # os gráficos voltam como estavam quando o HUD fechou (com o buraco do tempo fechado); gravados a cada
+        # minuto e ao fechar (graficos_estado)
+        self._graficos_gravados = time.time()
+        graficos_estado.carregar(self.history, self.net, self._graficos_gravados)
+        # a energia do PC (CPU/GPU medidos, resto estimado) desde o boot; MAGI_NO_ENERGIA=1 ou
+        # [hud] energia = false desligam
+        self.energia: energia.Energia | None = None
+        if os.environ.get("MAGI_NO_ENERGIA") != "1":
+            cfg = energia.ler_config()
+            if cfg.modo is not None:
+                e = energia.Energia(config=cfg)
+                self.energia = e if e.ok else None
         self.events = events or EventLog()
         self.magui_state = "sleeping"
         self.mouth_level = 0.0
@@ -370,6 +384,11 @@ class WiredUI:
         self.net.poll(mono)
         has_gpu = (data or {}).get("vram_txt") not in (None, "--")
         self.history.push(data.get("cpu"), data.get("gpu") if has_gpu else None, data.get("ram"), wall)
+        if self.energia is not None:
+            self.energia.poll(mono, wall)
+        if wall - self._graficos_gravados >= graficos_estado.GRAVAR_S:
+            self._graficos_gravados = wall
+            graficos_estado.gravar(self.history, self.net, wall)
         self.fps.push(fps, mono)
         self.now_playing.tick(mono)
         self.self_usage.poll(mono)
@@ -597,6 +616,7 @@ class WiredUI:
             mouth_level=self.mouth_level, caption=self.caption, mood=self.mood,
             self_usage=self.self_usage.view, extra=self.extra, netinfo=self.netinfo, git=self.gitinfo)
         self.snap.steam = self.steaminfo.get("estado")
+        self.snap.energia = self.energia.leitura() if self.energia is not None else None
         head = getattr(self.git, "head", None)
         self.snap.git_head = head if isinstance(head, str) else None
         self.snap.turn_tag = self.turn_tag
@@ -736,10 +756,28 @@ class WiredUI:
         self.caption = self.snap.caption = txt
         return self.screen(view).group_rects("talk", size)
 
+    def gravar_estado(self, final: bool = False, wall: float | None = None) -> None:
+        """Grava os gráficos e a conta da energia (``final``: o HUD fechando; o intervalo em curso do LOAD
+        HISTORY vira ponto). Chamado no fechamento (``stop_readers`` e o ``aboutToQuit`` do HUD); nunca
+        levanta."""
+        wall = time.time() if wall is None else wall
+        try:
+            if final:
+                self.history.fechar(wall)
+            graficos_estado.gravar(self.history, self.net, wall)
+            self._graficos_gravados = wall
+            if self.energia is not None:
+                self.energia.gravar(wall)
+        except Exception:  # noqa: BLE001 - fechando: nada aqui segura o HUD
+            import logging
+
+            logging.getLogger(__name__).exception("gravar_estado: falhou")
+
     def stop_readers(self) -> None:
         """Fecha os leitores em thread das reações (volume, notificações, ventoinha, reinício,
         capturas) e solta a luz na GPU. Chamado no fechamento do HUD; as threads são daemon, isto só adianta
         o fim."""
+        self.gravar_estado(final=True)
         self.pokemon_vigia.parar()
         if hasattr(self.main, "fechar_luz"):
             self.main.fechar_luz()

@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QRawFont
 
+from . import energia as EN
 from . import fonts
 from . import main_screen as ms
 from . import santuario_estado as SE
@@ -213,6 +214,8 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         if tcham:
             return txt[:-1] + "◆", "ti"
         return txt[:round(f * len(txt))], c
+    if nome == "energia":
+        return valor_energia(resto, snap, dados)
     if nome == "estado":
         u, campo = resto.split(".")
         return estado_unidade(int(u), campo, snap, dados)[:2]
@@ -261,6 +264,25 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
     if nome == "eventos":
         return " · ".join(snap.events), None
     raise KeyError(chave)
+
+
+def valor_energia(campo: str, snap: ms.Snapshot, dados: dict) -> tuple[str, str | None]:
+    """Os pedaços da linha da energia. ``dados["energia_mostra"]`` (``energia.Mostrador.mostra``): (leitura do
+    quadro, fração das letras, tcham?); ``dados["energia_fim"]`` (``Letreiro.mostra`` da fase do pedaço da
+    direita: "kwh", "desde" ou "custo")."""
+    lt, f, tcham = dados.get("energia_mostra") or (snap.energia, 1.0, False)
+    tx = EN.textos(lt)
+    sem = lt is None
+    if campo == "rot":
+        return "ENERGIA", "ti" if tcham else None
+    if campo in ("agora", "media"):
+        return EN.escrever(tx[campo], f, False), (L.NA_COR if sem else ("ti" if tcham else None))
+    if tcham:  # campo "fim": o ◆ do tcham da aparição
+        return "◆", "ti"
+    fase, fg, tg = dados.get("energia_fim") or ("kwh", 1.0, False)
+    s = tx.get(fase or "kwh") or tx["kwh"]
+    cor = "ti" if tg else (L.NA_COR if sem or fase == "desde" else None)
+    return EN.escrever(s, min(f, fg), False), cor
 
 
 def fracao(chave: str, snap: ms.Snapshot) -> float | None:
@@ -473,6 +495,7 @@ class _Tela:
         hist = g.caixa in ("historico", "spec")
         vmax = 100.0 if hist else max([1.0] + [v for vs, _ in series for v in vs if v is not None]) * 1.1
         folga = 2 * cel  # para o ponto de agora caber inteiro
+        self._buracos(r, series, 120 if hist else 60, folga, cx)
         for vals, c in series:
             n = max(120 if hist else 60, len(vals))
             if len([v for v in vals if v is not None]) < 2:
@@ -502,6 +525,41 @@ class _Tela:
                 p.fillRect(q, cor)
         p.restore()
         self.regs.append(Registro(g.caixa, r, "", "grafico"))
+
+    def _buracos(self, r: QRect, series: list[tuple[list, str]], n_min: int, folga: int, cx: L.Caixa) -> None:
+        """O tempo em que o HUD esteve fechado (``graficos_estado``: todas as séries ``None`` entre pontos):
+        uma faixa apagada na cor da grade, com as bordas pontilhadas. Não liga o antes ao depois e não finge
+        que era zero."""
+        vals = [vs for vs, _ in series if vs]
+        if not vals:
+            return
+        m = max(len(v) for v in vals)
+        n = max(n_min, m)
+        dx = (r.width() - 1 - folga) / (n - 1)
+        xs = r.right() - folga - dx * (m - 1)
+
+        def vazio(i: int) -> bool:  # i no comprimento da maior série (as outras alinhadas à direita)
+            return all(i - (m - len(v)) < 0 or v[i - (m - len(v))] is None for v in vals)
+
+        cel = max(2, round(self.w / L.GRADE_W))
+        cor = QColor(L.cor("grade", cx))
+        fundo = QColor(cor)
+        fundo.setAlpha(70)
+        i, visto = 0, False
+        while i < m:
+            if not vazio(i):
+                visto, i = True, i + 1
+                continue
+            j = i
+            while j < m and vazio(j):
+                j += 1
+            if visto and j < m and j - i >= 2:  # entre pontos, de 2 intervalos para cima
+                x0, x1 = round(xs + (i - 1) * dx), round(xs + j * dx)
+                self.p.fillRect(QRect(x0, r.top(), x1 - x0, r.height()), fundo)
+                for x in (x0, x1 - 1):
+                    for y in range(r.top(), r.bottom() + 1, 3 * cel):
+                        self.p.fillRect(QRect(x, y, 1, min(cel, r.bottom() + 1 - y)), cor)
+            i = j
 
     def radio(self, news: list[tuple[str, str]]) -> None:
         if not news:
@@ -592,6 +650,8 @@ def dados_exemplo() -> dict:
         "track": None, "news": [], "momento": "jogando", "magui_state": "idle",
         "self_usage": SimpleNamespace(cpu_total=1, gpu=6, ram_mb=960, vram_mb=0),
         "events": ["jogo detectado: Hades II"],
+        "energia": EN.Leitura(142.0, 118.0, 1.42, None, 64.0, 30.0, True,
+                              datetime(2026, 11, 26, 8, 3).timestamp(), tensao=EN.TENSAO_V),
     }
 
 
@@ -608,6 +668,8 @@ def dados_extremos() -> dict:
         "net_ip": "255.255.255.255", "net_gateway": "255.255.255.254",
         "net_dns": "255.255.255.253", "net_series": [999.9e9] * 60, "net_series_up": [999.9e9] * 60,
         "history": {k: [100.0] * 120 for k in ("cpu", "gpu", "ram")},
+        "energia": EN.Leitura(9999.0, 9999.0, 9999.0, 99999.99, 999.0, 999.0, True,
+                              datetime(2026, 12, 26, 23, 59).timestamp(), tensao=100.0),
         "history_axis": [(0.0, "23:00"), (0.25, "23:14"), (0.5, "23:29"), (0.75, "23:44"), (1.0, "23:59")],
         "specs": [("CPU", "AMD Ryzen Threadripper PRO 7995WX · 96C/192T @ 5.1 GHz"),
                   ("GPU", "NVIDIA GeForce RTX 5090 Founders Edition · 32 GB GDDR7"),

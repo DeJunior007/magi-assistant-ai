@@ -69,6 +69,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
 
+from . import energia as EN
 from . import main_screen as ms
 from . import (
     palco,
@@ -198,6 +199,14 @@ for _it in L.TEXTOS:
     if _it.chave == "steam":
         STEAM_RECT = mq(_it.x - 1, _it.y - 12, _it.ate - _it.x + 2, 24)
 
+#: a linha da energia no NETWORK: o que a rolagem dos números, a aparição e a troca do pedaço da direita repintam
+ENERGIA_RECT: QRectF | None = None
+for _it in L.TEXTOS:
+    if _it.chave and _it.chave.startswith("energia."):
+        _c = L.CAIXAS[_it.caixa]
+        _r = mq(_c.x0, _it.y - 12, _c.x1 - _c.x0, 24)
+        ENERGIA_RECT = _r if ENERGIA_RECT is None else ENERGIA_RECT.united(_r)
+
 #: a coluna do estado de cada unidade: o que a troca dele repinta
 ESTADO_RECTS = [mq(it.x - L.qx(44), it.y - L.qy(18), L.qx(88), L.qy(70))
                 for it in L.TEXTOS if it.chave and it.chave.startswith("estado.") and it.chave.endswith(".k")]
@@ -284,6 +293,8 @@ class TelaSantuario(MainScreen):
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
         self.player = santuario_player.Player()  # a capa viva do NOW PLAYING (hud-graficos, D7)
         self.steam = santuario_letreiro.Letreiro()  # o estado da Steam no NETWORK
+        self.energia = EN.Mostrador()  # a energia do PC: os números rolam, e a linha aparece com o tcham
+        self.energia_fim = santuario_letreiro.Letreiro()  # o pedaço da direita: kWh, DESDE (e o custo) se alternam
         self.estados = [santuario_estado.Unidade(u) for u in range(3)]  # (D6) o nível e a troca na tela
         self.letreiros = [santuario_letreiro.Letreiro(troca_s=1.0) for _ in range(3)]
         self.camera = camera.Camera()  # V1: segue ela de leve; o mouse sobre o HUD assume (D2, D3)
@@ -644,6 +655,8 @@ class TelaSantuario(MainScreen):
         d["agora"] = now
         d["track"] = self.player.faixa_texto(snap.track)
         d["steam_troca"] = self.steam.mostra() if self.steam.visto else None
+        d["energia_mostra"] = self.energia.mostra() if self.energia.visto else None
+        d["energia_fim"] = self.energia_fim.mostra() if self.energia_fim.visto else None
         if self.letreiros[0].visto:
             d["estados"] = [(x.antes, x.atual, x.andamento(), x.mostra()[2]) for x in self.letreiros]
         return d
@@ -833,6 +846,8 @@ class TelaSantuario(MainScreen):
             tema, nxt = tema + ([dev_rect(STEAM_RECT, s)] if sujo else []), min(nxt, prazo)
             sujos, prazo = self._estados_tick(self._snap, mono, quieto)
             tema, nxt = tema + [dev_rect(r, s) for r in sujos], min(nxt, prazo)
+            sujo, prazo = self._energia_tick(self._snap, mono, quieto)
+            tema, nxt = tema + ([dev_rect(ENERGIA_RECT, s)] if sujo else []), min(nxt, prazo)
         anim, prazo = self._animados_tick(mono, size)
         tema, nxt = tema + anim, min(nxt, prazo)
         so_gpu = False
@@ -929,6 +944,21 @@ class TelaSantuario(MainScreen):
         gpu = self.luz is not None and self.luz.manda
         quieto = gpu or self._snap is None or not self.player.animado or self._snap.gaming
         return self.animados.tick(mono, quieto)
+
+    def _energia_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[bool, float]:
+        """A energia (a rolagem e a aparição) e a fase do pedaço da direita (kWh, DESDE e, com tarifa, o custo, que
+        se alternam: apaga e escreve letra por letra, com o tcham; com jogo aberto, troca direto): (repintar?,
+        próximo prazo)."""
+        if ENERGIA_RECT is None:
+            return False, float("inf")
+        sujo, nxt = self.energia.tick(snap.energia, mono, quieto)
+        lt = snap.energia
+        if lt is None:
+            fase, troca = "kwh", float("inf")
+        else:
+            fase, troca = EN.fase_fim(mono, lt.custo is not None)
+        s2, p2 = self.energia_fim.tick(fase, mono, quieto)
+        return sujo or s2, min(nxt, p2, troca)
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -1182,6 +1212,7 @@ class TelaSantuario(MainScreen):
             self.player.atualizar(snap, mono, self._larg)
             self.steam.tick(snap.steam, mono, True)
             self._estados_tick(snap, mono, True)
+            self._energia_tick(snap, mono, True)
         elif self.troca is None and self.player.so_arte(dev, self._larg):  # um quadro da capa: só ela
             p.save()
             p.setClipRect(dev)

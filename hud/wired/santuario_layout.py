@@ -286,22 +286,33 @@ for _i, _rot in enumerate(("CPU", "GPU", "RAM", "VRAM")):
 # ====================================================================
 
 _C += [Caixa("rede-titulo", 34, 684, 470, 708), _cx("rede", 80, 1096, 698, 1298)]
+# A energia do PC (``energia``; frente "energia", lugar A escolhido em 2026-12-06): uma 6.ª linha no fim do NETWORK
+# (as outras sobem: passo de 32 em vez de 39). Nas colunas da caixa: agora e os ampères na dos valores, a média na
+# do gráfico e, à direita, o kWh desde que ligou alternando com o "DESDE" (e o custo, com tarifa): os três não cabem.
+_y0, _passo = 1120, 32
+_ult = _y0 + 4 * _passo  # a linha do "60 S" e do pico (a 5.ª)
 _T += [
     _t("rede-titulo", 62, 1066, 2, "NETWORK", cor="ti"),
     _t("rede-titulo", 394, 1066, 2, chave="rede_estado", ate=520),  # no vão liso da placa (a arte é da D4)
-    _t("rede", 410, 1122, 2, "↓", cor="bl"),  # a seta leva a cor da linha do gráfico
-    _t("rede", 430, 1122, 2, chave="net_down", ate=545),
-    _t("rede", 556, 1122, 2, "↑", cor="pk"),
-    _t("rede", 576, 1122, 2, chave="net_up", ate=692),
-    _t("rede", 410, 1278, 2, "60 S", cor="mu"),
-    _t("rede", 684, 1278, 2, chave="pico_rede", cor="mu", alinha="r"),
+    _t("rede", 410, _y0, 2, "↓", cor="bl"),  # a seta leva a cor da linha do gráfico
+    _t("rede", 430, _y0, 2, chave="net_down", ate=545),
+    _t("rede", 556, _y0, 2, "↑", cor="pk"),
+    _t("rede", 576, _y0, 2, chave="net_up", ate=692),
+    _t("rede", 410, _ult, 2, "60 S", cor="mu"),
+    _t("rede", 684, _ult, 2, chave="pico_rede", cor="mu", alinha="r"),
 ]
 for _i, (_rot, _ch) in enumerate((("IP", "net_ip"), ("GATEWAY", "net_gateway"), ("DNS", "net_dns"),
                                   ("STEAM", "steam"), ("TOTAL", "net_total"))):
-    _y = 1122 + 39 * _i
+    _y = _y0 + _passo * _i
     _T += [_t("rede", 92, _y, 2, _rot, cor="mu"), _t("rede", 188, _y, 2, chave=_ch, ate=392)]
+_y = _y0 + 5 * _passo  # a 6.ª linha: ENERGIA ~161 W · 1,3 A   MÉD 136 W   0,04 KWH (alternando com DESDE 08:03)
+_T += [_t("rede", 92, _y, 2, chave="energia.rot", cor="mu", ate=180),
+       _t("rede", 188, _y, 2, chave="energia.agora", ate=400),
+       _t("rede", 410, _y, 2, chave="energia.media", cor="mu", ate=540),
+       _t("rede", 684, _y, 2, chave="energia.fim", alinha="r", ate=548)]
 # os últimos 60 s no lado direito da caixa: ↑ em rosa atrás, ↓ em azul-gelo na frente, na mesma escala
-_G += [Grafico("rede", qx(410), qy(1144), qx(274), qy(112),
+_gy0, _gy1 = _y0 + 20, _ult - 16
+_G += [Grafico("rede", qx(410), qy(_gy0), qx(274), qy(_gy1 - _gy0),
                (("net_series_up", "pk"), ("net_series", "bl")), 2)]
 
 

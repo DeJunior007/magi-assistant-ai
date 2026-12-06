@@ -116,6 +116,19 @@ class NetRate:
         self.down_series.append(self.down)
         self.up_series.append(self.up)
 
+    def restaurar(self, down: list, up: list, idade: float, passo: float = 1.0) -> None:
+        """Os pontos gravados quando o HUD fechou, há ``idade`` s: os que ainda cabem na janela, seguidos de
+        um buraco (``None``) do tamanho do tempo fechado: o gráfico não liga o antes ao depois."""
+        n = self.down_series.maxlen or 60
+        buraco = max(0, round(idade / passo) - 1)
+        if buraco >= n or not down:
+            return
+        for serie, vals in ((self.down_series, down), (self.up_series, up)):
+            vals = [None if v is None else max(0.0, float(v)) for v in vals]
+            vals = vals[-(n - buraco):] + [None] * buraco
+            serie.clear()
+            serie.extend(vals)
+
 
 # ---------------------------------------------------------------- histórico de carga
 
@@ -144,6 +157,40 @@ class LoadHistory:
         self._acc = [[], [], []]
         self._last = now
         return True
+
+    def janela(self) -> float:
+        """Quanto tempo a série cobre (s): o que for mais velho que isto já saiu do gráfico."""
+        return self.interval * ((self.points.maxlen or self.SIZE) - 1)
+
+    def fechar(self, now: float) -> None:
+        """Ao fechar o HUD: as leituras do intervalo em curso viram um ponto (não se perdem)."""
+        if any(self._acc) and (self._last is None or now - self._last >= 1.0):
+            avg = [sum(a) / len(a) if a else None for a in self._acc]
+            self.points.append((now, avg[0], avg[1], avg[2]))
+            self._acc = [[], [], []]
+            self._last = now
+
+    def restaurar(self, pontos: list, now: float) -> None:
+        """Os pontos gravados: sai o que é mais velho que a janela e o tempo com o HUD fechado vira buraco (um
+        ``None`` a cada intervalo que faltou), para o eixo do tempo não mentir."""
+        bons = []
+        for pt in pontos:
+            try:
+                t = float(pt[0])
+                vals = [None if v is None else float(v) for v in pt[1:4]]
+            except (TypeError, ValueError, IndexError):
+                continue
+            if len(vals) == 3 and now - self.janela() - self.interval <= t <= now:  # o mais velho sai no push
+                bons.append((t, *vals))
+        if not bons:
+            return
+        bons.sort(key=lambda p: p[0])
+        ultimo = bons[-1][0]
+        falta = int((now - ultimo) / self.interval)  # intervalos sem ponto; o próximo push vem agora
+        buracos = [(ultimo + self.interval * (i + 1), None, None, None) for i in range(max(0, falta - 1))]
+        self.points.clear()
+        self.points.extend(bons + buracos)
+        self._last = None  # o primeiro push depois de abrir grava na hora, como antes
 
     def series(self, key: str) -> list[float | None]:
         idx = {"cpu": 1, "gpu": 2, "ram": 3}[key]

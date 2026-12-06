@@ -299,5 +299,15 @@ pokemon_equipe = true
 # chave, ou mais de 3 h sem resposta: por sorteio, de vez em quando. O exemplo é um ponto qualquer do mapa.
 # clima = { lat = 51.48, lon = 0.00 }
 # clima_clarao = true            # o clarão da trovoada: raro, um só e devagar. false: nenhum (fotossensíveis)
+# Energia do PC na última linha do NETWORK (lida ao abrir o HUD): "pc" (padrão) mostra "~" + CPU e GPU medidos
+# (RAPL e o sensor da placa) + o resto estimado, dividido pela eficiência da fonte; "cpu_gpu" só o medido; false
+# desliga. O monitor nunca entra. Ao lado, os ampères: não há sensor de corrente, são os watts ÷ a tensão da tomada
+# (estimados, como o "~" diz). À direita, o kWh desde que o PC ligou se alterna com o "DESDE" e, com a tarifa
+# (R$/kWh), com o custo.
+# energia = "pc"
+# energia_resto_w = 30           # placa-mãe, memória, SSD, ventoinhas (W)
+# energia_eficiencia = 0.88      # da fonte (0.5 a 1)
+# energia_tensao = 127           # V da tomada, para os ampères (90 a 260; 220 em boa parte do Brasil); false: sem A
+# energia_tarifa = 0.95          # R$/kWh; sem a chave, sem custo
 # [hud.santuario_pecas]          # troca só uma peça ou um grupo, por cima do tema do cenário
 # lanternas = "futurista"
