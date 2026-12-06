@@ -256,12 +256,15 @@ class Diretor:
         self.escada = geo is not None and isinstance(geo.troca, TrocaEscada)
         self.do_tema = bool(getattr(geo, "tema", ""))
 
-    def trocar_geometria(self, geo) -> None:
+    def trocar_geometria(self, geo, agora: float | None = None) -> None:
         """(cenário inteiro, I5) A geometria mudou no meio da vida (a troca de cenário): os pontos das
-        rotinas, a casa e a escada passam a ser os dela. A ação em curso segue (os passos dela apontam pontos
-        pelo nome: o ``ir`` de volta é sempre para a casa, que toda geometria tem)."""
+        rotinas, a casa e a escada passam a ser os dela. A ação em curso acaba (``agora``; os pontos dela são
+        os de antes), menos a noite: ela muda dormindo e segue a noite no ponto novo (os passos da noite
+        apontam pontos pelo nome, e o ``ir`` de volta é sempre para a casa, que toda geometria tem)."""
         self._por_geo(geo)
         self._teclado = self.vida and rv.TECLADO in geo.pontos
+        if agora is not None and self._rotina is not None and self._rotina_nome != "noite":
+            self._cancelar_rotina(agora)
 
     def sair_do_repouso(self) -> None:
         """(cenário inteiro, I5, fase 1) A troca de cenário vai mudá-la de lugar: a ação em curso acaba no

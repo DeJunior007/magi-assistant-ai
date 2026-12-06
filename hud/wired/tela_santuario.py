@@ -302,8 +302,10 @@ class TelaSantuario(MainScreen):
         self._cenario_temas: tuple[str, tuple[str, ...]] | None = None  # (o tema do cenário, a cadeia dele)
 
         self.bandeiras: santuario_bandeiras.Bandeiras | None = None  # só com ``[hud] pokemon_equipe``
+        self._equipe = None  # a última equipe (as bandeiras enrolam num cenário inteiro e voltam com ela)
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
+        self.mudanca = None  # (cenário inteiro, I5) ela e os pets mudando de geometria nesta troca
         self.final_magia: str | None = "ab"  # ``santuario_finais``; None = o clarão com estrelas
         self._hora_falha: tuple[PC.Montagem, int, float] | None = None  # (montagem, falhas, até quando)
         self._proxima: PC.ConfigPecas | None = None  # pedida com outra em andamento
@@ -333,12 +335,13 @@ class TelaSantuario(MainScreen):
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
         no palco na primeira equipe, atrás de tudo o que é vivo."""
+        self._equipe = equipe
         if self.bandeiras is None:
             if equipe is None:
                 return
             self.bandeiras = santuario_bandeiras.Bandeiras(self.vento, molde=santuario_bandeiras.MOLDE)
             self.palco.elementos[:0] = self.bandeiras.elementos
-        self.bandeiras.definir(equipe)
+        self._bandeiras_por_cenario()
 
     # ---------------------------------------------------------------- luz na GPU (santuario-luz)
 
@@ -532,9 +535,14 @@ class TelaSantuario(MainScreen):
             return [], float("inf")
         if t.aparece and t.passo < 0 and self.luz is not None and self.luz.k > 0 and self.a_vista:
             return [], t.prazo(mono)  # a luz na GPU sai primeiro: a magia é da pintura de sempre
+        if t.aparece and t.passo < 0 and not self._mudanca_pronta(t, mono):
+            return [], min(t.prazo(mono), mono + 0.1)   # (I5, fase 1) ela fica de pé antes da magia
         if t.aparece and "graficos" in t.camadas and self.fita.acesa:
             self.fita.desligar(mono)  # a fita apaga piscando antes de as molduras trocarem
         rects = t.avancar(mono)
+        m = self.mudanca
+        if m is not None and not m.feita and (t.passo >= santuario_troca.ABRE or t.fim) and not t.erro:
+            m.fazer(mono)   # (I5, fase 2) a magia saiu do peito dela: ela e os pets viram areia
         if t.passo >= 0 and size != t.tam and not t.fim and t.para is not None:
             # a tela mudou de tamanho no meio: vai para o fim
             t._terminar()
@@ -544,6 +552,10 @@ class TelaSantuario(MainScreen):
         rects = rects + self._cores_tick(t, size)
         if t.fim:
             self.troca = None
+            if self.mudanca is not None and not self.mudanca.feita and not t.erro:
+                self.mudanca.fazer(mono)
+            self.mudanca = None
+            self._bandeiras_por_cenario()
             if t.cfg is None:
                 self._anotar_hora(t, mono)
             self._por_chamas()
@@ -556,6 +568,27 @@ class TelaSantuario(MainScreen):
                 cfg, self._proxima = self._proxima, None
                 self.trocar_tema(cfg, size)
         return rects, t.prazo(mono)
+
+    def _mudanca_pronta(self, t: santuario_troca.Troca, mono: float) -> bool:
+        """(cenário inteiro, I5) A troca carregada muda a geometria? Então, antes da magia, ela fica de pé
+        (até ``santuario_mudanca.ESPERA_S``); ``True`` = a magia pode começar."""
+        a = self.palco.ator
+        if self.mudanca is None:
+            if a is None or getattr(a, "geo", None) is None or t.para is None or t.suave:
+                return True
+            from . import geometria, santuario_mudanca
+
+            geo = t.para.geometria or geometria.SANTUARIO
+            if geo == a.geo and geo.tema == a.geo.tema:
+                return True
+            self.mudanca = santuario_mudanca.Mudanca(self.palco, a, geo, mono)
+        return self.mudanca.pronta(mono)
+
+    def _bandeiras_por_cenario(self) -> None:
+        """As bandeiras ficam na viga do quarto: num cenário inteiro elas enrolam (com a animação delas) e
+        voltam com ele."""
+        if self.bandeiras is not None:
+            self.bandeiras.definir(None if santuario.montagem().inteiro else self._equipe)
 
     def _cores_tick(self, t: santuario_troca.Troca, size: QSize) -> list[QRect]:
         """(§12.8) As cores dos textos, das barras e dos gráficos andam com a magia: das de antes às do tema

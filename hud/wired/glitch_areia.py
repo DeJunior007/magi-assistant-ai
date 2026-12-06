@@ -20,11 +20,18 @@ grãos em voo estão (numpy, sem laço por grão) e espalha no canvas.
 Por que em tempo real e não em cache: a origem e o destino mudam (qualquer par de pontos, qualquer tela) e
 60 quadros do canvas (~600×700 px RGBA) dariam ~100 MB, o dobro do teto de quadros (48 MB). Em tempo real
 são ~1 MB de tabelas e alguns ms por quadro, só durante os ~2 s.
+
+**Qualquer desenho, duas cores** (SDD ``santuario-cenario-inteiro``, D1 e D2): ``cores`` diz a areia.
+``GLITCH`` é a de sempre (o corpo buga, os grãos tingidos de vermelho, verde e ciano, o tranco de canais e
+as lasquinhas): só com a roupa do Cyberpunk ativa. ``LILAS`` é a da magia da troca de cenário
+(``santuario_troca``): nada buga, o pedaço que vai soltar acende em lilás, os grãos tingidos e as
+estrelinhas nas cores da magia. Os pets usam o mesmo efeito com o desenho deles; ``depois=None`` é só sumir
+(o grão sobe e some no ar, sem chegar a lugar nenhum: o pet que não existe no cenário novo).
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from PySide6.QtGui import QImage
@@ -51,6 +58,34 @@ ESTRELA = (1, 2, 3, 2, 1)   # braço da estrelinha do tcham, por passo de 2 quad
 N_ESTRELAS = 7
 
 
+SOME_SOBE = (40.0, 110.0)   # px do quadro que o grão sobe ao sumir (``depois=None``)
+ACENDE_S = 0.12             # (lilás) o pedaço que vai soltar acende antes
+
+
+def _rgba(cor: str) -> tuple[int, int, int, int]:
+    c = cor.lstrip("#")
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), 255
+
+
+@dataclass(frozen=True)
+class Cores:
+    """A cor da areia: os grãos tingidos (1 em ``TINGE``), o que acabou de assentar (aceso), as estrelinhas do
+    tcham e se o corpo buga (o glitch, o tranco de canais e as lasquinhas)."""
+
+    tinge: tuple[tuple[int, int, int, int], ...]
+    aceso: tuple[int, int, int, int]
+    tcham: tuple[tuple[int, int, int, int], ...]
+    glitch: bool = False
+    nome: str = field(default="", compare=False)
+
+
+GLITCH = Cores((glitch._VERM, glitch._VERDE, glitch._CIANO), glitch._CIANO,
+               (glitch._BRANCO, glitch._CIANO, glitch._ROSA, glitch._VERDE), True, "glitch")
+#: a cor da magia da troca de cenário (``santuario_troca.COR_BRILHO`` e ``CORES_ESTRELA``)
+LILAS = Cores(tuple(map(_rgba, ("#e9b8ff", "#c9a8ff", "#ffd6f4"))), _rgba("#e9b8ff"),
+              tuple(map(_rgba, ("#ffffff", "#ffd6f4", "#c9a8ff"))), False, "lilas")
+
+
 def _bayer(h: int, w: int) -> np.ndarray:
     return np.tile(magia.BAYER, (h // magia.LADO + 1, w // magia.LADO + 1))[:h, :w] / magia.NIVEIS
 
@@ -70,19 +105,27 @@ class Quadro:
 class Teleporte:
     """Um teletransporte em curso. ``antes``/``depois``: o quadro dela (com o visual) na origem e o que ela
     mostra ao chegar; ``a``/``b``: o canto do quadro (px do sprite, na grade da tela ÷ k) na origem e no
-    destino. Relógio injetado (``t0``)."""
+    destino. Relógio injetado (``t0``). ``cores``: ``GLITCH`` (o de sempre) ou ``LILAS`` (a magia da troca);
+    ``depois=None``: só some (``b`` é ignorado). Um desenho vazio dá ``ValueError``."""
 
-    def __init__(self, antes: QImage, a: tuple[int, int], depois: QImage, b: tuple[int, int], t0: float,
-                 semente: int = 0) -> None:
-        self.t0, self.semente = t0, semente
+    def __init__(self, antes: QImage, a: tuple[int, int], depois: QImage | None, b: tuple[int, int] | None,
+                 t0: float, semente: int = 0, cores: Cores = GLITCH) -> None:
+        self.t0, self.semente, self.cores = t0, semente, cores
+        self.some = depois is None
         self._antes = magia._np(antes)
+        if self.some:
+            depois, b = antes, a
         self._depois = magia._np(depois)
+        if not (self._antes[..., 3] > 0).any() or not (self._depois[..., 3] > 0).any():
+            raise ValueError("teletransporte de um desenho vazio")
         ha, wa = self._antes.shape[:2]
         hb, wb = self._depois.shape[:2]
         opa, opb = self._antes[..., 3] > 0, self._depois[..., 3] > 0
         # o canvas: origem, destino e o arco, com margem
         pe_a = np.array([a[0] + wa / 2, a[1] + self._pe(opa)], float)
         pe_b = np.array([b[0] + wb / 2, b[1] + self._pe(opb)], float)
+        if self.some:   # o fio sobe dos pés até acima da cabeça, e acaba no ar
+            pe_b = np.array([pe_a[0], a[1] + self._topo(opa) - SOME_SOBE[1]], float)
         dist = float(np.hypot(*(pe_b - pe_a)))
         arco = max(40.0, 0.22 * dist)
         dx = pe_b[0] - pe_a[0]
@@ -122,6 +165,10 @@ class Teleporte:
         self.n = n
         self._src = np.stack([xa[ia] + self._a[0], ya[ia] + self._a[1]], 1).astype(np.float32)
         self._dst = np.stack([xb[ib] + self._b[0], yb[ib] + self._b[1]], 1).astype(np.float32)
+        if self.some:   # cada grão sobe um pouco, de lado, e some no ar antes de chegar
+            self._dst = (self._fio[3] + np.stack([rng.uniform(-40, 40, n), rng.uniform(-30, 30, n)], 1)
+                         ).astype(np.float32)
+            self._some = rng.uniform(0.35, 0.95, n).astype(np.float32)
         cor = self._antes[ya[ia], xa[ia]].astype(np.uint16)
         cor[:, :3] += ((255 - cor[:, :3]) * CLAREIA).astype(np.uint16)
         self._cor_a = cor.astype(np.uint8)
@@ -129,8 +176,8 @@ class Teleporte:
         self._cor_b = self._depois[yb[ib], xb[ib]].copy()
         self._cor_b[:, 3] = 255
         tinge = np.arange(n) % TINGE == 0
-        cores = np.array([glitch._VERM, glitch._VERDE, glitch._CIANO], np.uint8)
-        self._cor_a[tinge] = cores[rng.integers(0, 3, int(tinge.sum()))]
+        cores_t = np.array(cores.tinge, np.uint8)
+        self._cor_a[tinge] = cores_t[rng.integers(0, len(cores_t), int(tinge.sum()))]
         u = np.arange(n) / max(1, n - 1)
         self._solta = (SOLTA[0] + (SOLTA[1] - SOLTA[0]) * u).astype(np.float32)
         voo = VOO_S[0] + (VOO_S[1] - VOO_S[0]) * min(1.0, dist / 900.0)
@@ -153,6 +200,10 @@ class Teleporte:
         self._caixa_b = ((b[0] - x0 + int(xs[0]), b[1] - y0 + int(ys[0]), b[0] - x0 + int(xs[-1]),
                           b[1] - y0 + int(ys[-1])) if len(ys) else None)
         self.duracao = self.chegou + TCHAM_S
+        if self.some:
+            self._primeiro_assenta = self.chegou = float("inf")
+            self._caixa_b = None
+            self.duracao = float((self._solta + self._voo * self._some).max())
         self._cache: tuple[int, Quadro] | None = None
 
     @staticmethod
@@ -194,6 +245,10 @@ class Teleporte:
 
     def acabou(self, mono: float) -> bool:
         return mono - self.t0 >= self.duracao
+
+    def chegando(self, mono: float) -> bool:
+        """O primeiro grão já assentou cá (o lugar dela de verdade é o de cá)."""
+        return mono - self.t0 >= self._primeiro_assenta
 
     def prazo(self, mono: float) -> float:
         return mono + QUADROS_S
@@ -243,10 +298,16 @@ class Teleporte:
         if t < self._ultimo_solta:
             resto = self._antes.copy()
             resto[self._quando_sai <= t] = 0
-            f = float(np.interp(t, (0.0, 0.08, BUGA[1], SOLTA[1]), (0.35, 0.8, 1.0, 0.6)))
-            qi = magia._qimage(resto)
-            img = magia._np(glitch.compor(qi, qi, glitch.Estado(q, f, 0.5 * f, nivel=2), self.semente))
-            x, y = self._a[0] - me, self._a[1] - mc
+            if self.cores.glitch:
+                f = float(np.interp(t, (0.0, 0.08, BUGA[1], SOLTA[1]), (0.35, 0.8, 1.0, 0.6)))
+                qi = magia._qimage(resto)
+                img = magia._np(glitch.compor(qi, qi, glitch.Estado(q, f, 0.5 * f, nivel=2), self.semente))
+                x, y = self._a[0] - me, self._a[1] - mc
+            else:   # nada buga: o pedaço que vai soltar acende na cor da magia
+                acende = (self._quando_sai > t) & (self._quando_sai <= t + ACENDE_S) & (resto[..., 3] > 0)
+                resto[acende, :3] = ((resto[acende, :3].astype(np.uint16) + self.cores.aceso[:3]) // 2
+                                     ).astype(np.uint8)
+                img, (x, y) = resto, self._a
             self._colar(out, img, x, y)
             caixas.append((x, y, x + img.shape[1], y + img.shape[0]))
         # 2) o que já assentou cá (o recém-chegado aceso em ciano)
@@ -258,13 +319,13 @@ class Teleporte:
                 pronto[~(self._quando_chega <= t)] = 0
                 if t < self.chegou + QUADROS_S:
                     aceso = (self._quando_chega <= t) & (self._quando_chega > t - ACESO_S)
-                    pronto[aceso, :3] = ((pronto[aceso, :3].astype(np.uint16) + glitch._CIANO[:3]) // 2
+                    pronto[aceso, :3] = ((pronto[aceso, :3].astype(np.uint16) + self.cores.aceso[:3]) // 2
                                          ).astype(np.uint8)
                 k = int((t - self.chegou) / QUADROS_S + 1e-6)
                 if 0 <= k < CLARAO_Q:                          # o tcham: clarão branco (o traço escuro fica)
                     op = (pronto[..., 3] > 0) & (pronto[..., :3].max(-1) >= magia.ESCURO)
                     pronto[op, :3] = 255
-                elif k == CLARAO_Q:                            # um tranco de canais
+                elif k == CLARAO_Q and self.cores.glitch:      # um tranco de canais
                     pronto = glitch.separar(pronto, 3)
             bx, by = self._b
             hb, wb = pronto.shape[:2]
@@ -274,6 +335,8 @@ class Teleporte:
             caixas.append((bx, by, bx + wb, by + hb))
         # 3) os grãos em voo
         voando = (self._solta <= t) & (self._assenta > t)
+        if self.some:   # o grão some no ar
+            voando &= (t - self._solta) < self._voo * self._some
         if voando.any():
             pos = np.rint(self._posicoes(t, voando)).astype(np.int32)
             ok = (pos[:, 0] >= 0) & (pos[:, 0] <= self.w - GRAO) \
@@ -288,9 +351,8 @@ class Teleporte:
             if len(px):
                 caixas.append((int(px.min()), int(py.min()), int(px.max()) + GRAO, int(py.max()) + GRAO))
         # 4) o tcham: estrelinhas e lasquinhas em volta de quem chegou
-        k = int((t - self.chegou) / QUADROS_S + 1e-6)
-        if 0 <= k:
-            caixas.append(self._tcham(out, k))
+        if t >= self.chegou:   # (sem destino, ``chegou`` é infinito: nunca)
+            caixas.append(self._tcham(out, int((t - self.chegou) / QUADROS_S + 1e-6)))
         if not caixas:
             return Quadro(QImage(), self.x, self.y, (0, 0, 0, 0))
         x0 = max(0, min(c[0] for c in caixas))
@@ -318,7 +380,7 @@ class Teleporte:
         x0, y0, x1, y1 = self._caixa_b
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         rng = np.random.default_rng((self.semente & 0xffffffff, 78))
-        cores = (glitch._BRANCO, glitch._CIANO, glitch._ROSA, glitch._VERDE)
+        cores = self.cores.tcham
         for i in range(N_ESTRELAS):
             ang = 2 * math.pi * i / N_ESTRELAS + rng.uniform(-0.3, 0.3)
             r = rng.uniform(0.75, 1.05)
@@ -330,7 +392,7 @@ class Teleporte:
                 cor = cores[i % len(cores)]
                 out[max(0, y):y + 1, max(0, x - a):x + a + 1] = cor
                 out[max(0, y - a):y + a + 1, max(0, x):x + 1] = cor
-        if k < 8:                       # as lasquinhas pulam para fora e somem
+        if k < 8 and self.cores.glitch:   # as lasquinhas pulam para fora e somem
             for cor, x, y, lado in glitch.lascas((int(x0), int(y0), int(x1), int(y1)), 1.0 - k / 8,
                                                  self.semente, k // 2, 12, self.w, self.h):
                 out[y:y + lado, x:x + lado] = cor
@@ -338,4 +400,4 @@ class Teleporte:
         return (x0 - m, y0 - m, x1 + m, y1 + m)
 
 
-__all__ = ["Quadro", "Teleporte"]
+__all__ = ["GLITCH", "LILAS", "Cores", "Quadro", "Teleporte"]

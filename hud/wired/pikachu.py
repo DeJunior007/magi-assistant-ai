@@ -499,6 +499,19 @@ class Pikachu(Passeio, cp.ComLicenca):
             self._para("em-pe", ms)
             self._prox = mono + 5
 
+    def pousar(self, lugar: str | None, mono: float = 0.0) -> bool:
+        """(cenário inteiro, I5, D2) Feito agora na geometria nova, a areia o remonta de pé na vaga dele, com
+        ela no ``lugar`` (só se ele está no palco: o jogo dele aberto)."""
+        pp, casa = self._pontos(), self.geo.casa
+        if casa not in pp or not self._ativo():
+            return False
+        self.x, self.piso = self._livre(*pp.get(lugar or casa, pp[casa]), lugar)
+        self.visivel, self._saindo, self._oculto, self._chegou_cb = True, False, False, True
+        self._rota, self.pose = [], "em-pe"
+        self.player.tocar(f"{self.PRE}:em-pe", mono * 1000.0, loop=True)
+        self._prox = mono + 5
+        return True
+
     # -- palco.Elemento
     def disp(self, s, o) -> QRect:
         k = self.ator.escala_inteira(s)

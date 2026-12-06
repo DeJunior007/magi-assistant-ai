@@ -567,8 +567,9 @@ class CondessaAtor:
         # (A3) o glitch do Cyberpunk: o curto, com o visual vestido, e os últimos quadros compostos
         self._pulso: glitch.Pulso | None = None
         self._glitch_cache: OrderedDict = OrderedDict()
-        # o teletransporte em curso: (Teleporte, ponto de destino, escala, origem da tela)
-        self._teleporte: tuple[areia.Teleporte, str, float, tuple[float, float]] | None = None
+        # o teletransporte em curso: (Teleporte, ponto de destino, escala, origem da tela, a geometria e
+        # o piso de onde ela saiu: na troca de cenário, a de antes)
+        self._teleporte: tuple[areia.Teleporte, str, float, tuple[float, float], Geometria, str] | None = None
         #: () -> os temas do cenário da tela (o tema e os que ele herda); a tela do santuário põe o dela
         #: (``TelaSantuario.cenario_temas``). Sem tela, nenhum: ela sempre anda
         self.cenario_temas = tuple
@@ -845,18 +846,106 @@ class CondessaAtor:
 
         semente = hash((ponto, round(mono * 10))) & 0xffff
         tp = areia.Teleporte(img, canto(a), img, canto(b), mono, semente=semente)
-        self._teleporte = (tp, ponto, s, o)
+        self._teleporte = (tp, ponto, s, o, self.geo, self._piso)
         self._plano = []   # ocupada e fora de qualquer ponto até chegar
         return True
 
     def _teleporte_tick(self, mono: float) -> None:
         if self._teleporte is None:
             return
-        tp, ponto, s, _o = self._teleporte
+        tp, ponto, s, *_ = self._teleporte
         if tp.acabou(mono) or s != self._escala:   # a escala da tela mudou: chega já (o parallax só desloca)
             self._x, self._piso = self.geo.pontos[ponto]
             self._teleporte = None
             self._plano = None
+
+    # ---------------------------------------------------------------- a troca de cenário (I5, D1)
+
+    @property
+    def dormindo(self) -> bool:
+        return self.player.loop_final in rv.LOOPS_SONO
+
+    def pronta_para_mudar(self) -> bool:
+        """(fase 1) De pé no idle, sem nada na fila, fora da escada e sem o assento à vista; dormindo também
+        (ela muda dormindo)."""
+        if self._teleporte is not None:
+            return False
+        if self.dormindo and not self.ocupado:
+            return True
+        a = self.assento
+        return (not self.ocupado and self._escada is None and self.player.loop_final == "idle"
+                and (a is None or not a.visivel))
+
+    def cores_da_areia(self) -> areia.Cores:
+        """(D1) A areia na cor da magia; a de glitch só com a roupa do Cyberpunk vestida."""
+        return areia.GLITCH if self._acessorio in glitch.IDS and self._visual is not None else areia.LILAS
+
+    def _fica_na(self, geo: Geometria, lugar: str | None) -> bool:
+        """O lugar dela existe na geometria nova, no mesmo canto da tela (o mesmo x e a mesma altura)."""
+        if lugar is None or lugar not in geo.pontos:
+            return False
+        x, piso = geo.pontos[lugar]
+        return abs(x - self._x) < 0.5 and abs(geo.pisos[piso] - self.geo.pisos[self._piso]) < 0.5
+
+    def destino_na(self, geo: Geometria) -> str:
+        """Aonde ela vai na geometria nova: dormindo, ao ponto da noite (sem ele, a casa: D5); senão ao lugar
+        de mesmo nome, ou à casa."""
+        if self.dormindo:
+            p = geo.rotinas.get("noite")
+            return p if p in geo.pontos else geo.casa
+        lugar = self.lugar
+        return lugar if lugar in geo.pontos else geo.casa
+
+    def trocar_geometria(self, geo: Geometria, mono: float | None = None) -> str | None:
+        """(I5, D1) A troca de cenário passa a vida dela para ``geo``, dentro da magia: se o lugar dela existe lá
+        no mesmo canto, ela fica; senão vira **areia** (``cores_da_areia``) e se remonta no ``destino_na``.
+        Dormindo, continua dormindo. Os elementos (os pets, o assento, a fogueira) são refeitos na geometria
+        nova na próxima ``elementos()``. Devolve o ponto aonde a areia vai (``None``: ficou)."""
+        if geo == self.geo and geo.tema == self.geo.tema:
+            return None
+        mono = (self._agora_ms / 1000.0 if self._agora_ms is not None else self.relogio()) if mono is None \
+            else mono
+        if self._teleporte is not None:   # no meio de uma ida: chega primeiro (sem a areia de lá)
+            tp, ponto, *_ = self._teleporte
+            self._x, self._piso = self.geo.pontos[ponto]
+            self._teleporte, self._plano = None, None
+        s, o = self._escala, self._origem
+        k = self.escala_inteira(s)
+        lugar = None if self._plano is not None else self.lugar
+        fica = self._fica_na(geo, lugar) and not self.dormindo
+        geo_a, piso_a = self.geo, self._piso
+        antes, a = self.imagem_atual(mono), self.rect_dispositivo(s, o)
+        destino = lugar if fica else self.destino_na(geo)
+        dormindo = self.dormindo
+        # tudo o que era da geometria de antes acaba aqui (a areia esconde o corte)
+        self._plano = self._passo = self._escada = None
+        self._balao_fixo = None
+        self._escondido = (None, False)
+        if not dormindo and (self.player.loop_final != "idle" or self.player.fila):
+            self.player.iniciar(mono * 1000.0)
+        self.geo = geo
+        self._elementos = None
+        self.licenca = self.assento = None
+        self._x, self._piso = geo.pontos[destino]
+        d = self.diretor
+        if d is not None and hasattr(d, "trocar_geometria"):
+            d.trocar_geometria(geo, agora=mono)
+        if fica:
+            return None
+        depois, b = self.imagem_atual(mono), self.rect_dispositivo(s, o)
+        ox, oy = o
+
+        def canto(r: QRect) -> tuple[int, int]:
+            return round((r.x() - ox) / k), round((r.y() - oy) / k)
+
+        try:
+            tp = areia.Teleporte(antes, canto(a), depois, canto(b), mono,
+                                 semente=hash((destino, round(mono * 10))) & 0xffff, cores=self.cores_da_areia())
+        except ValueError:   # sem desenho (folha sem o quadro): chega já
+            return destino
+        self._teleporte = (tp, destino, s, o, geo_a, piso_a)
+        self._plano = []   # ocupada e fora de qualquer ponto até chegar
+        return destino
 
     @property
     def teleportando(self) -> bool:
@@ -866,7 +955,7 @@ class CondessaAtor:
         """Onde o quadro do teletransporte cai (dispositivo) e a caixa do que tem desenho nele."""
         if self._teleporte is None:
             return None
-        tp, _p, s, _o = self._teleporte
+        tp, _p, s, *_ = self._teleporte
         o = self._origem
         k = self.escala_inteira(s)
         qd = tp.quadro(mono)
@@ -1719,7 +1808,7 @@ class CondessaAtor:
 
 
     def _pintar_teleporte(self, p: QPainter, mono: float) -> bool:
-        tp, ponto, s, _o = self._teleporte
+        tp, ponto, s, _o, geo_a, piso_a = self._teleporte
         if s != self._escala:
             return False
         o = self._origem   # o parallax desloca a areia junto com o quarto
@@ -1735,10 +1824,11 @@ class CondessaAtor:
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.drawImage(dst, img)
         # o guarda-corpo do piso por cima dela lá e cá; a areia no ar passa na frente
-        for (x, y, w, h), piso in zip(tp.caixas(), (self._piso, self.geo.pontos[ponto][1]), strict=True):
+        lados = ((geo_a, piso_a), (self.geo, self.geo.pontos[ponto][1]))
+        for (x, y, w, h), (geo, piso) in zip(tp.caixas(), lados, strict=True):
             r = QRect(ox + (tp.x + x) * k, oy + (tp.y + y) * k, w * k, h * k).intersected(dst)
             if not r.isEmpty():
-                pontos.pintar_frente(p, self.geo, piso, r, s, self._origem)
+                pontos.pintar_frente(p, geo, piso, r, s, self._origem)
         p.restore()
         return True
 

@@ -59,6 +59,14 @@ POLEIROS: dict[str, tuple[Poleiro, ...]] = {
         Poleiro("terminal", "terminal", 1690, TERMINAL_Y),   # 10 px acima do vidro da tela
     ),
 }
+def da_geometria(geo: Geometria) -> tuple[Poleiro, ...]:
+    """Os poleiros do cenário: os do tema (``[[geometria.poleiro]]``; vazio = sem corvo nos poleiros) ou, sem
+    a tabela, os da geometria pelo nome (o quarto)."""
+    if geo.poleiros is not None:
+        return tuple(Poleiro(n, g, x, y) for n, g, x, y in geo.poleiros)
+    return POLEIROS.get(geo.nome, ())
+
+
 #: (ponto dela, poleiro): as faixas se cruzam, mas ela, sentada ali, não chega a ele (0 px em todas as poses)
 PODE = frozenset({("teclado", "terminal")})
 
@@ -98,4 +106,5 @@ def tapado(p: Poleiro, balao: Caixa | None) -> bool:
     return min(x1, bx + bw) - max(x0, bx) > 4 and min(y1, by + bh) - max(y0, by) > 4
 
 
-__all__ = ["CORPO", "FOLGA", "PATAS", "PODE", "POLEIROS", "Poleiro", "balao", "cruza", "no_ponto", "tapado"]
+__all__ = ["CORPO", "FOLGA", "PATAS", "PODE", "POLEIROS", "Poleiro", "balao", "cruza", "da_geometria",
+           "no_ponto", "tapado"]

@@ -202,7 +202,7 @@ class Corvo(_PetDoJogo):
         self._destino = self.piso                       # o piso onde pousa
         self._novo: tuple[float, str] | None = None     # o alvo mudou no meio do voo
         self._embora = False                            # este voo já é o de ir embora
-        pol = po.POLEIROS.get(self.geo.nome, ()) if self._tempos is not None else ()
+        pol = po.da_geometria(self.geo) if self._tempos is not None else ()
         self._poleiros: dict[str, po.Poleiro] = {p.nome: p for p in pol}
         self._ys = {**self.geo.pisos, **{p.nome: p.ponto[1] for p in pol}}   # o y de onde ele pousa
         self._onde = self.piso                          # o poleiro (ou o piso) em que está, ou de onde saiu
@@ -473,6 +473,10 @@ class Corvo(_PetDoJogo):
         self._passo_rota(quando * 1000.0)
         if self._poleiros:
             self._prox = quando + self.rng.uniform(*VIDA_S) / 3
+
+    def pousar(self, lugar, mono: float = 0.0) -> bool:
+        """(I5) O corvo não pousa em areia: o de antes só some e este entra voando, como sempre."""
+        return not self._poleiros and super().pousar(lugar, mono)
 
     def disp(self, s, o):
         r = super().disp(s, o)

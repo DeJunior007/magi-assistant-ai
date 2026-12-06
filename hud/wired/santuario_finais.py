@@ -77,6 +77,8 @@ class Final:
     def avancar(self, k: int) -> list[QRect] | None:
         """O passo ``k`` (0 = acabou a varredura). Devolve o que mudou no fundo em cache (``[]``: nada)."""
         self.k = k
+        if getattr(self.ator, "teleportando", False):   # (cenário inteiro) ainda é areia: a pose espera
+            return []
         if k >= self.pose_em and not self._pediu and self.pose:
             self._pediu = True
             pl = getattr(self.ator, "player", None)

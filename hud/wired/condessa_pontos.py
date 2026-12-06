@@ -1057,6 +1057,15 @@ class Gata(Passeio, ComLicenca):
             self._ir("gato:sentado" if estado == "gato:em-pe" else "gato:fora")
             self._prox = mono + 5
 
+    def pousar(self, lugar: str | None, mono: float = 0.0) -> bool:
+        """(cenário inteiro, I5, D2) Feita agora na geometria nova, a areia a remonta parada na vaga dela,
+        com a Condessa no ``lugar``."""
+        gp, casa = self.geo.gata_pontos, self.geo.casa
+        if casa not in gp:
+            return False
+        self.x, self.piso = self._livre(gp.get(lugar or casa, gp[casa]), lugar)
+        return True
+
     # -- palco.Elemento
     def disp(self, s, o) -> QRect:
         k = self.ator.escala_inteira(s)
@@ -1168,8 +1177,11 @@ def criar(ator, geo: Geometria | None = None) -> list:
         for nome in ("parapeito_tampo", "parapeito_pilar"):
             if nome in itens.meta and nome in geo.itens:
                 out.append(Peca(ator, itens, nome, geo.itens[nome]))
+    from . import geometria_tema
+
+    vale = geometria_tema.pets_do_tema(geo)   # (cenário inteiro) num tema do zero, só os pets com tabela
     gata = None
-    if GATO_JSON.exists():
+    if GATO_JSON.exists() and "gata" in vale:
         try:
             gata = Gata(ator, geo=geo)
             out.insert(0, gata)
@@ -1177,12 +1189,12 @@ def criar(ator, geo: Geometria | None = None) -> list:
             log.warning("gata desligada: %s", e)
     from . import pikachu  # com emulador Nintendo aberto (a folha fica fora do repositório)
 
-    pk = pikachu.criar(ator, gata, geo=geo)
+    pk = pikachu.criar(ator, gata, geo=geo) if "pikachu" in vale else None
     if pk is not None:
         out.insert(1 if gata is not None else 0, pk)
     from . import pets_witcher  # (W4) corvo e lobo com o medalhão do Witcher (folhas fora do repositório)
 
-    for i, pet in enumerate(pets_witcher.criar(ator, gata, geo=geo)):
+    for i, pet in enumerate(p for p in pets_witcher.criar(ator, gata, geo=geo) if p.NOME in vale):
         out.insert((1 if gata is not None else 0) + (pk is not None) + i, pet)
     ator.licenca = Licenca(e for e in out if isinstance(e, ComLicenca))  # (M2) o diretor pede antes de ela ir
     if fogueira is not None and not isinstance(fogueira, Braseiro):  # o braseiro já pinta a luz depois dela
