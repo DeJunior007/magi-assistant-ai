@@ -21,6 +21,12 @@
 - **Fundo na luz em shader** (``santuario-luz``, só com ``[hud] luz = "gpu"``): a tabela ``[fundo]`` do
   ``tema.toml`` (``Fundo``) diz o que o shader põe no céu do tema, e ``ceu-profundidade.png`` (opcional)
   o que está perto.
+- **Cenário inteiro** (SDD ``santuario-cenario-inteiro``): ``[cenario] inteiro = true`` no ``tema.toml`` faz a
+  ``estrutura-inteira`` do tema tomar o lugar da pilha toda (nada das peças, do braseiro, das acesas nem da
+  ``frente-cima``), com o ``por-cima`` próprio de cada piso (D10), o fundo dele (D7: ``[cenario] fundo``; com
+  outro fundo fica o quarto) e a ``[geometria]`` do tema (``geometria_tema``, D8) na ``Montagem.geometria``.
+  Só entra com a conferência aprovada (``conferencia.json``: a estrutura nas ``pecas`` e o ``cenario`` com os
+  hashes da geometria e de cada ``por-cima``).
 - **Config**: ``[hud] santuario_fundo``, ``santuario_cenario``, ``santuario_graficos``; ``santuario_tema``
   é o atalho
   das três. A escolha do menu da bandeja (``gravar_escolha``, D11) vale por cima delas, e
@@ -440,6 +446,48 @@ def ler_fundo(bruto: object, tema: str = "") -> Fundo:
     return Fundo(**out)
 
 
+class PorCima(NamedTuple):
+    """(D10) O que fica na frente de quem está num piso: o arquivo do tema e o canto dele (px QHD)."""
+
+    piso: str
+    arquivo: str
+    x: int = 0
+    y: int = 0
+
+
+class Cenario(NamedTuple):
+    """``[cenario]`` do ``tema.toml`` (cenário inteiro). ``bruto``: a tabela inteira (os elementos e as luzes
+    são lidos por quem os usa)."""
+
+    inteiro: bool = False
+    fundo: str = ""  # (D7) o tema do fundo com que ele monta; vazio = o próprio tema
+    por_cima: tuple[PorCima, ...] = ()
+    bruto: dict = {}
+
+
+def ler_cenario(bruto: object, tema: str = "") -> Cenario | None:
+    """``[cenario]`` do tema, ou ``None`` sem a tabela. Valores estranhos ficam de fora com aviso."""
+    if not isinstance(bruto, dict):
+        return None
+    pcs = []
+    for piso, v in (bruto.get("por_cima") or {}).items() if isinstance(bruto.get("por_cima"), dict) else ():
+        if isinstance(v, str):
+            v = {"arquivo": v}
+        ok = isinstance(v, dict) and isinstance(v.get("arquivo"), str) and all(
+            isinstance(v.get(k, 0), int) and not isinstance(v.get(k, 0), bool) for k in ("x", "y"))
+        arq = v.get("arquivo", "") if ok else ""
+        if not ok or not arq.endswith(".png") or "/" in arq or ".." in arq:
+            log.warning("tema %s: [cenario.por_cima] %s = %r ignorado (arquivo .png na pasta, x e y)", tema,
+                        piso, v)
+            continue
+        pcs.append(PorCima(str(piso), arq, int(v.get("x", 0)), int(v.get("y", 0))))
+    fundo = bruto.get("fundo", "")
+    if not (fundo == "" or nome_valido(fundo)):
+        log.warning("tema %s: [cenario] fundo = %r inválido: o do próprio tema", tema, fundo)
+        fundo = ""
+    return Cenario(bruto.get("inteiro") is True, fundo or tema, tuple(pcs), dict(bruto))
+
+
 @dataclass
 class Tema:
     nome: str
@@ -450,6 +498,10 @@ class Tema:
     luz: str = ""  # a cor das lâmpadas ("#rrggbb"): as peças vêm apagadas e o HUD acende
     conferencia: dict[str, dict] | None = None  # peça → {"resultado", "sha256", "caixa"}; None = sem
     fundo: Fundo = Fundo()
+    cenario: Cenario | None = None  # (cenário inteiro) ``[cenario]``
+    geometria: dict | None = None  # ``[geometria]`` (px QHD, ``geometria_tema``)
+    vagas: tuple = ()  # ``[[vaga]]``
+    conf_cenario: dict | None = None  # o ``cenario`` do ``conferencia.json``
 
 
 def nome_valido(nome: object) -> bool:
@@ -464,6 +516,22 @@ def pastas_temas() -> list[Path]:
     return [fora / "temas", PASTA_TEMAS_REPO]
 
 
+def _ler_conferencia_json(pasta: Path) -> dict | None:
+    try:
+        bruto = json.loads((pasta / "conferencia.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return bruto if isinstance(bruto, dict) else None
+
+
+def ler_conferencia_cenario(pasta: Path) -> dict | None:
+    """(cenário inteiro) O ``cenario`` do ``conferencia.json``: ``resultado``, o hash da ``geometria`` e os de
+    cada ``por_cima`` (piso → {``sha256``, ``caixa``}). ``None`` sem ele."""
+    bruto = _ler_conferencia_json(pasta)
+    c = bruto.get("cenario") if bruto is not None else None
+    return c if isinstance(c, dict) else None
+
+
 def ler_conferencia(pasta: Path) -> dict[str, dict] | None:
     """O ``conferencia.json`` do tema (``{"pecas": {peça: {...}}}``); ausente ou ilegível → None."""
     try:
@@ -475,6 +543,10 @@ def ler_conferencia(pasta: Path) -> dict[str, dict] | None:
         return None
     pecas = bruto.get("pecas") if isinstance(bruto, dict) else None
     return {k: v for k, v in pecas.items() if isinstance(v, dict)} if isinstance(pecas, dict) else None
+
+
+def _vagas(v: object) -> tuple:
+    return tuple(x for x in v if isinstance(x, dict)) if isinstance(v, list) else ()
 
 
 def carregar_tema(nome: str, pastas: list[Path] | None = None) -> Tema | None:
@@ -504,6 +576,10 @@ def carregar_tema(nome: str, pastas: list[Path] | None = None) -> Tema | None:
             luz if _COR_OK.match(luz := str(bruto.get("luz", ""))) else "",
             ler_conferencia(pasta),
             ler_fundo(bruto.get("fundo"), nome),
+            ler_cenario(bruto.get("cenario"), nome),
+            bruto.get("geometria") if isinstance(bruto.get("geometria"), dict) else None,
+            _vagas(bruto.get("vaga")),
+            ler_conferencia_cenario(pasta),
         )
     return None
 
@@ -650,6 +726,14 @@ class Montagem:
     planos: tuple[Arte | None, ...] = ()  # na ordem de ``CEUS_PLANOS``; vazio = o fundo é uma imagem só
     led: Arte | None = None  # (§12.7) a fita de LED das molduras do tema; só com as molduras do mesmo tema
     pasta_fundo: Path | None = None  # a pasta do tema do céu (a arte dos ``fundo.animados`` mora nela)
+    #: (cenário inteiro) a estrutura do tema é a pilha toda; a geometria dele (``None`` = a do quarto); os
+    #: ``por-cima`` de cada piso (D10); os elementos e as luzes do tema (I7); a pasta do tema do cenário
+    inteiro: bool = False
+    geometria: object | None = None
+    por_cima: tuple[Arte, ...] = ()
+    elementos: tuple = ()
+    luzes: tuple = ()
+    pasta_cenario: Path | None = None
 
     def plano(self, nome: str, hora: int) -> Arte | None:
         """O plano ``nome`` (``"longe"`` ou ``"perto"``) na hora (0 dia, 1 tarde, 2 noite; a que falta é a
@@ -665,7 +749,8 @@ class Montagem:
 
     def da_camada(self, camada: str) -> tuple:
         return {"fundo": (self.ceu, self.ceus, self.ceu_prof, self.fundo, self.planos),
-                "cenario": (self.pilha, self.braseiro, self.luz, self.acesas),
+                "cenario": (self.pilha, self.braseiro, self.luz, self.acesas, self.inteiro, self.geometria,
+                            self.por_cima, self.elementos, self.luzes),
                 "graficos": (self.molduras, self.enfeites, self.led)}[camada]
 
 
@@ -690,8 +775,13 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
         a, tema = arte(nome)
         return a if tema != BASE else None
 
+    ceu, ceu_tema = arte(CEU)
+    ceu = ceu if ceu_tema != BASE else None
     pilha: tuple[Arte, ...] | None = None
-    quer = cfg.da_camada("cenario") != BASE or any(
+    inteiro = _inteiro(cfg, pastas, conferir_hash, arte, ceu_tema if ceu is not None else BASE)
+    if inteiro is not None:
+        pilha = inteiro["pilha"]
+    quer = inteiro is None and cfg.da_camada("cenario") != BASE or inteiro is None and any(
         v != BASE and any(camada_da(p) == "cenario" and p not in ("braseiro", *APOSENTADAS)
                           for p in GRUPOS.get(k, (k,)))
         for k, v in cfg.trocas.items())
@@ -725,8 +815,6 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
     if musgo is not None and molduras is None:
         log.warning("musgo do tema sem as molduras dele: ignorado (o antigo apareceria por baixo)")
         musgo = None
-    ceu, ceu_tema = arte(CEU)
-    ceu = ceu if ceu_tema != BASE else None
     luzes = [arte(n) for n in CEUS_LUZ] if ceu is not None else []
     ceus = tuple(a for a, t in luzes if a is not None and t == ceu_tema)
     if len(ceus) != len(CEUS_LUZ):
@@ -738,11 +826,90 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
     do_ceu = carregar_tema(ceu_tema, pastas) if ceu is not None else None
     tema = carregar_tema(cfg.da_camada("cenario"), pastas) if pilha is not None else None
     luz = tema.luz if tema is not None else ""
-    acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz else ()
-    return Montagem(ceu, pilha, molduras, (musgo,) if musgo is not None else (), de_tema("braseiro"),
+    acesas = tuple(a for a in (de_tema(p.nome) for p in PECAS_ACESAS) if a) if luz and inteiro is None else ()
+    geo = inteiro["geometria"] if inteiro is not None else (
+        _geometria_herdada(tema, conferir_hash) if tema is not None else None)
+    return Montagem(ceu, pilha, molduras, (musgo,) if musgo is not None else (),
+                    de_tema("braseiro") if inteiro is None else None,
                     ceus, luz, acesas, prof if prof_tema == ceu_tema else None,
                     do_ceu.fundo if do_ceu is not None else None, planos, led,
-                    do_ceu.pasta if do_ceu is not None else None)
+                    do_ceu.pasta if do_ceu is not None else None,
+                    inteiro=inteiro is not None, geometria=geo,
+                    por_cima=inteiro["por_cima"] if inteiro is not None else (),
+                    pasta_cenario=tema.pasta if tema is not None else None)
+
+
+def _conf_geometria_ok(tema: Tema, conferir_hash: bool) -> bool:
+    from . import geometria_tema
+
+    c = tema.conf_cenario or {}
+    if c.get("resultado") not in APROVADO:
+        log.warning("tema %s: cenário sem conferência aprovada: fica o quarto", tema.nome)
+        return False
+    if conferir_hash and c.get("geometria") != geometria_tema.hash_normalizado(tema.geometria, tema.vagas):
+        log.warning("tema %s: a [geometria] mudou depois da conferência: fica o quarto", tema.nome)
+        return False
+    return True
+
+
+def _geometria_herdada(tema: Tema, conferir_hash: bool):
+    """(I11, D9) Um cenário de peças com ``[geometria] herda = "santuario"``: o quarto com os ajustes do tema.
+    Sem a tabela, ou sem a conferência dela, ``None`` (o quarto)."""
+    if tema.geometria is None or (tema.cenario is not None and tema.cenario.inteiro):
+        return None
+    if tema.geometria.get("herda", "") != "santuario" or not _conf_geometria_ok(tema, conferir_hash):
+        return None
+    from . import geometria_tema
+
+    geo, erros = geometria_tema.ler(tema.geometria, tema.nome, vagas=tema.vagas)
+    if erros:
+        log.warning("tema %s: geometria recusada (%s): fica o quarto", tema.nome, "; ".join(erros[:3]))
+    return geo
+
+
+def _inteiro(cfg: ConfigPecas, pastas, conferir_hash: bool, arte, ceu_tema: str) -> dict | None:
+    """(cenário inteiro) A pilha, a geometria e os ``por-cima`` do tema do cenário, se ele é inteiro e tudo
+    confere; senão ``None`` (o caminho de sempre: as peças, ou o ``ambiente.webp``)."""
+    nome = cfg.da_camada("cenario")
+    if nome == BASE:
+        return None
+    tema = carregar_tema(nome, pastas)
+    c = tema.cenario if tema is not None else None
+    if c is None or not c.inteiro:
+        return None
+    if ceu_tema != c.fundo:   # (D7) o cenário inteiro leva o fundo dele
+        log.warning("cenário inteiro %s só monta com o fundo %r (agora %r): fica o quarto", nome, c.fundo,
+                    ceu_tema)
+        return None
+    est, est_tema = arte(ESTRUTURA)
+    if est is None or est_tema != nome:
+        log.warning("cenário inteiro %s sem a estrutura-inteira dele aprovada: fica o quarto", nome)
+        return None
+    if not _conf_geometria_ok(tema, conferir_hash):
+        return None
+    from . import geometria_tema
+
+    confs = (tema.conf_cenario or {}).get("por_cima") or {}
+    por_cima, frentes = [], {}
+    for pc_ in c.por_cima:
+        caminho = (tema.pasta / pc_.arquivo).absolute()
+        conf = confs.get(pc_.piso) if isinstance(confs, dict) else None
+        tam = tamanho_png(caminho)
+        caixa = (pc_.x, pc_.y, *tam) if tam is not None else None
+        if caixa is None or not isinstance(conf, dict) or tuple(conf.get("caixa") or ()) != caixa:
+            log.warning("tema %s: por-cima %s sem conferência (ou com outra caixa): fica o quarto", nome,
+                        pc_.piso)
+            return None
+        if conferir_hash and conf.get("sha256") != _sha256(caminho):
+            log.warning("tema %s: por-cima %s mudou depois da conferência: fica o quarto", nome, pc_.piso)
+            return None
+        por_cima.append(Arte(f"por-cima-{pc_.piso}", caminho, caixa, caminho.stat().st_mtime_ns))
+        frentes[pc_.piso] = geometria_tema.frente_do_arquivo(caminho, pc_.x, pc_.y)
+    geo, erros = geometria_tema.ler(tema.geometria, nome, vagas=tema.vagas, frentes=frentes)
+    if geo is None:
+        log.warning("cenário inteiro %s: geometria recusada (%s): fica o quarto", nome, "; ".join(erros[:3]))
+        return None
+    return {"pilha": (est,), "geometria": geo, "por_cima": tuple(por_cima)}
 
 
 def temas_da_camada(camada: str, pastas: list[Path] | None = None, fora: Collection[str] = ()) -> list[str]:

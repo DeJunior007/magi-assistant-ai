@@ -362,6 +362,12 @@ class TelaSantuario(MainScreen):
         if self.luz is not None:
             self.luz.fechar()
 
+    def geometria(self):
+        """(cenário inteiro) A geometria do cenário de agora: a do tema, ou a do quarto."""
+        from . import geometria
+
+        return santuario.montagem().geometria or geometria.SANTUARIO
+
     def cenario_temas(self) -> tuple[str, ...]:
         """O tema do cenário de agora e os que ele herda (até a base): onde ela está. A Condessa pergunta
         antes de cada ida (o teletransporte é só em Night City). Lê os ``tema.toml`` só quando o tema muda."""

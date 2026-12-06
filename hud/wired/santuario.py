@@ -274,7 +274,7 @@ def frentes(m: pecas.Montagem, tamanho: QSize, ambiente: QImage | None = None, h
     if key in _FRENTES:
         return _FRENTES[key]
     out = {}
-    if m.pilha is not None:
+    if m.pilha is not None and not m.inteiro:  # o cenário inteiro tem o ``por-cima`` dele (D10)
         ambiente = ambiente or imagens(("ambiente",), m, tamanho, h).get("ambiente")
         if ambiente is not None:
             r = _no_disp_rect(*sp.FRENTE_CIMA_XY, *sp.FRENTE_CIMA_TAM, tamanho)

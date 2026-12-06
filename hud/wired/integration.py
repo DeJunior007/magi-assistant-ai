@@ -257,7 +257,7 @@ class WiredUI:
         # eventos e o ator pede os clipes a ele a cada tick do palco); MAGI_NO_CONDESSA=1 desliga. A
         # geometria (pisos, pontos, troca de piso, bordas dos pets) é a do palco desta tela: o antigo
         if condessa is None and os.environ.get("MAGI_NO_CONDESSA") != "1":
-            condessa = condessa_ator.criar(geo=geometria.SANTUARIO if santo else geometria.PALCO_PIXEL)
+            condessa = condessa_ator.criar(geo=self.main.geometria() if santo else geometria.PALCO_PIXEL)
         self.condessa = condessa
         self.main.palco.ator = condessa
         if santo and condessa is not None:  # o teletransporte dela é só em Night City (o tema do cenário)

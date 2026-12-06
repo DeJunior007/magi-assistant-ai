@@ -309,7 +309,7 @@ class Sistema:
         return sum(1 for p in self.petalas if p is not None)
 
     def _nascer(self) -> None:
-        if None not in self.petalas:
+        if None not in self.petalas or santuario.montagem().inteiro:  # (cenário inteiro) sem a sakura
             return
         r = self.rng
         pts = pontos_copa()
@@ -593,7 +593,8 @@ class Vagalumes:
         if faixa is None:
             return False
         self.passo, alvo = faixa
-        self.noite = _cp.noite(sky)
+        # (cenário inteiro) as zonas são as do quarto: num cenário inteiro eles apagam, um a um, como de manhã
+        self.noite = 0.0 if santuario.montagem().inteiro else _cp.noite(sky)
         while self.passo < alvo:
             self.passo += 1
             self.t = self.passo * PASSO

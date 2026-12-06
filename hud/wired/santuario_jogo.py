@@ -154,7 +154,9 @@ def montavel(pedido: Pedido, pastas: list[Path] | None = None) -> Pedido:
                 out[c] = tema
                 continue
             try:
-                m = pc.resolver(pc.ConfigPecas(**{c: tema}), pastas, conferir_hash=False)
+                # (cenário inteiro, D7) o cenário inteiro só monta com o fundo dele: confere com o do pedido
+                fundo = {"fundo": pedido["fundo"]} if c == "cenario" and "fundo" in pedido else {}
+                m = pc.resolver(pc.ConfigPecas(**{c: tema, **fundo}), pastas, conferir_hash=False)
             except Exception:  # noqa: BLE001 - tema quebrado não derruba o HUD: a camada fica a escolhida
                 log.exception("santuário: o tema %r não montou o %s", tema, c)
                 continue
