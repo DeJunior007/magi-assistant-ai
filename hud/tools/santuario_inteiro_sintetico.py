@@ -121,7 +121,7 @@ def gravar(pasta: Path, nome: str = NOME) -> Path:
 
 def instalar_a_mao(raiz: Path, nome: str = NOME, fundo: str | None = None) -> Path:
     """O tema já no formato do destino (``raiz/nome``), com o ``conferencia.json`` escrito aqui, sem a T1
-    (os testes da montagem). Devolve a pasta."""
+    (os testes da montagem; ``instalar`` passa pela T1). Devolve a pasta."""
     import tempfile
     import tomllib
 
@@ -145,6 +145,21 @@ def instalar_a_mao(raiz: Path, nome: str = NOME, fundo: str | None = None) -> Pa
     }
     (pasta / "conferencia.json").write_text(json.dumps(conf, indent=1) + "\n", encoding="utf-8")
     return pasta
+
+
+def instalar(raiz: Path, nome: str = NOME, previa: Path | None = None) -> int:
+    """Pela T1 de verdade (``santuario_pecas_tema``): grava a origem num temporário e instala em
+    ``raiz/nome``.
+    Devolve o código de saída da T1."""
+    import tempfile
+
+    sys.path.insert(0, str(RAIZ / "hud" / "tools"))
+    import santuario_pecas_tema as t1
+
+    with tempfile.TemporaryDirectory() as tmp:
+        gravar(Path(tmp), nome)
+        extra = ["--previa", str(previa)] if previa is not None else []
+        return t1.main([tmp, "--nome", nome, "--destino", str(raiz), "--instalar", *extra])
 
 
 if __name__ == "__main__":

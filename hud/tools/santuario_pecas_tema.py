@@ -27,6 +27,16 @@ A **pilha** inteira é conferida pelo alfa do ``ambiente.webp`` (folga de 4 px):
 molduras (e a fita) não podem tampar as aberturas do ``molduras.webp`` e têm de cobrir as caixas de texto
 (``santuario_layout.CAIXAS``); entre uma caixa e outra elas podem deixar o cenário aparecer. Se a pilha
 falha, as peças do cenário entram como ``falha`` e o HUD fica no quarto de sempre.
+
+**Cenário inteiro** (SDD ``santuario-cenario-inteiro``, §5): quando o ``tema.toml`` da origem
+(``PASTA/tema.toml`` ou ``--toml``) traz ``[cenario] inteiro = true``, a ``estrutura`` é a cena inteira e
+não se compara com o quarto; no lugar, ``santuario_inteiro_check`` (planos do fundo nos vãos, ``por-cima``,
+pisos, geometria, borda dos pets, vagas, luzes). Os ``cenario/por-cima-<piso>.png`` vêm em tela inteira (são
+recortados pelo alfa) ou já recortados, com o canto no ``[cenario.por_cima]``. As tabelas ``[cenario]``,
+``[geometria]`` e ``[[vaga]]`` (e o ``[fundo]``, se vier) são copiadas para o destino; sem elas na origem,
+as do destino ficam. O ``conferencia.json`` ganha o ``cenario``: o resultado, o hash da geometria e o de
+cada ``por-cima``. ``--previa ARQ`` desenha a geometria sobre a cena (a Condessa em cada ponto), para
+aprovar antes de instalar.
 """
 
 from __future__ import annotations
@@ -46,10 +56,14 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "hud"))
 sys.path.insert(0, str(RAIZ / "hud" / "tools"))
 
+import santuario_inteiro_check as ic  # noqa: E402
 import santuario_pecas_check as ck  # noqa: E402
+from wired import geometria_tema as gt  # noqa: E402
 from wired import santuario_layout as lay  # noqa: E402
 from wired import santuario_pecas as pc  # noqa: E402
 
+POR_CIMA = "por-cima-"
+TABELAS = ("cenario", "geometria", "vaga")  # as do cenário inteiro, copiadas da origem para o destino
 FOLGA = 4  # px das beiradas que podem variar
 MANCHA = 16  # px juntos para contar como defeito
 BUSCA = 6
@@ -135,8 +149,9 @@ def _borda_perto(img: np.ndarray, y: int, x0: int, x1: int, tol: int) -> bool:
     return False
 
 
-def conferir_absoluta(peca: pc.Peca, img: np.ndarray) -> ck.Resultado:
-    """A peça contra os números do contrato (não há peça de referência)."""
+def conferir_absoluta(peca: pc.Peca, img: np.ndarray, inteiro: bool = False) -> ck.Resultado:
+    """A peça contra os números do contrato (não há peça de referência). ``inteiro``: o cenário é inteiro, e
+    os planos do fundo são conferidos nos vãos dele (``santuario_inteiro_check``), não na borda de baixo."""
     r = ck.Resultado()
     x, y, w, h = peca.caixa
     m = img[..., 3] >= ck.OPACO
@@ -144,7 +159,7 @@ def conferir_absoluta(peca: pc.Peca, img: np.ndarray) -> ck.Resultado:
         r.falha("vazia")
         return r
     if peca.nome in pc.CEUS_PLANOS:  # um plano do fundo tem alfa, mas vai até a borda de baixo
-        if not m[-1].all():
+        if not inteiro and not m[-1].all():
             r.falha("o plano não chega inteiro à borda de baixo")
         return r
     if peca.plano == "fundo":
@@ -241,12 +256,16 @@ def alfa_da_pilha(m: pc.Montagem) -> np.ndarray:
     return np.asarray(tela)[..., 3]
 
 
-def preparar(origem: Path, base: Path | None) -> tuple[dict[str, np.ndarray], dict[str, ck.Resultado]]:
-    """As peças da pasta prontas, e o resultado de cada uma (as recusadas só têm resultado)."""
+def preparar(origem: Path, base: Path | None, inteiro: bool = False
+             ) -> tuple[dict[str, np.ndarray], dict[str, ck.Resultado]]:
+    """As peças da pasta prontas, e o resultado de cada uma (as recusadas só têm resultado). Os
+    ``por-cima-*`` ficam para ``preparar_por_cima``."""
     prontas: dict[str, np.ndarray] = {}
     res: dict[str, ck.Resultado] = {}
     for camada in pc.CAMADAS:
         for arq in sorted((origem / camada).glob("*.png")):
+            if camada == "cenario" and arq.stem.startswith(POR_CIMA):
+                continue
             nome = nomear(arq)
             r = res[nome] = ck.Resultado()
             peca = pc.POR_NOME.get(nome)
@@ -271,7 +290,8 @@ def preparar(origem: Path, base: Path | None) -> tuple[dict[str, np.ndarray], di
             ref = ck.base_da_peca(nome, base) if base is not None else None
             if ref is not None and peca.modo == "travada" and peca.plano != "fundo":
                 img = travar(img, ref)
-            res[nome] = ck.conferir_peca(peca, img, ref) if ref is not None else conferir_absoluta(peca, img)
+            res[nome] = (ck.conferir_peca(peca, img, ref) if ref is not None
+                         else conferir_absoluta(peca, img, inteiro))
             prontas[nome] = img
     return prontas, res
 
@@ -312,8 +332,143 @@ def animados_toml(arquivo: Path) -> str:
     return _tabelas_toml("fundo.animado", itens) if isinstance(itens, list) else ""
 
 
-def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: str, descricao: str) -> None:
+# ---------------------------------------------------------------- cenário inteiro
+
+
+def ler_tabelas(arquivo: Path | None) -> dict:
+    """O ``tema.toml`` inteiro (só as tabelas que a T1 copia importam); sem arquivo ou ilegível: ``{}``."""
+    import tomllib
+
+    if arquivo is None:
+        return {}
+    try:
+        bruto = tomllib.loads(arquivo.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return {}
+    return bruto if isinstance(bruto, dict) else {}
+
+
+def eh_inteiro(tabelas: dict) -> bool:
+    c = tabelas.get("cenario")
+    return isinstance(c, dict) and c.get("inteiro") is True
+
+
+def preparar_por_cima(origem: Path, tabelas: dict
+                      ) -> tuple[dict[str, tuple[np.ndarray, int, int]], list[str]]:
+    """Os ``cenario/por-cima-<piso>.png``: piso → (imagem recortada pelo alfa, x, y). Em tela inteira o canto
+    sai do recorte; já recortado, do ``[cenario.por_cima]``. Devolve também os erros."""
+    pedidos = (tabelas.get("cenario") or {}).get("por_cima") or {}
+    out, erros = {}, []
+    for arq in sorted((origem / "cenario").glob(f"{POR_CIMA}*.png")):
+        piso = arq.stem[len(POR_CIMA):]
+        try:
+            img = alfa_duro(ck.carregar(arq))
+        except (OSError, ValueError) as e:
+            erros.append(f"por-cima {piso}: ilegível ({e})")
+            continue
+        if img.shape[:2] == (pc.TELA[1], pc.TELA[0]):
+            rec, x, y = ic.recortar(img)
+        else:
+            v = pedidos.get(piso) if isinstance(pedidos, dict) else None
+            if not (isinstance(v, dict) and isinstance(v.get("x"), int) and isinstance(v.get("y"), int)):
+                erros.append(f"por-cima {piso}: recortado sem x e y no [cenario.por_cima]")
+                continue
+            rec, x, y = img, v["x"], v["y"]
+        out[piso] = (rec, x, y)
+    return out, erros
+
+
+def _imagem(nome: str, prontas: dict, pasta: Path | None) -> np.ndarray | None:
+    """A peça pronta desta rodada, ou a já instalada em ``pasta``."""
+    if nome in prontas:
+        return prontas[nome]
+    arq = pasta / f"{nome}.png" if pasta is not None else None
+    return ck.carregar(arq) if arq is not None and arq.is_file() else None
+
+
+def _por_cima_instalados(tabelas: dict, pasta: Path | None) -> dict[str, tuple[np.ndarray, int, int]]:
+    out = {}
+    for piso, v in ((tabelas.get("cenario") or {}).get("por_cima") or {}).items():
+        arq = pasta / f"{POR_CIMA}{piso}.png" if pasta is not None else None
+        if isinstance(v, dict) and arq is not None and arq.is_file():
+            out[piso] = (ck.carregar(arq), int(v.get("x", 0)), int(v.get("y", 0)))
+    return out
+
+
+def conferir_inteiro(nome: str, tabelas: dict, prontas: dict, res: dict, por_cima: dict, erros_pc: list[str],
+                     raizes: list[Path], pasta_antiga: Path | None) -> tuple[ck.Resultado, object]:
+    """O §5 do cenário inteiro (``santuario_inteiro_check``) com as peças desta rodada (ou as instaladas). Uma
+    falha derruba a ``estrutura-inteira`` (e o plano do fundo que não cobre os vãos)."""
+    cen = tabelas.get("cenario") or {}
+    fundo = cen.get("fundo") or nome
+    if fundo == nome:
+        planos = {n: img for n in pc.CEUS_PLANOS if (img := _imagem(n, prontas, pasta_antiga)) is not None}
+    else:   # (D7) o fundo de outro tema: os planos instalados dele
+        m = pc.resolver(pc.ConfigPecas(fundo=fundo), raizes)
+        planos = {pc.CEUS_PLANOS[i]: ck.carregar(a.caminho) for i, a in enumerate(m.planos) if a is not None}
+    mold = [_alfa_de(pc.PASTA_IMAGENS / "molduras.webp")]
+    if pc.MOLDURAS in prontas:
+        mold.append(prontas[pc.MOLDURAS][..., 3])
+    r, geo = ic.conferir(nome, tabelas, _imagem(pc.ESTRUTURA, prontas, pasta_antiga), planos, por_cima, mold,
+                         res, pasta_antiga)
+    for e in erros_pc:
+        r.falha(e)
+    if r.resultado == "falha" and pc.ESTRUTURA in res:
+        res[pc.ESTRUTURA].falha("o cenário inteiro não passou")
+    return r, geo
+
+
+def cena(prontas: dict, pasta_antiga: Path | None) -> Image.Image:
+    """O céu, os planos (os de sempre, sem dia nem tarde) e a estrutura, como o HUD monta parado."""
+    tela = Image.new("RGBA", pc.TELA, (0, 0, 0, 255))
+    for n in (pc.CEU, "ceu-longe", "ceu-perto", pc.ESTRUTURA):
+        img = _imagem(n, prontas, pasta_antiga)
+        if img is not None and img.shape[:2] == (pc.TELA[1], pc.TELA[0]):
+            tela.alpha_composite(Image.fromarray(img))
+    return tela
+
+
+def _chave(k: str) -> str:
+    import re
+
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k, ensure_ascii=False)
+
+
+def tabela_toml(prefixo: str, d: dict) -> str:
+    """Uma tabela (com as sub-tabelas e as listas de tabelas) em TOML."""
+    def lista_de_tabelas(v):
+        return isinstance(v, list) and v and all(isinstance(x, dict) for x in v)
+
+    out = f"\n[{prefixo}]\n" + "".join(f"{_chave(k)} = {_valor_toml(v)}\n" for k, v in d.items()
+                                         if not isinstance(v, dict) and not lista_de_tabelas(v))
+    for k, v in d.items():
+        if isinstance(v, dict):
+            out += tabela_toml(f"{prefixo}.{_chave(k)}", v)
+    for k, v in d.items():
+        if lista_de_tabelas(v):
+            out += _tabelas_toml(f"{prefixo}.{_chave(k)}", v)
+    return out
+
+
+def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: str, descricao: str,
+           tabelas: dict | None = None, por_cima: dict | None = None,
+           cen: ck.Resultado | None = None) -> None:
+    """Grava as peças, o ``tema.toml`` e o ``conferencia.json``. Cenário inteiro: ``tabelas`` (as da origem;
+    ``[cenario]``, ``[geometria]`` e ``[[vaga]]`` substituem as do destino), ``por_cima`` (piso → (imagem,
+    x, y)) e ``cen`` (o resultado do §5)."""
     pasta.mkdir(parents=True, exist_ok=True)
+    tabelas, por_cima = dict(tabelas or {}), por_cima or {}
+    velhas = ler_tabelas(pasta / "tema.toml")
+    for k in TABELAS:
+        if k not in tabelas and k in velhas:
+            tabelas[k] = velhas[k]
+    if por_cima and isinstance(tabelas.get("cenario"), dict):
+        tabelas["cenario"] = dict(tabelas["cenario"])
+        pcs = dict(tabelas["cenario"].get("por_cima") or {})
+        for piso, (img, x, y) in por_cima.items():
+            Image.fromarray(img).save(pasta / f"{POR_CIMA}{piso}.png")
+            pcs[piso] = {"arquivo": f"{POR_CIMA}{piso}.png", "x": int(x), "y": int(y)}
+        tabelas["cenario"]["por_cima"] = pcs
     # as chaves do fundo são postas à mão: refazer a arte não as tira
     antigo = pc.carregar_tema(nome, [pasta.parent])
     fundo = antigo.fundo if antigo is not None else pc.Fundo()
@@ -336,23 +491,51 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
         if isinstance(v, pc.Plano):
             ceu += f"\n[fundo.{k}]\n" + "".join(f"{c} = {json.dumps(x)}\n" for c, x in v._asdict().items())
     ceu += animados_toml(pasta / "tema.toml")
+    if isinstance(tabelas.get("fundo"), dict):   # o [fundo] veio na origem: ele vale, inteiro
+        ceu = tabela_toml("fundo", tabelas["fundo"])
+    inteiro = ""
+    for k in ("cenario", "geometria"):
+        if isinstance(tabelas.get(k), dict):
+            inteiro += tabela_toml(k, tabelas[k])
+    if isinstance(tabelas.get("vaga"), list):
+        inteiro += _tabelas_toml("vaga", tabelas["vaga"])
     (pasta / "tema.toml").write_text(
-        "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in linhas.items() if v) + ceu,
+        "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in linhas.items() if v)
+        + ceu + inteiro,
         encoding="utf-8",
     )
-    (pasta / "conferencia.json").write_text(
-        json.dumps({"tema": nome, "pecas": dict(sorted(conf.items()))}, ensure_ascii=False, indent=1) + "\n",
-        encoding="utf-8",
-    )
+    saida = {"tema": nome, "pecas": dict(sorted(conf.items()))}
+    if eh_inteiro(tabelas):
+        c = {"resultado": cen.resultado if cen is not None else "falha",
+             "motivos": cen.motivos if cen is not None else ["sem conferência"],
+             "geometria": gt.hash_normalizado(tabelas.get("geometria"), tabelas.get("vaga") or ()),
+             "por_cima": {}}
+        for piso, v in (tabelas["cenario"].get("por_cima") or {}).items():
+            arq = pasta / str(v.get("arquivo", "")) if isinstance(v, dict) else None
+            if arq is not None and arq.is_file():
+                w, h = Image.open(arq).size
+                c["por_cima"][piso] = {"sha256": hashlib.sha256(arq.read_bytes()).hexdigest(),
+                                       "caixa": [int(v.get("x", 0)), int(v.get("y", 0)), w, h]}
+        saida["cenario"] = c
+    (pasta / "conferencia.json").write_text(json.dumps(saida, ensure_ascii=False, indent=1) + "\n",
+                                            encoding="utf-8")
 
 
-def conferir_conjunto(nome: str, raizes: list[Path], prontas: dict, res: dict) -> list[str]:
+def conferir_conjunto(nome: str, raizes: list[Path], prontas: dict, res: dict,
+                      cen: ck.Resultado | None = None) -> list[str]:
     """A pilha e as molduras montadas como o HUD as monta. Uma falha derruba as peças da camada (``res``
-    muda)."""
+    muda). ``cen``: o resultado do cenário inteiro (ele não se compara com o quarto; aprovado, o HUD tem de
+    montá-lo)."""
     m = pc.resolver(pc.ConfigPecas(nome), raizes)
     out = []
     mold = _alfa_de(pc.PASTA_IMAGENS / "molduras.webp")
-    if m.pilha is not None:
+    if cen is not None:
+        if cen.resultado != "falha" and not m.inteiro:
+            cen.falha("aprovado, mas o HUD não o monta")
+            if pc.ESTRUTURA in res:
+                res[pc.ESTRUTURA].falha("o HUD não monta o cenário inteiro")
+            out.append("cenário inteiro: aprovado, mas o HUD não o monta")
+    elif m.pilha is not None:
         zona = ndimage.binary_dilation(mold < 230, iterations=12)
         for x, y, w, h in pc.POR_NOME["correntes"].partes:  # saíram do ambiente de hoje: com ou sem, vale
             zona[y : y + h, x : x + w] = False
@@ -387,20 +570,46 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", type=Path, help="a pilha aprovada que serve de referência de silhueta")
     ap.add_argument("--destino", type=Path, help="a pasta dos temas")
     ap.add_argument("--instalar", action="store_true")
+    ap.add_argument("--toml", type=Path,
+                    help="(cenário inteiro) o tema.toml com as tabelas; padrão PASTA/tema.toml")
+    ap.add_argument("--previa", type=Path, help="(cenário inteiro) grava a geometria desenhada na cena (PNG)")
     a = ap.parse_args(argv)
     if not pc.nome_valido(a.nome) or a.nome == pc.BASE or not pc.nome_valido(a.herda):
         ap.error("nome de tema inválido")
     if a.luz and not pc._COR_OK.match(a.luz):
         ap.error("--luz é #rrggbb")
-    prontas, res = preparar(a.pasta, a.base)
-    if not res:
+    destino = a.destino or pc.pastas_temas()[0]
+    tabelas = ler_tabelas(a.toml or a.pasta / "tema.toml")
+    antiga = destino / a.nome if (destino / a.nome).is_dir() else None
+    velho = ler_tabelas(antiga / "tema.toml") if antiga is not None else {}
+    inteiro = eh_inteiro(tabelas) or (not tabelas and eh_inteiro(velho))
+    prontas, res = preparar(a.pasta, a.base, inteiro)
+    por_cima, erros_pc = preparar_por_cima(a.pasta, tabelas) if inteiro else ({}, [])
+    if not res and not por_cima:
         print(f"nenhum PNG em {a.pasta}/{{{','.join(pc.CAMADAS)}}}", file=sys.stderr)
         return 2
-    destino = a.destino or pc.pastas_temas()[0]
-    args = (a.nome, prontas, res, a.herda, a.luz, a.descricao)
+    raizes = [destino, *pc.pastas_temas()]
+    cen = geo = None
+    if inteiro:
+        tab = tabelas or ler_tabelas(antiga / "tema.toml")
+        pcs = por_cima or _por_cima_instalados(tab, antiga)
+        cen, geo = conferir_inteiro(a.nome, tab, prontas, res, pcs, erros_pc, raizes, antiga)
+        res["(cenário inteiro)"] = cen
+        if a.previa is not None and geo is not None:
+            print(f"prévia: {ic.previa(cena(prontas, antiga), geo, pcs, a.previa)}")
+    if not inteiro:
+        tabelas = {}   # fora do cenário inteiro, a origem não traz tabelas (o [fundo] é posto à mão)
+    args = (a.nome, prontas, res, a.herda, a.luz, a.descricao, tabelas, por_cima, cen)
     with tempfile.TemporaryDirectory() as tmp:  # confere montado como o HUD monta, antes de gravar no lugar
+        if inteiro and antiga is not None:   # o que esta rodada não refaz vem do tema instalado
+            for arq in antiga.glob("*.png"):
+                (Path(tmp) / a.nome).mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / a.nome / arq.name).write_bytes(arq.read_bytes())
+            for f in ("tema.toml", "conferencia.json"):
+                if (antiga / f).is_file():
+                    (Path(tmp) / a.nome / f).write_bytes((antiga / f).read_bytes())
         gravar(Path(tmp) / a.nome, *args)
-        avisos = conferir_conjunto(a.nome, [Path(tmp), destino, *pc.pastas_temas()], prontas, res)
+        avisos = conferir_conjunto(a.nome, [Path(tmp), *raizes], prontas, res, cen)
     for n, r in sorted(res.items()):
         print(f"{r.resultado.upper():6} {n:24} " + "; ".join(r.motivos))
     for av in avisos:
