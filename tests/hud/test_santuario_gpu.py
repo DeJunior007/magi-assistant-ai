@@ -778,11 +778,16 @@ def test_os_testes_nunca_abrem_a_placa():
 
 
 class _ClimaFalso:
+    tem_lugar, falhou = True, False
+
     def __init__(self) -> None:
         self.v, self.inicios, self.fins, self.clarao = clima.SECO, 0, 0, False
 
     def agora(self):
         return self.v
+
+    def tempo(self):
+        return None
 
     def iniciar(self) -> None:
         self.inicios += 1
@@ -818,17 +823,30 @@ def test_a_trovoada_chega_ao_motor_e_a_chave_desliga():
         assert max(abs(b - a) for a, b in zip(luzes, luzes[1:], strict=False)) < 0.15
 
 
-def test_ligar_luz_cria_o_clima_so_na_gpu(tmp_path, monkeypatch):
+def test_ligar_luz_cria_um_clima_so_para_a_tela_e_a_luz(tmp_path, monkeypatch):
     cfg = tmp_path / "config.toml"
     cfg.write_text("[hud]\nclima = { lat = 12.34, lon = -56.78 }\n", encoding="utf-8")
     t = _tela(gpu=False)
     t.ligar_luz(cfg)
-    assert t.luz is None  # MAGI_HUD_LUZ=cpu nos testes: nem a luz, nem o clima
+    assert t.luz is None  # MAGI_HUD_LUZ=cpu nos testes: sem a luz, mas o clima do topo existe
+    c = t.clima
+    assert c._lugar == (12.34, -56.78) and c._thread is None  # a thread só nasce com a tela à vista
     monkeypatch.setenv("MAGI_HUD_LUZ", "gpu")
     t.ligar_luz(cfg)
-    assert t.luz.clima._lugar == (12.34, -56.78)
-    assert t.luz.clima._thread is None  # a thread só nasce com a placa ligada
+    assert t.clima is c and t.luz.clima is c and not t.luz.clima_proprio  # um só, o da tela
     t.fechar_luz()
+    assert c._parar.is_set()
+
+
+def test_a_placa_caindo_nao_fecha_o_clima_do_topo():
+    t = _tela()
+    t.clima = t.luz.clima = c = _ClimaFalso()
+    t.luz.clima_proprio = False
+    _ate(t, 0.0, 3.0)
+    t.luz.falhar("teste")
+    assert c.fins == 0  # o topo continua lendo o tempo
+    t.fechar_luz()
+    assert c.fins == 1
 
 
 # ---------------------------------------------------------------- temas de fundo

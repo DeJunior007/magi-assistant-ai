@@ -6,7 +6,8 @@ do monitor DP-1 (2560×1440, ``REF``), e pintadas nesta ordem (de trás para a f
 1. **céu** (``images/santuario/ceu.webp``, opaco): uma cidade e um horizonte atrás das aberturas;
 2. **ambiente** (``ambiente.webp``, com alfa): a varanda de dois andares, a escada, o quiosque. É o
    **plano da Condessa**: ela, os pets (a gata e o Pikachu) e as peças do plano dela andam por ele;
-3. **molduras** (``molduras.webp``, com alfa): as caixas dos textos, o card da rádio. Ficam paradas.
+3. **molduras** (``molduras.webp``, com alfa): as caixas dos textos, o card da rádio. Ficam paradas. O livro
+   do antigo botão LEARNING sai delas na carga (``tampar_livro``): a moldura é do clima do topo agora.
 
 Entre o ambiente e as molduras entram as partes vivas (a Condessa, os pets, o cenário): quem pinta é a
 tela (``paint_fundo`` → partes vivas → ``paint_molduras``).
@@ -220,6 +221,53 @@ def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
     return out
 
 
+#: (2026-12-06) o livro pintado do antigo botão LEARNING, nas molduras de hoje e nas do night-city (a arte e a
+#: fita), em células da arte (480 × 270): (c0, r0, c1, r1), c1/r1 exclusivos. O clima do topo mora ali agora
+#: (``santuario_clima_topo``): o livro sai das molduras na carga, antes de reamostrar.
+LIVRO = (311, 9, 326, 19)
+GRADE = (480, 270)
+
+
+def _cel(c: int, r: int) -> QRect:
+    """A célula ``(c, r)`` da arte em px ``REF``."""
+    x0, x1 = (round(k * REF[0] / GRADE[0]) for k in (c, c + 1))
+    y0, y1 = (round(k * REF[1] / GRADE[1]) for k in (r, r + 1))
+    return QRect(x0, y0, x1 - x0, y1 - y0)
+
+
+def tampar_livro(img: QImage, apagar: bool = False) -> QImage:
+    """``img`` (px ``REF``) sem o livro (``LIVRO``), numa cópia: cada célula vira a mistura das vizinhas de
+    fora da esquerda e da direita, na mesma linha (o miolo liso da moldura, sem emenda). ``apagar``: só
+    transparente (a fita de LED). Outro tamanho (ou camadas menores que a grade): devolve como veio."""
+    if img.isNull() or img.size() != QSize(*REF) or REF[0] < GRADE[0] or REF[1] < GRADE[1]:
+        return img
+    c0, r0, c1, r1 = LIVRO
+    out = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied).copy()
+    if apagar:
+        cores = [(_cel(c0, r0).united(_cel(c1 - 1, r1 - 1)), QColor(Qt.GlobalColor.transparent))]
+    else:
+        def media(c: int, r: int) -> tuple[float, ...]:
+            cel = _cel(c, r)
+            px = [out.pixelColor(x, y) for x in range(cel.left(), cel.right() + 1)
+                  for y in range(cel.top(), cel.bottom() + 1)]
+            canais = ("red", "green", "blue", "alpha")
+            return tuple(sum(getattr(k, n)() for k in px) / len(px) for n in canais)
+
+        cores = []
+        for r in range(r0, r1):
+            esq, dir_ = media(c0 - 1, r), media(c1, r)
+            for c in range(c0, c1):
+                f = (c - c0 + 1) / (c1 - c0 + 1)
+                mistura = (round(a + (b - a) * f) for a, b in zip(esq, dir_, strict=True))
+                cores.append((_cel(c, r), QColor(*mistura)))
+    q = QPainter(out)
+    q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+    for ret, cor in cores:
+        q.fillRect(ret, cor)
+    q.end()
+    return out
+
+
 def _escalar(img: QImage, tamanho: QSize) -> QImage:
     """``img`` no tamanho do dispositivo: vizinho mais próximo se a escala é inteira, suave se não é."""
     if img.size() == tamanho:
@@ -240,6 +288,8 @@ def imagens(nomes: tuple[str, ...], m: pecas.Montagem, tamanho: QSize, h: luz.Ho
         img = _compor(nome, m, h or _hora)
         if img is None:
             continue
+        if nome == "molduras":
+            img = tampar_livro(img)
         chave = _papel_chave() if nome == "molduras" else None
         papel = _papel(chave) if chave else None
         img = _escalar(_com_papel(img, papel) if papel else img, tamanho)
@@ -388,6 +438,8 @@ def no_dispositivo(nome: str, tamanho: QSize) -> QPixmap | None:
         base = _original(caminhos()[nome]) if tema is None else _compor(nome, _montagem, _hora)
         if base is None:
             return None
+        if nome == "molduras":
+            base = tampar_livro(base)
         papel = _papel(chave) if chave else None
         img = _com_papel(base, papel) if papel else base
         pm = QPixmap.fromImage(_escalar(img, tamanho))
@@ -483,7 +535,7 @@ def led_no_dispositivo(tamanho: QSize, m: pecas.Montagem | None = None) -> tuple
 
             from . import santuario_molduras
 
-            img = _escalar(img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied), tamanho)
+            img = _escalar(tampar_livro(img, apagar=True), tamanho)  # o livro aceso também sai
             bits = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4)
             alfa = bits[:, : img.width(), 3]
             rects = [QRect(*r) for r in santuario_molduras.faixas(alfa)]

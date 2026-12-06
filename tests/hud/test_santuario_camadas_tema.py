@@ -77,7 +77,11 @@ def _pintar(t, hora="13:00", mono=0.0) -> np.ndarray:
     p = QPainter(img)
     t.paint(p, QHD, sn, agora, mono=mono)
     p.end()
-    return _np(img)
+    a = _np(img)
+    # o clima do topo aparece no primeiro ``scene_tick`` (a tela nova ainda não o mostra): fora da comparação
+    c = ts.dev_rect(ts.CAIXAS_RECT["clima"], QHD.width() / 1920)
+    a[c.top():c.bottom() + 1, c.left():c.right() + 1] = 0
+    return a
 
 
 def _fundo(t) -> np.ndarray:

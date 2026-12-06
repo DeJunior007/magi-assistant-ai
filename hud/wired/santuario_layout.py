@@ -399,13 +399,16 @@ RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "
 
 
 # ====================================================================
-# cabeçalho, centro, LEARNING, MAGI SYSTEM e LED
+# cabeçalho, centro, CLIMA, MAGI SYSTEM e LED
 # ====================================================================
 
+# (2026-12-06) a moldura do antigo botão LEARNING é do clima agora (``santuario_clima_topo``): o ícone no
+# lugar do livro (que sai da arte), a condição e a temperatura em cima, a chuva embaixo. O botão volta depois,
+# noutro lugar; o Learning Mode abre pela voz ("modo aula") e pelo ``[ LEARNING ]`` da tela de espera.
 _C += [
     _cx("cabecalho", 166, 12, 880, 148),
     Caixa("centro", 622, 22, 1043, 86),
-    Caixa("learning", 1136, 22, 1312, 82),  # o livro pintado fica em 1095–1130
+    _cx("clima", 1658, 34, 2009, 126),  # o ícone em 1669–1728 (``santuario_clima_topo.ICONE_X``)
     Caixa("magi", 22, 137, 148, 175),
     Caixa("led", 324, 140, 469, 169),
 ]
@@ -414,9 +417,9 @@ _T += [
     _t("cabecalho", 194, 112, 2, "MAGI GAMER // GENERAL PURPOSE MONITORING SYSTEM", cor="mu"),
     _t("centro", 1274, 60, 2, "私は、ここにいる。", alinha="c"),
     _t("centro", 1274, 104, 2, "I AM HERE. · NODE 01 ONLINE", cor="mu", alinha="c"),
-    _t("learning", 1754, 62, 2, chave="learning", cor="ti"),
-    _t("learning", 1864, 62, 2, "学習", cor="mu"),
-    _t("learning", 1754, 100, 2, chave="learning_sub", cor="mu"),
+    _t("clima", 1754, 62, 2, chave="clima.cond", cor="ti", ate=1930),
+    _t("clima", 1996, 62, 2, chave="clima.temp", alinha="r", ate=1940),
+    _t("clima", 1754, 100, 2, chave="clima.linha", cor="mu"),
     _t("magi", 56, 237, 2, "MAGI SYSTEM", cor="ti"),
     _t("led", 522, 239, 2, chave="led_luz", cor="mu"),  # só a bolinha leva a cor do LED: ela pode ser escura
     _t("led", 548, 239, 2, chave="led", cor="mu"),

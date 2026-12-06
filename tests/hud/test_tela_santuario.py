@@ -100,7 +100,7 @@ def test_balao_so_com_fala_e_segue_ela():
 # ---------------------------------------------------------------- cliques
 
 
-def test_hit_test_player_led_learning_unidades():
+def test_hit_test_player_led_unidades_e_o_clima_nao_e_botao():
     t, _ = _tela()
     snap, agora = _snap()
     _pintar(t, snap, agora)
@@ -108,7 +108,10 @@ def test_hit_test_player_led_learning_unidades():
     for nome, r in ts.BTNS.items():
         assert t.hit_test(_centro(r, s), QHD) == nome
     assert t.hit_test(_centro(ts.LED_BTN, s), QHD) == "led"
-    assert t.hit_test(_centro(ts.LEARN_BTN, s), QHD) == "learning"
+    # (2026-12-06) o LEARNING saiu do topo: no lugar dele (o livro e a caixa) fica o clima, que não é botão
+    assert "learning" not in t.hit_rects()
+    assert t.hit_test(_centro(ts.CAIXAS_RECT["clima"], s), QHD) is None
+    assert t.hit_test(_centro(ts.CLIMA_ICONE, s), QHD) is None
     assert t.hit_test(_centro(ts.CAIXAS_RECT["balthasar"], s), QHD) == "card:gpu"
     assert t.hit_test(QPoint(1300, 1100), QHD) is None  # o meio do LOAD HISTORY não é clicável
 

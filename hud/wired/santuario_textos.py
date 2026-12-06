@@ -5,7 +5,8 @@
 translação dele é respeitada). Tudo é pintado em **px de tela** (``resetTransform``): a fonte sai em
 múltiplos de 13 px (nítida), barras e gráficos em pixels retos, sem antialias, com as âncoras na grade
 da arte. ``dados`` é um dicionário com as chaves do ``main_screen.Snapshot`` (``track`` e ``pilots``
-podem ir como dict) mais ``agora`` (datetime) e os opcionais ``learning_sub`` e
+podem ir como dict) mais ``agora`` (datetime) e os opcionais ``clima`` (``Topo.mostra``) ou ``clima_vis``,
+``learning_sub`` e
 ``steam_troca`` (``Letreiro.mostra``) e ``estados`` (``estado_unidade``). ``caixas`` limita a pintura a esses
 nomes de caixa (grupos sujos).
 
@@ -28,6 +29,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QRawFont
 from . import energia as EN
 from . import fonts
 from . import main_screen as ms
+from . import santuario_clima_topo as CT
 from . import santuario_estado as SE
 from . import santuario_layout as L
 
@@ -162,7 +164,9 @@ def estado_unidade(u: int, campo: str, snap: ms.Snapshot, dados: dict) -> tuple[
 def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[str, str | None]:
     """(texto, cor ou None = a do item) do dado ``chave``. Texto vazio = nada a pintar."""
     nome, _, resto = chave.partition(".")
-    if nome == "learning":
+    if nome == "clima":
+        return valor_clima(resto, dados)
+    if nome == "learning":  # (sem caixa no santuário desde 2026-12-06: o botão volta depois, noutro lugar)
         return "LEARNING", "pk" if snap.lm_on else None
     if nome == "learning_sub":
         return dados.get("learning_sub") or "ENGLISH · B2", None
@@ -264,6 +268,20 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
     if nome == "eventos":
         return " · ".join(snap.events), None
     raise KeyError(chave)
+
+
+def valor_clima(campo: str, dados: dict) -> tuple[str, str | None]:
+    """O clima do topo (``santuario_clima_topo``): ``dados["clima"]`` é o ``Topo.mostra()`` do quadro (as
+    letras e o tcham); sem ele, o ``Visual`` de ``dados["clima_vis"]`` parado (ou o "sem lugar")."""
+    m = dados.get("clima")
+    if m is not None:
+        return m[campo]
+    v = dados.get("clima_vis") or CT.Visual(fases=("SEM LUGAR NO CONFIG",))
+    if campo == "cond":
+        return v.cond, None
+    if campo == "temp":
+        return CT.graus(v.temp), L.NA_COR if v.temp is None else None
+    return (v.fases[0] if v.fases else ""), None
 
 
 def valor_energia(campo: str, snap: ms.Snapshot, dados: dict) -> tuple[str, str | None]:
@@ -652,6 +670,7 @@ def dados_exemplo() -> dict:
         "events": ["jogo detectado: Hades II"],
         "energia": EN.Leitura(142.0, 118.0, 1.42, None, 64.0, 30.0, True,
                               datetime(2026, 11, 26, 8, 3).timestamp(), tensao=EN.TENSAO_V),
+        "clima_vis": CT.Visual("chuva", 3, "CHUVA FRACA", 24.0, ("1,6 MM/H · CHANCE 70%",), True),
     }
 
 
@@ -688,5 +707,6 @@ def dados_extremos() -> dict:
         "led_on": True, "led_rgb": "#e070c0", "lm_on": True, "learning_sub": "ENGLISH · B2 · UNIT 12 REVIEW",
         "self_usage": SimpleNamespace(cpu_total=100, gpu=100, ram_mb=1048000, vram_mb=131000),
         "events": [f"evento comprido número {i} com muito texto" for i in range(12)],
+        "clima_vis": CT.Visual("trovoada", 5, "CHUVA MODERADA", -88.0, ("99,9 MM/H · CHANCE 100%",), True),
     })
     return d

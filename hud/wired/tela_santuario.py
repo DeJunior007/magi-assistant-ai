@@ -51,6 +51,12 @@ Luz na GPU (SDD ``santuario-luz``): ``ligar_luz()`` lê ``[hud] luz``; só com `
 (``santuario_gpu_luz.LuzGpu``), que cola o quarto iluminado no lugar do fundo e da cena. Com ``"cpu"`` (o
 padrão) ou se a GPU falhar, a pintura é a de sempre.
 
+Clima no topo (2026-12-06): a moldura do antigo botão LEARNING mostra o tempo de fora
+(``santuario_clima_topo``). ``ligar_luz()`` cria o ``self.clima`` (``santuario_clima``, o mesmo que a luz
+consulta para a chuva) em qualquer modo de luz; a thread dele nasce com a tela à vista e morre no
+``fechar_luz``. Sem clique ali: o Learning Mode abre pela voz ("modo aula") e pelo ``[ LEARNING ]`` da tela
+de espera.
+
 A escolha da tela (``escolher_tela``) vem de ``[hud] tela`` no ``config.toml`` (``"santuario"`` |
 ``"pixel"``, padrão ``"santuario"``) ou de ``MAGI_HUD_TELA``; sem as camadas cai na ``"pixel"``.
 """
@@ -78,6 +84,7 @@ from . import (
     santuario_balao,
     santuario_bandeiras,
     santuario_clima,
+    santuario_clima_topo,
     santuario_estado,
     santuario_gpu_luz,
     santuario_jogo,
@@ -170,7 +177,7 @@ QUARTO = QRectF(SP.base(700), SP.base(170), SP.base(1400), SP.base(860))
 B_BTNS = {k: (1381.0 + i * 46.5, 318.0, 38.0, 36.0) for i, k in enumerate(("prev", "playpause", "next"))}
 BTNS = {k: mq(*b) for k, b in B_BTNS.items()}
 LED_BTN = mq(300, 134, 172, 46)  # a placa do LED, com o parafuso
-LEARN_BTN = mq(1090, 14, 226, 76)  # o livro pintado + a caixa do LEARNING
+# (2026-12-06) o botão LEARNING saiu do topo: a moldura dele é do clima (``santuario_clima_topo``)
 UNIDADES = {"card:cpu": ("melchior-nome", "melchior"), "card:gpu": ("balthasar-nome", "balthasar"),
             "card:ram": ("casper-nome", "casper")}
 
@@ -188,6 +195,10 @@ def _uniao(*rs: QRectF) -> QRectF:
 
 
 CAIXAS_RECT = {nome: _caixa_mq(nome) for nome in L.CAIXAS}
+
+#: o ícone do clima com o brilho do tcham (base 1920): o que as gotas caindo repintam
+_ix, _iy, _iw, _ih = santuario_clima_topo.area(2560, 1440)
+CLIMA_ICONE = QRectF(_ix * 0.75, _iy * 0.75, _iw * 0.75, _ih * 0.75)
 
 
 #: (§12.8) degraus da troca das cores do tema (cada um repinta as caixas de texto)
@@ -332,6 +343,10 @@ class TelaSantuario(MainScreen):
         self._cores: tuple | None = None  # (§12.8) na troca: (as de antes, as do tema novo, o último passo)
         self.animados = santuario_animados.Animados([])  # hologramas e veículos do tema de fundo
         self._animados_de: tuple | None = None  # (a config deles, a pasta) com que foram carregados
+        self.clima: santuario_clima.Clima | None = None  # o tempo de fora (``ligar_luz``): o topo e a chuva
+        self.topo = santuario_clima_topo.Topo()  # o clima no topo, na tela
+        self._clima_vis: santuario_clima_topo.Visual | None = None
+        self._clima_olhado = -math.inf
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -351,10 +366,13 @@ class TelaSantuario(MainScreen):
         () -> bool."""
         caminho = caminho or config_path()
         self.camera_k = camera.ler_fator(caminho)
+        if self.clima is None:  # o topo e a chuva do quarto leem o mesmo (uma thread só)
+            self.clima = santuario_clima.criar(caminho)
         cfg = santuario_gpu_luz.ler_config(caminho)
         if cfg.luz == "gpu" and self.luz is None:
             self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
-            self.luz.clima = santuario_clima.criar(caminho)  # S5: quando chove
+            self.luz.clima = self.clima  # S5: quando chove
+            self.luz.clima_proprio = False  # a placa caindo não fecha o clima do topo
             if jogo_aberto is not None:
                 self.luz.jogo_aberto = jogo_aberto
 
@@ -365,6 +383,8 @@ class TelaSantuario(MainScreen):
     def fechar_luz(self) -> None:
         if self.luz is not None:
             self.luz.fechar()
+        if self.clima is not None:
+            self.clima.fechar()
 
     def geometria(self):
         """(cenário inteiro) A geometria do cenário de agora: a do tema, ou a do quarto."""
@@ -726,6 +746,7 @@ class TelaSantuario(MainScreen):
         d["energia_fim"] = self.energia_fim.mostra() if self.energia_fim.visto else None
         if self.letreiros[0].visto:
             d["estados"] = [(x.antes, x.atual, x.andamento(), x.mostra()[2]) for x in self.letreiros]
+        d["clima"] = self.topo.mostra() if self.topo.visto else santuario_clima_topo.VAZIO
         return d
 
     def _chave_caixa(self, nome: str, snap: Snapshot, dados: dict, now: datetime) -> tuple:
@@ -741,6 +762,9 @@ class TelaSantuario(MainScreen):
             out.append(tuple(snap.news[:2]))
         if nome == "historico":
             out.append(tuple(snap.history_axis))
+        if nome == "clima":  # o ícone (a troca, a aparição, as gotas e o brilho)
+            m = dados["clima"]
+            out += [m["icone"], m["revela"], m["brilho"], m["gota"]]
         if nome == "player" and dados["track"] is not None:
             t = dados["track"]  # durante a troca, o texto ainda é o da faixa que sai
             out += [t.title, t.artist, ms.mmss(t.position), ms.mmss(t.length),
@@ -915,6 +939,10 @@ class TelaSantuario(MainScreen):
             tema, nxt = tema + [dev_rect(r, s) for r in sujos], min(nxt, prazo)
             sujo, prazo = self._energia_tick(self._snap, mono, quieto)
             tema, nxt = tema + ([dev_rect(ENERGIA_RECT, s)] if sujo else []), min(nxt, prazo)
+            sujo, prazo = self._clima_tick(mono, quieto)
+            if sujo is not None:
+                tema.append(dev_rect(CAIXAS_RECT["clima"] if sujo == "tudo" else CLIMA_ICONE, s))
+            nxt = min(nxt, prazo)
         anim, prazo = self._animados_tick(mono, size)
         tema, nxt = tema + anim, min(nxt, prazo)
         so_gpu = False
@@ -1026,6 +1054,23 @@ class TelaSantuario(MainScreen):
             fase, troca = EN.fase_fim(mono, lt.custo is not None)
         s2, p2 = self.energia_fim.tick(fase, mono, quieto)
         return sujo or s2, min(nxt, p2, troca)
+
+    def _clima_tick(self, mono: float, quieto: bool) -> tuple[str | None, float]:
+        """O clima do topo: olha o ``self.clima`` a cada ``OLHAR_S`` (só lê um valor pronto) e anima
+        (``Topo.tick``). Só começa com a tela à vista (a aparição é para ser vista). Devolve (o que repintar,
+        o próximo prazo)."""
+        ct = santuario_clima_topo
+        c = self.clima
+        if c is not None and self.a_vista:
+            c.iniciar()  # a thread da rede (só com um lugar no config; uma vez só)
+        if not self.a_vista and not self.topo.visto:
+            return None, math.inf
+        if self._clima_vis is None or mono - self._clima_olhado >= ct.OLHAR_S:
+            self._clima_olhado = mono
+            self._clima_vis = ct.visual(c.tempo() if c is not None else None, c is not None and c.tem_lugar,
+                                        datetime.now(), c is not None and c.falhou)
+        sujo, prazo = self.topo.tick(self._clima_vis, mono, quieto)
+        return sujo, min(prazo, self._clima_olhado + ct.OLHAR_S)
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -1343,6 +1388,13 @@ class TelaSantuario(MainScreen):
                 caixas.remove("player")
             if caixas:
                 ST.desenhar(p, s, dados, caixas)
+            if "clima" in caixas:
+                t = p.worldTransform()
+                p.save()
+                p.resetTransform()
+                p.translate(round(t.dx()), round(t.dy()))
+                santuario_clima_topo.pintar(p, round(W * s), round(H * s), dados["clima"])
+                p.restore()
         self._player(p, dev, toca["cx:player"])
         bp = self._balao_pintado
         if bp is not None and not self.balao.vivo and dev.contains(
@@ -1394,7 +1446,7 @@ class TelaSantuario(MainScreen):
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        out = {"learning": LEARN_BTN, "led": LED_BTN, **BTNS}
+        out = {"led": LED_BTN, **BTNS}  # o LEARNING saiu do topo (o clima não é botão)
         for alvo, (nome, valor) in UNIDADES.items():
             out[alvo] = _uniao(CAIXAS_RECT[nome], CAIXAS_RECT[valor])
         return out
@@ -1405,5 +1457,5 @@ def cel_base() -> float:
     return W / L.GRADE_W
 
 
-__all__ = ["BTNS", "ENV_TELA", "LEARN_BTN", "LED_BTN", "PADRAO", "PLANOS", "QUARTO", "TELAS",
+__all__ = ["BTNS", "CLIMA_ICONE", "ENV_TELA", "LED_BTN", "PADRAO", "PLANOS", "QUARTO", "TELAS",
            "TelaSantuario", "config_path", "escolher_tela", "plano", "tela_config"]

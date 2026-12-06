@@ -7,7 +7,7 @@ PASTA padrão: ``scratch/santuario-t3/`` (ignorada pelo git). Grava, em 2560×14
 - ``tela_<L>.png``: a tela inteira, a Condessa em casa (a gata ao lado), parada, sem fala;
 - ``fala_<L>.png``: a mesma, falando (o balão acima da cabeça dela, a legenda digitada);
 - ``varanda_<L>.png``: ela na varanda de cima, falando (o balão vai para o lado);
-- ``hit_<L>.png``: os alvos de clique (face, player, LED, LEARNING, unidades) em rosa por cima.
+- ``hit_<L>.png``: os alvos de clique (face, player, LED, unidades) em rosa por cima.
 
 E mede o custo parado (como o ``condessa_check.py``): ``scene_tick`` por 20 s de relógio falso, as
 repinturas por segundo (as do ator + o relógio a cada 1 s) e o tempo médio de cada ``paint`` da região.

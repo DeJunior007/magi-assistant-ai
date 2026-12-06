@@ -36,8 +36,8 @@ deixa a ``Escada`` agir e ``"cpu"`` volta à pintura de sempre; sem jogo a ``Esc
 tetos. O disjuntor e a queda por erro valem em todos. **S8**: os painéis não mudam.
 
 **S5**: com ``clima`` (``santuario_clima.Clima``, posto pelo ``ligar_luz``), quem diz o quanto
-chove é ele, a ``RampaChuva`` anima e o ``Clarao`` faz a trovoada; a thread dele só existe enquanto a placa
-está ligada. Sem ele vale ``tempo``, à mão.
+chove é ele, a ``RampaChuva`` anima e o ``Clarao`` faz a trovoada. O da tela (``clima_proprio = False``) é
+dela: o clima do topo também o lê, então a placa caindo não o fecha. Sem ele vale ``tempo``, à mão.
 """
 
 from __future__ import annotations
@@ -305,6 +305,8 @@ class LuzGpu:
         self.hora: Callable[[], santuario_luz.Hora | None] = lambda: tela._agora_luz
         self.tempo = horas.SEM_CHUVA  # à mão, só sem ``clima``
         self.clima: santuario_clima.Clima | None = None  # S5
+        #: o clima é só dela (fecha junto com a placa)? O da ``TelaSantuario`` não: o topo também o lê
+        self.clima_proprio = True
         self.rampa, self.clarao = horas.RampaChuva(), horas.Clarao()
         self.morta = ""  # o motivo, quando a GPU falhou nesta sessão
         self.k = 0.0  # 0 = a pintura de sempre, 1 = só a GPU
@@ -382,7 +384,7 @@ class LuzGpu:
         m, self.motor = self.motor, None
         if m is not None:
             m.fechar()
-        if self.clima is not None:
+        if self.clima is not None and self.clima_proprio:
             self.clima.fechar()
         self._camadas = {}
         self._carga, self._falta_ceu = None, False

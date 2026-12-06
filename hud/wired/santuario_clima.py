@@ -4,10 +4,14 @@
 (ou com ela errada), a chuva vem por **sorteio**. A coordenada só existe no ``config.toml`` de cada um:
 nunca vai para o repositório nem para o log.
 
-- ``Clima`` é quem a ``LuzGpu`` consulta: ``agora()`` só lê um valor pronto. A rede fica numa thread
-  própria, com a menor prioridade, que só existe com a luz na GPU ligada e com um lugar no config.
-- **Leitura:** Open-Meteo, sem chave e sem cookie, só o ``current`` (``weather_code``,
-  ``precipitation``, ``cloud_cover``), a cada ``INTERVALO_S``. Na URL vai só a coordenada com 2 casas.
+- ``Clima`` é quem a ``LuzGpu`` e o clima do topo (``santuario_clima_topo``) consultam: ``agora()`` e
+  ``tempo()`` só leem um valor pronto. Quem o cria e o fecha é a ``TelaSantuario`` (um só para os dois). A
+  rede fica numa thread própria, com a menor prioridade, que só existe com o HUD à vista e com um lugar no
+  config.
+- **Leitura:** Open-Meteo, sem chave e sem cookie: o ``current`` (``weather_code``, ``precipitation``,
+  ``cloud_cover``; e, para o topo, ``temperature_2m``, ``precipitation_probability`` e ``is_day``) e o
+  ``daily`` de hoje (máxima, mínima e a chance de chuva do dia), a cada ``INTERVALO_S``. Na URL vai só a
+  coordenada com 2 casas. Os campos do topo são opcionais: faltando um, a chuva continua.
 - **Regra:** chove com precipitação, com código de chuva, ou com nuvens a partir de ``NUBLADO``.
   Começa na primeira leitura assim; só para com ``SECAS`` leituras seguidas secas e com menos de
   ``ABERTO`` de nuvens (entre os dois limites, fica fechado, com a garoa rala).
@@ -38,7 +42,8 @@ log = logging.getLogger(__name__)
 
 URL = (
     "https://api.open-meteo.com/v1/forecast?latitude={lat:.2f}&longitude={lon:.2f}"
-    "&current=weather_code,precipitation,cloud_cover"
+    "&current=weather_code,precipitation,cloud_cover,temperature_2m,precipitation_probability,is_day"
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto"
 )
 USER_AGENT = "weather-client/1.0"  # genérico: nada do HUD, do PC ou da pessoa
 TIMEOUT_S = 5.0
@@ -84,6 +89,13 @@ class Leitura(NamedTuple):
     codigo: int
     precipitacao: float  # mm/h
     nuvens: float  # %
+    # o resto só o topo usa (None = a resposta não trouxe)
+    temperatura: float | None = None  # °C agora
+    chance: float | None = None  # % de chuva agora
+    dia: bool | None = None  # o sol está de pé?
+    maxima: float | None = None  # °C de hoje
+    minima: float | None = None
+    chance_dia: float | None = None  # a maior % de chuva de hoje
 
 
 class Chuva(NamedTuple):
@@ -95,6 +107,13 @@ class Chuva(NamedTuple):
 
 
 SECO = Chuva()
+
+
+class Tempo(NamedTuple):
+    """O que o topo mostra: a última leitura boa e a chuva que a regra tirou dela (a mesma do quarto)."""
+
+    leitura: Leitura
+    chuva: Chuva
 
 
 def agora_s() -> float:
@@ -165,7 +184,26 @@ def interpretar(corpo: bytes) -> Leitura:
     intervalo = _numero(atual.get("interval"), 3600.0)  # a precipitação é a soma destes segundos
     if intervalo is None or intervalo < 60:
         intervalo = INTERVALO_PADRAO_S
-    return Leitura(int(codigo), chuva * 3600 / intervalo, nuvens)
+    temp = _numero(atual.get("temperature_2m"), 80.0)
+    chance = _pct(atual.get("precipitation_probability"))
+    dia = atual.get("is_day")
+    dia = bool(dia) if isinstance(dia, int) and dia in (0, 1) else None
+    hoje = dados.get("daily")
+    hoje = hoje if isinstance(hoje, dict) else {}
+
+    def primeiro(nome: str):
+        v = hoje.get(nome)
+        return v[0] if isinstance(v, list) and v else None
+
+    maxima = _numero(primeiro("temperature_2m_max"), 80.0)
+    minima = _numero(primeiro("temperature_2m_min"), 80.0)
+    return Leitura(int(codigo), chuva * 3600 / intervalo, nuvens, temp, chance, dia, maxima, minima,
+                   _pct(primeiro("precipitation_probability_max")))
+
+
+def _pct(v) -> float | None:
+    v = _numero(v, 100.0)
+    return v if v is not None and v >= 0 else None
 
 
 def buscar(lugar: Lugar) -> Leitura:
@@ -258,11 +296,30 @@ class Clima:
         self._relogio = relogio
         self._sorteio = sorteio or Sorteio()
         self._regra = Regra()
-        self._ultimo: tuple[Chuva, float] | None = None  # (chuva, quando): trocado inteiro pela thread
+        # (chuva, quando, a leitura): trocado inteiro pela thread
+        self._ultimo: tuple[Chuva, float, Leitura] | None = None
         self._no_sorteio = True
         self._falhou = False
         self._thread: threading.Thread | None = None
         self._parar = threading.Event()
+
+    @property
+    def tem_lugar(self) -> bool:
+        """Há um lugar no config (sem ele, a chuva é por sorteio e o topo não tem o que mostrar)."""
+        return self._lugar is not None
+
+    @property
+    def falhou(self) -> bool:
+        """A última consulta falhou (sem rede, resposta estranha)."""
+        return self._falhou
+
+    def tempo(self) -> Tempo | None:
+        """O tempo de fora para o topo: a última leitura boa, até ``VALIDADE_S``; ``None`` sem ela (sem lugar,
+        sem rede há muito tempo, ainda sem a primeira). Barato, como ``agora()``."""
+        ultimo = self._ultimo
+        if ultimo is None or self._relogio() - ultimo[1] >= VALIDADE_S:
+            return None
+        return Tempo(ultimo[2], ultimo[0])
 
     def agora(self) -> Chuva:
         """Barato: pode ser chamado a cada quadro."""
@@ -282,7 +339,7 @@ class Clima:
             antes = self._ultimo
             if antes is not None and self._relogio() - antes[1] >= VALIDADE_S:
                 self._regra = Regra()  # depois de um buraco grande, a histerese antiga não vale
-            self._ultimo = (self._regra.ler(x), self._relogio())
+            self._ultimo = (self._regra.ler(x), self._relogio(), x)
         except Exception as e:  # noqa: BLE001 - sem rede, resposta estranha: nada derruba o HUD
             if not self._falhou:  # só o tipo: a mensagem pode trazer a URL
                 log.info("clima: leitura falhou (%s)", type(e).__name__)

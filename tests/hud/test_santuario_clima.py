@@ -120,7 +120,9 @@ def test_so_a_coordenada_vai_na_url(monkeypatch):
     ((req, timeout),) = pedidos
     assert req.full_url == (
         "https://api.open-meteo.com/v1/forecast?latitude=12.00&longitude=-56.78"
-        "&current=weather_code,precipitation,cloud_cover"
+        "&current=weather_code,precipitation,cloud_cover,temperature_2m,precipitation_probability,is_day"
+        "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1"
+        "&timezone=auto"
     )
     assert req.headers == {"User-agent": "weather-client/1.0"} and req.data is None
     assert timeout <= 5

@@ -29,7 +29,7 @@ DADOS = {"comuns": gm.dados_comuns, "extremos": T.dados_extremos}
 #: R8, com os dados comuns: a ocupação mínima de cada caixa
 OCUPA = {n: .24 for n in ("melchior", "balthasar", "casper", "atividade", "rede", "spec")}
 OCUPA |= {n: .18 for n in ("melchior-nome", "balthasar-nome", "casper-nome", "radio", "cabecalho",
-                           "learning")}
+                           "clima")}
 OCUPA |= {"centro": .17, "player": .15, "rodape-meio": .10}  # o centro mede 17,7% na prévia aprovada
 #: R3, o que fica no limite de 4,5:1: os nomes coloridos (e as marcas da legenda e do LED)
 COLORIDOS = ("MELCHIOR", "BALTHASAR", "CASPER", "■", "●")
