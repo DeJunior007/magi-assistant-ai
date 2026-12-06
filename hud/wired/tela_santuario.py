@@ -306,6 +306,7 @@ class TelaSantuario(MainScreen):
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
         self.mudanca = None  # (cenário inteiro, I5) ela e os pets mudando de geometria nesta troca
+        self._elementos_de: tuple | None = None  # (I7) os elementos do cenário inteiro no palco
         self.final_magia: str | None = "ab"  # ``santuario_finais``; None = o clarão com estrelas
         self._hora_falha: tuple[PC.Montagem, int, float] | None = None  # (montagem, falhas, até quando)
         self._proxima: PC.ConfigPecas | None = None  # pedida com outra em andamento
@@ -403,8 +404,35 @@ class TelaSantuario(MainScreen):
         self.fita.apagar()
         self._fita_ligar = m.led is not None  # aparece ligando, com o "tcham" da fita
 
+    def _por_elementos(self) -> None:
+        """(I7) Os elementos do cenário inteiro de agora no palco: os do tema que saiu somem em pontilhado, os
+        do que entrou surgem com o tcham (abrindo o HUD, já estão lá)."""
+        from . import santuario_elementos as se
+
+        m = santuario.montagem()
+        chave = (m.elementos, m.luzes)
+        if chave == self._elementos_de:
+            return
+        self._elementos_de = chave
+        mono = time.monotonic()
+        for e in self.palco.elementos:
+            if isinstance(e, se.Elemento):
+                e.palco = self.palco
+                e.sumir(mono)
+        if not (m.inteiro and m.elementos):
+            return
+        est = QImage(str(m.pilha[0].caminho)) if m.pilha else QImage()
+        amb = None if est.isNull() else est.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        noite = lambda: santuario_luz.nivel_noite(santuario.hora()) > 0  # noqa: E731
+        novos = se.criar(m, noite, self.palco.ator, amb, mono, surgir=self._static is not None)
+        for e in novos:
+            e.palco = self.palco
+        self.palco.elementos += novos
+
     def _por_chamas(self) -> None:
-        cor = santuario.montagem().luz
+        m = santuario.montagem()
+        cor = m.luz if not m.inteiro else ""   # (I7) num cenário inteiro, as lâmpadas são as do tema
+        self._por_elementos()
         if cor == self._chamas_de:
             return
         self._chamas_de = cor
@@ -1149,7 +1177,10 @@ class TelaSantuario(MainScreen):
                     e.paint(q, mono, pc.sky)
             q.end()
             o = (t0.dx() + dx - r.x(), t0.dy() + dy - r.y())
-            santuario_luz.iluminar(img, santuario.hora(), santuario.montagem().luz, s * SP.BASE_K, o)
+            h = santuario.hora()
+            if santuario.montagem().inteiro:   # (I7) só o véu: as lanternas do quarto não existem ali
+                h = replace(h, lampadas=(0,) * len(h.lampadas))
+            santuario_luz.iluminar(img, h, santuario.montagem().luz, s * SP.BASE_K, o)
             p.save()
             p.resetTransform()
             p.drawImage(r.topLeft(), img)

@@ -905,8 +905,9 @@ class CondessaAtor:
         return lugar if lugar in geo.pontos else geo.casa
 
     def trocar_geometria(self, geo: Geometria, mono: float | None = None) -> str | None:
-        """(I5, D1) A troca de cenário passa a vida dela para ``geo``, dentro da magia: se o lugar dela existe lá
-        no mesmo canto, ela fica; senão vira **areia** (``cores_da_areia``) e se remonta no ``destino_na``.
+        """(I5, D1) A troca de cenário passa a vida dela para ``geo``, dentro da magia: se o lugar dela
+        existe lá no mesmo canto, ela fica; senão vira **areia** (``cores_da_areia``) e se remonta no
+        ``destino_na``.
         Dormindo, continua dormindo. Os elementos (os pets, o assento, a fogueira) são refeitos na geometria
         nova na próxima ``elementos()``. Devolve o ponto aonde a areia vai (``None``: ficou)."""
         if geo == self.geo and geo.tema == self.geo.tema:
@@ -947,8 +948,9 @@ class CondessaAtor:
             return round((r.x() - ox) / k), round((r.y() - oy) / k)
 
         try:
-            tp = areia.Teleporte(antes, canto(a), depois, canto(b), mono,
-                                 semente=hash((destino, round(mono * 10))) & 0xffff, cores=self.cores_da_areia())
+            semente = hash((destino, round(mono * 10))) & 0xffff
+            tp = areia.Teleporte(antes, canto(a), depois, canto(b), mono, semente=semente,
+                                 cores=self.cores_da_areia())
         except ValueError:   # sem desenho (folha sem o quadro): chega já
             return destino
         self._teleporte = (tp, destino, s, o, geo_a, piso_a)

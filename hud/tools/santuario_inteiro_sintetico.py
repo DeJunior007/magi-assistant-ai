@@ -34,6 +34,13 @@ LAJE = (780, PISO_CIMA - 8, 1800, PISO_CIMA + 44)
 #: o guarda-corpo do jirau: na frente de quem está lá em cima (o ``por-cima`` do piso ``cima``)
 POR_CIMA = (780, 470, 1020, 134)   # x, y, w, h
 LAREIRA = (1640, 860, 120, 130)   # x, y, w, h: o lugar do chá e da noite (só um bloco escuro)
+#: (I7) a lareira como elemento (acende com a noite), a luz dela e uma lâmpada solta no jirau
+ELEMENTO = {"nome": "lareira", "plano": "atras", "folha": "elementos/lareira.png", "caixa": list(LAREIRA),
+            "quando": "noite"}
+LUZES = ({"nome": "lareira", "x": 1700, "y": 900, "raio": 160, "cor": "#ffb060", "elemento": "lareira"},
+         {"nome": "spot", "x": 1300, "y": 600, "raio": 120, "cor": "#9fe8ff"})
+#: as tags da folha: apagada 0, acender 1–4, acesa 5–12 (laço), apagar 13–15
+TAGS = (("apagada", 0, 0), ("acender", 1, 4), ("acesa", 5, 12), ("apagar", 13, 15))
 
 GEOMETRIA = {
     "pisos": {"baixo": PISO_BAIXO, "cima": PISO_CIMA},
@@ -84,6 +91,25 @@ def _estrutura() -> np.ndarray:
     return out
 
 
+def folha_lareira() -> tuple[np.ndarray, dict]:
+    """A folha da lareira (16 quadros na horizontal, 120×130) e o json no formato do Aseprite: um bloco escuro
+    com uma chama de blocos que cresce no acender, tremula acesa e encolhe no apagar."""
+    w, h = LAREIRA[2:]
+    n = 16
+    img = np.zeros((h, w * n, 4), np.uint8)
+    altura = [0, 10, 25, 40, 55] + [55 + (i % 3) * 6 for i in range(8)] + [40, 20, 6]
+    for i in range(n):
+        q = img[:, i * w:(i + 1) * w]
+        q[...] = (40, 30, 30, 255)
+        a = altura[i]
+        if a:
+            q[h - 20 - a:h - 20, 40:80, :3] = (255, 150 + (i % 3) * 20, 40)
+    meta = {"image": "lareira.png", "size": {"w": w * n, "h": h},
+            "frameTags": [{"name": t, "from": a, "to": b, "direction": "forward"} for t, a, b in TAGS]}
+    frames = [{"frame": {"x": i * w, "y": 0, "w": w, "h": h}, "duration": 90} for i in range(n)]
+    return img, {"frames": frames, "meta": meta}
+
+
 def tema_toml(nome: str = NOME, fundo: str | None = None) -> str:
     """O ``tema.toml`` do destino (as tabelas que a T1 guarda), em TOML simples."""
     x, y, w, h = POR_CIMA
@@ -95,7 +121,10 @@ def tema_toml(nome: str = NOME, fundo: str | None = None) -> str:
     linhas = [f'nome = "{nome}"', 'herda = "base"', 'descricao = "SINTÉTICO, só para testes"', "",
               "[cenario]", "inteiro = true", f'fundo = "{fundo or nome}"', "",
               "[cenario.por_cima]", f'cima = {{ arquivo = "por-cima-cima.png", x = {x}, y = {y} }}', "",
-              "[geometria]"]
+              "[[cenario.elemento]]", *(f"{k} = {v(i)}" for k, i in ELEMENTO.items()), ""]
+    for luz in LUZES:
+        linhas += ["[[cenario.luz]]", *(f"{k} = {v(i)}" for k, i in luz.items()), ""]
+    linhas += ["[geometria]"]
     simples = {k: i for k, i in GEOMETRIA.items() if not isinstance(i, dict)}
     linhas += [f"{k} = {v(i)}" for k, i in simples.items()]
     for k, i in GEOMETRIA.items():
@@ -115,6 +144,10 @@ def gravar(pasta: Path, nome: str = NOME) -> Path:
     Image.fromarray(est).save(pasta / "cenario" / "estrutura.png")
     x, y, w, h = POR_CIMA
     Image.fromarray(est[y:y + h, x:x + w]).save(pasta / "cenario" / "por-cima-cima.png")
+    (pasta / "cenario" / "elementos").mkdir(exist_ok=True)
+    img, js = folha_lareira()
+    Image.fromarray(img).save(pasta / "cenario" / "elementos" / "lareira.png")
+    (pasta / "cenario" / "elementos" / "lareira.json").write_text(json.dumps(js), encoding="utf-8")
     (pasta / "tema.toml").write_text(tema_toml(nome), encoding="utf-8")
     return pasta
 
@@ -129,8 +162,11 @@ def instalar_a_mao(raiz: Path, nome: str = NOME, fundo: str | None = None) -> Pa
     pasta.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         g = gravar(Path(tmp), nome)
+        (pasta / "elementos").mkdir(exist_ok=True)
         for de, para in (("fundo/ceu.png", "ceu.png"), ("cenario/estrutura.png", "estrutura-inteira.png"),
-                         ("cenario/por-cima-cima.png", "por-cima-cima.png")):
+                         ("cenario/por-cima-cima.png", "por-cima-cima.png"),
+                         ("cenario/elementos/lareira.png", "elementos/lareira.png"),
+                         ("cenario/elementos/lareira.json", "elementos/lareira.json")):
             (pasta / para).write_bytes((g / de).read_bytes())
     (pasta / "tema.toml").write_text(tema_toml(nome, fundo), encoding="utf-8")
     bruto = tomllib.loads((pasta / "tema.toml").read_text(encoding="utf-8"))
@@ -141,7 +177,8 @@ def instalar_a_mao(raiz: Path, nome: str = NOME, fundo: str | None = None) -> Pa
                   for p in (pc.CEU, pc.ESTRUTURA)},
         "cenario": {"resultado": "ok", "geometria": gt.hash_normalizado(bruto["geometria"], ()),
                     "por_cima": {"cima": {"sha256": pc._sha256(pasta / "por-cima-cima.png"),
-                                          "caixa": [x, y, w, h]}}},
+                                          "caixa": [x, y, w, h]}},
+                    "elementos": {"lareira": {"sha256": pc._sha256(pasta / "elementos" / "lareira.png")}}},
     }
     (pasta / "conferencia.json").write_text(json.dumps(conf, indent=1) + "\n", encoding="utf-8")
     return pasta

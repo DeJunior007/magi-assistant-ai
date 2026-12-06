@@ -212,6 +212,64 @@ def mapa(nome: str, cor: str) -> tuple[QImage, QRect]:
     return img, QRect(x0, y0, img.width(), img.height())
 
 
+# ------------------------------------------------------------------ (I7) as lâmpadas do cenário inteiro
+
+#: o *screen* das lâmpadas do tema, em nível cheio (a arte do cenário inteiro já vem com a luz pintada: a
+#: lâmpada só acende em volta dela)
+BRILHO_TEMA = 0.30
+
+
+def nivel_noite(hora: Hora) -> int:
+    """O nível das lâmpadas do tema (0 … ``NIVEIS``): o das lanternas do quarto, que acendem com a noite."""
+    return max(hora.lampadas, default=0)
+
+
+@lru_cache(maxsize=32)
+def mapa_luz(x: int, y: int, raio: int, cor: str) -> tuple[QImage, QRect]:
+    """A luz de uma lâmpada do tema em nível cheio (fundo preto, para somar): o halo em 3 anéis pontilhados,
+    na grade da arte, sem poça (px QHD)."""
+    rect = QRect(x - raio, y - raio, 2 * raio, 2 * raio)
+    x0, y0 = rect.x() // CEL * CEL, rect.y() // CEL * CEL
+    nx, ny = math.ceil((rect.right() + 1 - x0) / CEL), math.ceil((rect.bottom() + 1 - y0) / CEL)
+    gx, gy = np.meshgrid(x0 + (np.arange(nx) + 0.5) * CEL, y0 + (np.arange(ny) + 0.5) * CEL)
+    xadrez = (np.add.outer(np.arange(ny), np.arange(nx)) % 2) * 0.16
+    d = np.hypot(gx - x, gy - y) / raio
+    d = d + xadrez * (d > 0.2)
+    forca = np.select([d < 0.34, d < 0.66, d < 1.0], (0.95, 0.55, 0.22), 0.0)
+    c = QColor(cor)
+    a = np.full((ny, nx, 4), 255, np.uint8)
+    a[..., :3] = (forca[..., None] * np.array([c.blue(), c.green(), c.red()])).round().astype(np.uint8)
+    a = np.ascontiguousarray(a.repeat(CEL, 0).repeat(CEL, 1))
+    img = QImage(a.data, a.shape[1], a.shape[0], a.shape[1] * 4, QImage.Format.Format_ARGB32_Premultiplied
+                 ).copy()
+    return img, QRect(x0, y0, img.width(), img.height())
+
+
+def luz_recortada(amb: QImage, x: int, y: int, raio: int, cor: str) -> tuple[QImage, QRect]:
+    """A luz da lâmpada só onde há cenário em ``amb`` (px QHD): não passa para o céu nem para os vãos."""
+    img, r = mapa_luz(x, y, raio, cor)
+    luz = img.copy()
+    q = QPainter(luz)
+    q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+    q.drawImage(0, 0, amb.copy(r))
+    q.end()
+    return luz, r
+
+
+def aplicar_luzes(amb: QImage, luzes, nivel: int) -> None:
+    """(I7) As lâmpadas do ``[[cenario.luz]]`` (as sem ``elemento``: essas o elemento pinta) em ``amb``, no
+    lugar, recortadas pelo alfa dele, no ``nivel`` da noite."""
+    if not nivel:
+        return
+    feitas = [luz_recortada(amb, v.x, v.y, v.raio, v.cor) for v in luzes if not v.elemento]
+    p = QPainter(amb)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
+    p.setOpacity(BRILHO_TEMA * nivel / NIVEIS)
+    for img, r in feitas:
+        p.drawImage(r.topLeft(), img)
+    p.end()
+
+
 def aplicar(
     amb: QImage,
     hora: Hora,

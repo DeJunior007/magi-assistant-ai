@@ -45,6 +45,7 @@ import json
 import logging
 import math
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
@@ -146,8 +147,8 @@ def chave_tema(nome: str, m: pecas.Montagem, h: luz.Hora) -> tuple | None:
     artes = _artes(nome, m)
     if nome == "ceu" and (m.ceus or m.planos):
         return (artes, m.ceus, m.planos, h.ceu)
-    if nome == "ambiente" and m.luz:
-        return (artes, m.luz, m.acesas, h.cena)
+    if nome == "ambiente" and (m.luz or (m.inteiro and m.luzes)):
+        return (artes, m.luz, m.acesas, m.luzes, h.cena)
     return artes
 
 
@@ -210,7 +211,11 @@ def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
             n = a.peca.removeprefix("lanterna-")
             lanternas[n], caixas[n] = img, a.caixa
     q.end()
-    if nome == "ambiente" and m.luz:
+    if nome == "ambiente" and m.inteiro:   # (I7) o véu (só com ``luz``) e as lâmpadas do tema, sem lanternas
+        if m.luz:
+            luz.aplicar(out, replace(h, lampadas=(0,) * len(h.lampadas)), m.luz, {}, {}, {})
+        luz.aplicar_luzes(out, m.luzes, luz.nivel_noite(h))
+    elif nome == "ambiente" and m.luz:
         luz.aplicar(out, h, m.luz, lanternas, acesas, caixas)
     return out
 

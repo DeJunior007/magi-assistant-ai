@@ -12,7 +12,7 @@
 | borda dos pets: o pet inteiro atrás das molduras (α ≥ 230) no x da borda, em cada piso | aviso |
 | luzes, vagas e poleiros: dentro da tela e sobre a estrutura opaca | aviso |
 | ``[[fundo.animado]]`` no plano ``frente`` com o fundo de outro tema | aviso |
-| elementos (I7): a folha com as tags, o ponto ligado existe | falha |
+| elementos (I7): folha do tamanho da caixa, tags, ponto ligado existe, luz aponta um elemento | falha |
 
 ``previa`` desenha a geometria por cima da cena (a Condessa em cada ponto, na pose da rotina dele, com o
 ``por-cima`` na frente lá em cima), para o Pedro ver antes de instalar.
@@ -115,11 +115,14 @@ def _q(v: float) -> int:
 
 def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str, np.ndarray],
              por_cima: dict[str, tuple[np.ndarray, int, int]], molduras: list[np.ndarray],
-             res_planos: dict | None = None, pasta: Path | None = None) -> tuple[Resultado, object]:
+             res_planos: dict | None = None, pasta: Path | None = None,
+             elementos: Path | None = None) -> tuple[Resultado, object]:
     """A conferência do §5. ``tabelas``: ``cenario``, ``geometria``, ``vaga`` e ``fundo`` do ``tema.toml``;
     ``planos``: peça → imagem (os planos do fundo deste tema); ``por_cima``: piso → (imagem recortada, x, y);
     ``molduras``: os alfas das molduras a conferir com a borda (as de hoje e as do tema). ``res_planos``: peça
-    → resultado da T1 (um plano que falha nos vãos cai). Devolve (resultado do cenário, geometria ou None)."""
+    → resultado da T1 (um plano que falha nos vãos cai). ``elementos``: a pasta de onde as ``folha`` dos
+    ``[[cenario.elemento]]`` são lidas (``None``: não confere os elementos). Devolve (resultado do
+    cenário, geometria ou None)."""
     r = Resultado()
     cen = tabelas.get("cenario") or {}
     if est is None:
@@ -181,11 +184,46 @@ def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str,
         x, y = int(x), int(y)
         if not (0 <= x < op.shape[1] and 0 <= y < op.shape[0]) or not op[y, x]:
             r.aviso(f"poleiro {nome_p}: as patas não pousam na estrutura ({x}, {y})")
+    _conferir_elementos(r, cen, geo, elementos)
     fundo = cen.get("fundo") or nome
     anim = ((tabelas.get("fundo") or {}).get("animado") or ())
     if fundo != nome and any(isinstance(a, dict) and a.get("plano") == "frente" for a in anim):
         r.aviso("[[fundo.animado]] no plano frente com o fundo de outro tema")
     return r, geo
+
+
+def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None) -> None:
+    """(I7, §5) Cada elemento: a folha bate com a caixa, as tags existem e o ponto ligado (``rotina:<nome>``)
+    existe; cada luz com ``elemento`` aponta um elemento que existe."""
+    if pasta is None:
+        return
+    from wired import santuario_elementos as se
+
+    nomes = set()
+    for e in cen.get("elemento") or ():
+        if not isinstance(e, dict):
+            r.falha("[[cenario.elemento]] estranho")
+            continue
+        n = e.get("nome", "?")
+        nomes.add(n)
+        lidos = pc.ler_elementos([e], pasta)
+        if not lidos:
+            r.falha(f"elemento {n}: nome, folha, caixa, plano ou quando inválido")
+            continue
+        d = lidos[0]
+        if not d.folha.is_file() or not d.folha.with_suffix(".json").is_file():
+            r.falha(f"elemento {n}: sem a folha ({e.get('folha')}) e o .json dela")
+            continue
+        for m in se.conferir_folha(d.folha, d.caixa):
+            r.falha(f"elemento {n}: {m}")
+        if d.quando.startswith("rotina:"):
+            rot = d.quando.removeprefix("rotina:")
+            if geo.rotinas.get(rot) not in geo.pontos:
+                r.falha(f"elemento {n}: a rotina {rot!r} não tem ponto na geometria")
+    for v in cen.get("luz") or ():
+        el = v.get("elemento", "") if isinstance(v, dict) else ""
+        if el and el not in nomes:
+            r.falha(f"luz {v.get('nome', '?')}: o elemento {el!r} não existe")
 
 
 # ---------------------------------------------------------------- a prévia

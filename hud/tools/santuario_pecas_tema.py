@@ -396,7 +396,8 @@ def _por_cima_instalados(tabelas: dict, pasta: Path | None) -> dict[str, tuple[n
 
 
 def conferir_inteiro(nome: str, tabelas: dict, prontas: dict, res: dict, por_cima: dict, erros_pc: list[str],
-                     raizes: list[Path], pasta_antiga: Path | None) -> tuple[ck.Resultado, object]:
+                     raizes: list[Path], pasta_antiga: Path | None,
+                     pasta_elementos: Path | None = None) -> tuple[ck.Resultado, object]:
     """O §5 do cenário inteiro (``santuario_inteiro_check``) com as peças desta rodada (ou as instaladas). Uma
     falha derruba a ``estrutura-inteira`` (e o plano do fundo que não cobre os vãos)."""
     cen = tabelas.get("cenario") or {}
@@ -410,7 +411,7 @@ def conferir_inteiro(nome: str, tabelas: dict, prontas: dict, res: dict, por_cim
     if pc.MOLDURAS in prontas:
         mold.append(prontas[pc.MOLDURAS][..., 3])
     r, geo = ic.conferir(nome, tabelas, _imagem(pc.ESTRUTURA, prontas, pasta_antiga), planos, por_cima, mold,
-                         res, pasta_antiga)
+                         res, pasta_antiga, elementos=pasta_elementos)
     for e in erros_pc:
         r.falha(e)
     if r.resultado == "falha" and pc.ESTRUTURA in res:
@@ -452,10 +453,11 @@ def tabela_toml(prefixo: str, d: dict) -> str:
 
 def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: str, descricao: str,
            tabelas: dict | None = None, por_cima: dict | None = None,
-           cen: ck.Resultado | None = None) -> None:
+           cen: ck.Resultado | None = None, origem_cenario: Path | None = None) -> None:
     """Grava as peças, o ``tema.toml`` e o ``conferencia.json``. Cenário inteiro: ``tabelas`` (as da origem;
     ``[cenario]``, ``[geometria]`` e ``[[vaga]]`` substituem as do destino), ``por_cima`` (piso → (imagem,
-    x, y)) e ``cen`` (o resultado do §5)."""
+    x, y), ``cen`` (o resultado do §5) e ``origem_cenario`` (de onde as folhas dos elementos são copiadas,
+    com o ``.json``: a mesma ``folha`` relativa no destino)."""
     pasta.mkdir(parents=True, exist_ok=True)
     tabelas, por_cima = dict(tabelas or {}), por_cima or {}
     velhas = ler_tabelas(pasta / "tema.toml")
@@ -469,6 +471,14 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             Image.fromarray(img).save(pasta / f"{POR_CIMA}{piso}.png")
             pcs[piso] = {"arquivo": f"{POR_CIMA}{piso}.png", "x": int(x), "y": int(y)}
         tabelas["cenario"]["por_cima"] = pcs
+    for e in (tabelas.get("cenario") or {}).get("elemento") or () if origem_cenario is not None else ():
+        folha = e.get("folha", "") if isinstance(e, dict) else ""
+        de = origem_cenario / folha
+        if folha.endswith(".png") and ".." not in folha and de.is_file():
+            (pasta / folha).parent.mkdir(parents=True, exist_ok=True)
+            for arq in (de, de.with_suffix(".json")):
+                if arq.is_file():
+                    (pasta / folha).with_suffix(arq.suffix).write_bytes(arq.read_bytes())
     # as chaves do fundo são postas à mão: refazer a arte não as tira
     antigo = pc.carregar_tema(nome, [pasta.parent])
     fundo = antigo.fundo if antigo is not None else pc.Fundo()
@@ -516,6 +526,12 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
                 w, h = Image.open(arq).size
                 c["por_cima"][piso] = {"sha256": hashlib.sha256(arq.read_bytes()).hexdigest(),
                                        "caixa": [int(v.get("x", 0)), int(v.get("y", 0)), w, h]}
+        els = {}
+        for e in tabelas["cenario"].get("elemento") or ():
+            folha = pasta / e.get("folha", "") if isinstance(e, dict) else None
+            if folha is not None and folha.is_file():
+                els[e.get("nome", "")] = {"sha256": hashlib.sha256(folha.read_bytes()).hexdigest()}
+        c["elementos"] = els
         saida["cenario"] = c
     (pasta / "conferencia.json").write_text(json.dumps(saida, ensure_ascii=False, indent=1) + "\n",
                                             encoding="utf-8")
@@ -593,13 +609,15 @@ def main(argv: list[str] | None = None) -> int:
     if inteiro:
         tab = tabelas or ler_tabelas(antiga / "tema.toml")
         pcs = por_cima or _por_cima_instalados(tab, antiga)
-        cen, geo = conferir_inteiro(a.nome, tab, prontas, res, pcs, erros_pc, raizes, antiga)
+        el_dir = a.pasta / "cenario" if tabelas else antiga
+        cen, geo = conferir_inteiro(a.nome, tab, prontas, res, pcs, erros_pc, raizes, antiga, el_dir)
         res["(cenário inteiro)"] = cen
         if a.previa is not None and geo is not None:
             print(f"prévia: {ic.previa(cena(prontas, antiga), geo, pcs, a.previa)}")
     if not inteiro:
         tabelas = {}   # fora do cenário inteiro, a origem não traz tabelas (o [fundo] é posto à mão)
-    args = (a.nome, prontas, res, a.herda, a.luz, a.descricao, tabelas, por_cima, cen)
+    args = (a.nome, prontas, res, a.herda, a.luz, a.descricao, tabelas, por_cima, cen,
+            a.pasta / "cenario" if inteiro else None)
     with tempfile.TemporaryDirectory() as tmp:  # confere montado como o HUD monta, antes de gravar no lugar
         if inteiro and antiga is not None:   # o que esta rodada não refaz vem do tema instalado
             for arq in antiga.glob("*.png"):

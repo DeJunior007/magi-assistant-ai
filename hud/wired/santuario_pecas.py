@@ -488,6 +488,74 @@ def ler_cenario(bruto: object, tema: str = "") -> Cenario | None:
     return Cenario(bruto.get("inteiro") is True, fundo or tema, tuple(pcs), dict(bruto))
 
 
+QUANDO = ("sempre", "noite")   # e "rotina:<nome>" (o elemento acende com ela na rotina)
+PLANOS_ELEMENTO = ("atras", "frente")
+
+
+class ElementoTema(NamedTuple):
+    """(I7) ``[[cenario.elemento]]``: uma peça própria do cenário inteiro, animada pelo HUD. ``folha``: o PNG
+    (quadros na horizontal) com o ``.json`` ao lado (tags ``apagada``/``acender``/``acesa``/``apagar``, ou só
+    ``parada``); ``caixa``: onde ela cola (px QHD); ``quando``: ``sempre``, ``noite`` ou ``rotina:<nome>``."""
+
+    nome: str
+    folha: Path
+    caixa: tuple[int, int, int, int]
+    plano: str = "atras"
+    quando: str = "sempre"
+
+
+class LuzTema(NamedTuple):
+    """(I7) ``[[cenario.luz]]``: uma lâmpada do tema (px QHD). ``elemento``: acende e apaga com ele (o tcham
+    dele); sem ele, com a noite (as lanternas do quarto)."""
+
+    nome: str
+    x: int
+    y: int
+    raio: int = 140
+    cor: str = "#ffc870"
+    elemento: str = ""
+
+
+def _int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def ler_elementos(bruto: object, pasta: Path, tema: str = "") -> tuple[ElementoTema, ...]:
+    """Os ``[[cenario.elemento]]`` válidos (os estranhos ficam de fora, com aviso). A folha mora na pasta do
+    tema (uma subpasta no máximo, nada de ``..``)."""
+    out = []
+    for e in bruto if isinstance(bruto, list) else ():
+        ok = isinstance(e, dict) and nome_valido(e.get("nome")) and isinstance(e.get("folha"), str)
+        caixa = e.get("caixa") if ok else None
+        ok = ok and isinstance(caixa, list) and len(caixa) == 4 and all(_int(c) for c in caixa)
+        folha = e.get("folha", "") if ok else ""
+        quando = e.get("quando", "sempre") if ok else ""
+        ok = ok and folha.endswith(".png") and ".." not in folha and folha.count("/") <= 1 \
+            and not folha.startswith("/") and e.get("plano", "atras") in PLANOS_ELEMENTO \
+            and (quando in QUANDO or (isinstance(quando, str) and quando.startswith("rotina:")))
+        if not ok:
+            log.warning("tema %s: [[cenario.elemento]] %r ignorado", tema, e)
+            continue
+        out.append(ElementoTema(e["nome"], (pasta / folha).absolute(), tuple(caixa), e.get("plano", "atras"),
+                                quando))
+    return tuple(out)
+
+
+def ler_luzes(bruto: object, tema: str = "") -> tuple[LuzTema, ...]:
+    out = []
+    for v in bruto if isinstance(bruto, list) else ():
+        ok = isinstance(v, dict) and all(_int(v.get(k)) for k in ("x", "y")) \
+            and _int(v.get("raio", 140)) and 0 < v.get("raio", 140) <= 600 \
+            and _COR_OK.match(str(v.get("cor", "#ffc870"))) is not None \
+            and isinstance(v.get("elemento", ""), str)
+        if not ok:
+            log.warning("tema %s: [[cenario.luz]] %r ignorada", tema, v)
+            continue
+        out.append(LuzTema(str(v.get("nome", "")), v["x"], v["y"], v.get("raio", 140),
+                           v.get("cor", "#ffc870"), v.get("elemento", "")))
+    return tuple(out)
+
+
 @dataclass
 class Tema:
     nome: str
@@ -745,7 +813,7 @@ class Montagem:
 
     @property
     def usa_hora(self) -> bool:
-        return bool(self.ceus or self.luz)
+        return bool(self.ceus or self.luz or (self.inteiro and self.luzes))
 
     def da_camada(self, camada: str) -> tuple:
         return {"fundo": (self.ceu, self.ceus, self.ceu_prof, self.fundo, self.planos),
@@ -836,6 +904,8 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
                     do_ceu.pasta if do_ceu is not None else None,
                     inteiro=inteiro is not None, geometria=geo,
                     por_cima=inteiro["por_cima"] if inteiro is not None else (),
+                    elementos=inteiro["elementos"] if inteiro is not None else (),
+                    luzes=inteiro["luzes"] if inteiro is not None else (),
                     pasta_cenario=tema.pasta if tema is not None else None)
 
 
@@ -909,7 +979,19 @@ def _inteiro(cfg: ConfigPecas, pastas, conferir_hash: bool, arte, ceu_tema: str)
     if geo is None:
         log.warning("cenário inteiro %s: geometria recusada (%s): fica o quarto", nome, "; ".join(erros[:3]))
         return None
-    return {"pilha": (est,), "geometria": geo, "por_cima": tuple(por_cima)}
+    els = []
+    conf_els = (tema.conf_cenario or {}).get("elementos") or {}
+    for e in ler_elementos(c.bruto.get("elemento"), tema.pasta, nome):
+        conf = conf_els.get(e.nome) if isinstance(conf_els, dict) else None
+        if not e.folha.is_file() or not isinstance(conf, dict) or (
+                conferir_hash and conf.get("sha256") != _sha256(e.folha)):
+            log.warning("tema %s: elemento %s sem a folha conferida: fica de fora", nome, e.nome)
+            continue
+        els.append(e)
+    nomes = {e.nome for e in els}
+    luzes = tuple(v for v in ler_luzes(c.bruto.get("luz"), nome) if not v.elemento or v.elemento in nomes)
+    return {"pilha": (est,), "geometria": geo, "por_cima": tuple(por_cima), "elementos": tuple(els),
+            "luzes": luzes}
 
 
 def temas_da_camada(camada: str, pastas: list[Path] | None = None, fora: Collection[str] = ()) -> list[str]:

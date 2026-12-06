@@ -321,6 +321,7 @@ class Despertar(Final):
         self.plantas = [(v["folhas"], v["pe"], self._toca(*v["pe"])) for v in sp.VASOS.values()]
         x, y, w, h = sp.ESTANDARTE_CAIXA
         self.pano = self._toca(x + w / 2, y + h / 2)
+        self._quarto = True   # (I7) no cenário inteiro não há vasos, estandarte nem as lanternas do quarto
         self.aceso: QImage | None = None  # o ambiente com todas
         self.trechos: dict[str, tuple[QImage, QRect]] = {}
         self._acesas: set[str] = set()
@@ -328,6 +329,10 @@ class Despertar(Final):
     def carregar(self) -> None:
         """As lanternas apagadas para a varredura, e o trecho que cada uma acende, na ordem da onda."""
         t = self.t
+        if getattr(t.para, "inteiro", False):
+            self._quarto, self.plantas, self.pano = False, [], 10 ** 6
+            self.acende, self.ordem = {}, []
+            return
         if "ambiente" not in t._imgs or not t.para.luz or not any(t.hora.lampadas):
             return
         nomes = list(sp.LANTERNAS)
@@ -500,7 +505,7 @@ class Despertar(Final):
     def frente(self, p: QPainter, dev: QRect) -> None:
         k = self.k
         for j, (x, y, quando) in enumerate(
-            [(*lt["chama"], self.acende[n]) for n, lt in sp.LANTERNAS.items()]
+            [(*sp.LANTERNAS[n]["chama"], q) for n, q in self.acende.items()]
             + [(f[0] + f[2] / 2, f[1] + 10, q) for f, _, q in self.plantas]
             + [(sp.ESTANDARTE_CAIXA[0] + 60, sp.ESTANDARTE_CAIXA[1] + 100, self.pano)]
         ):
