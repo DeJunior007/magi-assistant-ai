@@ -186,11 +186,32 @@ def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str,
         if not (0 <= x < op.shape[1] and 0 <= y < op.shape[0]) or not op[y, x]:
             r.aviso(f"poleiro {nome_p}: as patas não pousam na estrutura ({x}, {y})")
     _conferir_elementos(r, cen, geo, elementos)
+    _conferir_poses(r, cen, geo, elementos)
     fundo = cen.get("fundo") or nome
     anim = ((tabelas.get("fundo") or {}).get("animado") or ())
     if fundo != nome and any(isinstance(a, dict) and a.get("plano") == "frente" for a in anim):
         r.aviso("[[fundo.animado]] no plano frente com o fundo de outro tema")
     return r, geo
+
+
+def _conferir_poses(r: Resultado, cen: dict, geo, pasta: Path | None) -> None:
+    """(netrunner) Cada ``[[cenario.pose]]``: bem formada, as folhas legíveis e do mesmo tamanho, as tags dos
+    passos, da saída e do rastro na folha, e a rotina dela com ponto na geometria."""
+    if pasta is None:
+        return
+    from wired import pose_tema
+
+    for e in cen.get("pose") or ():
+        n = e.get("nome", "?") if isinstance(e, dict) else "?"
+        lidas = pose_tema.ler_poses([e], pasta)
+        if not lidas:
+            r.falha(f"pose {n}: nome, rotina, arquivos, passos ou saída inválidos")
+            continue
+        p = lidas[0]
+        for m in pose_tema.conferir(p):
+            r.falha(m)
+        if geo.rotinas.get(p.rotina) not in geo.pontos:
+            r.falha(f"pose {n}: a rotina {p.rotina!r} não tem ponto na geometria")
 
 
 def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None) -> None:

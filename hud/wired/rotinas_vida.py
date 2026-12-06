@@ -82,6 +82,9 @@ class Contexto:
     humor: int | None = None  # termômetro 0..4
     #: (cenário inteiro, D5) a geometria é a de um tema: a ação que pede lugar e não tem ponto sai do sorteio
     tema: bool = False
+    #: (netrunner) rotina → a pose do cenário para ela vale agora (``CondessaAtor.poses``); declarada e sem
+    #: valer (sem a roupa do jogo), a rotina sai do sorteio: o lugar dela é da pose
+    poses: Mapping[str, bool] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- passos
@@ -160,7 +163,10 @@ def visita(c: Contexto) -> list:
 
 
 def pc(c: Contexto) -> list:
-    """Sentada no quiosque (``visita``) ou, sem a folha ou o assento, a digitação de costas no terminal."""
+    """No cenário com a pose do PC (o netrunner em Night City), a pose; sentada no quiosque (``visita``); ou,
+    sem a folha ou o assento, a digitação de costas no terminal."""
+    if c.poses.get("pc"):
+        return [("ir", c.pontos["pc"]), ("bloco", "casa"), ("pose", "pc"), ("marca", "casa"), ("ir", c.casa)]
     if c.sentada:
         return visita(c)
     passos = [("ir", c.pontos["pc"]), ("bloco", "casa"), ("t", "costas2:virar-costas", C),
@@ -280,7 +286,7 @@ class Acao:
 
     def cabe(self, c: Contexto) -> bool:
         folha = self.nome if self.folha is None else self.folha
-        if folha and folha not in c.disponiveis or not self.quando(c):
+        if folha and folha not in c.disponiveis or not self.quando(c) or c.poses.get(self.nome) is False:
             return False
         ponto = c.pontos.get(self.nome)
         if ponto is None:   # no palco antigo, onde ela está; num tema, sem lugar não cabe (D5)

@@ -392,6 +392,11 @@ class TelaSantuario(MainScreen):
 
         return santuario.montagem().geometria or geometria.SANTUARIO
 
+    def poses_cenario(self) -> tuple:
+        """(netrunner) As poses do cenário inteiro de agora (``pose_tema.PoseTema``); fora dele, nenhuma."""
+        m = santuario.montagem()
+        return m.poses if m.inteiro else ()
+
     def cenario_temas(self) -> tuple[str, ...]:
         """O tema do cenário de agora e os que ele herda (até a base): onde ela está. A Condessa pergunta
         antes de cada ida (o teletransporte é só em Night City). Lê os ``tema.toml`` só quando o tema muda."""

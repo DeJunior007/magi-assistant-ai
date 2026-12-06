@@ -480,6 +480,15 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             for arq in (de, de.with_suffix(".json")):
                 if arq.is_file():
                     (pasta / folha).with_suffix(arq.suffix).write_bytes(arq.read_bytes())
+    if origem_cenario is not None:   # (netrunner) as folhas das poses, com o mesmo caminho relativo
+        from wired import pose_tema
+
+        for p in pose_tema.ler_poses((tabelas.get("cenario") or {}).get("pose"), origem_cenario):
+            for arq in pose_tema.arquivos(p):
+                if arq.is_file():
+                    dst = pasta / arq.relative_to(origem_cenario.absolute())
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(arq.read_bytes())
     # as chaves do fundo são postas à mão: refazer a arte não as tira
     antigo = pc.carregar_tema(nome, [pasta.parent])
     fundo = antigo.fundo if antigo is not None else pc.Fundo()
@@ -533,6 +542,11 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             if folha is not None and folha.is_file():
                 els[e.get("nome", "")] = {"sha256": hashlib.sha256(folha.read_bytes()).hexdigest()}
         c["elementos"] = els
+        from wired import pose_tema
+
+        c["poses"] = {p.nome: {a.name: hashlib.sha256(a.read_bytes()).hexdigest()
+                               for a in pose_tema.arquivos(p) if a.is_file()}
+                      for p in pose_tema.ler_poses(tabelas["cenario"].get("pose"), pasta)}
         saida["cenario"] = c
     (pasta / "conferencia.json").write_text(json.dumps(saida, ensure_ascii=False, indent=1) + "\n",
                                             encoding="utf-8")
@@ -627,8 +641,9 @@ def main(argv: list[str] | None = None) -> int:
             for f in ("tema.toml", "conferencia.json"):
                 if (antiga / f).is_file():
                     (Path(tmp) / a.nome / f).write_bytes((antiga / f).read_bytes())
-            if (antiga / "elementos").is_dir():
-                shutil.copytree(antiga / "elementos", Path(tmp) / a.nome / "elementos")
+            for sub in antiga.iterdir():   # as folhas dos elementos e das poses (e os animados)
+                if sub.is_dir():
+                    shutil.copytree(sub, Path(tmp) / a.nome / sub.name)
         gravar(Path(tmp) / a.nome, *args)
         avisos = conferir_conjunto(a.nome, [Path(tmp), *raizes], prontas, res, cen)
     for n, r in sorted(res.items()):

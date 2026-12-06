@@ -391,6 +391,8 @@ class Diretor:
                        or self._comando is not None)
         if quer_frente:
             pre: list[Pedido] = []
+            if getattr(self.corpo, "pose_ativa", False):
+                pre.append(("pose_fim",))   # (netrunner) ela sai da pose pela saída dela e fica de frente
             if self._rotina is not None:
                 if self.escada and ocupado:
                     # no meio de uma ida: o ator termina o lance (a escada não para no meio) e para no
@@ -619,7 +621,12 @@ class Diretor:
         return rv.Contexto(self.rng, self.pontos_rotina, self.casa, self.rotinas, frozenset(alcanca or ()),
                            self.dia, self.tarde, self.noite,
                            tuple(g for g in pool if g not in ("olhar", self._ultimo_gesto)),
-                           self._senta(), self._humor, tema=self.do_tema)
+                           self._senta(), self._humor, tema=self.do_tema, poses=self._poses())
+
+    def _poses(self) -> dict[str, bool]:
+        """(netrunner) As poses do cenário (``CondessaAtor.poses``); sem ator, nenhuma."""
+        f = getattr(self.corpo, "poses", None)
+        return f() if callable(f) else {}
 
     def _senta(self) -> bool:
         """(R8, R14) A visita sentada ao PC é possível: a folha, o ponto e um assento para o jogo de agora."""
@@ -731,7 +738,24 @@ class Diretor:
         while self._rotina:
             passo = self._rotina[0]
             tipo = passo[0]
+            if tipo == "pose" and self._passo_ini is not None:   # (netrunner) a pose em curso é ocupado
+                c = self.corpo
+                if getattr(c, "pose_ativa", False):
+                    if self._encerrar():
+                        out.append(("pose_fim",))
+                    return out
+                self._passo_ini = None
+                self._rotina.pop(0)
+                continue
             if oc:
+                return out
+            if tipo == "pose":
+                pedir = getattr(self.corpo, "pose_pedir", None)
+                self._guarda_ate = agora + self.guarda
+                if pedir is None or not pedir(passo[1]):
+                    self._rotina.pop(0)   # sem a pose (a roupa saiu no caminho): volta para casa
+                    continue
+                self._passo_ini = agora
                 return out
             if tipo in ("bloco", "marca"):
                 self._rotina.pop(0)

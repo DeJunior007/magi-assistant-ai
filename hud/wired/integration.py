@@ -262,6 +262,7 @@ class WiredUI:
         self.main.palco.ator = condessa
         if santo and condessa is not None:  # o teletransporte dela é só em Night City (o tema do cenário)
             condessa.cenario_temas = self.main.cenario_temas
+            condessa.poses_cenario = self.main.poses_cenario   # (netrunner) a pose do PC do tema inteiro
         self.sons = sons_bichos.Sons()  # (condessa-voz A2) sons raros dos animais; nascem mudos no config
         self._falando = False
         self.standby = StandbyScreen(self.mascot)

@@ -102,7 +102,7 @@ from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import glitch_areia as areia
-from . import palco, pre_carga
+from . import palco, pose_tema, pre_carga
 from . import rotinas_vida as rv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
@@ -575,6 +575,11 @@ class CondessaAtor:
         #: () -> os temas do cenário da tela (o tema e os que ele herda); a tela do santuário põe o dela
         #: (``TelaSantuario.cenario_temas``). Sem tela, nenhum: ela sempre anda
         self.cenario_temas = tuple
+        #: (netrunner) () -> as ``pose_tema.PoseTema`` do cenário de agora (a tela do santuário põe as do tema
+        #: inteiro); a pose em curso e as folhas já lidas (as duas últimas)
+        self.poses_cenario = tuple
+        self._pose: pose_tema.Atuacao | None = None
+        self._folhas_pose: OrderedDict = OrderedDict()
 
     # ---------------------------------------------------------------- o que existe
 
@@ -625,7 +630,8 @@ class CondessaAtor:
         """Tocando (ou com algo na fila) uma one-shot/transição, ou andando. A pose da fala não conta."""
         p = self.player
         c = p._clipe
-        return self._plano is not None or bool(p.fila) or (c is not None and not c.loop and not c.parado)
+        return (self._plano is not None or self._pose is not None or bool(p.fila)
+                or (c is not None and not c.loop and not c.parado))
 
     @property
     def cabeca(self) -> str:
@@ -701,6 +707,8 @@ class CondessaAtor:
                     self.ir(str(ped[1]))
                 elif tipo == "interromper":
                     self.interromper()
+                elif tipo == "pose_fim":
+                    self.pose_encerrar()
                 elif tipo == "apressar":
                     self.player.apressar()
                 else:
@@ -724,7 +732,7 @@ class CondessaAtor:
         return p.pedir(tag, pressa)
 
     def _tocar(self, tag: str, pressa: bool | None = None) -> None:
-        if self._plano is not None:
+        if self._plano is not None or self._pose is not None:
             return  # andando: a caminhada termina antes (o diretor espera o ``ocupado``)
         if tag in self.loops:
             self._loop(tag)
@@ -748,6 +756,9 @@ class CondessaAtor:
             a.levantar()
 
     def _loop(self, alvo: str) -> None:
+        if self._pose is not None:   # na pose do tema: ela sai dela (pela saída da pose) e fica de pé
+            self.pose_encerrar()
+            return
         if self._plano is not None:
             return
         p = self.player
@@ -790,7 +801,7 @@ class CondessaAtor:
     def ir(self, ponto: str) -> bool:
         """Anda até ``ponto`` (``geo.pontos``). Só parte do idle de frente, sem nada na fila;
         ``False`` se não dá (ponto desconhecido ou fora de alcance, ou ela não está livre)."""
-        if ponto not in self.geo.pontos or self._plano is not None:
+        if ponto not in self.geo.pontos or self._plano is not None or self._pose is not None:
             return False
         p = self.player
         if p.loop_final != "idle" or p.fila or ponto not in self.alcanca() and ponto != self.lugar:
@@ -876,7 +887,7 @@ class CondessaAtor:
     def pronta_para_mudar(self) -> bool:
         """(fase 1) De pé no idle, sem nada na fila, fora da escada e sem o assento à vista; dormindo também
         (ela muda dormindo)."""
-        if self._teleporte is not None:
+        if self._teleporte is not None or self._pose is not None:
             return False
         if self.dormindo and not self.ocupado:
             return True
@@ -1685,6 +1696,7 @@ class CondessaAtor:
             if p.segurando and self._boca is not None:  # acabou de entrar na pose: a boca já sai certa
                 p.pose(self._boca)
             self._assento_tick()
+            self._pose_tick(ms)
         finally:
             self._agora_ms = None
         self._magia_tick(mono)
@@ -1711,6 +1723,8 @@ class CondessaAtor:
             prazo = min(prazo, self._queda[1].prazo(mono))
         if self._pontas is not None:
             prazo = min(prazo, self._pontas[2].prazo(mono))
+        if self._pose is not None:
+            prazo = min(prazo, self._pose.prazo_ms(ms) / 1000.0)
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
@@ -1738,7 +1752,8 @@ class CondessaAtor:
                 None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
                 self._vivo_estado(self._vivo_mono), pulso,
                 0 if self._queda is None else self._queda[1].tcham(self._vivo_mono),
-                None if self._teleporte is None else self._teleporte[0].quadro_n(self._vivo_mono))
+                None if self._teleporte is None else self._teleporte[0].quadro_n(self._vivo_mono),
+                None if self._pose is None else self._pose.desenho(self._pose._t))
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -1753,6 +1768,10 @@ class CondessaAtor:
         d = self.rect_dispositivo(s, o)
         r = d
         k = self.escala_inteira(s)
+        if self._pose is not None:   # (netrunner) o quadro da pose em volta dos pés (o neon cabe nele)
+            x, y, w, h = self._pose.caixa(self._pose.em.quadro(self._pose._t))
+            px, py = pontos.disp(self._x, self.geo.pisos[self._piso], s, o)
+            return pontos.rect_base(d.united(QRect(px + x * k, py + y * k, w * k, h * k)), s, o)
         for _im, pr, _z in self._pecas_dispositivo(d, k):
             f = 3 * k if self._magia is not None else k   # o contorno passa 1 px; a estrelinha do tcham, 3
             r = r.united(pr.adjusted(-f, -f, f, f))
@@ -1778,6 +1797,10 @@ class CondessaAtor:
         s = t.m11() or 1.0
         self._escala, self._origem = s, (t.dx(), t.dy())
         if self._teleporte is not None and self._pintar_teleporte(p, mono):
+            self.pinturas += 1
+            return
+        if self._pose is not None:
+            self._pintar_pose(p, mono)
             self.pinturas += 1
             return
         dst = self.rect_dispositivo(s, self._origem)
@@ -1816,6 +1839,82 @@ class CondessaAtor:
         p.restore()
         self.pinturas += 1
 
+
+    def _pintar_pose(self, p: QPainter, mono: float) -> None:
+        """(netrunner) A pose do tema no lugar do corpo: o neon, ela, o ``por_cima`` e a ``ela_cima``; na
+        ponte, o pontilhado do quadro dela de pé para a pose. A frente do piso por cima, como no corpo."""
+        s, o = self._escala, self._origem
+        k = self.escala_inteira(s)
+        px, py = pontos.disp(self._x, self.geo.pisos[self._piso], s, o)
+        q = self.folha.quadros[self.player.indice]
+        ref = q.ref if isinstance(q, QuadroM) else (round(self._ancora_x), self._pe_y)
+        p.save()
+        p.resetTransform()
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        area = self._pose.pintar(p, mono * 1000.0, px, py, k, self._visual, id(self._visual),
+                                 (self.imagem_atual(), ref))
+        if not area.isEmpty():
+            pontos.pintar_frente(p, self.geo, self.piso_frente, area, s, self._origem)
+        p.restore()
+
+    # ---------------------------------------------------------------- a pose do tema (netrunner)
+
+    def _pose_de(self, rotina: str) -> pose_tema.PoseTema | None:
+        for p in self.poses_cenario() or ():
+            if p.rotina == rotina:
+                return p
+        return None
+
+    def _pose_vale(self, p: pose_tema.PoseTema) -> bool:
+        """Itens de um jogo só com ele ativo: a pose que pede a roupa de um jogo só com ela vestida."""
+        return not p.roupa or (self._acessorio == p.roupa and self._visual is not None)
+
+    def poses(self) -> dict[str, bool]:
+        """(o diretor) Rotina → a pose do cenário para ela vale agora? Uma pose que não vale tira a rotina do
+        sorteio (o lugar dela é da pose)."""
+        return {p.rotina: self._pose_vale(p) for p in self.poses_cenario() or ()}
+
+    def pose_pedir(self, rotina: str) -> bool:
+        """Começa a pose da ``rotina`` (o passo ``("pose", rotina)``): só de pé no idle, parada no ponto da
+        rotina, com a roupa que ela pede. ``False`` se não dá."""
+        p = self._pose_de(rotina)
+        if (p is None or not self._pose_vale(p) or self._pose is not None or self.ocupado
+                or self.player.loop_final != "idle" or self.lugar is None
+                or self.lugar != self.geo.rotinas.get(rotina)):
+            return False
+        f = self._folhas_pose.get(p)
+        if f is None:
+            try:
+                f = pose_tema.FolhasPose(p)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                log.warning("pose %s desligada: %s", p.nome, e)
+                return False
+            self._folhas_pose[p] = f
+            while len(self._folhas_pose) > 2:
+                self._folhas_pose.popitem(last=False)
+        t = self._agora_ms if self._agora_ms is not None else self.relogio() * 1000.0
+        self._pose = pose_tema.Atuacao(p, f, t)
+        return True
+
+    @property
+    def pose_ativa(self) -> bool:
+        return self._pose is not None
+
+    def pose_encerrar(self) -> None:
+        """Ela sai da pose já (pela saída dela: desplugar, levantar), sem corte seco."""
+        if self._pose is not None:
+            self._pose.encerrar(self._agora_ms if self._agora_ms is not None else self.relogio() * 1000.0)
+
+    def _pose_tick(self, ms: float) -> None:
+        a = self._pose
+        if a is None:
+            return
+        if not self._pose_vale(a.pose) or a.pose not in (self.poses_cenario() or ()):
+            a.encerrar(ms)   # tirou a roupa ou o cenário mudou: ela levanta
+        a.tick(ms)
+        if a.acabou:
+            self._pose = None
 
     def _pintar_teleporte(self, p: QPainter, mono: float) -> bool:
         tp, ponto, s, _o, geo_a, piso_a = self._teleporte

@@ -806,6 +806,8 @@ class Montagem:
     elementos: tuple = ()
     luzes: tuple = ()
     pasta_cenario: Path | None = None
+    #: (netrunner) as poses do tema (``pose_tema.PoseTema``): só as conferidas pela T1
+    poses: tuple = ()
 
     def plano(self, nome: str, hora: int) -> Arte | None:
         """O plano ``nome`` (``"longe"`` ou ``"perto"``) na hora (0 dia, 1 tarde, 2 noite; a que falta é a
@@ -822,7 +824,7 @@ class Montagem:
     def da_camada(self, camada: str) -> tuple:
         return {"fundo": (self.ceu, self.ceus, self.ceu_prof, self.fundo, self.planos),
                 "cenario": (self.pilha, self.braseiro, self.luz, self.acesas, self.inteiro, self.geometria,
-                            self.por_cima, self.elementos, self.luzes),
+                            self.por_cima, self.elementos, self.luzes, self.poses),
                 "graficos": (self.molduras, self.enfeites, self.led)}[camada]
 
 
@@ -910,6 +912,7 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
                     por_cima=inteiro["por_cima"] if inteiro is not None else (),
                     elementos=inteiro["elementos"] if inteiro is not None else (),
                     luzes=inteiro["luzes"] if inteiro is not None else (),
+                    poses=inteiro["poses"] if inteiro is not None else (),
                     pasta_cenario=tema.pasta if tema is not None else None)
 
 
@@ -995,7 +998,26 @@ def _inteiro(cfg: ConfigPecas, pastas, conferir_hash: bool, arte, ceu_tema: str)
     nomes = {e.nome for e in els}
     luzes = tuple(v for v in ler_luzes(c.bruto.get("luz"), nome) if not v.elemento or v.elemento in nomes)
     return {"pilha": (est,), "geometria": geo, "por_cima": tuple(por_cima), "elementos": tuple(els),
-            "luzes": luzes}
+            "luzes": luzes, "poses": _poses_conferidas(tema, c, conferir_hash)}
+
+
+def _poses_conferidas(tema: Tema, c, conferir_hash: bool) -> tuple:
+    """(netrunner) As ``[[cenario.pose]]`` do tema com todos os arquivos conferidos pela T1 (o ``sha256`` de
+    cada um no ``conferencia.json``); uma pose sem conferência fica de fora (a rotina volta ao normal)."""
+    from . import pose_tema
+
+    out = []
+    confs = (tema.conf_cenario or {}).get("poses") or {}
+    for p in pose_tema.ler_poses(c.bruto.get("pose"), tema.pasta, tema.nome):
+        conf = confs.get(p.nome) if isinstance(confs, dict) else None
+        arqs = pose_tema.arquivos(p)
+        ok = isinstance(conf, dict) and all(a.is_file() for a in arqs) and (
+            not conferir_hash or all(conf.get(a.name) == _sha256(a) for a in arqs))
+        if not ok:
+            log.warning("tema %s: pose %s sem a folha conferida: fica de fora", tema.nome, p.nome)
+            continue
+        out.append(p)
+    return tuple(out)
 
 
 def temas_da_camada(camada: str, pastas: list[Path] | None = None, fora: Collection[str] = ()) -> list[str]:
