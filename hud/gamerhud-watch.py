@@ -5,7 +5,10 @@ não reabre até o próximo jogo).
 
 O overlay da Condessa nunca fica ligado junto de um jogo: com jogo em andamento o
 vigia derruba o processo (antes de abrir o HUD e de novo se alguém religar) e, se
-derrubou, religa quando o jogo termina.
+derrubou, religa quando o jogo termina. O SIGTERM não é seco: o overlay sai com magia
+(1,6 s) e só então fecha; o vigia abre o HUD na mesma volta (a capa do HUD não espera),
+não manda outro SIGTERM a quem está saindo e só passado ``OVERLAY_SAIDA_S`` manda SIGKILL.
+Para religar, espera o overlay velho acabar de sair.
 
 Detecta jogos da Steam pelo processo `reaper SteamLaunch AppId=N`, o Minecraft pela
 linha de comando do cliente (`java … --gameDir … --assetsDir …`) e qualquer outro jogo
@@ -42,6 +45,7 @@ IGNORE_APPIDS = {"228980"}   # Steamworks Common Redistributables (roda na insta
 POLL_S = 2
 GRACE_S = 15                 # espera depois do jogo fechar (cobre launchers que reiniciam)
 RESCUE_S = 30                # intervalo da checagem de wallpaper preso
+OVERLAY_SAIDA_S = 3.5        # o overlay sai com magia (1,6 s; prazo 2,4 s; thread 3,4 s); depois, SIGKILL
 
 
 def settings():
@@ -128,19 +132,49 @@ def overlay_pids():
     return pids
 
 
-def kill_overlay():
-    """SIGTERM no overlay da Condessa. True se havia algum rodando."""
+def kill_overlay(saindo=None, agora=None):
+    """SIGTERM no overlay da Condessa, que sai com magia e fecha sozinho. ``saindo`` ({pid: prazo}) guarda
+    quem já recebeu: não manda de novo e, passado o prazo (``OVERLAY_SAIDA_S``), SIGKILL. True se havia
+    algum rodando (saindo ou não)."""
+    saindo = {} if saindo is None else saindo
+    agora = time.monotonic() if agora is None else agora
     pids = overlay_pids()
+    for pid in list(saindo):
+        if pid not in pids:
+            del saindo[pid]   # já saiu
     for pid in pids:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
+        sinal = None
+        if pid not in saindo:
+            sinal, saindo[pid] = signal.SIGTERM, agora + OVERLAY_SAIDA_S
+        elif agora >= saindo[pid]:
+            sinal = signal.SIGKILL   # travou na saída
+        if sinal is not None:
+            try:
+                os.kill(pid, sinal)
+            except OSError:
+                pass
     return bool(pids)
 
 
+def wait_overlay_gone(timeout=OVERLAY_SAIDA_S, step=0.1, sleep=time.sleep, clock=time.monotonic):
+    """Espera o overlay que está saindo (a magia dele) fechar; passado ``timeout``, SIGKILL. True se não
+    sobrou nenhum."""
+    fim = clock() + timeout
+    while overlay_pids():
+        if clock() >= fim:
+            for pid in overlay_pids():
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            sleep(step)
+            return not overlay_pids()
+        sleep(step)
+    return True
+
+
 def start_overlay():
-    if overlay_pids():
+    if overlay_pids() and not wait_overlay_gone():   # o velho ainda saindo: espera ele fechar
         return
     try:
         subprocess.Popen(["python3", OVERLAY], start_new_session=True,
@@ -213,6 +247,7 @@ def main():
     gone_since = None
     child = None          # HUD que o vigia abriu
     overlay_down = False  # o vigia derrubou o overlay neste jogo: religa no fim
+    saindo = {}           # overlays que receberam SIGTERM e estão saindo com magia: {pid: prazo}
     next_rescue = 0.0     # 0 = já no login
     while True:
         if child and child.poll() is not None:
@@ -225,7 +260,7 @@ def main():
         game = steam_game() or minecraft_game() or mango_game()
         if game:
             gone_since = None
-            if kill_overlay():
+            if kill_overlay(saindo):   # SIGTERM: a magia dele roda junto da capa do HUD, que abre já
                 overlay_down = True
             if game != current:
                 current = game

@@ -17,6 +17,15 @@ oposto, um monitor só → some) e a janela só aplica; a trava do HUD é vista 
 pasta da trava + recaída de 1 Hz).
 
 Nada de D-Bus aqui: a posição/regras no Wayland ficam com a regra do KWin (spec §4).
+
+Nada some nem aparece seco (2026-12-05, ``wired.overlay_magia``): o SIGTERM (o vigia, quando um jogo
+abre), o menu "Sair" e o ``close()`` começam a **saída com magia** (o cartão esmaece, a gata anda até ela,
+ela vira silhueta, o brilho lilás apaga as duas e o tcham; 1,6 s) e só depois a janela fecha. Esconder (HUD
+aberto, jogo, "Esconder 1 h") é a mesma saída terminando em ``hide``; aparecer (ao subir e ao voltar) é a
+entrada, na linguagem da abertura do HUD, e a gata chega andando; trocar de monitor é a saída aqui e a
+entrada lá.
+A saída sempre termina: um ``QTimer`` de prazo e, no processo, uma thread que sai à força se o laço travar.
+``MAGI_NO_MAGIA=1`` desliga (tudo seco, como antes).
 """
 
 from __future__ import annotations
@@ -26,6 +35,7 @@ import logging
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -40,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # wired/ e hud_bridge 
 
 import fala_texto  # noqa: E402
 from speech_caption import atraso_da_voz  # noqa: E402
-from wired import fonts, kit, overlay, theme  # noqa: E402
+from wired import fonts, kit, overlay, overlay_gata, overlay_magia, theme  # noqa: E402
 from wired.overlay import (  # noqa: E402
     ANCORAS,
     Config,
@@ -70,6 +80,9 @@ PASSO_CARTAO = 1.05  # Ctrl+roda / menu: ±5 % na largura do cartão
 POS_SALVAR_MS = 600  # sem release depois do startSystemMove: grava quando a janela parar
 ANIM_S = 0.18  # O4.2: do ponto solto até a âncora
 ANIM_MS = 16
+MAGIA_MS = 16  # a saída/entrada com magia (``overlay_magia``): ~60 quadros/s, só durante ela
+PULSO_MS = 100  # o Python atende o SIGTERM em até isto (a saída começa logo)
+VIGIA_SAIDA_S = 1.0  # depois do prazo da saída (``Passagem.prazo``, 2,4 s): o processo sai à força
 ROTULO_ANCORA = {"sup_esq": "Canto superior esquerdo", "sup_meio": "Meio de cima",
                  "sup_dir": "Canto superior direito", "meio_esq": "Meio da esquerda",
                  "meio_dir": "Meio da direita", "inf_esq": "Canto inferior esquerdo",
@@ -211,6 +224,7 @@ class OverlayWindow(QWidget):
     """A janela do overlay (spec §5). Dependências injetadas para os testes (offscreen)."""
 
     fechada = Signal()
+    saindo = Signal(float)  # a saída com magia começou: o prazo (s) até a janela fechar à força
 
     def __init__(
         self,
@@ -226,6 +240,7 @@ class OverlayWindow(QWidget):
         hud: Callable[[], bool] = overlay.hud_aberto,
         xcb: bool = False,
         cena: Any = None,
+        magia: bool | None = None,
     ) -> None:
         super().__init__(None)
         self.viva = None  # estilo "cartao": o CartaoVivo (pinta e diz o que repintar)
@@ -272,6 +287,12 @@ class OverlayWindow(QWidget):
         self._alvo: QPoint | None = None  # última posição pedida (reafirmada depois do show)
         self._hud_visto = False  # último hud_aberto (O4.2: checado a 1 Hz + vigia)
         self._vigia: QFileSystemWatcher | None = None
+        # a saída/entrada com magia (overlay_magia): a em curso, o que fazer no fim e o fechamento de verdade
+        self.magia = os.environ.get("MAGI_NO_MAGIA") != "1" if magia is None else magia
+        self._passagem: overlay_magia.Passagem | None = None
+        # "fechar", "esconder", ("mover", tela, pos) (troca de monitor: sai, muda e entra) ou None (entrada)
+        self._depois: str | tuple | None = None
+        self._fechar_ja = False
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -304,6 +325,8 @@ class OverlayWindow(QWidget):
         self._t_pos = self._timer(True, self._fim_movimento, POS_SALVAR_MS)
         self._t_anim = self._timer(False, self._passo_anim, ANIM_MS)
         self._t_reafirma = self._timer(True, self._reafirmar, 0)
+        self._t_magia = self._timer(False, self._passo_magia, MAGIA_MS)
+        self._t_prazo = self._timer(True, self._fim_forcado)
 
     def _timer(self, unico: bool, alvo: Callable[[], None], ms: int = 0) -> QTimer:
         t = QTimer(self)
@@ -468,6 +491,8 @@ class OverlayWindow(QWidget):
 
     def aplicar(self, lugar: Lugar, forcar: bool = False) -> None:
         """Só aplica o ``Lugar``: esconde, troca de monitor (canto/margem) ou volta onde estava."""
+        if self._depois == "fechar":  # saindo de vez: nada mais muda
+            return
         ant, self._lugar = self._lugar, lugar
         if ant == lugar and not forcar:
             return
@@ -476,33 +501,64 @@ class OverlayWindow(QWidget):
             self._volta = (self._nome_tela(), QPoint(self.pos()))  # guarda antes de sair
         if self._pausa or not lugar.visivel:
             self._parar_anim()
-            self.hide()
+            self.sumir()
             return
+        destino = None
         if lugar.motivo == "jogo_oposto":
-            self._ir_para(lugar.tela, None)  # encaixe: a mesma âncora no monitor oposto
+            destino = (lugar.tela, None)  # encaixe: a mesma âncora no monitor oposto
         elif self._volta is not None:
             nome, pos = self._volta
             self._volta = None
             if self.encaixe:  # volta à âncora salva (O4.2)
                 nome, pos = self.ancora[0], self.posicao_ancora(*self.ancora)
-            self._ir_para(nome, pos)
+            destino = (nome, pos)
         elif ant is not None and ant.tela != lugar.tela:
-            self._ir_para(lugar.tela, None)
-        self.show()
+            destino = (lugar.tela, None)
+        if destino is not None and self._trocar_de_lugar(*destino):
+            return  # visível: sai daqui com a magia, muda e entra lá
+        self.aparecer()
+
+    def _trocar_de_lugar(self, nome: str | None, pos: QPoint | None) -> bool:
+        """Muda de lugar (outro monitor, a volta do canto do jogo). Visível e com magia: a saída aqui, a
+        mudança com a janela vazia e a entrada lá (True: quem chamou não faz mais nada). Escondida: muda já
+        (False)."""
+        alvo = self._destino(nome, pos)
+        if alvo is None:
+            return False
+        tela, p = alvo
+        if tela is self.screen() and p == self.pos():
+            return False  # já está lá
+        if not self.magia or not self.isVisible():
+            self._ir_para(nome, pos)
+            return False
+        pa = self._passagem
+        if pa is not None and not pa.entrando:  # já sumindo: muda no fim dela e entra lá
+            self._depois = ("mover", nome, pos)
+        else:
+            self._comecar(False, ("mover", nome, pos))
+        return True
 
     def _nome_tela(self) -> str | None:
         s = self.screen()
         return s.name() if s is not None else None
 
-    def _ir_para(self, nome: str | None, pos: QPoint | None) -> None:
+    def _destino(self, nome: str | None, pos: QPoint | None):
+        """(tela, posição) de ``_ir_para``, sem mover; None sem tela."""
         tela = self._tela(nome)
         if tela is None:
-            return
-        if tela is not self.screen():
-            self.setScreen(tela)  # no Wayland pode não valer (Sobras O0.1): O3.1 mede
+            return None
         if pos is None:
             pos = (self.posicao_ancora(tela.name(), self.ancora[1]) if self.encaixe
                    else canto_para_posicao(self.cfg, tela.geometry()))
+        return tela, QPoint(pos)
+
+    def _ir_para(self, nome: str | None, pos: QPoint | None) -> None:
+        alvo = self._destino(nome, pos)
+        if alvo is None:
+            return
+        tela, pos = alvo
+        if tela is not self.screen():
+            self.setScreen(tela)  # no Wayland pode não valer (Sobras O0.1): O3.1 mede
         self._mover_ja(pos)
 
     # -- encaixe (O4.2) -----------------------------------------------------------------------
@@ -621,6 +677,12 @@ class OverlayWindow(QWidget):
     def paintEvent(self, ev) -> None:  # noqa: N802
         p = QPainter(self)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        if self._passagem is not None:  # saída/entrada com magia: o quadro inteiro, por cima do transparente
+            p.fillRect(self.rect(), Qt.GlobalColor.transparent)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+            self._passagem.pintar(p, self.conteudo(), self.clock())
+            p.end()
+            return
         if self.viva is not None:  # cartão: copia o pedaço pedido da imagem pronta (transparente fora)
             img = self.viva.imagem()
             if img is None:
@@ -676,7 +738,7 @@ class OverlayWindow(QWidget):
 
         No ``card`` e no ``cartao`` a máscara é o retângulo inteiro (O4.1: dá para pegar em qualquer ponto).
         """
-        if self.card or self.viva is not None:
+        if self.card or self.viva is not None or self._passagem is not None:  # a magia passa da silhueta
             reg = QRegion(self.rect())
             if self.mask() != reg:
                 self.setMask(reg)
@@ -706,6 +768,8 @@ class OverlayWindow(QWidget):
     # -- mouse --------------------------------------------------------------------------------
 
     def mousePressEvent(self, ev) -> None:  # noqa: N802
+        if self._depois == "fechar":  # saindo: o clique não arrasta nem abre o menu
+            return
         b = ev.button()
         pos = ev.position()
         self._press_global = ev.globalPosition().toPoint()
@@ -832,7 +896,7 @@ class OverlayWindow(QWidget):
             m.addAction("Tamanho +", lambda: self.mudar_tamanho(+TAMANHO_PASSO))
             m.addAction("Tamanho −", lambda: self.mudar_tamanho(-TAMANHO_PASSO))
         m.addAction("Esconder 1 h", self.esconder_1h)
-        m.addAction("Sair", self.close)
+        m.addAction("Sair", self.sair)
         return m
 
     def passo_tamanho(self, sentido: int) -> None:
@@ -870,7 +934,7 @@ class OverlayWindow(QWidget):
 
     def esconder_1h(self) -> None:
         self._pausa = True
-        self.hide()
+        self.sumir()
         self._t_pausa.start()
 
     def _fim_pausa(self) -> None:
@@ -880,18 +944,203 @@ class OverlayWindow(QWidget):
         else:
             self.checar_lugar()
 
+    # -- magia: saída e entrada (overlay_magia) ----------------------------------------------------
+
+    def conteudo(self) -> QImage | None:
+        """O quadro de agora como a janela pinta fora da magia (o cartão ao vivo, o card ou o rosto)."""
+        if self.viva is not None:
+            img = self.viva.imagem()
+            if img is None:
+                self.viva.atualizar(mono=self.clock())
+                img = self.viva.imagem()
+            return img
+        img = QImage(self.width(), self.height(), QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(QColor(0, 0, 0, 0))
+        p = QPainter(img)
+        if self.card:
+            self.pintar_card(p)
+        else:
+            self.portrait.paint(p, QRectF(0, 0, self.width(), self.height()), ACCENT, self.clock())
+        p.end()
+        return img
+
+    def ela_imagem(self) -> QImage | None:
+        """Só a Condessa, no tamanho da janela (de onde saem a silhueta e o brilho da magia)."""
+        if self.viva is not None:
+            try:
+                op = self.viva.c.condessa.op()
+            except Exception:  # noqa: BLE001 - sem ela, a magia é só o cartão e o tcham
+                log.debug("sem a imagem dela no cartão", exc_info=True)
+                return None
+            return None if op is None else overlay_magia.so_ela(self.size(), op.img, op.pos)
+        fundo = self.portrait.fundo
+        self.portrait.fundo = False  # a silhueta dela, não a do retângulo do retrato
+        try:
+            if not self.card:
+                return self.imagem()
+            img = QImage(self.width(), self.height(), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(QColor(0, 0, 0, 0))
+            p = QPainter(img)
+            retrato, _ = card_retangulos(self.width(), self.height())
+            self.portrait.paint(p, retrato, ACCENT, self.clock())
+            p.end()
+            return img
+        finally:
+            self.portrait.fundo = fundo
+
+    def sair(self) -> None:
+        """Fecha com a saída (SIGTERM do vigia, menu "Sair", ``close()``): 1,6 s de magia e só então a janela
+        fecha. Escondida, sem magia ou já fechando: fecha na hora (não há o que ver). Sempre termina: o
+        ``_t_prazo`` fecha à força e o ``main`` arma a ``vigia_da_saida`` com o sinal ``saindo``."""
+        if self._fechar_ja or self._depois == "fechar":
+            return
+        if not self.magia or not self.isVisible():
+            self.fechar_ja()
+            return
+        self._parar_lacos()
+        pa = self._passagem
+        if pa is not None and not pa.entrando:  # já sumindo (o HUD abriu primeiro): fecha no fim dela
+            self._depois = "fechar"
+        else:
+            self._comecar(False, "fechar")
+        self.saindo.emit(self._passagem.prazo() if self._passagem is not None else overlay_magia.prazo(False))
+
+    def fechar_ja(self) -> None:
+        """Fecha agora, sem a saída (o fim dela, o prazo estourado, o fim do app)."""
+        self._fechar_ja = True
+        self.close()
+
+    def sumir(self) -> None:
+        """Esconde com a saída (HUD aberto, jogo, "Esconder 1 h"); sem magia ou já escondida: na hora."""
+        if self._depois in ("esconder", "fechar"):
+            return
+        if not self.magia or not self.isVisible():
+            self._parar_magia()
+            self.hide()
+            return
+        self._comecar(False, "esconder")
+
+    def aparecer(self) -> None:
+        """Mostra com a entrada (ao subir e ao voltar); no meio de uma saída que ia esconder, vira entrada
+        dali."""
+        if self._depois == "fechar":
+            return
+        pa = self._passagem
+        if pa is not None and not pa.entrando:
+            if isinstance(self._depois, tuple):  # trocando de lugar: a entrada vem lá, no fim da saída
+                return
+            self._comecar(True, None)
+            return
+        if self.isVisible():
+            return
+        self.show()
+        if self.magia:
+            self._comecar(True, None)
+
+    def passagem(self) -> overlay_magia.Passagem | None:
+        return self._passagem
+
+    def _gata(self, entrando: bool) -> overlay_gata.GataAndando | None:
+        """A gata do cartão andando (sai até a Condessa, chega pela direita); None sem o cartão ou a folha."""
+        f = overlay_gata.folha() if self.viva is not None else None
+        if f is None:
+            return None
+        try:
+            pose, apoio, kx, ky = overlay_gata.pose_do_cartao(self.viva)
+            if entrando:
+                return overlay_gata.da_entrada(f, pose, apoio, kx, ky, overlay_gata.quarto(self.viva))
+            return overlay_gata.da_saida(f, pose, apoio, kx, ky)
+        except Exception:  # noqa: BLE001 - a gata é enfeite da magia: sem ela, some e aparece com o cartão
+            log.debug("gata andando não montou", exc_info=True)
+            return None
+
+    def _comecar(self, entrando: bool, depois: str | tuple | None) -> None:
+        now = self.clock()
+        pa = self._passagem
+        if pa is not None and pa.entrando == entrando:  # a mesma já corre: só o fim muda
+            self._depois = depois
+            return
+        if self.viva is not None and self.viva.imagem() is None:
+            self.viva.atualizar(mono=now)  # antes da 1ª pintura: a pose dela e da gata ainda não existem
+        desde = 0.0 if pa is None else overlay_magia.t_equivalente(entrando, pa.cartao(now))  # vira sem pulo
+        ela = pa.ela if pa is not None else self.ela_imagem()
+        self._passagem = overlay_magia.Passagem(entrando, self.size(), ela, now, desde=desde, viva=self.viva,
+                                                gata=self._gata(entrando))
+        self._depois = depois
+        self.remascarar(forcar=True)
+        self._t_prazo.start(round(self._passagem.prazo() * 1000))
+        self._t_magia.start()
+        self.update()
+
+    def _passo_magia(self) -> None:
+        pa = self._passagem
+        if pa is None:
+            self._t_magia.stop()
+            return
+        if pa.acabou(self.clock()):
+            self._fim_passagem()
+            return
+        self.update()
+
+    def _fim_forcado(self) -> None:
+        log.warning("a magia passou do prazo: terminando já")
+        self._fim_passagem()
+
+    def _parar_magia(self) -> None:
+        self._t_magia.stop()
+        self._t_prazo.stop()
+        self._passagem = None
+        self._depois = None
+
+    def _fim_passagem(self) -> None:
+        depois = self._depois
+        self._parar_magia()
+        if depois == "fechar":
+            self.fechar_ja()
+        elif depois == "esconder":
+            self.hide()
+        elif isinstance(depois, tuple):  # troca de lugar: a janela está vazia; muda e entra lá
+            _, nome, pos = depois
+            self._ir_para(nome, pos)
+            self._comecar(True, None)
+        else:  # entrada: volta a pintar ao vivo
+            self.remascarar(forcar=True)
+            self.update()
+
+    def _parar_lacos(self) -> None:
+        """Saindo de vez: nada de lugar, HUD, pausa ou arraste no meio (nada a esconde seco)."""
+        for t in (self._t_laco, self._t_lugar, self._t_pausa, self._t_gesto, self._t_pos, self._t_anim,
+                  self._t_reafirma):
+            t.stop()
+        if self._vigia is not None:
+            self._vigia.blockSignals(True)
+
     # -- fim ----------------------------------------------------------------------------------
 
     def closeEvent(self, ev) -> None:  # noqa: N802
-        for t in (self._t_quadro, self._t_laco, self._t_lugar, self._t_pausa, self._t_glitch,
-                  self._t_gesto, self._t_pos, self._t_anim, self._t_reafirma):
+        if not self._fechar_ja and self.magia and self.isVisible():
+            ev.ignore()  # close() de qualquer lado (SIGTERM, menu, KWin): sai com a magia e fecha no fim
+            self.sair()
+            return
+        for t in (self._t_quadro, self._t_laco, self._t_lugar, self._t_pausa, self._t_glitch, self._t_gesto,
+                  self._t_pos, self._t_anim, self._t_reafirma, self._t_magia, self._t_prazo):
             t.stop()
+        self._passagem = None
         self.bridge.stop()
         if self.trava is not None:
             self.trava.close()  # solta a trava
             self.trava = None
         super().closeEvent(ev)
         self.fechada.emit()
+
+
+def vigia_da_saida(prazo: float, sair: Callable[[int], Any] = os._exit) -> threading.Timer:
+    """Rede de segurança da saída: se o processo ainda vive ``prazo`` s depois, ``sair(0)`` (o laço do Qt
+    travado não roda o ``_t_prazo``). Thread daemon: o fim normal do processo a leva junto."""
+    t = threading.Timer(prazo, sair, args=(0,))
+    t.daemon = True
+    t.start()
+    return t
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -946,12 +1195,13 @@ def main(argv: list[str] | None = None) -> int:
     win = OverlayWindow(cfg, portrait, HudBridge(), reactor, NowPlaying(poll=3.0), trava=trava,
                         xcb=xcb, cena=viva)
     win.fechada.connect(app.quit)
-    app.aboutToQuit.connect(win.close)
+    app.aboutToQuit.connect(win.fechar_ja)  # o app já está saindo: sem magia
+    win.saindo.connect(lambda prazo: vigia_da_saida(prazo + VIGIA_SAIDA_S))
     for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: win.close())
+        signal.signal(sig, lambda *_: win.close())  # close() → a saída com magia → fecha
     pulso = QTimer()  # deixa o Python atender os sinais com o laço do Qt rodando
     pulso.timeout.connect(lambda: None)
-    pulso.start(500)
+    pulso.start(PULSO_MS)
     telas = [(s.name(), s.availableGeometry()) for s in QGuiApplication.screens()]
     win.iniciar(overlay.ler_posicao(),  # sem encaixe: o x,y do último arraste (O4.1)
                 ancora=overlay.ler_ancora(telas, tamanho_quadro(cfg), cfg.margem))  # O4.2

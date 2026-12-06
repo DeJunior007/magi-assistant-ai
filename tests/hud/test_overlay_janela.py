@@ -60,7 +60,8 @@ def fabrica(tmp_path, monkeypatch):
     bridge = HudBridge(tmp_path / "hud.sock", backoff_start=60.0, backoff_max=60.0)
     feitas = []
 
-    def fazer(cfg, xcb=False):  # O4.2: xcb=True = XWayland com encaixe (o main() liga por padrão)
+    def fazer(cfg, xcb=False, magia=False):  # O4.2: xcb=True = XWayland com encaixe (o main() liga)
+        # magia=False: some e aparece seco (os testes antigos); a saída/entrada com magia tem os próprios
         trava = co.travar(overlay.LOCK_FILE)
         estado = {"hud": False, "jogo": False, "jogos": 0}
 
@@ -70,14 +71,14 @@ def fabrica(tmp_path, monkeypatch):
 
         w = co.OverlayWindow(cfg, portrait, bridge, reactor, np_, trava=trava,
                              clock=lambda: relogio[0], jogo=jogo,
-                             hud=lambda: estado["hud"], xcb=xcb)
+                             hud=lambda: estado["hud"], xcb=xcb, magia=magia)
         w.relogio, w.estado = relogio, estado
         feitas.append(w)
         return w
 
     yield fazer
     for w in feitas:
-        w.close()
+        w.fechar_ja()
 
 
 @pytest.fixture
@@ -671,3 +672,190 @@ def test_cartao_tamanho_livre_roda_menu_e_canto(fabrica, monkeypatch):
     w.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, c, QPointF(g0.x() + 100, g0.y()),
                                     Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, shift))
     assert w.width() == 388 and gravados[-1] == 388
+
+
+# -- saída e entrada com magia (2026-12-05: nada some seco) --------------------------------------
+
+
+def _magia_ok(fabrica):
+    from wired import tela_base
+    estilo = "cartao" if tela_base.ok("cartao") else "card"
+    return fabrica(Config(estilo=estilo), magia=True)
+
+
+def _ate_o_fim(w, segundos):
+    w.relogio[0] += segundos
+    w._passo_magia()
+
+
+def _fim_da_entrada(w):
+    _ate_o_fim(w, w.passagem().dur + 0.1)  # a gata que chega andando estende a entrada
+
+
+def test_entrada_com_magia_ao_subir(fabrica):
+    from wired import overlay_magia
+    w = _magia_ok(fabrica)
+    w.iniciar()
+    pa = w.passagem()
+    assert w.isVisible() and pa is not None and pa.entrando  # aparece com a magia, não seco
+    assert w._t_magia.isActive() and w._t_prazo.isActive()
+    assert w._t_prazo.interval() == round(pa.prazo() * 1000) and pa.dur >= overlay_magia.ENTRADA_S
+    inicio = w.grab().toImage()
+    _ate_o_fim(w, overlay_magia.ENTRADA_S / 2)
+    meio = w.grab().toImage()
+    assert inicio != meio
+    _fim_da_entrada(w)
+    assert w.passagem() is None and not w._t_magia.isActive() and w.isVisible()
+
+
+def test_sigterm_inicia_a_saida_e_a_janela_fecha_depois(fabrica):
+    import os
+    import signal
+
+    from wired import overlay_magia
+    w = _magia_ok(fabrica)
+    w.iniciar()
+    _fim_da_entrada(w)
+    assert w.passagem() is None
+    fechou, prazos = [], []
+    w.fechada.connect(lambda: fechou.append(1))
+    w.saindo.connect(prazos.append)
+    antigo = signal.signal(signal.SIGTERM, lambda *_: w.close())  # como o main()
+    try:
+        os.kill(os.getpid(), signal.SIGTERM)
+        for _ in range(1000):  # o handler roda no próximo bytecode
+            pass
+    finally:
+        signal.signal(signal.SIGTERM, antigo)
+    pa = w.passagem()
+    assert pa is not None and not pa.entrando  # a saída começou
+    assert w.isVisible() and w.trava is not None and not fechou  # a janela ainda não fechou
+    assert prazos == [overlay_magia.prazo(False)]
+    assert not w._t_laco.isActive() and not w._t_lugar.isActive()  # nada a esconde seco no meio
+    w.close()  # outro SIGTERM no meio: segue a mesma saída
+    assert w.passagem() is pa and prazos == [overlay_magia.prazo(False)]
+    w.estado["hud"] = True
+    w.checar_lugar()  # o HUD abriu no meio: não some seco
+    assert w.isVisible() and w.passagem() is pa
+    cheio = w.grab().toImage()
+    _ate_o_fim(w, overlay_magia.SAIDA_S * 0.93)  # o tcham: quase tudo transparente
+    assert w.isVisible() and not fechou
+    fim = w.grab().toImage()
+    opacos = sum(fim.pixelColor(x, y).alpha() > 200 for x in range(0, w.width(), 4)
+                 for y in range(0, w.height(), 4))
+    antes = sum(cheio.pixelColor(x, y).alpha() > 200 for x in range(0, w.width(), 4)
+                for y in range(0, w.height(), 4))
+    assert opacos < antes / 10
+    _ate_o_fim(w, overlay_magia.SAIDA_S)
+    assert fechou == [1] and not w.isVisible() and w.trava is None  # fechou depois da saída
+
+
+def test_prazo_forca_o_fim_da_saida(fabrica):
+    from wired import overlay_magia
+    w = _magia_ok(fabrica)
+    w.iniciar()
+    _fim_da_entrada(w)
+    fechou = []
+    w.fechada.connect(lambda: fechou.append(1))
+    w.sair()  # o menu "Sair"
+    assert w.passagem() is not None and w._t_prazo.isActive()
+    assert w._t_prazo.interval() == round(overlay_magia.prazo(False) * 1000)
+    assert overlay_magia.prazo(False) <= overlay_magia.SAIDA_S + 1.0
+    w._passo_magia()  # o relógio travou: a magia não acaba sozinha
+    assert w.isVisible() and not fechou
+    w._t_prazo.timeout.emit()  # o prazo estourou
+    assert fechou == [1] and not w.isVisible() and w.trava is None
+
+
+def test_vigia_da_saida_sai_a_forca():
+    import threading
+    chamou = threading.Event()
+    codigos = []
+
+    def sair(c):
+        codigos.append(c)
+        chamou.set()
+
+    t = co.vigia_da_saida(0.05, sair=sair)
+    assert t.daemon and chamou.wait(2) and codigos == [0]
+
+
+def test_escondida_ou_sem_magia_fecha_na_hora(fabrica):
+    w = _magia_ok(fabrica)
+    w.iniciar()
+    w.estado["hud"] = True
+    w.checar_lugar()
+    _ate_o_fim(w, 5)
+    assert not w.isVisible()
+    w.close()  # escondida: não há o que ver, fecha já
+    assert w.trava is None and w.passagem() is None
+    s = fabrica(Config(estilo="card"))  # magia=False (MAGI_NO_MAGIA=1)
+    s.iniciar()
+    assert s.passagem() is None
+    s.close()
+    assert s.trava is None
+
+
+def test_hud_some_com_magia_volta_com_entrada_e_sigterm_no_meio(fabrica):
+    from wired import overlay_magia
+    w = _magia_ok(fabrica)
+    w.iniciar()
+    _fim_da_entrada(w)
+    w.estado["hud"] = True
+    w.passo()
+    pa = w.passagem()
+    assert w.isVisible() and pa is not None and not pa.entrando  # some com a magia
+    _ate_o_fim(w, overlay_magia.SAIDA_S + 0.1)
+    assert not w.isVisible() and w.passagem() is None
+    w.estado["hud"] = False
+    w.passo()
+    assert w.isVisible() and w.passagem().entrando  # volta com a entrada
+    _ate_o_fim(w, overlay_magia.ENTRADA_S * 0.3)
+    w.estado["hud"] = True
+    w.passo()  # some no meio da entrada: vira saída de onde estava, sem pulo
+    pa = w.passagem()
+    assert not pa.entrando and pa.fracao(w.relogio[0]) > 0
+    fechou = []
+    w.fechada.connect(lambda: fechou.append(1))
+    w.close()  # SIGTERM no meio do sumiço: a mesma saída, e fecha no fim dela
+    assert w.passagem() is pa and w.isVisible()
+    _ate_o_fim(w, overlay_magia.SAIDA_S)
+    assert fechou == [1] and w.trava is None
+
+
+def test_troca_de_monitor_sai_aqui_e_entra_la(fabrica):
+    from wired import overlay_magia
+    w = _magia_ok(fabrica)
+    w.iniciar()
+    _fim_da_entrada(w)
+    w.move(10, 10)
+    tela = QGuiApplication.primaryScreen()
+    alvo = canto_para_posicao(w.cfg, tela.geometry())
+    w.aplicar(Lugar(True, tela.name(), "jogo_oposto"))
+    pa = w.passagem()
+    assert pa is not None and not pa.entrando and w.pos() == QPoint(10, 10)  # sai daqui primeiro
+    assert isinstance(w._depois, tuple)
+    w.aparecer()  # nada vira entrada aqui no meio
+    assert w.passagem() is pa
+    _ate_o_fim(w, overlay_magia.SAIDA_S + 0.05)
+    assert w.pos() == alvo and w.isVisible() and w.passagem().entrando  # e entra lá
+    _fim_da_entrada(w)
+    assert w.passagem() is None and w.pos() == alvo
+
+
+def test_cartao_a_gata_chega_e_sai_andando(fabrica):
+    from wired import overlay_gata, overlay_magia, tela_base
+    if not tela_base.ok("cartao") or overlay_gata.folha() is None:
+        pytest.skip("sem a arte do cartão ou da gata")
+    w = fabrica(Config(estilo="cartao"), magia=True)
+    w.iniciar()
+    pa = w.passagem()
+    assert pa.gata is not None and pa.entrando and pa.dur > overlay_magia.ENTRADA_S  # chega andando depois
+    assert pa.sil is not None  # a silhueta dela (o cartão montado antes da 1ª pintura)
+    _fim_da_entrada(w)
+    w.sair()
+    pa = w.passagem()
+    assert pa.gata is not None and not pa.entrando and pa.dur == overlay_magia.SAIDA_S
+    assert w._t_prazo.interval() == round(pa.prazo() * 1000)
+    _ate_o_fim(w, overlay_magia.SAIDA_S)
+    assert w.trava is None
