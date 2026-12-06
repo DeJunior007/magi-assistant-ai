@@ -107,7 +107,7 @@ from . import rotinas_vida as rv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
-from .geometria import Geometria, TrocaBastidor, TrocaEscada, balao_rect
+from .geometria import Geometria, Teletransporte, TrocaBastidor, TrocaEscada, balao_rect
 from .sprites import LOOPS, REGRAS, Folha, Player, Regra, equivalencias
 
 log = logging.getLogger(__name__)
@@ -143,7 +143,9 @@ PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 #: a roupa do Cyberpunk ativa
 #: (Pedro): sempre que muda de piso (no lugar da escada) e nas idas longas do mesmo piso (base 1920).
 #: "Em Night City" = o cenário da tela num destes temas (ou num que herda deles; ``cenario_temas``).
-#: ``MAGI_NO_TELEPORTE=1`` desliga
+#: ``MAGI_NO_TELEPORTE=1`` desliga. (I6, D3) Num cenário inteiro quem diz é a geometria (``troca =
+#: "teletransporte"``; sem a roupa, ela vai pela borda); ``TELEPORTE_TEMAS`` fica só para o cenário de peças
+#: sobre o quarto (sai quando a cobertura inteira for instalada, I10)
 TELEPORTE_LONGE = 420.0
 TELEPORTE_TEMAS = frozenset({"night-city"})
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
@@ -675,6 +677,8 @@ class CondessaAtor:
 
     def _troca_disponivel(self) -> bool:
         t = self.geo.troca
+        if isinstance(t, Teletransporte):   # (D3) com a roupa, a areia; sem ela, a borda: sempre dá
+            return True
         if isinstance(t, TrocaBastidor):
             return self._bastidor_escondido() if t.coberta else True
         return bool(self.montagem.escada)
@@ -811,6 +815,8 @@ class CondessaAtor:
     # ---------------------------------------------------------------- teletransporte por areia (Night City)
 
     def em_night_city(self) -> bool:
+        """(legado, antes do cenário inteiro) O cenário de peças de Night City sobre o quarto: ela troca de
+        andar pela areia em vez da escada. Num cenário inteiro quem diz é a geometria (``Teletransporte``)."""
         try:
             return not TELEPORTE_TEMAS.isdisjoint(self.cenario_temas())
         except Exception:  # noqa: BLE001 - na dúvida, ela anda
@@ -823,7 +829,9 @@ class CondessaAtor:
             return False
         if self._acessorio not in glitch.IDS or self._visual is None:
             return False   # só com a roupa do Cyberpunk ativa: itens de um jogo só valem com ele (2026-12-05)
-        if not self.em_night_city():   # e só em Night City
+        # (I6, D3) a geometria do cenário diz (``troca = "teletransporte"``); no quarto, o legado: só com o
+        # cenário de peças de Night City
+        if not isinstance(self.geo.troca, Teletransporte) and not self.em_night_city():
             return False
         x, piso = self.geo.pontos[ponto]
         return piso != self._piso or abs(x - self._x) >= TELEPORTE_LONGE
