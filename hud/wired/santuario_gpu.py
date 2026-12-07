@@ -143,6 +143,40 @@ def ceu_de_tema(ceu: QImage, prof: QImage | None) -> QImage:
     return QImage(a.data, a.shape[1], a.shape[0], a.shape[1] * 4, RGBA).copy()
 
 
+#: (sol e lua) a lua da arte (px QHD do ``ceu.webp``), o raio dela e o quanto em volta é refeito sem ela
+LUA_QHD, LUA_R, LUA_LIMPA = (1505, 223), 113, 205
+LUA_TEX = 240  # a textura da lua: o disco 1:1, o centro em 120
+
+
+def tirar_lua(ceu: QImage) -> tuple[QImage, QImage]:
+    """(o céu sem a lua, a lua): o disco sai com o alfa pelo brilho (``LUA_TEX``², o centro no meio) e, no
+    lugar dele e do halo pintado, cada linha é refeita entre as bordas de fora (o céu da arte é um degradê por
+    linha)."""
+    a = _rgba(ceu.convertToFormat(RGBA)).astype(np.float32)
+    cx, cy = LUA_QHD
+    m = LUA_TEX // 2
+    lum = a[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32)
+    yy, xx = np.mgrid[cy - m : cy + m, cx - m : cx + m]
+    dentro = (np.hypot(xx - cx, yy - cy) <= LUA_R + 2) & (lum[cy - m : cy + m, cx - m : cx + m] > 165)
+    lua = a[cy - m : cy + m, cx - m : cx + m].copy()
+    lua[..., 3] = np.where(dentro, 255, 0)
+    lua[~dentro, :3] = 0
+    limpo = a.copy()
+    for y in range(max(0, cy - LUA_LIMPA), min(a.shape[0], cy + LUA_LIMPA)):
+        meia = int(np.sqrt(max(0, LUA_LIMPA**2 - (y - cy) ** 2)))
+        if meia <= 0:
+            continue
+        x0, x1 = cx - meia, cx + meia
+        e, d = a[y, x0 - 6 : x0 - 1, :3].mean(0), a[y, x1 + 1 : x1 + 6, :3].mean(0)
+        t = np.linspace(0, 1, x1 - x0)[:, None]
+        limpo[y, x0:x1, :3] = e * (1 - t) + d * t
+    out = []
+    for arr in (limpo, lua):
+        b = np.ascontiguousarray(np.clip(arr, 0, 255).astype(np.uint8))
+        out.append(QImage(b.data, b.shape[1], b.shape[0], b.shape[1] * 4, RGBA).copy())
+    return out[0], out[1]
+
+
 def mapa_dos_planos(longe: QImage | None, perto: QImage | None, fundo, mapa: QImage | None) -> QImage:
     """§10: a profundidade de um fundo em planos (px QHD, em cinza como o ``ceu-profundidade``): onde o
     perto é opaco vale o dele, onde o longe é, o do longe, e no resto o mapa do tema (ou o céu, 0)."""
@@ -164,11 +198,14 @@ def mapa_dos_planos(longe: QImage | None, perto: QImage | None, fundo, mapa: QIm
 class Motor:
     """``ceu`` e ``ambiente``: as camadas inteiras, em px QHD. ``mapas``: a pasta com os PNG, ou já as duas
     imagens (``mapa-profundidade``, ``mapa-atras``) no recorte ``TEX`` (um cenário inteiro, I8). Com
-    ``profundidade`` (§10) há mais um mapa (``mapa-quarto.png``) e os dois passes parados."""
+    ``profundidade`` (§10) há mais um mapa (``mapa-quarto.png``) e os dois passes parados. Com ``astros`` (sol
+    e lua) a lua sai do céu da arte e anda; sem, tudo como antes."""
 
     def __init__(self, ceu: QImage, ambiente: QImage, mapas: Path | tuple[QImage, QImage],
-                 profundidade: bool = False) -> None:
+                 profundidade: bool = False, astros: bool = False) -> None:
         self.profundidade = profundidade
+        self.astros = astros
+        self.refeitos = {"fundo": 0, "quarto": 0}  # quantas vezes cada passe parado foi refeito
         self._parados: dict[str, tuple] = {}  # passe parado → a chave com que foi feito
         self._fundo_n = 0
         self.ctx: QOpenGLContext | None = None
@@ -248,6 +285,10 @@ class Motor:
             self.base = tuple(float(v) for v in np.median(a[a[..., 3] > 200][:, :3], axis=0) / 255 * 1.25)
             vazia = QImage(TEX[2], TEX[3], RGBA)
             vazia.fill(0)
+            lua = QImage(LUA_TEX, LUA_TEX, RGBA)
+            lua.fill(0)
+            if self.astros:
+                ceu, lua = tirar_lua(ceu)
             self.tex = {
                 "ceu": self._tex(ceu_relativo(ceu.copy(*TEX)), suave=True),
                 "amb": self._tex(amb),
@@ -255,6 +296,7 @@ class Motor:
                 "atras": self._tex(atras),
                 "pintada": self._tex(peq, suave=True),
                 **{n: self._tex(vazia) for n in CAMADAS},
+                "lua_tex": self._tex(lua),
             }
             self.fbo = {
                 "cena": self._fbo(W, H, 0x8058, 0x2600),
@@ -442,13 +484,17 @@ class Motor:
         temas = {}
         for n in CEUS_TEMA:  # sem tema o shader não as lê, mas cada uma precisa de uma textura válida
             temas[f"tema_{n}"] = next((x for x in (f"tema_{n}", "tema_noite") if x in self.tex), "ceu")
-        do_ceu = {"foco": 3.0 if pixel else 2.4, "pixel": px, "sol": (786.0, 67.0), **ceu}
+        astro = self.astros and "lua_em" in h  # a receita passou pelos astros (``LuzGpu._com_astros``)
+        ceu["astro_on"] = float(astro)
+        if astro:
+            ceu |= {k: h[k] for k in ("lua_em", "lua_k", "fase", "hemi", "acesa")}
+        do_ceu = {"foco": 3.0 if pixel else 2.4, "pixel": px, "sol": h.get("sol_disco", (786.0, 67.0)), **ceu}
         if self.profundidade:
             self._parar(h, do_ceu, temas)
         chave = (px, desl, self._versao, self._fundo_n, *ceu.values())
         if chave != self._cena:  # com a câmera parada e ela no mesmo quadro, a cena é a do quadro anterior
             self._cena = chave
-            texs = {k: k for k in ("ceu", "amb", "prof", "atras", "ela")}
+            texs = {k: k for k in ("ceu", "amb", "prof", "atras", "ela", "lua_tex")}
             texs |= temas
             texs["fundo"] = "fundo" if self.profundidade else "ceu"
             vals = {"cam": desl, "prof3d": float(self.profundidade), **do_ceu}
@@ -549,7 +595,9 @@ class Motor:
         if self._parados.get("fundo") != k:
             self._parados["fundo"] = k
             self._fundo_n += 1
-            self._passe("fundo", "fundo", {"ceu": "ceu", "planos": "mapa", **temas}, vals)
+            texs = {"ceu": "ceu", "planos": "mapa", "lua_tex": "lua_tex", **temas}
+            self._passe("fundo", "fundo", texs, vals)
+            self.refeitos["fundo"] += 1
         vals = {"sol_cor": h["sol"], "lamp_cor": h["lamp"], **{k: h[k] for k in Q_QUARTO}}
         for n, ((x, y), (raio, forca), aceso) in enumerate(zip(LAMPADAS, POCAS, h["lanternas"], strict=True)):
             vals[f"lamp[{n}]"] = (x, y, raio, forca * min(1.0, aceso / FORCA_CHEIA))
@@ -558,6 +606,7 @@ class Motor:
             self._parados["quarto"] = k
             for qual, alvo in enumerate(("quarto_m", "quarto_a")):
                 self._passe("quarto", alvo, {"prof": "prof", "mapa": "mapa"}, {**vals, "qual": float(qual)})
+            self.refeitos["quarto"] += 1
 
     # ------------------------------------------------------------------ ler de volta
 

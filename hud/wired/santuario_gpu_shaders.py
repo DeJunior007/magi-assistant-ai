@@ -60,30 +60,74 @@ uniform float foco, pixel;
 uniform vec3 topo, horizonte, predio, disco, janela;
 uniform float mistura;   // quanto o céu da noite vira o da hora
 uniform vec2 sol;        // onde fica o sol redondo (cabe inteiro no vão)
-uniform float raio_sol, sol_k;  // sol_k: 0 = a lua da arte, 1 = o sol no lugar dela
+uniform float raio_sol, sol_k;  // sol_k: 0 = a lua da arte, 1 = o sol no lugar dela (com astros: o disco)
+// sol e lua: a lua da arte (``lua_tex``, 1:1) anda pelo arco com a fase do dia; o céu da arte vem sem ela.
+// ``astro_on`` 0 = como antes (a lua parada na arte)
+uniform sampler2D lua_tex;
+uniform vec2 lua_em;
+uniform float lua_k, fase, hemi, acesa, astro_on;
+const vec3 LUA_HALO = vec3(0.60, 0.46, 0.80);
+float AR_PLANO = 1.0;  // o passe do fundo diz se o ponto é ar (0 atrás de qualquer plano da cidade)
+float HALO_PLANO = 0.0;  // atrás da cidade de longe o disco some, mas o clarão ainda passa pela bruma
 vec4 ceu_px(vec2 q) { return texture(ceu, (q + M) / (tam + 2.0 * M)); }
-vec3 ceu_em(vec2 p) {
-    vec2 q = p + cam * PIVO;
-    vec4 s = vec4(0.0);
-    if (pixel > 0.5) q = (floor(q / 3.0) + 0.5) * 3.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-        s += ceu_px(q + vec2(x, y) * foco) * (x == 0 && y == 0 ? 4.0 : (x * y == 0 ? 2.0 : 1.0));
-    s /= 16.0;
-    if (mistura <= 0.0) return s.rgb;
-    float r = s.a * 4.0;  // o brilho contra o céu liso daquela linha: prédio < 1 < lua e nuvem
+// o céu da hora sobre o da arte (``r``: o brilho relativo); ``ks``: o sol de antes, que fica no lugar da lua
+vec3 ceu_hora(vec4 s, vec2 p, vec2 q, float r, float ks) {
     float ds = length(q - sol);
-    r = mix(r, mix(1.0, r, smoothstep(210.0, 300.0, ds)), sol_k);
+    r = mix(r, mix(1.0, r, smoothstep(210.0, 300.0, ds)), ks);
     float v = smoothstep(0.0, 700.0, p.y);
     vec3 c = mix(topo, horizonte, v);
     c = mix(c, mix(predio, horizonte, 0.30), smoothstep(0.97, 0.66, r) * smoothstep(340.0, 400.0, p.y));
     c = mix(c, mix(horizonte, disco, 0.35), smoothstep(1.15, 1.6, r) * 0.6);
     c = mix(c, disco, smoothstep(2.5, 3.1, r));
-    if (sol_k > 0.0) {  // o clarão, em anéis, e o disco
-        c = mix(c, disco, sol_k * 0.62 * exp(-pow(max(ds - raio_sol, 0.0) / 95.0, 1.15)));
-        c = mix(c, disco * 1.04, sol_k * smoothstep(raio_sol + 1.5, raio_sol - 1.5, ds));
+    if (ks > 0.0) {  // o clarão, em anéis, e o disco
+        c = mix(c, disco, ks * 0.62 * exp(-pow(max(ds - raio_sol, 0.0) / 95.0, 1.15)));
+        c = mix(c, disco * 1.04, ks * smoothstep(raio_sol + 1.5, raio_sol - 1.5, ds));
     }
-    c = mix(c, janela, smoothstep(0.12, 0.30, s.r - s.g) * smoothstep(340.0, 400.0, p.y));
-    return mix(s.rgb, c, mistura);
+    return mix(c, janela, smoothstep(0.12, 0.30, s.r - s.g) * smoothstep(340.0, 400.0, p.y));
+}
+// o sol e a lua por cima do céu, só onde é ar (``ar``: 0 atrás de prédio); ``ks``, ``kl``: quanto cada um
+// aparece
+vec3 astros(vec3 c, vec2 q, float ar, float ks, float kl) {
+    float ah = max(ar, HALO_PLANO);
+    if (ah <= 0.0) return c;
+    if (ks > 0.0) {  // o clarão, em anéis, e o disco
+        float ds = length(q - sol);
+        c = mix(c, disco, ah * ks * 0.62 * exp(-pow(max(ds - raio_sol, 0.0) / 95.0, 1.15)));
+        c = mix(c, disco * 1.04, ar * ks * smoothstep(raio_sol + 1.5, raio_sol - 1.5, ds));
+    }
+    if (kl > 0.0) {
+        vec2 l = floor(q - lua_em);
+        float dl = length(l + 0.5);
+        c = mix(c, LUA_HALO, ah * kl * 0.30 * (0.2 + 0.8 * acesa) * exp(-max(dl - 113.0, 0.0) / 46.0));
+        if (dl < 119.0 && ar > 0.0) {
+            vec4 m = texelFetch(lua_tex, ivec2(l) + ivec2(120), 0);
+            if (m.a > 0.0) {  // o terminador em elipse, medido na grade de 5 px da arte
+                vec2 e = (floor(l / 5.0) + 0.5) * 5.0 / 113.0;
+                float w = sqrt(max(0.0, 1.0 - e.y * e.y)), k = cos(6.2831853 * fase) * w;
+                float x = clamp(e.x * hemi, -w, w);
+                bool aceso = fase < 0.5 ? x > k : x < -k;
+                vec3 cor = aceso ? mix(m.rgb, c, 0.45 * mistura) : mix(m.rgb * 0.55, c, 0.86);
+                c = mix(c, cor, ar * kl * m.a);
+            }
+        }
+    }
+    return c;
+}
+vec3 ceu_em(vec2 p) {
+    vec2 q = p + cam * PIVO, q0 = q;
+    vec4 s = vec4(0.0);
+    if (pixel > 0.5) q = (floor(q / 3.0) + 0.5) * 3.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+        s += ceu_px(q + vec2(x, y) * foco) * (x == 0 && y == 0 ? 4.0 : (x * y == 0 ? 2.0 : 1.0));
+    s /= 16.0;
+    float r = s.a * 4.0;  // o brilho contra o céu liso daquela linha: prédio < 1 < lua e nuvem
+    if (astro_on > 0.5) {  // os prédios da arte (embaixo) e os planos da cidade tampam o disco
+        float ar = min(AR_PLANO, 1.0 - smoothstep(0.95, 0.80, r) * smoothstep(380.0, 430.0, q.y));
+        if (mistura <= 0.0) return astros(s.rgb, q0, ar, sol_k, lua_k);
+        return astros(mix(s.rgb, ceu_hora(s, p, q, r, 0.0), mistura), q0, ar, sol_k, lua_k);
+    }
+    if (mistura <= 0.0) return s.rgb;
+    return mix(s.rgb, ceu_hora(s, p, q, r, sol_k), mistura);
 }
 // o céu de um tema de fundo: os três céus dele pelos pesos da hora; o alfa do da noite é a profundidade
 uniform sampler2D tema_dia, tema_tarde, tema_noite;
@@ -115,12 +159,17 @@ vec3 tema_em(vec2 p) {
         c += tema_px(q + vec2(x, y) * foco) * (x == 0 && y == 0 ? 4.0 : (x * y == 0 ? 2.0 : 1.0));
     c /= 16.0;
     float aberto = longe * (1.0 - 0.6 * fecha);
-    if (tem_sol > 0.0) {
+    if (astro_on > 0.5) {  // os dois andam; atrás da cidade de longe do tema só o clarão passa
+        float hp = HALO_PLANO;
+        HALO_PLANO = max(hp, 0.5 * smoothstep(0.20, 0.14, tema_prof(q)) * (1.0 - 0.6 * fecha));
+        c = astros(c, q, aberto, tem_sol, tem_lua);
+        HALO_PLANO = hp;
+    } else if (tem_sol > 0.0) {
         float ds = length(q - sol);
         c = mix(c, disco, aberto * tem_sol * 0.55 * exp(-pow(max(ds - raio_sol, 0.0) / 80.0, 1.15)));
         c = mix(c, disco * 1.04, aberto * tem_sol * smoothstep(raio_sol + 1.5, raio_sol - 1.5, ds));
     }
-    if (tem_lua > 0.0) {  // a lua do quarto de sempre, recortada pelo brilho dela
+    if (astro_on < 0.5 && tem_lua > 0.0) {  // a lua do quarto de sempre, recortada pelo brilho dela
         float dl = length(q - LUA);
         vec4 l = ceu_px(q);
         c = mix(c, ncor * 1.5, aberto * tem_lua * 0.30 * exp(-max(dl - 114.0, 0.0) / 46.0));
@@ -541,6 +590,8 @@ void main() {
     vec2 tt = tam + 2.0 * M, p = uv * tt - M;
     float v = tema > 0.5 ? texture(tema_noite, uv).a : texture(planos, uv).b;
     int i = v >= pl[3].x ? 3 : (v >= pl[2].x ? 2 : (v >= pl[1].x ? 1 : 0));
+    AR_PLANO = i == 0 ? 1.0 : 0.0;
+    HALO_PLANO = i == 1 ? 0.5 : 0.0;
     vec3 c = ceu_de(p);
     if (pl[i].z > 0.25) {  // o foco: mais longe, mais macio
         vec2 e = vec2(pl[i].z, 0.0);

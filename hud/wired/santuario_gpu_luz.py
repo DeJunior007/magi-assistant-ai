@@ -50,6 +50,7 @@ import time
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -59,6 +60,7 @@ from PySide6.QtGui import QGuiApplication, QImage, QPainter
 
 from . import condessa_pontos as cp
 from . import santuario, santuario_clima, santuario_luz
+from . import santuario_astros as astros
 from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
 from . import santuario_gpu_inteiro as gi
@@ -328,6 +330,10 @@ class LuzGpu:
         self._solas: dict[tuple, Solas | None] = {}
         self._visivel: tuple[int | None, list[QRect]] = (None, [RECT])
         self._cenario: tuple | None = None  # (I8) o cenário inteiro cujas texturas estão na placa
+        #: sol e lua: ``None`` = como antes (a lua parada na arte, a sombra pela lanterna)
+        self.astros_op: astros.Opcoes | None = None
+        self.relogio: Callable[[], datetime] = datetime.now
+        self._arco: astros.Arco | None = None  # o arco dos vãos do cenário na placa (``None``: o do quarto)
         app = QCoreApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.fechar)
@@ -432,9 +438,12 @@ class LuzGpu:
             self.falhar("as camadas do santuário não são as de sempre")
             return
         extra = {"profundidade": True} if self.cfg.profundidade and chave is None else {}
+        if self.astros_op is not None:
+            extra["astros"] = True
         mapas = santuario.SANTUARIO_DIR if chave is None else gi.mapas(amb, gi.pisos_qhd(m.geometria))
         self.motor = self._criar(ceu, amb, mapas, **extra)
         self._cenario = chave
+        self._arco = self._arco_do(amb) if chave is not None else None
         for n in gpu.CAMADAS:
             self._camadas[n] = QImage(TEX.size(), QImage.Format.Format_ARGB32_Premultiplied)
             self._camadas[n].fill(0)
@@ -554,6 +563,8 @@ class LuzGpu:
             r = horas.do_tema(r, fundo, self.transicao.agora(mono).pesos, tempo)
         if tempo.raio > 0 and (self.clima is None or self.clima.clarao):
             r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
+        if self.astros_op is not None:
+            r = self._com_astros(r, tempo, fundo)
         if self._cenario is not None:   # (I8) a arte do cenário inteiro já vem na luz dela: perto da neutra
             r = gi.receita(r)
             r["espelho"] = gi.espelhos(m.geometria)  # as poças espelham na linha de cada piso do tema
@@ -580,6 +591,46 @@ class LuzGpu:
             relevo=relevo,
             tem_vivo=self._tem_vivo,
         )
+
+    def _arco_do(self, amb: QImage) -> astros.Arco | None:
+        """O arco "janela" pelos vãos de um cenário inteiro (``amb``: a estrutura, px QHD): onde ela é
+        transparente o céu aparece. Os outros arcos são os de sempre."""
+        if self.astros_op is None or self.astros_op.arco != "janela":
+            return None
+        x, y, w, h = gpu.REC
+        recorte = amb.copy(x, y, w, h).convertToFormat(QImage.Format.Format_ARGB32)
+        return astros.arco_dos_vaos(_alfa(recorte) < 128)
+
+    def _com_astros(self, r: dict, tempo: horas.Tempo, fundo) -> dict:
+        """A receita com o sol e a lua de agora: onde estão, quanto aparecem e a fase. Na chuva
+        (``Opcoes.chuva``): ``"intensidade"`` vela o disco pelo peso das nuvens; ``"apaga"``: qualquer chuva
+        tira os dois; ``"igual"``: a chuva não mexe. Num tema, ``[fundo] sol`` e ``lua`` dizem se eles
+        aparecem no céu dele."""
+        op = self.astros_op
+        a = astros.em(self.relogio(), op, arco=self._arco)
+        if op.chuva == "apaga":
+            disco = 1.0 - tempo.ceu
+        elif op.chuva == "igual":
+            disco = 1.0
+        else:
+            disco = 1.0 - tempo.ceu * min(1.0, 0.15 + tempo.escuro * 1.2)
+        out = dict(
+            r,
+            sol_disco=(float(a.sol[0]), float(a.sol[1])),
+            sol_k=a.sol_k * disco * a.desenha,
+            lua_em=(float(a.lua[0]), float(a.lua[1])),
+            lua_k=a.lua_k * disco * a.desenha,
+            fase=a.fase,
+            hemi=a.hemi,
+            acesa=a.acesa,
+            sol_em=(float(a.luz[0]), float(a.luz[1])),
+            raios=r["raios"] * min(1.0, a.luz_k / 0.3),
+        )
+        if "pesos" in r and fundo is not None:  # o tema diz se tem sol e lua
+            out["tem_sol"] = out["sol_k"] * fundo.sol
+            out["tem_lua"] = out["lua_k"] * fundo.lua
+            out["raios"] = out["raios"] * (fundo.sol if a.luz == a.sol else fundo.lua)
+        return out
 
     def _nivel_elemento(self, nome: str, mono: float) -> float | None:
         """(I8) O nível da luz do elemento ``nome`` no palco (``None``: não está lá)."""
