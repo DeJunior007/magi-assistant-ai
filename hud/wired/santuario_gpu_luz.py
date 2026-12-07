@@ -602,18 +602,20 @@ class LuzGpu:
         return astros.arco_dos_vaos(_alfa(recorte) < 128)
 
     def _com_astros(self, r: dict, tempo: horas.Tempo, fundo) -> dict:
-        """A receita com o sol e a lua de agora: onde estão, quanto aparecem e a fase. Na chuva
-        (``Opcoes.chuva``): ``"intensidade"`` vela o disco pelo peso das nuvens; ``"apaga"``: qualquer chuva
-        tira os dois; ``"igual"``: a chuva não mexe. Num tema, ``[fundo] sol`` e ``lua`` dizem se eles
-        aparecem no céu dele."""
+        """A receita com o sol e a lua de agora: onde estão, quanto aparecem, a fase e a sombra da luz de
+        fora. Na chuva (``Opcoes.chuva``): ``"intensidade"`` vela o disco e enfraquece a sombra pelo peso das
+        nuvens; ``"apaga"``: qualquer chuva tira os dois e a sombra deles; ``"igual"``: a chuva não mexe. Num
+        tema, ``[fundo] sol`` e ``lua`` dizem se eles aparecem no céu dele."""
         op = self.astros_op
         a = astros.em(self.relogio(), op, arco=self._arco)
         if op.chuva == "apaga":
-            disco = 1.0 - tempo.ceu
+            disco = sombra = 1.0 - tempo.ceu
         elif op.chuva == "igual":
-            disco = 1.0
-        else:
+            disco = sombra = 1.0
+        else:  # a sombra enfraquece (e amolece) com o peso das nuvens
             disco = 1.0 - tempo.ceu * min(1.0, 0.15 + tempo.escuro * 1.2)
+            sombra = 1.0 - tempo.ceu * (0.55 + 0.45 * tempo.escuro)
+        k_lamp = min(1.0, max(0.0, (max(r["lanternas"]) - 0.1) / 0.4))
         out = dict(
             r,
             sol_disco=(float(a.sol[0]), float(a.sol[1])),
@@ -625,6 +627,10 @@ class LuzGpu:
             acesa=a.acesa,
             sol_em=(float(a.luz[0]), float(a.luz[1])),
             raios=r["raios"] * min(1.0, a.luz_k / 0.3),
+            sombra_sol=(a.inclina, a.achata, round(a.luz_k * max(0.0, sombra), 2),
+                        round(op.penumbra * (1.0 + 2.0 * tempo.ceu), 2)),
+            k_lamp=round(k_lamp, 2),
+            sol_ela=1.0 if op.sombra_ela else 0.0,
         )
         if "pesos" in r and fundo is not None:  # o tema diz se tem sol e lua
             out["tem_sol"] = out["sol_k"] * fundo.sol
@@ -677,6 +683,9 @@ class LuzGpu:
                 return chao if piso == "baixo" else None
             y = geo.pisos.get(piso)
             return None if y is None else cp.disp(0, y, s, o)[1]
+
+        if "sombra_sol" in receita:  # com os astros o shader faz as duas: aqui só a das lanternas
+            forca = 10.0
 
         def incl(x: float) -> float:
             return inclinacao(x, receita["sol_em"][0], forca, postes)

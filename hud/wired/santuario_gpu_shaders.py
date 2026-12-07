@@ -250,6 +250,10 @@ uniform sampler2D quarto_m, quarto_a;
 uniform vec4 modo[6];    // 1 = escada ou andar de cima; o deslocamento (px) da sombra dela na parede
 uniform vec2 cam;
 uniform float prof3d, q_somb, q_jan;
+// sol e lua: a sombra da luz de fora (``inclina``, ``achata``, força, penumbra), quanto as lanternas mandam
+// na sombra principal (``k_lamp``) e se ela e os pets fazem a sombra do sol (``sol_ela``)
+uniform vec4 sombra_sol;
+uniform float k_lamp, sol_ela, astro_on;
 const vec3 L3 = vec3(0.299, 0.587, 0.114);
 float prof_em(vec2 p) { return texture(cena, p / tam).a; }
 // a profundidade do cenário: ela e os pets não fazem relevo (a sombra deles é a do piso, lá embaixo)
@@ -265,21 +269,22 @@ float linha_piso(float y) {
 }
 // a sombra deitada no piso de quem está em ``i``: nasce na sola mais alta do quadro de agora e clareia e
 // amolece com a distância. Com o pé no ar o chão não sobe junto: a silhueta é que começa mais alta, e a
-// sombra se solta do pé. ``incl``: para que lado ela cai
-float deitada(int i, vec2 c, float incl) {
-    float alto = pes[i].y;
+// sombra se solta do pé. ``incl``: para que lado ela cai; ``achata``: px de silhueta por px de piso (4,6: a
+// das lanternas); ``pen``: a penumbra (1 = a de sempre)
+float deitada(int i, vec2 c, float incl, float achata, float pen) {
+    float alto = pes[i].y, k = achata / 4.6;
     float dy = c.y - pes[i].x;
-    vec2 q = vec2(c.x - incl * dy, pes[i].x - dy * 4.6);
+    vec2 q = vec2(c.x - incl * dy, pes[i].x - dy * achata);
     if (dy <= -1.0 || abs(q.x - ator[i].x) >= ator[i].z + 12.0) return 0.0;
-    float a = 0.0, l = 0.6 + dy * 0.16 + alto * 0.10;
+    float a = 0.0, l = (0.6 + dy * 0.16 * k + alto * 0.10) * pen;
     for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
-        vec2 o = q + vec2(float(x) * l, float(y) * (2.0 + dy * 0.25));
+        vec2 o = q + vec2(float(x) * l, float(y) * (2.0 + dy * 0.25 * k) * pen);
         // só a dona da sombra: a vizinha tem a dela
         if (abs(o.x - ator[i].x) < ator[i].z) a += step(0.85, ela_em(o));
     }
     a /= 15.0;
     if (pixel > 0.5) a = step(0.5, a);  // contorno limpo, sem fiapo
-    return 0.52 * a * mix(1.0, 0.35, clamp(dy / 28.0, 0.0, 1.0));
+    return 0.52 * a * mix(1.0, 0.35, clamp(dy * k / 28.0, 0.0, 1.0));
 }
 // §10: o pé mais fundo que a cabeça, nos últimos 70 px de quem está em ``i``
 float pe_fundo(int i, vec2 c) {
@@ -385,10 +390,16 @@ void main() {
         for (int i = 0; i < 6; i++) {
             if (ator[i].z <= 0.0 || modo[i].x > 0.5) continue;
             float alto = pes[i].y, colada = clamp(1.0 - alto / 9.0, 0.0, 1.0);
-            som = max(som, deitada(i, c, ator[i].w));
-            if (prof3d > 0.5) {  // §10: a segunda, da luz de fora pela janela, mais curta e reta
-                float incl = clamp((pes[i].z - sol.x) / 45.0, -2.0, 2.0) * 0.5;
-                som = max(som, deitada(i, c, incl) * min(1.0, 0.25 + q_jan * 0.6));
+            if (astro_on > 0.5) {  // a das lanternas e a do sol (ou da lua), cada uma com a força dela
+                som = max(som, deitada(i, c, ator[i].w, 4.6, 1.0) * k_lamp);
+                float s_sol = deitada(i, c, sombra_sol.x, sombra_sol.y, sombra_sol.w);
+                som = max(som, s_sol * sombra_sol.z * sol_ela * 1.25);
+            } else {
+                som = max(som, deitada(i, c, ator[i].w, 4.6, 1.0));
+                if (prof3d > 0.5) {  // §10: a segunda, da luz de fora pela janela, mais curta e reta
+                    float incl = clamp((pes[i].z - sol.x) / 45.0, -2.0, 2.0) * 0.5;
+                    som = max(som, deitada(i, c, incl, 4.6, 1.0) * min(1.0, 0.25 + q_jan * 0.6));
+                }
             }
             // o escurinho que junta os dois pés: no pulo ele abre e clareia
             vec2 pe = (c - vec2(pes[i].z, ator[i].y - 1.0)) / vec2(pes[i].w + 8.0 + alto, 8.0 + alto * 0.2);
@@ -614,10 +625,40 @@ void main() {
 QUARTO = (
     COMUM
     + """
-uniform sampler2D prof, mapa;
+uniform sampler2D prof, mapa, amb;
 uniform vec4 lamp[6];  // x, y, raio da poça, força (sem tremer)
 uniform vec3 sol_cor, lamp_cor;
 uniform float qual, q_fundo, q_teto, q_canto, q_viga, q_jan, q_lamp, q_somb;
+// sol e lua: a sombra dos objetos parados sai daqui, com o sol de agora, no lugar da assada (o G do mapa).
+// ``obj``: caixa (px QHD); ``obj_i``: y do pé (QHD), a faixa de profundidade e o lado da lanterna mais perto
+uniform vec4 obj[4], obj_i[4], sombra_sol;
+uniform float k_lamp, astro_on;
+float objeto(int j, vec2 h) {  // h em px QHD: 1 se ali é o objeto ``j``
+    if (h.x < obj[j].x || h.x > obj[j].z || h.y < obj[j].y || h.y > obj[j].w) return 0.0;
+    vec2 u = (h - vec2(690.0, 150.0) + M) / (tam + 2.0 * M);
+    float d = texture(prof, u).r;
+    return step(obj_i[j].y, d) * step(d, obj_i[j].z) * step(0.5, texture(amb, u).a);
+}
+float sombras_paradas(vec2 h) {
+    float s = 0.0;
+    for (int j = 0; j < 4; j++) {
+        float pe = obj_i[j].x, dy = h.y - pe, alto = pe - obj[j].y;
+        float incl = mix(sombra_sol.x, 2.0 * obj_i[j].w, k_lamp), ach = mix(sombra_sol.y, 5.0, k_lamp);
+        float forca = mix(sombra_sol.z, 1.0, k_lamp);
+        if (dy > -1.0 && dy * ach < alto) {  // deitada: para a frente e para o lado, sumindo
+            float t = dy * ach / alto, a = 0.0, l = (1.2 + dy * ach * 0.02) * sombra_sol.w;
+            vec2 q = vec2(h.x - incl * dy, pe - dy * ach);
+            for (int x = -2; x <= 2; x++) a += objeto(j, q + vec2(float(x) * l, 0.0));
+            s = max(s, 0.62 * forca * a / 5.0 * (1.0 - 0.75 * t));
+        }
+        if (abs(dy - 1.0) < 6.0) {  // o contato, colado no pé
+            float a = 0.0;
+            for (int k = 0; k < 5; k++) a = max(a, objeto(j, vec2(h.x, pe - 2.0 - float(k) * 3.0)));
+            s = max(s, 0.75 * a * (1.0 - abs(dy - 1.0) / 6.0));
+        }
+    }
+    return s;
+}
 void main() {
     vec2 p = uv * (tam + 2.0 * M) - M;
     vec3 pr = texture(prof, uv).rgb, mq = texture(mapa, uv).rgb;
@@ -633,7 +674,10 @@ void main() {
         m *= 1.0 - 0.45 * clamp((y - 590.0) / 40.0, 0.0, 1.0) * q_viga;
     if (piso) {  // o canto com a parede do fundo, e a janela que entra em perspectiva
         m *= (1.0 - 0.42 * exp(-max(y - 925.0, 0.0) / 9.0) * q_canto) * mix(1.0, 0.72, q_jan);
-        a += mq.r * sol_cor * 1.5 * q_jan;
+        if (astro_on > 0.5) {  // a janela no piso anda com o sol: os vãos caem de lado, como a sombra
+            vec2 uj = (p + vec2(-sombra_sol.x * max(y - 925.0, 0.0) * 0.5, 0.0) + M) / (tam + 2.0 * M);
+            a += texture(mapa, uj).r * sol_cor * 1.5 * q_jan * (0.35 + 0.65 * sombra_sol.z);
+        } else a += mq.r * sol_cor * 1.5 * q_jan;
     }
     for (int i = 0; i < 6; i++) {  // as poças das lanternas: quentes, com queda de verdade
         if (lamp[i].w <= 0.0) continue;
@@ -646,7 +690,10 @@ void main() {
             a += exp(-dot(w, w)) * 0.34 * lamp[i].w * lamp_cor * q_lamp;
         }
     }
-    m *= 1.0 - mq.g * q_somb;
+    if (astro_on > 0.5) {
+        bool frente = y > 985.0 && y < 1030.0;
+        m *= 1.0 - (piso || frente ? sombras_paradas(vec2(p.x + 690.0, y)) : 0.0) * q_somb;
+    } else m *= 1.0 - mq.g * q_somb;
     col = qual > 0.5 ? vec4(a, 1.0) : vec4(m, 1.0);
 }"""
 )

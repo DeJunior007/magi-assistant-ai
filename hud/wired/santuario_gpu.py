@@ -71,6 +71,15 @@ POCAS = ((130.0, 0.25), (130.0, 0.25), (170.0, 0.42), (190.0, 0.50), (130.0, 0.3
 #: o centro de cada poça (px do recorte): um pouco acima da chama
 LAMPADAS = tuple((x - REC[0], y - 20.0 - REC[1]) for x, y in (v["chama"] for v in sp.LANTERNAS.values()))
 FORCA_CHEIA = 2.1  # a força de uma lanterna acesa inteira à noite (``santuario_gpu_horas``)
+#: (sol e lua) os objetos parados do quarto que fazem sombra (os do ``santuario_assar_luz``): caixa QHD, pé,
+#: faixa de profundidade e o lado da lanterna mais perto (+1: a sombra das lanternas cai para a direita)
+OBJETOS = (
+    ((1630, 815, 1750, 986), 984, (0.72, 0.80), 1.0),
+    ((1755, 815, 1845, 962), 960, (0.58, 0.68), 1.0),
+    ((855, 800, 975, 934), 932, (0.42, 0.60), -1.0),
+    ((1840, 600, 2045, 986), 984, (0.74, 0.84), 1.0),
+)
+SOMBRA_LANTERNA = (0.0, 4.6, 0.0, 1.0)  # ``sombra_sol`` sem astros
 #: as chaves da receita que a profundidade lê (``santuario_gpu_horas.PROFUNDIDADE``)
 Q_QUARTO = ("q_fundo", "q_teto", "q_canto", "q_viga", "q_jan", "q_lamp", "q_somb")
 Q_FUNDO = ("q_nevoa", "q_bruma", "q_meio", "q_perto")
@@ -543,6 +552,13 @@ class Motor:
         texs |= {n: n if self.profundidade else "prof" for n in ("quarto_m", "quarto_a")}
         if self.profundidade:
             vals |= {"prof3d": 1.0, "cam": desl, "q_somb": h["q_somb"], "q_jan": h["q_jan"], "frestas": 0.0}
+        if ceu["astro_on"]:
+            vals |= {
+                "astro_on": 1.0,
+                "sombra_sol": h["sombra_sol"],
+                "k_lamp": h["k_lamp"],
+                "sol_ela": h["sol_ela"],
+            }
         self._passe("luz", "luz", texs, vals)
         self._n += 1
         if raios > 0 and (
@@ -599,13 +615,20 @@ class Motor:
             self._passe("fundo", "fundo", texs, vals)
             self.refeitos["fundo"] += 1
         vals = {"sol_cor": h["sol"], "lamp_cor": h["lamp"], **{k: h[k] for k in Q_QUARTO}}
+        texs = {"prof": "prof", "mapa": "mapa"}
+        if do_ceu["astro_on"]:  # a sombra dos objetos com o sol de agora
+            texs["amb"] = "amb"
+            vals |= {"astro_on": 1.0, "sombra_sol": h["sombra_sol"], "k_lamp": h["k_lamp"]}
+            for n, ((x0, y0, x1, y1), pe, (a0, a1), lado) in enumerate(OBJETOS):
+                vals[f"obj[{n}]"] = (float(x0), float(y0), float(x1), float(y1))
+                vals[f"obj_i[{n}]"] = (float(pe), a0, a1, lado)
         for n, ((x, y), (raio, forca), aceso) in enumerate(zip(LAMPADAS, POCAS, h["lanternas"], strict=True)):
             vals[f"lamp[{n}]"] = (x, y, raio, forca * min(1.0, aceso / FORCA_CHEIA))
         k = chave(vals)
         if self._parados.get("quarto") != k:
             self._parados["quarto"] = k
             for qual, alvo in enumerate(("quarto_m", "quarto_a")):
-                self._passe("quarto", alvo, {"prof": "prof", "mapa": "mapa"}, {**vals, "qual": float(qual)})
+                self._passe("quarto", alvo, texs, {**vals, "qual": float(qual)})
             self.refeitos["quarto"] += 1
 
     # ------------------------------------------------------------------ ler de volta
