@@ -364,6 +364,7 @@ class LuzGpu:
         self.astros_op: astros.Opcoes | None = None
         self.relogio: Callable[[], datetime] = datetime.now
         self._arco: astros.Arco | None = None  # o arco dos vãos do cenário na placa (``None``: o do quarto)
+        self._deslize = astros.Deslize()  # o sol e a lua andam até o lugar, sem salto
         app = QCoreApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.fechar)
@@ -425,6 +426,7 @@ class LuzGpu:
         self._camadas = {}
         self._carga, self._falta_ceu = None, False
         self._ceu, self._com_tema, self._cenario = None, False, None   # a placa nova começa no céu de sempre
+        self._deslize = astros.Deslize()  # a placa nova (outro cenário, outro arco) já os põe no lugar
         self._solas = {}
 
     @staticmethod
@@ -594,7 +596,7 @@ class LuzGpu:
         if tempo.raio > 0 and (self.clima is None or self.clima.clarao):
             r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
         if self.astros_op is not None:
-            r = self._com_astros(r, tempo, fundo)
+            r = self._com_astros(r, tempo, fundo, mono)
         if self._cenario is not None:   # (I8) a arte do cenário inteiro já vem na luz dela: perto da neutra
             r = gi.receita(r)
             r["espelho"] = gi.espelhos(m.geometria)  # as poças espelham na linha de cada piso do tema
@@ -631,13 +633,15 @@ class LuzGpu:
         recorte = amb.copy(x, y, w, h).convertToFormat(QImage.Format.Format_ARGB32)
         return astros.arco_dos_vaos(_alfa(recorte) < 128)
 
-    def _com_astros(self, r: dict, tempo: horas.Tempo, fundo) -> dict:
+    def _com_astros(self, r: dict, tempo: horas.Tempo, fundo, mono: float = 0.0) -> dict:
         """A receita com o sol e a lua de agora: onde estão, quanto aparecem, a fase e a sombra da luz de
         fora. Na chuva (``Opcoes.chuva``): ``"intensidade"`` vela o disco e enfraquece a sombra pelo peso das
         nuvens; ``"apaga"``: qualquer chuva tira os dois e a sombra deles; ``"igual"``: a chuva não mexe. Num
-        tema, ``[fundo] sol`` e ``lua`` dizem se eles aparecem no céu dele."""
+        tema, ``[fundo] sol`` e ``lua`` dizem se eles aparecem no céu dele. O ``Deslize`` leva os dois até o
+        lugar (degrau a degrau da grade, ou em 2 s quando o HUD acorda) e faz o brilho da lua cheia."""
         op = self.astros_op
-        a = astros.em(self.relogio(), op, arco=self._arco)
+        agora = self.relogio()
+        a = self._deslize.agora(astros.em(agora, op, arco=self._arco), mono, agora.date())
         if op.chuva == "apaga":
             disco = sombra = 1.0 - tempo.ceu
         elif op.chuva == "igual":
@@ -655,6 +659,7 @@ class LuzGpu:
             fase=a.fase,
             hemi=a.hemi,
             acesa=a.acesa,
+            lua_brilho=a.brilho,
             sol_em=(float(a.luz[0]), float(a.luz[1])),
             raios=r["raios"] * min(1.0, a.luz_k / 0.3),
             sombra_sol=(a.inclina, a.achata, round(a.luz_k * max(0.0, sombra), 2),

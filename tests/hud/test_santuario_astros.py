@@ -88,3 +88,26 @@ def test_arco_dos_vaos_de_um_cenario():
     assert a.arco_dos_vaos(np.zeros_like(ar)) == a.ARCOS["janela"]  # sem vão, o do quarto
     s = a.em(datetime(2026, 12, 3, 12, 15), arco=outro)
     assert s.sol[1] == pytest.approx(outro.alto_sol, abs=a.GRADE)
+
+
+def test_deslize_anda_sem_salto_e_acorda_em_dois_segundos():
+    d = a.Deslize()
+    dia = datetime(2026, 12, 6, 9)
+    primeiro = d.agora(a.em(dia), 0.0)
+    assert primeiro == a.em(dia)  # o primeiro entra pronto
+    tarde = a.em(dia.replace(hour=15))
+    meio = d.agora(tarde, 10.0)
+    assert meio.sol == primeiro.sol  # começa de onde está
+    passos = [d.agora(tarde, 10.0 + t / 10).sol[0] for t in range(21)]
+    assert passos[-1] == tarde.sol[0] and passos == sorted(passos)  # chega em SALTO_S, sem voltar
+    assert all(abs(x - y) < 120 for x, y in zip(passos, passos[1:], strict=False))
+
+
+def test_brilho_da_primeira_lua_cheia_do_mes_uma_vez():
+    d = a.Deslize()
+    noite = a.em(datetime(2026, 12, 6, 23), fase=0.5)
+    hoje = datetime(2026, 12, 6).date()
+    vistos = [d.agora(noite, t / 10, hoje).brilho for t in range(20)]
+    assert max(vistos) == 1.0 and vistos[-1] == 0.0
+    assert all(v * a.BRILHO_DEGRAUS == int(v * a.BRILHO_DEGRAUS) for v in vistos)  # em degraus
+    assert d.agora(noite, 5.0, hoje).brilho == 0.0  # uma vez por mês

@@ -11,9 +11,12 @@
   grade, então nada muda entre um degrau e outro (os passes parados só são refeitos no degrau).
 - **Lua** (``Opcoes.lua``): ``"noite"`` (o aprovado) cruza toda noite (das 18h45 às 5h45) com a fase do dia;
   ``"real"`` nasce e se põe na hora da fase. A fase é a do ``vivo_tecnica.fase_lua`` (sem rede), uma por dia:
-  ela vira à meia-noite.
+  ela vira à meia-noite (quem anima a virada é o ``Deslize``).
 - **Hemisfério**: o lado aceso do crescente. Vem da latitude do ``[hud] clima`` (``hemisferio``), que só é
   lida; sem ela, o sul.
+- ``Deslize``: o que a tela mostra anda até o ``Astros`` novo sem salto (um degrau em ``DEGRAU_S``; depois
+  de horas parado, ou na virada da fase, ``SALTO_S``), e a primeira lua cheia do mês ganha um brilho curto
+  em degraus quando aparece inteira.
 - **Sombra**: o sol atrás do quarto, de um lado ao outro (``AZ_MAX``) e com a altura do arco. A sombra cai
   para a frente e para o lado oposto: ``inclina`` (px de lado por px de piso para a frente) e ``achata``
   (px de altura do objeto por px de piso). Sol baixo: sombra comprida e deitada de lado; meio-dia: curta.
@@ -22,7 +25,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from datetime import date, datetime
 
 import numpy as np
@@ -90,6 +93,7 @@ class Astros:
     inclina: float = 0.0
     achata: float = 4.6
     desenha: bool = True
+    brilho: float = 0.0  # o brilho curto da primeira lua cheia do mês (``Deslize``)
 
 
 def hemisferio(lat: float | None) -> str:
@@ -203,3 +207,88 @@ def em(now: datetime, op: Opcoes = PADRAO, fase: float | None = None, arco: Arco
         achata=round(achata, 2),
         desenha=op.arco != "luz",
     )
+
+
+# ---------------------------------------------------------------- a animação (T5)
+
+DEGRAU_S = 1.0  # um degrau de grade (ou a força que sobe e desce) anda nisto
+SALTO_S = 2.0  # o HUD acordou depois de muito tempo, ou a fase virou: desliza nisto
+SALTO_PX = 3 * GRADE  # mais longe que isto é um salto
+BRILHO_S = 1.2  # o brilho da lua cheia
+BRILHO_DEGRAUS = 4
+CHEIA = 0.97  # a lua conta como cheia com esta fração acesa
+
+
+def _entre(a: Astros, b: Astros, t: float) -> Astros:
+    """O meio do caminho, com os pontos em px inteiros (o disco nunca fica entre dois px)."""
+    out = {}
+    for f in fields(Astros):
+        va, vb = getattr(a, f.name), getattr(b, f.name)
+        if isinstance(va, tuple):
+            out[f.name] = tuple(float(round(x + (y - x) * t)) for x, y in zip(va, vb, strict=True))
+        elif isinstance(va, bool) or f.name in ("hemi",):
+            out[f.name] = vb
+        else:
+            out[f.name] = round(va + (vb - va) * t, 4)
+    return Astros(**out)
+
+
+class Deslize:
+    """O que a tela mostra: anda do que está nela até o ``Astros`` de agora sem salto. O primeiro entra pronto
+    (a entrada da luz já é animada por quem chama)."""
+
+    def __init__(self) -> None:
+        self._de: Astros | None = None
+        self._para: Astros | None = None
+        self._t0 = 0.0
+        self._dur = DEGRAU_S
+        self._cheia: tuple[int, int] | None = None  # (ano, mês) do último brilho
+        self._brilho_t0: float | None = None
+
+    def agora(self, alvo: Astros, mono: float, hoje: date | None = None) -> Astros:
+        if self._para is None:
+            self._de = self._para = alvo
+            self._t0 = mono
+        elif alvo != self._para:
+            atual = self._mostra(mono)
+            salto = max(
+                abs(atual.sol[0] - alvo.sol[0]) * (alvo.sol_k > 0),
+                abs(atual.lua[0] - alvo.lua[0]) * (alvo.lua_k > 0),
+                abs(atual.luz[0] - alvo.luz[0]),
+            ) > SALTO_PX or abs(atual.fase - alvo.fase) > 0.01
+            # o astro que nasce de novo (estava escondido) entra já no lugar dele: não cruza o céu
+            if atual.sol_k <= 0 and alvo.sol_k > 0:
+                atual = replace(atual, sol=alvo.sol)
+            if atual.lua_k <= 0 and alvo.lua_k > 0:
+                atual = replace(atual, lua=alvo.lua)
+            self._de, self._para, self._t0 = atual, alvo, mono
+            self._dur = SALTO_S if salto else DEGRAU_S
+        out = self._mostra(mono)
+        return replace(out, brilho=self._brilho(out, mono, hoje))
+
+    @property
+    def andando(self) -> bool:
+        return self._para is not None and self._de != self._para
+
+    def _mostra(self, mono: float) -> Astros:
+        t = min(1.0, max(0.0, (mono - self._t0) / self._dur))
+        if t >= 1:
+            self._de = self._para
+            return self._para
+        return _entre(self._de, self._para, t * t * (3 - 2 * t))
+
+    def _brilho(self, a: Astros, mono: float, hoje: date | None) -> float:
+        """A primeira lua cheia do mês, quando ela aparece inteira: sobe e desce em ``BRILHO_DEGRAUS``."""
+        if hoje is not None and a.lua_k >= 1 and a.acesa >= CHEIA and self._cheia != (hoje.year, hoje.month):
+            self._cheia, self._brilho_t0 = (hoje.year, hoje.month), mono
+        if self._brilho_t0 is None:
+            return 0.0
+        t = (mono - self._brilho_t0) / BRILHO_S
+        if t >= 1:
+            self._brilho_t0 = None
+            return 0.0
+        return math.floor(math.sin(math.pi * max(0.0, t)) * BRILHO_DEGRAUS + 0.5) / BRILHO_DEGRAUS
+
+    @property
+    def brilhando(self) -> bool:
+        return self._brilho_t0 is not None

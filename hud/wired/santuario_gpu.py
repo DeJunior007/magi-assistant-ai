@@ -496,7 +496,7 @@ class Motor:
         astro = self.astros and "lua_em" in h  # a receita passou pelos astros (``LuzGpu._com_astros``)
         ceu["astro_on"] = float(astro)
         if astro:
-            ceu |= {k: h[k] for k in ("lua_em", "lua_k", "fase", "hemi", "acesa")}
+            ceu |= {k: h[k] for k in ("lua_em", "lua_k", "fase", "hemi", "acesa", "lua_brilho")}
         do_ceu = {"foco": 3.0 if pixel else 2.4, "pixel": px, "sol": h.get("sol_disco", (786.0, 67.0)), **ceu}
         if self.profundidade:
             self._parar(h, do_ceu, temas)

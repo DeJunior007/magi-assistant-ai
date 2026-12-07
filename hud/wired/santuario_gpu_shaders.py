@@ -66,6 +66,7 @@ uniform float raio_sol, sol_k;  // sol_k: 0 = a lua da arte, 1 = o sol no lugar 
 uniform sampler2D lua_tex;
 uniform vec2 lua_em;
 uniform float lua_k, fase, hemi, acesa, astro_on;
+uniform float lua_brilho;  // o brilho curto da primeira lua cheia do mês (0 a 1, em degraus)
 const vec3 LUA_HALO = vec3(0.60, 0.46, 0.80);
 float AR_PLANO = 1.0;  // o passe do fundo diz se o ponto é ar (0 atrás de qualquer plano da cidade)
 float HALO_PLANO = 0.0;  // atrás da cidade de longe o disco some, mas o clarão ainda passa pela bruma
@@ -98,7 +99,9 @@ vec3 astros(vec3 c, vec2 q, float ar, float ks, float kl) {
     if (kl > 0.0) {
         vec2 l = floor(q - lua_em);
         float dl = length(l + 0.5);
-        c = mix(c, LUA_HALO, ah * kl * 0.30 * (0.2 + 0.8 * acesa) * exp(-max(dl - 113.0, 0.0) / 46.0));
+        float halo = 0.30 * (0.2 + 0.8 * acesa) * (1.0 + 1.2 * lua_brilho);
+        float queda = exp(-max(dl - 113.0, 0.0) / (46.0 + 30.0 * lua_brilho));
+        c = mix(c, LUA_HALO, min(1.0, ah * kl * halo * queda));
         if (dl < 119.0 && ar > 0.0) {
             vec4 m = texelFetch(lua_tex, ivec2(l) + ivec2(120), 0);
             if (m.a > 0.0) {  // o terminador em elipse, medido na grade de 5 px da arte
@@ -107,6 +110,7 @@ vec3 astros(vec3 c, vec2 q, float ar, float ks, float kl) {
                 float x = clamp(e.x * hemi, -w, w);
                 bool aceso = fase < 0.5 ? x > k : x < -k;
                 vec3 cor = aceso ? mix(m.rgb, c, 0.45 * mistura) : mix(m.rgb * 0.55, c, 0.86);
+                if (aceso) cor *= 1.0 + 0.18 * lua_brilho;
                 c = mix(c, cor, ar * kl * m.a);
             }
         }
