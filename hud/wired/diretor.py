@@ -253,7 +253,9 @@ class Diretor:
         interrupção pede ao ator que pare no fim do lance."""
         self.pontos_rotina = dict(ROTINAS_PIXEL if geo is None else geo.rotinas)
         self.casa = CASA_PIXEL if geo is None else geo.casa
-        self.escada = geo is not None and isinstance(geo.troca, TrocaEscada)
+        # (I10b) os degraus de um cenário inteiro também: a escada não para no meio
+        self.escada = geo is not None and (isinstance(geo.troca, TrocaEscada)
+                                           or getattr(geo, "degraus", None) is not None)
         self.do_tema = bool(getattr(geo, "tema", ""))
 
     def trocar_geometria(self, geo, agora: float | None = None) -> None:

@@ -3,7 +3,8 @@
 Sem Qt (só números). Quem anda e desenha no palco (``condessa_ator``, os elementos de ``condessa_pontos``,
 o ``pikachu`` e as rotinas do ``diretor``) recebe uma ``Geometria`` na criação (o padrão é
 ``PALCO_PIXEL``, o palco antigo), em vez de ler constantes globais. O santuário é ``SANTUARIO`` (C2, a
-partir das medidas da M1 em ``santuario_pontos``), com a escada (``TrocaEscada``, C4).
+partir das medidas da M1 em ``santuario_pontos``), com a escada (``TrocaEscada``, C4). Um cenário inteiro
+pode trocar de piso por uma escada de degraus da arte (``TrocaDegraus``, I10b).
 
 Coordenadas na **base 1920** do HUD (x dos pés, y do piso). ``Conversao`` leva um pixel da arte guardada
 (u, v) à base e volta. ``Grade`` é a célula da arte onde os itens do cenário (fogueira, pilar) são colados.
@@ -84,6 +85,47 @@ class TrocaEscada:
 
 
 @dataclass(frozen=True)
+class TrocaDegraus:
+    """(cenário inteiro, I10b) Troca de piso por uma escada de **degraus** desenhada na arte (Night City): ela
+    (e a gata) sobe andando, degrau a degrau, em vez de escalar (a ``TrocaEscada`` do quarto) ou de passar
+    escondida pela borda.
+
+    - ``pe``/``topo``: onde ela fica no chão de baixo e no de cima, ao pé e no alto da escada (base 1920);
+    - ``passos``: o (x, y) dos pés em cada degrau, de baixo para cima (base 1920; y = o topo do degrau).
+      Ela anda do ``pe`` ao ``topo`` passando por eles: o x vai reto entre os degraus e o y sobe no começo
+      de cada passo e assenta no degrau (``ponto``)."""
+
+    pe: Ponto
+    topo: Ponto
+    passos: tuple[tuple[float, float], ...] = ()
+
+    def trilha(self, pisos: Mapping[str, float], sobe: bool) -> tuple[tuple[float, float], ...]:
+        """Os pontos (x, y) do caminho, do chão de onde sai ao chão aonde chega."""
+        t = ((self.pe[0], pisos[self.pe[1]]), *self.passos, (self.topo[0], pisos[self.topo[1]]))
+        return t if sobe else t[::-1]
+
+
+#: (I10b) quanto de cada passo de um degrau ao outro é a subida do pé (o resto é o pé já assentado)
+DEGRAU_SUBIDA = 0.55
+
+
+def ponto_na_trilha(trilha: tuple[tuple[float, float], ...], f: float) -> tuple[float, float]:
+    """(I10b) Onde os pés estão na fração ``f`` (0–1) do caminho de ``TrocaDegraus.trilha``: cada trecho entre
+    dois degraus leva o mesmo tempo; o x anda reto e o y muda só no começo do trecho (``DEGRAU_SUBIDA``,
+    suavizado), para o pé assentar no degrau em vez de deslizar pela diagonal."""
+    n = len(trilha) - 1
+    if n <= 0:
+        return trilha[0]
+    u = min(max(f, 0.0), 1.0) * n
+    i = min(int(u), n - 1)
+    t = u - i
+    (x0, y0), (x1, y1) = trilha[i], trilha[i + 1]
+    a = min(1.0, t / DEGRAU_SUBIDA)
+    a = a * a * (3 - 2 * a)
+    return x0 + (x1 - x0) * t, y0 + (y1 - y0) * a
+
+
+@dataclass(frozen=True)
 class Teletransporte:
     """(cenário inteiro, I1/I6) Troca de piso pelo teletransporte em areia (``glitch_areia``), só com a roupa
     do jogo do tema ativa (Pedro, 2026-12-05; D3 do ``santuario-cenario-inteiro``). Sem a roupa, a
@@ -91,7 +133,9 @@ class Teletransporte:
     porque a borda do tema já é conferida pela T1). A ``rota`` é sempre a da alternativa: o ator decide, a
     cada ida, se teletransporta."""
 
-    alternativa: TrocaBastidor
+    alternativa: TrocaBastidor | TrocaDegraus
+    #: (I10b) a chance, a cada ida, de ela escolher a areia (com a roupa); 1 = sempre (o I6)
+    chance: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -103,7 +147,9 @@ class Borda:
     - ``"dissolve"``: some e reaparece no próprio lugar (a gata);
     - ``"esquerda"``: sai andando até ``x`` (atrás dos painéis da esquerda) e entra andando de lá, num dos
       ``pisos`` (o santuário, D9, C5): para trocar de andar o pet nunca usa a escada, sai por aqui e entra
-      por aqui no outro andar (``Geometria.rota_pet``).
+      por aqui no outro andar (``Geometria.rota_pet``);
+    - ``"degraus"`` (I10b): troca de andar pela escada de degraus do cenário (``TrocaDegraus``, em
+      ``Geometria.troca``), andando como ela; ``x`` fica ``None``.
 
     ``pisos``: os pisos em que a borda vale (vazio = qualquer um)."""
 
@@ -231,16 +277,31 @@ class Geometria:
         x, piso = alvo
         if piso == piso_de:
             return [alvo]
-        t = self.troca
-        if isinstance(t, Teletransporte):
-            t = t.alternativa
+        t = self.troca_a_pe
         if isinstance(t, TrocaBastidor):
             return [(t.x, piso_de), (t.x, piso), alvo]
+        if isinstance(t, TrocaDegraus):
+            de, para = (t.pe, t.topo) if t.pe[1] == piso_de else (t.topo, t.pe)
+            if de[1] != piso_de or para[1] != piso:
+                raise ValueError(f"degraus não ligam {piso_de!r} a {piso!r}")
+            return [de, para, alvo]
         pe, topo = self.pontos[t.pe], self.pontos[t.topo]
         de, para = (pe, topo) if pe[1] == piso_de else (topo, pe)
         if de[1] != piso_de or para[1] != piso:
             raise ValueError(f"escada não liga {piso_de!r} a {piso!r}")
         return [de, para, alvo]
+
+    @property
+    def troca_a_pe(self) -> object:
+        """A troca de piso sem a areia: a do teletransporte é a alternativa dele."""
+        t = self.troca
+        return t.alternativa if isinstance(t, Teletransporte) else t
+
+    @property
+    def degraus(self) -> TrocaDegraus | None:
+        """(I10b) A escada de degraus do cenário, se a troca (a pé) é por ela."""
+        t = self.troca_a_pe
+        return t if isinstance(t, TrocaDegraus) else None
 
     def rota_pet(self, pet: str, piso_de: str, alvo: Ponto) -> list[Ponto]:
         """Como ``rota``, para um pet: com a borda ``"esquerda"`` ele nunca usa a escada (D9): sai andando até
@@ -370,11 +431,21 @@ class Geometria:
                 erros.append(f"escada: pé e topo no mesmo piso {pe[1]!r}")
             if t.frente and t.frente not in self.pisos:
                 erros.append(f"escada: frente do piso {t.frente!r}")
-        if isinstance(t, Teletransporte) and len(self.pisos) > 1:
+        if isinstance(t, Teletransporte) and isinstance(t.alternativa, TrocaBastidor) and len(self.pisos) > 1:
             lo = min(v[0] for v in self.limites.values())
             if t.alternativa.x > lo:
                 erros.append(f"teletransporte: a borda {t.alternativa.x:.1f} dentro do limite {lo:.1f}")
+        d = self.degraus
+        if d is not None:
+            if d.pe[1] not in self.pisos or d.topo[1] not in self.pisos or d.pe[1] == d.topo[1]:
+                erros.append(f"degraus: pé {d.pe[1]!r} e topo {d.topo[1]!r}")
+            elif not all(self.pisos[d.topo[1]] <= y <= self.pisos[d.pe[1]] for _x, y in d.passos):
+                erros.append("degraus: um degrau fora dos pisos")
+            elif any(b[1] > a[1] for a, b in zip(d.passos, d.passos[1:], strict=False)):
+                erros.append("degraus: os degraus não sobem")
         for pet, b in self.bordas.items():
+            if b.tipo == "degraus" and d is None:
+                erros.append(f"borda {pet}: degraus sem a troca pelos degraus")
             for piso in b.pisos:
                 if piso not in self.pisos:
                     erros.append(f"borda {pet}: piso {piso!r}")
@@ -598,5 +669,5 @@ SANTUARIO: Geometria = _santuario()
 # PALCO_PIXEL: via __getattr__ (preguiçosa, importa palco)
 __all__ = ["BORDA_PETS_X", "BRASEIRO_SANTUARIO", "FOLGA_VAGAS", "LARGURAS_SANTUARIO", "OCUPADOS_SANTUARIO",
            "SOBREPOSICOES_OK_SANTUARIO", "CASA_PIXEL", "PIKACHU_SANTUARIO", "ROTINAS_PIXEL", "ROTINAS_SANTUARIO",
-           "SANTUARIO", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto", "Teletransporte",
-           "TrocaBastidor", "TrocaEscada", "balao_rect"]
+           "SANTUARIO", "DEGRAU_SUBIDA", "Borda", "Conversao", "Frente", "Geometria", "Grade", "Ponto",
+           "Teletransporte", "TrocaBastidor", "TrocaDegraus", "TrocaEscada", "balao_rect", "ponto_na_trilha"]

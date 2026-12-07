@@ -107,7 +107,15 @@ from . import rotinas_vida as rv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
-from .geometria import Geometria, Teletransporte, TrocaBastidor, TrocaEscada, balao_rect
+from .geometria import (
+    Geometria,
+    Teletransporte,
+    TrocaBastidor,
+    TrocaDegraus,
+    TrocaEscada,
+    balao_rect,
+    ponto_na_trilha,
+)
 from .sprites import LOOPS, REGRAS, Folha, Player, Regra, equivalencias
 
 log = logging.getLogger(__name__)
@@ -148,6 +156,9 @@ PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 #: sobre o quarto (sai quando a cobertura inteira for instalada, I10)
 TELEPORTE_LONGE = 420.0
 TELEPORTE_TEMAS = frozenset({"night-city"})
+#: (I10b) na escada de degraus (``TrocaDegraus``): quantos degraus cabem numa volta do ciclo do andar (um
+#: por pé) e quantas voltas, no mínimo
+DEGRAUS_POR_VOLTA, DEGRAUS_VOLTAS_MIN = 2, 2
 ROTINAS_COM_DISSOLVE = frozenset({"parapeito", "petala", "onigiri", "cha"})
 
 
@@ -519,6 +530,9 @@ class CondessaAtor:
         self._plano: list | None = None  # pernas da caminhada em curso
         self._passo: dict | None = None  # a perna em curso
         self._escada: dict | None = None  # o lance de escada em curso (``_iniciar_escada``)
+        self._y_degrau: float | None = None  # (I10b) nos degraus: o y dos pés (base 1920) no lugar do piso
+        #: (I10b) o sorteio da areia ou da escada a cada ida (``Teletransporte.chance``)
+        self.rng_troca = random.Random()
         self.cobertura = None  # QPainterPath do palco sem os cards (o palco passa na pintura)
         self._escondido: tuple = (None, False)
         self.player.iniciar(relogio() * 1000.0)
@@ -687,6 +701,8 @@ class CondessaAtor:
             return True
         if isinstance(t, TrocaBastidor):
             return self._bastidor_escondido() if t.coberta else True
+        if isinstance(t, TrocaDegraus):   # (I10b) anda pelos degraus: sempre dá
+            return True
         return bool(self.montagem.escada)
 
     def aplicar(self, pedidos) -> None:
@@ -842,10 +858,15 @@ class CondessaAtor:
             return False   # só com a roupa do Cyberpunk ativa: itens de um jogo só valem com ele (2026-12-05)
         # (I6, D3) a geometria do cenário diz (``troca = "teletransporte"``); no quarto, o legado: só com o
         # cenário de peças de Night City
-        if not isinstance(self.geo.troca, Teletransporte) and not self.em_night_city():
+        t = self.geo.troca
+        if not isinstance(t, Teletransporte) and not self.em_night_city():
             return False
         x, piso = self.geo.pontos[ponto]
-        return piso != self._piso or abs(x - self._x) >= TELEPORTE_LONGE
+        if piso == self._piso and abs(x - self._x) < TELEPORTE_LONGE:
+            return False
+        # (I10b) com a escada de degraus, a areia é uma escolha dela, às vezes (``chance``)
+        chance = t.chance if isinstance(t, Teletransporte) else 1.0
+        return chance >= 1.0 or self.rng_troca.random() < chance
 
     def _teleportar(self, ponto: str) -> bool:
         """Some daqui em areia de glitch e se remonta em ``ponto`` (o idle de frente lá)."""
@@ -938,7 +959,7 @@ class CondessaAtor:
         destino = lugar if fica else self.destino_na(geo)
         dormindo = self.dormindo
         # tudo o que era da geometria de antes acaba aqui (a areia esconde o corte)
-        self._plano = self._passo = self._escada = None
+        self._plano = self._passo = self._escada = self._y_degrau = None
         self._balao_fixo = None
         self._escondido = (None, False)
         if not dormindo and (self.player.loop_final != "idle" or self.player.fila):
@@ -990,7 +1011,9 @@ class CondessaAtor:
     def _nova_perna(self) -> bool:
         """Começa a perna seguinte do plano; ``False`` se não há (o plano acabou)."""
         while self._plano:
-            alvo, _ = self._plano[0]
+            alvo, troca = self._plano[0]
+            if troca is not None and troca[0] == "degraus":
+                return self._perna_degraus(alvo, troca[1])
             d = self._disp_x(alvo) - self._disp_x(self._x)
             if d == 0:
                 self._fim_perna()
@@ -1013,13 +1036,51 @@ class CondessaAtor:
         self._plano = None
         return False
 
+    def _perna_degraus(self, alvo: float, piso: str) -> bool:
+        """(I10b) A perna da escada de degraus: o mesmo ``comecar``/``andar``/``parar`` do chão, para o lado
+        em que a escada vai, com os pés passando de degrau em degrau (``geometria.ponto_na_trilha``): um
+        degrau por pé, as voltas que couberem."""
+        dg = self.geo.degraus
+        sobe = piso == dg.topo[1]
+        trilha = dg.trilha(self.geo.pisos, sobe)
+        d = self._disp_x(alvo) - self._disp_x(self._x)
+        esq = d < 0
+        comecar, andar, parar = ("comecar", "andar", "parar") if esq else ("comecar~", "andar~", "parar~")
+        wc, wp = sum(self.montagem.pesos[comecar]), sum(self.montagem.pesos[parar])
+        n = max(DEGRAUS_VOLTAS_MIN, round((len(trilha) - 1) / DEGRAUS_POR_VOLTA))
+        total = wc + wp + n * sum(self.montagem.pesos[andar])
+        self._passo = {"x0": self._x, "d": d, "w": total, "c": 0.0, "n": n, "andar": 0,
+                       "tags": (comecar, andar, parar), "parar_pedido": False, "saiu": False,
+                       "trilha": trilha}
+        self._y_degrau = trilha[0][1]
+        if not self.player.pedir(comecar):
+            self._passo = self._plano = self._y_degrau = None
+            return False
+        return True
+
+    @property
+    def nos_degraus(self) -> bool:
+        """(I10b) Subindo ou descendo a escada de degraus (fora do chão)."""
+        return self._passo is not None and "trilha" in self._passo
+
+    def _y_pes(self) -> float:
+        """O y dos pés (base 1920): o do piso, ou o do degrau em que ela está (I10b)."""
+        return self.geo.pisos[self._piso] if self._y_degrau is None else self._y_degrau
+
     def _fim_perna(self) -> None:
         alvo, troca = self._plano.pop(0)
         self._x = alvo
         self._passo = None
+        self._y_degrau = None
         if troca is not None:
             if isinstance(self.geo.troca, TrocaEscada):
                 self._iniciar_escada(troca[1])
+                return
+            if troca[0] == "degraus":   # (I10b) chegou ao fim da escada de degraus: está no outro piso
+                self._piso = troca[1]
+                return
+            if self.geo.degraus is not None:   # (I10b) no pé (ou no alto): a perna seguinte é a escada
+                self._plano.insert(0, (troca[0], ("degraus", troca[1])))
                 return
             self._x, self._piso = troca
 
@@ -1027,8 +1088,9 @@ class CondessaAtor:
 
     @property
     def na_escada(self) -> bool:
-        """Num lance de escada (do virar no pé/topo até voltar ao idle do outro piso)."""
-        return self._escada is not None
+        """Num lance de escada (do virar no pé/topo até voltar ao idle do outro piso), ou nos degraus
+        (I10b)."""
+        return self._escada is not None or self.nos_degraus
 
     def interromper(self) -> None:
         """A conversa chegou no meio de uma ida (D9): termina o lance em curso e para. Andando até a escada,
@@ -1036,6 +1098,11 @@ class CondessaAtor:
         ``saida_x``); andando no piso, termina a perna. Com a troca pelo bastidor (palco antigo), nada
         muda."""
         t = self.geo.troca
+        if self.geo.degraus is not None and self._plano:   # (I10b) nos degraus, termina a escada; antes, para
+            alvo, troca = self._plano[0]
+            na_escada = self.nos_degraus or (troca is not None and troca[0] == "degraus")
+            self._plano = self._plano[:1] if na_escada else [(alvo, None)]
+            return
         if not isinstance(t, TrocaEscada) or self._plano is None:
             return
         e = self._escada
@@ -1135,8 +1202,11 @@ class CondessaAtor:
                 ps["c"] -= self.montagem.pesos[andar][0]  # o quadro 0 do andar não chegou a aparecer
             ps["ultimo"] = (tag, pos)
             ps["c"] += pesos[pos] if pos < len(pesos) else 0.0
-            off = round(ps["d"] * min(1.0, ps["c"] / ps["w"]))
-            self._x = ps["x0"] + off / self._escala
+            if "trilha" in ps:   # (I10b) nos degraus: x e y pelo caminho dos pés
+                self._x, self._y_degrau = ponto_na_trilha(ps["trilha"], min(1.0, ps["c"] / ps["w"]))
+            else:
+                off = round(ps["d"] * min(1.0, ps["c"] / ps["w"]))
+                self._x = ps["x0"] + off / self._escala
             if tag == andar:
                 ps["andar"] += 1
                 # pede o parar já dentro da última volta (no 2º quadro dela): ele entra no quadro 0
@@ -1194,7 +1264,7 @@ class CondessaAtor:
         q = self.folha.quadros[self.player.indice]
         ref = q.ref if isinstance(q, QuadroM) else (round(self._ancora_x), self._pe_y)
         pt = self._escada_ponto(s, origem) if self._escada is not None else None
-        px, py = pt or pontos.disp(self._x, self.geo.pisos[self._piso], s, origem)
+        px, py = pt or pontos.disp(self._x, self._y_pes(), s, origem)
         return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
 
     def cabeca_rect(self) -> tuple[float, float, float, float] | None:

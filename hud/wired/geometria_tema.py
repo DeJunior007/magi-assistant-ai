@@ -11,7 +11,10 @@ as medidas de uma arte de terceiros não entram no repositório público. Aqui s
 - ``rotinas``: rotina → ponto; ``""`` (ou a rotina ausente, num tema do zero) = fora do sorteio (D5). A
   ``noite`` nunca sai: sem ponto, ela dorme sentada na casa (quem decide é o diretor).
 - ``troca``: ``"escada"`` (a do quarto; só herdando), ``"teletransporte"`` (com a roupa do jogo; sem ela, a
-  borda, D3) ou ``"borda"`` (sempre pela borda dos pets).
+  borda, D3), ``"borda"`` (sempre pela borda dos pets) ou ``"degraus"`` (I10b: a escada de degraus da arte,
+  na tabela ``[geometria.degraus]``: ``pe``/``topo`` = [x, piso], ``passos`` = [[x, y], ...] dos degraus de
+  baixo para cima e ``glitch`` = a chance, a cada ida, de ela ir pela areia em vez da escada, só com a roupa
+  do jogo; 0 = nunca). Nos degraus a gata sobe e desce como ela; os outros pets, pela ``borda_pets_x``.
 - Pets: ``[geometria.pets.<pet>]`` (ponto dela → [x, piso] do pet). Um pet sem tabela, num tema do zero, não
   entra naquele cenário (``pets_do_tema``). ``borda_pets_x``: por onde eles (e ela, na troca pela borda) saem.
 - As larguras dos sprites (``LARGURAS_SANTUARIO``) e a folga das vagas são das folhas, não do cenário:
@@ -35,7 +38,7 @@ from . import santuario_pontos as sp
 
 base = sp.base
 HERDAS = ("", "santuario")
-TROCAS = ("escada", "teletransporte", "borda")
+TROCAS = ("escada", "teletransporte", "borda", "degraus")
 OBRIGATORIAS = ("pisos", "limites", "troca")
 #: os pets que o HUD conhece: as tabelas deles vão para ``gata_pontos``, ``pikachu_pontos`` ou ``pets_pontos``
 PETS = ("gata", "pikachu", "lobo", "corvo")
@@ -43,7 +46,11 @@ PETS = ("gata", "pikachu", "lobo", "corvo")
 SO_EM_CASA = ("lobo",)
 CHAVES = frozenset({
     "herda", "pisos", "limites", "troca", "borda_pets_x", "balao", "casa", "pontos", "rotinas", "itens",
-    "ocupados", "pets", "gata_fica", "sobreposicoes_ok", "poleiro"})
+    "ocupados", "pets", "gata_fica", "sobreposicoes_ok", "poleiro", "degraus"})
+#: (I10b) as chaves de ``[geometria.degraus]``
+CHAVES_DEGRAUS = frozenset({"pe", "topo", "passos", "glitch"})
+#: (I10b) os pets que sobem os degraus (os outros saem pela ``borda_pets_x``, se houver)
+SOBEM_DEGRAUS = ("gata",)
 
 
 class Invalida(ValueError):
@@ -99,17 +106,46 @@ def hash_normalizado(bruto: Mapping | None, vagas: object = ()) -> str:
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
-def _bordas(pisos: Mapping[str, float], casa_piso: str, x: float | None) -> dict[str, G.Borda]:
-    if x is None:
-        return {}
+def _bordas(pisos: Mapping[str, float], casa_piso: str, x: float | None, degraus: bool = False
+            ) -> dict[str, G.Borda]:
     todos = tuple(pisos)
-    return {pet: G.Borda("esquerda", x, "painéis", (casa_piso,) if pet in SO_EM_CASA else todos)
-            for pet in PETS}
+    out = {} if x is None else {
+        pet: G.Borda("esquerda", x, "painéis", (casa_piso,) if pet in SO_EM_CASA else todos) for pet in PETS}
+    if degraus:
+        out |= {pet: G.Borda("degraus", None, "degraus", todos) for pet in SOBEM_DEGRAUS}
+    return out
 
 
-def _troca(nome: object, borda_x: float | None, herdada: G.Geometria | None) -> object:
+def _degraus(v: object) -> tuple[G.TrocaDegraus, float]:
+    """(I10b) ``[geometria.degraus]`` → (a troca, a chance do glitch)."""
+    t = _tabela(v, "degraus")
+    erros = [f"degraus: chave desconhecida {k}" for k in t if k not in CHAVES_DEGRAUS]
+    if erros:
+        raise Invalida("; ".join(erros))
+    if "pe" not in t or "topo" not in t:
+        raise Invalida("degraus: faltam pe e topo")
+    passos = t.get("passos", ())
+    if not isinstance(passos, (list, tuple)) or not all(
+            isinstance(d, (list, tuple)) and len(d) == 2 for d in passos):
+        raise Invalida(f"degraus.passos: {passos!r} não é [[x, y], ...]")
+    chance = _num(t.get("glitch", 0), "degraus.glitch")
+    if not 0 <= chance <= 1:
+        raise Invalida(f"degraus.glitch: {chance} fora de 0..1")
+    troca = G.TrocaDegraus(_ponto(t["pe"], "degraus.pe"), _ponto(t["topo"], "degraus.topo"),
+                           tuple((base(_num(x, "degraus.passos")), base(_num(y, "degraus.passos")))
+                                 for x, y in passos))
+    return troca, chance
+
+
+def _troca(nome: object, borda_x: float | None, herdada: G.Geometria | None,
+           degraus: object = None) -> object:
     if nome not in TROCAS:
         raise Invalida(f"troca: {nome!r} (vale {', '.join(TROCAS)})")
+    if nome == "degraus":
+        if degraus is None:
+            raise Invalida("troca degraus: falta [geometria.degraus]")
+        t, chance = _degraus(degraus)
+        return G.Teletransporte(t, chance) if chance > 0 else t
     if nome == "escada":
         if herdada is None or not isinstance(herdada.troca, G.TrocaEscada):
             raise Invalida("troca: a escada só vale herdando a do quarto")
@@ -158,7 +194,9 @@ def _montar(bruto: Mapping, tema: str, vagas: object, frentes: Mapping[str, G.Fr
     casa = str(bruto.get("casa", pai.casa if pai is not None else "casa"))
     borda_x = (base(_num(bruto["borda_pets_x"], "borda_pets_x")) if "borda_pets_x" in bruto
                else (pai.bordas["gata"].x if pai is not None else None))
-    troca = _troca(bruto["troca"], borda_x, pai) if "troca" in bruto else pai.troca
+    troca = _troca(bruto["troca"], borda_x, pai, bruto.get("degraus")) if "troca" in bruto else pai.troca
+    if "degraus" in bruto and bruto.get("troca") != "degraus":
+        raise Invalida("degraus: só com troca = \"degraus\"")
     rotinas = dict(pai.rotinas) if pai is not None else {}
     for r, p in _tabela(bruto.get("rotinas", {}), "rotinas").items():
         if not isinstance(p, str):
@@ -205,8 +243,10 @@ def _montar(bruto: Mapping, tema: str, vagas: object, frentes: Mapping[str, G.Fr
     balao = _caixa(bruto["balao"], "balao") if "balao" in bruto else (
         pai.balao if pai is not None else G.SANTUARIO.balao)
     piso_casa = pontos.get(casa, (0.0, next(iter(pisos), "")))[1]
-    novas = pai is None or "borda_pets_x" in bruto or "pisos" in bruto
-    bordas = _bordas(pisos, piso_casa, borda_x) if novas else dict(pai.bordas)
+    sobe = isinstance(troca, G.TrocaDegraus) or (
+        isinstance(troca, G.Teletransporte) and isinstance(troca.alternativa, G.TrocaDegraus))
+    novas = pai is None or "borda_pets_x" in bruto or "pisos" in bruto or sobe
+    bordas = _bordas(pisos, piso_casa, borda_x, sobe) if novas else dict(pai.bordas)
     gata_fica = bruto.get("gata_fica", pai.gata_fica if pai is not None else None) or None
     poleiros = None
     if "poleiro" in bruto:
@@ -253,7 +293,7 @@ def _erros_do_tema(geo: G.Geometria, bruto: Mapping) -> list[str]:
     for nome, _grupo, x, y in geo.poleiros or ():
         if not nome or not (0 <= x <= sp.QHD[0] and 0 <= y <= sp.QHD[1]):
             erros.append(f"poleiro {nome!r}: fora da tela")
-    if isinstance(geo.troca, (G.TrocaBastidor, G.Teletransporte)) and len(geo.pisos) > 1 and not geo.bordas:
+    if isinstance(geo.troca_a_pe, G.TrocaBastidor) and len(geo.pisos) > 1 and not geo.bordas:
         erros.append("troca pela borda sem borda_pets_x")
     return erros
 
@@ -277,5 +317,5 @@ def frente_do_arquivo(caminho: Path, x: float, y: float) -> G.Frente:
     return G.Frente(str(caminho), base(x), base(y), sp.BASE_K)
 
 
-__all__ = ["CHAVES", "HERDAS", "Invalida", "PETS", "TROCAS", "com_frentes", "frente_do_arquivo",
-           "hash_normalizado", "ler", "normalizar", "pets_do_tema"]
+__all__ = ["CHAVES", "CHAVES_DEGRAUS", "HERDAS", "Invalida", "PETS", "SOBEM_DEGRAUS", "TROCAS", "com_frentes",
+           "frente_do_arquivo", "hash_normalizado", "ler", "normalizar", "pets_do_tema"]

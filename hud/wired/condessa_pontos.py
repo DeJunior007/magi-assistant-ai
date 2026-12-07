@@ -53,7 +53,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 from . import geometria as _geo
 from . import palco
 from .folhas import VAZIO, Montador, Quadros, com_dur, ponte
-from .geometria import Borda, Frente, Geometria
+from .geometria import Borda, Frente, Geometria, ponto_na_trilha
 from .pet_vivo import (
     Marcha,
     Passeio,
@@ -93,6 +93,8 @@ GATA_LONGE = 220.0  # base 1920: mais longe que isso da Condessa, a gata "não e
 GATA_LONGE_S = 45.0  # a Condessa parada longe dela esse tempo: a gata sai e reaparece perto
 GATA_SURGE_S = 6.0  # a Condessa parada no ponto novo esse tempo: a gata aparece
 GATA_TROCA_S = 3.0  # (borda "esquerda") a Condessa parada no outro andar esse tempo: a gata sai pela borda
+#: (I10b) na escada de degraus do cenário, o tempo de cada degrau (o andar dela segue tocando)
+GATA_DEGRAU_S = 0.32
 GATA_VEL = 45.0  # base 1920 por segundo andando (só sem a folha de 8 fases: com ela, quem manda é o ``avanco``)
 GATA_CEDE_S = 3.0  # (R12) a Condessa parada em cima dela esse tempo, sem licença pedida: ela cede sozinha
 GATA_VOLTA_S = 300.0  # (D8) em casa esse tempo sem sair: a gata volta da vaga ``geo.gata_fica``
@@ -788,6 +790,10 @@ class Gata(Passeio, ComLicenca):
         self._chegou_em = float("-inf")  # quando parou de andar pela última vez (o prazo da volta, D8)
         self._pela_borda = False  # levantando para sair pela borda (troca de andar)
         self._fora_pela_borda = False  # saiu pela borda: volta entrando por ela
+        #: (I10b) a escada de degraus do cenário (borda ``"degraus"``): ela sobe e desce por ela
+        self._degraus = geo.degraus if self.borda.tipo == "degraus" else None
+        self._para_degraus = False  # andando até o pé (ou o alto) da escada para trocar de andar
+        self._subida: dict | None = None  # na escada: o caminho, o piso aonde vai e quando começou
         self._t_mono: float | None = None
         #: (folha com ``meta.magi.vida``) o rabo, as orelhas, o pelo e a piscada em todos os quadros
         self.vida = ler_vida(json_path, self.folha, random.Random())
@@ -827,7 +833,8 @@ class Gata(Passeio, ComLicenca):
         return None if p.loop_final == "gato:fora" and not p.ocupado() else (self.x, self.piso)
 
     def parada(self) -> tuple[float, str] | None:
-        if self.estado == "gato:fora" or self._pela_borda or self._saindo_pela_borda:
+        if (self.estado == "gato:fora" or self._pela_borda or self._saindo_pela_borda
+                or self._para_degraus or self._subida is not None):
             return None
         for x in (self._alvo_x, self._andar_ate):
             if x is not None:
@@ -853,8 +860,20 @@ class Gata(Passeio, ComLicenca):
         return self.borda.tipo == "esquerda" and self.borda.x is not None
 
     @property
+    def _sobe(self) -> bool:
+        """(I10b) Troca de andar pela escada de degraus do cenário."""
+        return self._degraus is not None
+
+    def _x_da_troca(self) -> float:
+        """Aonde ela anda para trocar de andar: a borda, ou o pé (o alto) da escada de degraus."""
+        if not self._sobe:
+            return self.borda.x
+        d = self._degraus
+        return d.pe[0] if self.piso == d.pe[1] else d.topo[0]
+
+    @property
     def andando(self) -> bool:
-        return self._alvo_x is not None
+        return self._alvo_x is not None or self._subida is not None
 
     @property
     def _saindo_pela_borda(self) -> bool:
@@ -874,7 +893,7 @@ class Gata(Passeio, ComLicenca):
         """Sai de cima dela no ``ponto``: anda para a vaga da gata nele (parada, levanta antes; andando, muda o
         destino e dá meia-volta se precisar). ``False`` se não há vaga melhor que a de agora."""
         gp = self.geo.gata_pontos
-        if ponto not in gp or not self._esquerda:
+        if ponto not in gp or not (self._esquerda or self._sobe):
             return False
         x, piso = self._livre(gp[ponto], ponto)
         if piso != self.piso:
@@ -900,8 +919,12 @@ class Gata(Passeio, ComLicenca):
         return True
 
     def _mover(self, mono: float, dt: float) -> None:
-        """Anda até ``_alvo_x``: na borda some (atrás dos painéis); no lugar dela para e fica em pé."""
+        """Anda até ``_alvo_x``: na borda some (atrás dos painéis); no lugar dela para e fica em pé. Nos
+        degraus (I10b), sobe ou desce a escada."""
         p = self.player
+        if self._subida is not None:
+            self._degrau_tick(mono)
+            return
         if self._alvo_x is None:
             return
         if self.marcha is not None:
@@ -910,6 +933,10 @@ class Gata(Passeio, ComLicenca):
                 if sumiu:
                     self.x, self._fora_pela_borda = self._alvo_x, True
                     p.tocar("gato:fora", mono * 1000.0, loop=True)
+                elif self._para_degraus:   # (I10b) no pé (ou no alto) da escada: sobe (desce)
+                    self._alvo_x = None
+                    self._subir(mono)
+                    return
                 else:  # em pé no lugar dela: o cérebro senta
                     self._prox = mono
                 self._alvo_x, self._chegou_em = None, mono
@@ -931,6 +958,9 @@ class Gata(Passeio, ComLicenca):
         self._alvo_x, self._chegou_em = None, mono
         self._frear()
         ms = mono * 1000.0
+        if self._para_degraus:   # (I10b) no pé (ou no alto) da escada: segue andando por ela
+            self._subir(mono)
+            return
         if p.loop_final == "gato:andar-d" or alvo != self.borda.x:  # para, fica em pé (e o cérebro senta)
             tag = "gato:chegar-d" if p.loop_final == "gato:andar-d" else "gato:chegar"
             p.tocar(tag, ms, loop=False, destino="gato:em-pe")
@@ -938,6 +968,54 @@ class Gata(Passeio, ComLicenca):
         else:  # na borda: atrás dos painéis
             p.tocar("gato:fora", ms, loop=True)
             self._fora_pela_borda = True
+
+    def _subir(self, mono: float) -> None:
+        """(I10b) Do pé (do alto) da escada de degraus: o caminho até o outro andar. O passo começa quando o
+        andar tocar (``_degrau_tick``)."""
+        d = self._degraus
+        self._para_degraus = False
+        sobe = self.piso == d.pe[1]
+        trilha = d.trilha(self.geo.pisos, sobe)
+        self._subida = {"trilha": trilha, "para": d.topo[1] if sobe else d.pe[1], "t0": None,
+                        "dur": GATA_DEGRAU_S * (len(trilha) - 1), "y": trilha[0][1],
+                        "lado": "-d" if trilha[-1][0] > trilha[0][0] else ""}
+
+    def _degrau_tick(self, mono: float) -> None:
+        su, p = self._subida, self.player
+        loop = f"gato:andar{su['lado']}"
+        if su["t0"] is None:
+            if p.loop_final != loop and not p.ocupado():
+                self._frear()
+                p.tocar(f"gato:partir{su['lado']}", mono * 1000.0, loop=False, destino=loop)
+            if p.tag != loop:
+                return
+            su["t0"] = mono
+        f = min(1.0, (mono - su["t0"]) / max(0.01, su["dur"]))
+        self.x, su["y"] = ponto_na_trilha(su["trilha"], f)
+        if f < 1.0:
+            return
+        # no outro andar: segue andando até a vaga dela perto da Condessa (ou, sem ponto, para)
+        self._subida = None
+        self.piso = su["para"]
+        self.x = su["trilha"][-1][0]
+        lugar, gp = self.ator.lugar, self.geo.gata_pontos
+        alvo = self._livre(gp[lugar]) if lugar in gp and gp[lugar][1] == self.piso else None
+        casa = gp[self.geo.casa]
+        if alvo is None:
+            alvo = self._livre(casa) if casa[1] == self.piso else (self.x, self.piso)
+        if abs(alvo[0] - self.x) < 0.5:
+            self._prox = mono
+            tag = f"gato:chegar{su['lado']}"
+            p.tocar(tag if p.tem(tag) else "gato:chegar", mono * 1000.0, loop=False, destino="gato:em-pe")
+            return
+        if self.marcha is not None:
+            self._entrar_marchando(alvo[0], mono * 1000.0, recua=False)
+            self._alvo_x = alvo[0]
+            return
+        self._alvo_x = alvo[0]
+        if (alvo[0] > self.x) != (su["lado"] == "-d"):
+            loop2 = "gato:andar-d" if alvo[0] > self.x else "gato:andar"
+            p.tocar(loop2.replace("andar", "virar"), mono * 1000.0, loop=False, destino=loop2)
 
     def _livre(self, alvo: tuple[float, str], ponto: str | None = None) -> tuple[float, str]:
         """(vagas, Q3) onde ela para: o ``alvo`` ou a borda livre mais perto, fora dos itens do piso e da
@@ -949,7 +1027,7 @@ class Gata(Passeio, ComLicenca):
     def _cerebro(self, mono: float) -> None:
         p = self.player
         lic = self._licenca(mono)
-        if p.ocupado():
+        if p.ocupado() or self._subida is not None or self._para_degraus:
             return
         if self._alvo_x is not None:
             if self._no_caminho(lic):  # ia parar onde a Condessa vai ficar: muda o destino
@@ -984,6 +1062,10 @@ class Gata(Passeio, ComLicenca):
         if self._pela_borda:  # (borda "esquerda") de pé: começa a andar até a borda
             if estado == "gato:em-pe-l":
                 self._pela_borda = False
+                if self._sobe:   # (I10b) até o pé (o alto) da escada de degraus
+                    self._para_degraus = True
+                    self._partir(self._x_da_troca(), ms)
+                    return
                 if self.marcha is not None:
                     self._partir(self.borda.x, ms)
                     return
@@ -1016,8 +1098,8 @@ class Gata(Passeio, ComLicenca):
             self._longe_desde = None
             self._ocio(mono, estado)
             return
-        if (self._esquerda and lugar in gp and gp[lugar][1] != self.piso and piso_dela != self.piso
-                and parada_ha >= GATA_TROCA_S):
+        if ((self._esquerda or self._sobe) and lugar in gp and gp[lugar][1] != self.piso
+                and piso_dela != self.piso and parada_ha >= GATA_TROCA_S):
             # ela trocou de andar (pela escada): a gata sai pela esquerda e entra pela esquerda do outro
             self._pela_borda, self._longe_desde = True, None
             self._ir("gato:em-pe-l")  # (acorda, ergue,) levanta
@@ -1064,13 +1146,15 @@ class Gata(Passeio, ComLicenca):
         if casa not in gp:
             return False
         self.x, self.piso = self._livre(gp.get(lugar or casa, gp[casa]), lugar)
+        self._subida, self._para_degraus = None, False
         return True
 
     # -- palco.Elemento
     def disp(self, s, o) -> QRect:
         k = self.ator.escala_inteira(s)
         q = self.folha.quadros[self.player.indice]
-        px, py = disp(self.x, self.geo.pisos[self.piso], s, o)
+        y = self.geo.pisos[self.piso] if self._subida is None else self._subida["y"]
+        px, py = disp(self.x, y, s, o)
         return QRect(px - q.ref[0] * k, py - q.ref[1] * k, q.w * k, q.h * k)
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
@@ -1090,13 +1174,14 @@ class Gata(Passeio, ComLicenca):
         vida_ate = float("inf")
         if self.vida is not None and self.aqui() is not None:
             vida_ate = self.vida.tick(mono, self.player.indice, fase_do_andar(self.player, self.PARAR))
-        visto = (self.player.indice, round(self.x, 2), self.piso, self.vida and self.vida.e)
+        visto = (self.player.indice, round(self.x, 2), self.piso, self.vida and self.vida.e,
+                 self._subida and round(self._subida["y"], 2))
         mudou = visto != self._visto
         self._visto = visto
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
         self._rect_antes = r
         prazo = min(self.player.proximo_ms() / 1000.0, mono + 1.0, vida_ate)
-        if self._alvo_x is not None:
+        if self._alvo_x is not None or self._subida is not None:
             prazo = min(prazo, mono + 1 / 30)  # andando: ~30 quadros por segundo de posição
         return mudou, prazo
 

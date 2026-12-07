@@ -38,6 +38,7 @@ from wired import santuario_pontos as sp  # noqa: E402
 
 FOLGA_CAMERA = 34    # px QHD: o quanto a câmera (parallax) pode mostrar abaixo da borda de um vão
 PISO_MIN = 0.98      # fração das colunas do limite em que o pé pousa no opaco
+DEGRAU_FUNDO = 6     # (I10b) px QHD abaixo do pé de cada degrau que têm de ser opacos
 PLANO_MIN = 0.99     # fração das colunas de vão em que o plano desce sem buraco
 MOLDURA_OPACA = 230
 #: (px QHD) a caixa de um pet parado na borda, em volta do x dela: esquerda, direita e altura (as metades da
@@ -168,6 +169,13 @@ def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str,
         linha = op[y, max(0, lo):hi + 1]
         if linha.size and linha.mean() < PISO_MIN:
             r.falha(f"piso {piso}: os pés pousam no opaco em {linha.mean():.0%} do limite {lo}–{hi} (y {y})")
+    dg = geo.degraus
+    if dg is not None:   # (I10b) cada degrau e as duas pontas pousam no opaco
+        for x, y in (*dg.passos, (dg.pe[0], geo.pisos[dg.pe[1]]), (dg.topo[0], geo.pisos[dg.topo[1]])):
+            xq, yq = _q(x), _q(y)
+            pe = op[yq:yq + DEGRAU_FUNDO, max(0, xq - 2):xq + 3] if 0 <= yq < op.shape[0] else op[:0]
+            if not pe.size or pe.mean() < 0.5:
+                r.falha(f"degraus: os pés em ({xq}, {yq}) não pousam no opaco")
     for x, piso in sorted({(_q(b.x), p) for b in geo.bordas.values() if b.x is not None
                            for p in (b.pisos or tuple(geo.pisos))}):
         if borda_aparece(x, _q(geo.pisos[piso]), molduras):
@@ -300,8 +308,13 @@ def previa(cena: Image.Image, geo, por_cima: dict[str, tuple[np.ndarray, int, in
             d.text((_q(lo) + 4, y - 38), nome_o, fill=(255, 120, 120, 255))
     for nome_p, (xb, piso) in geo.pontos.items():
         d.text((_q(xb) - 20, _q(geo.pisos[piso]) + 6), nome_p, fill=(255, 255, 255, 255))
-    b = next(iter(geo.bordas.values()), None)
-    if b is not None and b.x is not None:
+    if geo.degraus is not None:   # (I10b) o caminho dos pés na escada de degraus
+        tr = geo.degraus.trilha(geo.pisos, True)
+        d.line([(_q(x), _q(y)) for x, y in tr], fill=(120, 255, 140, 255), width=3)
+        for x, y in tr:
+            d.ellipse((_q(x) - 5, _q(y) - 5, _q(x) + 5, _q(y) + 5), outline=(120, 255, 140, 255), width=2)
+    b = next((b for b in geo.bordas.values() if b.x is not None), None)
+    if b is not None:
         d.line((_q(b.x), 0, _q(b.x), im.height), fill=(255, 120, 220, 200), width=2)
     for nome_v, (x, y, w, h) in geo.vagas.items():
         d.rectangle((_q(x), _q(y), _q(x + w), _q(y + h)), outline=(255, 200, 60, 255), width=2)
