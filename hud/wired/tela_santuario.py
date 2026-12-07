@@ -384,6 +384,7 @@ class TelaSantuario(MainScreen):
             self.luz.clima_proprio = False  # a placa caindo não fecha o clima do topo
             # a mesma chuva nas duas: a placa caindo no meio dela, a CPU segue de onde estava
             self.luz.rampa, self.luz.clarao = self.chuva.rampa, self.chuva.clarao
+            self.luz.astros_op = santuario_gpu_luz.opcoes_astros(cfg, self.clima.latitude)  # sol e lua
             if jogo_aberto is not None:
                 self.luz.jogo_aberto = jogo_aberto
 

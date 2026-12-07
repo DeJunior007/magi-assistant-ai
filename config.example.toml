@@ -293,6 +293,12 @@ pokemon_equipe = true
 # luz_jogo = "igual"             # com jogo aberto: "igual" mantém os quadros, "baixa" quadros e efeitos se a placa encher, ou "cpu"
 # luz_ceu = "shader"             # dia e tarde com o céu de hoje recolorido; "noite": a luz da noite o dia todo
 # luz_profundidade = false       # o fundo em planos, a luz parada do quarto e as sombras na escada e lá em cima
+# luz_astros = false             # o sol e a lua andando pela hora e as sombras girando junto (o hemisfério vem do clima)
+# luz_arco = "janela"            # o caminho do sol: "janela" (pelos vãos), "alto" (sai por cima ao meio-dia) ou "luz" (sem disco)
+# luz_lua = "noite"              # "noite": a lua cruza toda noite; "real": na hora de verdade da fase
+# luz_sombra = "suave"           # ou "dura"
+# luz_sombra_ela = true          # a sombra do sol nela e nos pets
+# luz_chuva_sol = "intensidade"  # a chuva vela o sol e a lua pela força; "apaga" tira os dois; "igual" não mexe
 # camera = 0                     # quanto a câmera segue ela e o mouse (0 a 1); 0 = parada, com ou sem a luz
 # Quando chove no santuário (só com luz = "gpu"). Com a coordenada (2 casas bastam), o HUD pergunta o tempo ao
 # Open-Meteo de 30 em 30 min e manda só ela; a força da chuva é a de lá (só nublado, 70% de nuvens: garoa rala). Sem a

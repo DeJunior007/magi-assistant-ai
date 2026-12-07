@@ -309,6 +309,11 @@ class Clima:
         return self._lugar is not None
 
     @property
+    def latitude(self) -> float | None:
+        """A latitude do config (o sol e a lua só leem o sinal dela, o hemisfério); ``None`` sem lugar."""
+        return None if self._lugar is None else self._lugar.lat
+
+    @property
     def falhou(self) -> bool:
         """A última consulta falhou (sem rede, resposta estranha)."""
         return self._falhou

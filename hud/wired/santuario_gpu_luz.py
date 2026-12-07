@@ -96,6 +96,13 @@ class Config:
     jogo: str = "igual"  # S7
     ceu: str = "shader"  # S4
     profundidade: bool = False  # §10: o fundo em planos, a luz parada do quarto e as sombras fora do piso
+    #: sol e lua (desligado por padrão; o resto é o aprovado pelo Pedro em 2026-12-06)
+    astros: bool = False
+    arco: str = "janela"
+    lua: str = "noite"
+    sombra: str = "suave"
+    sombra_ela: bool = True
+    chuva_sol: str = "intensidade"
 
 
 _VALORES = {
@@ -103,11 +110,18 @@ _VALORES = {
     "estilo": ("suave", "pixel"),
     "jogo": ("baixa", "igual", "cpu"),
     "ceu": horas.CEUS,
+    "arco": tuple(astros.ARCOS),
+    "lua": ("noite", "real"),
+    "sombra": tuple(astros.PENUMBRA),
+    "chuva_sol": astros.CHUVAS,
 }
+_SIM_NAO = ("profundidade", "astros", "sombra_ela")
 
 
 def ler_config(caminho: Path) -> Config:
-    """``[hud] luz``, ``luz_estilo``, ``luz_jogo`` e ``luz_ceu``; valor desconhecido = o padrão, com aviso."""
+    """``[hud] luz``, ``luz_estilo``, ``luz_jogo``, ``luz_ceu``, ``luz_profundidade`` e os do sol e da lua
+    (``luz_astros``, ``luz_arco``, ``luz_lua``, ``luz_sombra``, ``luz_sombra_ela``, ``luz_chuva_sol``); valor
+    desconhecido = o padrão, com aviso."""
     try:
         hud = tomllib.loads(caminho.read_text(encoding="utf-8")).get("hud")
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
@@ -123,12 +137,28 @@ def ler_config(caminho: Path) -> Config:
             out[nome] = v
         elif v is not None:
             log.warning("[hud] %s = %r desconhecido: fica o padrão", chave, v)
-    v = hud.get("luz_profundidade")
-    if isinstance(v, bool):
-        out["profundidade"] = v
-    elif v is not None:
-        log.warning("[hud] luz_profundidade = %r: é true ou false; fica desligada", v)
+    for nome in _SIM_NAO:
+        v = hud.get(f"luz_{nome}")
+        if isinstance(v, bool):
+            out[nome] = v
+        elif v is not None:
+            log.warning("[hud] luz_%s = %r: é true ou false; fica o padrão", nome, v)
     return Config(**out)
+
+
+def opcoes_astros(cfg: Config, lat: float | None) -> astros.Opcoes | None:
+    """As opções do sol e da lua da ``cfg`` (``None``: desligados). ``lat``: a do ``[hud] clima``, só para o
+    hemisfério (nada é gravado)."""
+    if not cfg.astros:
+        return None
+    return astros.Opcoes(
+        arco=cfg.arco,
+        lua=cfg.lua,
+        hemisferio=astros.hemisferio(lat),
+        sombra_ela=cfg.sombra_ela,
+        penumbra=astros.PENUMBRA[cfg.sombra],
+        chuva=cfg.chuva_sol,
+    )
 
 
 # ---------------------------------------------------------------- a sombra por quadro (T5b)
