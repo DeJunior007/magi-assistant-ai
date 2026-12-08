@@ -1,0 +1,345 @@
+{
+ "frames": [
+  {
+   "filename": "andar3 0",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 1",
+   "frame": {
+    "x": 158,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 2",
+   "frame": {
+    "x": 316,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 3",
+   "frame": {
+    "x": 474,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 4",
+   "frame": {
+    "x": 632,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 5",
+   "frame": {
+    "x": 790,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 6",
+   "frame": {
+    "x": 948,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 7",
+   "frame": {
+    "x": 1106,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 8",
+   "frame": {
+    "x": 1264,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 9",
+   "frame": {
+    "x": 1422,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 10",
+   "frame": {
+    "x": 1580,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 11",
+   "frame": {
+    "x": 1738,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 12",
+   "frame": {
+    "x": 1896,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 13",
+   "frame": {
+    "x": 2054,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 14",
+   "frame": {
+    "x": 2212,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 15",
+   "frame": {
+    "x": 2370,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  }
+ ],
+ "meta": {
+  "app": "hud/tools/condessa_andar3.py",
+  "image": "andar3-sheet.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 2528,
+   "h": 260
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "andar",
+    "from": 0,
+    "to": 15,
+    "direction": "forward"
+   }
+  ],
+  "magi": {
+   "avanco": {
+    "comecar": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     3,
+     5
+    ],
+    "andar": [
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6
+    ],
+    "parar": [
+     5,
+     3,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "emenda": {
+    "comecar": [
+     0,
+     6
+    ],
+    "parar": [
+     0,
+     9
+    ],
+    "ponte": 3,
+    "ponte_ms": 67
+   },
+   "origem": {
+    "pasta": "condessa-pet/pixel-art/fonte/sandevistan-andar/quadros-g7",
+    "quadros": [
+     "ciclo-3.png",
+     "ciclo-4.png",
+     "ciclo-5.png",
+     "ciclo-6.png",
+     "ciclo-7.png",
+     "ciclo-8.png",
+     "ciclo-9.png",
+     "ciclo-10.png",
+     "ciclo-11.png",
+     "ciclo-12.png",
+     "ciclo-13.png",
+     "ciclo-14.png",
+     "ciclo-15.png",
+     "ciclo-0.png",
+     "ciclo-1.png",
+     "ciclo-2.png"
+    ],
+    "sha256": {
+     "ciclo-3.png": "c3c4805a65b5c9bca91b0164bc9850f002d7eaf1f42abaa3633baf328aaea473",
+     "ciclo-4.png": "08054b6965a015349ef3ae06982fc658f8eb46578ce5abdc36695976d2ae3659",
+     "ciclo-5.png": "5903156b751ca6a23341c5c8816085935d7d1f3b6748129bbb27f2e894015519",
+     "ciclo-6.png": "331e541c790f4234172c9a82678545bd1af458f87d4ae71438e252a4b5b6f94a",
+     "ciclo-7.png": "a5e56c7451405e90f109723884cfb40f856bb48cad884f2ab5ff2671e8989cb7",
+     "ciclo-8.png": "b0f6b8ea108d4831ebbb992d839735dd36ac7de6143fb1dcd6f8459ebc517e82",
+     "ciclo-9.png": "e7fc63c2729dfed9f9fad988edc2c38f908854bb6c28f6dbc9b955e66188ae22",
+     "ciclo-10.png": "6cdebf1b9c15aa248ca8172179f213054a32aa137a8fad356aa989d0cea856cd",
+     "ciclo-11.png": "1e5cdbcb3d7c04ec0ed47fb251698460473d47e9ab3c6f5c6540d8aede3db5ac",
+     "ciclo-12.png": "99d80631243a6ec67a93f1fd38ee31e930f159e50a09ba46a747773890c9e09b",
+     "ciclo-13.png": "feea6d96191dd4819b7d94c5ea1233c871b5239bc8678032799b8096ba348b81",
+     "ciclo-14.png": "95abdc5d9f0ac5348f3acefd474203097163cd25f14611e64c241b567481b6d3",
+     "ciclo-15.png": "c965338a9c0b661b08b1cf7f38f3d35687d3deaed6574d8d012f96e11aae378b",
+     "ciclo-0.png": "1d160dc9ca553f7fc8eb349d54b6c9c8b7a795510d0d7c5eef60077f5547e8d7",
+     "ciclo-1.png": "955d173d7c4e1fbac65fce4e7d5332ea2b03f6c3fb5ac38b074f32c1fd9d0003",
+     "ciclo-2.png": "3bc699e62148caa69c5fbeaa6b15034ae2787ff603038e2f141300418a9e71e4",
+     "g7.json": "28d2a5ec02948f50d7a9b4269d7621fc2e6eff3db3866a3e08cbf24ad7aa5db3"
+    }
+   }
+  }
+ }
+}

@@ -63,6 +63,9 @@ def com_dur(q: QuadroM, dur: int) -> QuadroM:
 
 
 def espelhar(q: QuadroM) -> QuadroM:
+    if q.mistura is not None:   # o dissolve: o dos dois espelhados (``espelho`` numa mistura não vira nada)
+        a, b, t = q.mistura
+        return misturar(espelhar(a), espelhar(b), t, q.dur)
     return QuadroM(q.x, q.y, q.w, q.h, q.dur, img=q.img, ref=(q.w - q.ref[0], q.ref[1]),
                    espelho=not q.espelho, mistura=q.mistura, origem=q.origem)
 

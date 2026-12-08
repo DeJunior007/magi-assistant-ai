@@ -736,7 +736,7 @@ def test_sombra_dela_por_quadro():
     assert abs(x - casa) < 12 and abs(y - piso) <= 1 and 55 < meia < 80 and alto == 0
     assert 2 <= y - alta <= 8 and abs(pes - casa) < 15
     (_, y, _, _), (_, alto, _, _) = _sombra(t, "andar")
-    assert y == piso - 3 and alto == 0  # andando o desenho é 3 px mais alto: a sombra sobe junto, colada
+    assert y == piso and alto == 0  # (g7) andando, a sola fica no chão do idle: a sombra também, colada
     ys, altos = [], []
     for i in range(19):
         (_, y, _, _), (_, alto, _, _) = _sombra(t, "pulinho", i)

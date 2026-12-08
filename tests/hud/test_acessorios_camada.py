@@ -87,7 +87,7 @@ def rgb(img, x, y):
     ("idle", "main", "idle", 3, False),
     ("costas2:costas", "costas2", "costas", 0, False),
     ("fogueira:sentada", "fogueira", "sentada", 0, False),
-    ("andar~", "main", "andar", 0, True),
+    ("andar~", "andar3", "andar", 0, True),
 ])
 def test_peca_segue_a_ancora(tmp_path, tag, folha, fonte, pos, espelho):
     a = ator(peca(tmp_path))

@@ -72,7 +72,9 @@ esquerda), a tag sintética passa por um **dissolve pontilhado** curto (``folhas
 ``comecar``/``andar``/
 ``parar`` da folha oficial (para a direita, o espelho dele) e a posição anda um pouco a cada quadro
 (``PESOS``; ~``PASSO_ANDAR`` px do sprite por quadro do andar), distribuída para cair exatamente no
-ponto ao fim do ``parar``. Enquanto anda, ``ocupado`` e os pedidos de loop/tocar esperam (a caminhada
+ponto ao fim do ``parar``. (g7) Com a folha ``andar3`` o ``andar`` é o da IA (16 quadros a 15 fps), o
+``comecar``/``parar`` emendam nele por um dissolve e o avanço sai do ``meta.magi.avanco`` dela
+(``_andar3``). Enquanto anda, ``ocupado`` e os pedidos de loop/tocar esperam (a caminhada
 não é cortada no meio). O ``pc`` fica no deck de cima: ela passa por trás dos cards (``BASTIDOR``).
 
 **Sandevistan** (F2a, ``sandevistan``): só com a roupa do Cyberpunk vestida (itens de um jogo só com ele
@@ -137,7 +139,7 @@ FOLHA_JSON = FOLHA_DIR / "condessa-sheet.json"
 BOCAS_JSON = FOLHA_DIR / "condessa-bocas.json"
 CABECA_JSON = FOLHA_DIR / "condessa-cabeca.json"
 ANCORA_JSON = FOLHA_DIR / "condessa-ancora.json"  # (K1/C1) a âncora dos acessórios por quadro
-TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada", "pcsentada", "comer2")
+TEMAS = ("fogueira", "costas2", "terreno", "comer", "expr2", "escada", "pcsentada", "comer2", "andar3")
 
 # coordenadas do mockup 1672×941 (docs/design/nova-ui/PIXEL.md): centro dos pés e linha do piso
 # (o pé do espaço dela, ``palco.B_ATOR``) e a altura dela no mockup (cabeça 363 → pés 553)
@@ -300,19 +302,24 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
 
     pesos = {k: list(v) for k, v in PESOS.items()}
     if all(tem(t) for t in ("comecar", "andar", "parar", "idle")):
+        # (g7) com a folha ``andar3``, o andar da IA entra no lugar do ``andar`` oficial (e o comecar/parar
+        # emendam nele); ``fecha`` = quantos quadros do fim do parar vêm depois do de olhos fechados
+        fecha = len(T("parar")) - 7
+        _andar3(m, pesos)
         c, a, pa = T("comecar"), T("andar"), T("parar")
+        f = len(pa) - fecha
         # a folha só anda para a esquerda: para a direita, o espelho. A troca (presilha, brinco e mechas
         # mudam de lado) acontece de olhos fechados, de frente: no começar, depois do quadro 1 (fechado,
         # de frente) entra o espelho dele; no parar, o espelho do 7 (fechado, de frente) volta ao 7 normal
         m.add_tag("comecar~", c[:2] + [espelhar(q) for q in c[1:]])
         m.add_tag("andar~", [espelhar(q) for q in a])
-        m.add_tag("parar~", [espelhar(q) for q in pa[:8]] + pa[7:])
+        m.add_tag("parar~", [espelhar(q) for q in pa[:f + 1]] + pa[f:])
         R("comecar~", {"idle": "andar~"}, 7, 0)
         R("parar~", {"andar~": "idle"}, 0, 7)
         loops.add("andar~")
         pesos["comecar~"] = pesos["comecar"][:2] + pesos["comecar"][1:]
         pesos["andar~"] = pesos["andar"]
-        pesos["parar~"] = pesos["parar"][:8] + pesos["parar"][7:]
+        pesos["parar~"] = pesos["parar"][:f + 1] + pesos["parar"][f:]
     vir7 = T("idle-virada")[7] if tem("idle-virada") else None
     if tem("fogueira:sentar") and vir7 is not None:
         S, DS, DD = "fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada"
@@ -376,6 +383,32 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
     for nome in [n for n in m.tags if n.startswith("expr2:")]:
         R(nome, {"idle": "idle"}, 7, 7)
     return regras, loops, pesos
+
+
+def _andar3(m: Montador, pesos: dict[str, list[float]]) -> bool:
+    """(g7, 2026-12-08) O andar da IA (``images/condessa/andar3/``, ``hud/tools/condessa_andar3.py``) no
+    lugar do ``andar`` da folha oficial: 16 quadros a 15 fps. O ``comecar``/``parar`` são os oficiais só com
+    os quadros de pés parados (o giro) e um dissolve pontilhado (``folhas.ponte``: só pixels dos dois
+    quadros) até a passagem do ciclo e dela de volta (``meta.magi.emenda``). O avanço de cada quadro vem de
+    ``meta.magi.avanco`` (px do sprite, o pé preso medido), em ``PASSO_ANDAR`` como os ``PESOS``. ``False``
+    (o andar antigo fica) sem a folha ou com o json incoerente."""
+    e = m.extras.get("andar3", {})
+    av, em = e.get("avanco", {}), e.get("emenda", {})
+    if "andar3:andar" not in m.tags or not av or not em:
+        return False
+    T = m.tag
+    a = T("andar3:andar")
+    c = T("comecar")[slice(*em["comecar"])]
+    pa = T("parar")[slice(*em["parar"])]
+    n, ms = int(em["ponte"]), int(em["ponte_ms"])
+    novo = {"comecar": c + ponte(c[-1], a[0], n, ms), "andar": a, "parar": ponte(a[0], pa[0], n, ms) + pa}
+    if any(len(av.get(t, ())) != len(q) for t, q in novo.items()) or em["parar"][1] != len(T("parar")):
+        log.warning("andar3: avanço/emenda não batem com os quadros; fica o andar da folha oficial")
+        return False
+    for t, q in novo.items():
+        m.add_tag(t, q)
+        pesos[t] = [float(v) / PASSO_ANDAR for v in av[t]]
+    return True
 
 
 #: a escada: quantas voltas do ciclo as tags montadas cobrem (o ator escolhe pela escala)
@@ -960,7 +993,7 @@ class CondessaAtor:
             return True
         k = self.escala_inteira(self._escala)
         dist = abs(self._disp_x(x) - self._disp_x(self._x)) / k   # px do sprite
-        return sv.sortear(dist, PASSO_ANDAR * len(self.montagem.pesos["andar"]), self._sv_rng)
+        return sv.sortear(dist, PASSO_ANDAR * sum(self.montagem.pesos["andar"]), self._sv_rng)
 
     @property
     def sandevistan(self) -> bool:
@@ -1182,7 +1215,7 @@ class CondessaAtor:
             comecar, andar, parar = ("comecar", "andar", "parar") if esq else ("comecar~", "andar~", "parar~")
             k = self.escala_inteira(self._escala)
             wc, wp = sum(self.montagem.pesos[comecar]), sum(self.montagem.pesos[parar])
-            n = max(1, round((abs(d) / (PASSO_ANDAR * k) - wc - wp) / len(self.montagem.pesos[andar])))
+            n = max(1, round((abs(d) / (PASSO_ANDAR * k) - wc - wp) / sum(self.montagem.pesos[andar])))
             total = wc + wp + n * sum(self.montagem.pesos[andar])
             self._passo = {"x0": self._x, "d": d, "w": total, "c": 0.0, "n": n, "andar": 0,
                            "tags": (comecar, andar, parar), "parar_pedido": False, "saiu": False}

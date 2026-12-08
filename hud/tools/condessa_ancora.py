@@ -8,7 +8,8 @@ Uso::
     .venv/bin/python hud/tools/condessa_ancora.py --previa   # + folha de contato em scratch/condessa-acessorios/k1/
 
 Para cada quadro da folha oficial (``condessa-sheet.json``) e dos temas (``comer``, ``costas2``,
-``escada``, ``expr2``, ``fogueira``, ``terreno``, ``comer2``; as que existirem) grava ``vista``, ``cabeca``
+``escada``, ``expr2``, ``fogueira``, ``terreno``, ``comer2``,
+``andar3``; as que existirem) grava ``vista``, ``cabeca``
 (alto da cabeça, de onde a franja nasce), ``pescoco`` (meio da base do pescoço), ``inclina`` (passos de 15°,
 só ``deitada``) e ``frente_da_cabeca`` — ou ``null`` quando a cabeça não está lá para um acessório
 (transição, rosto escondido, pose torta).
@@ -75,6 +76,7 @@ TEMAS = {
     "fogueira": "fogueira/fogueira-sheet.json",
     "terreno": "terreno/terreno-sheet.json",
     "comer2": "comer2/comer2-sheet.json",
+    "andar3": "andar3/andar3-sheet.json",
 }
 TEMAS = {n: r for n, r in TEMAS.items() if (PASTA / r).exists()}
 VISTAS = ("frente", "virada", "costas", "sentada", "deitada")
