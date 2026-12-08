@@ -235,6 +235,22 @@ def _liberadas(ui) -> frozenset[str]:
     return frozenset(fila_jogo.ETAPAS) if v is None else v
 
 
+def _pedir_enfeites(ui, jogos, mono: float) -> None:
+    """(enfeites por gênero) O id dos enfeites do jogo vai para a tela na vez das ``bandeiras`` da fila
+    (depois da roupa, com o tcham dela): nada troca junto. Sem a vez (outro jogo abrindo), os de antes
+    saem."""
+    enf = getattr(ui, "enfeites_jogo", None)
+    pedir = getattr(getattr(ui, "main", None), "pedir_enfeites", None)
+    if enf is None or pedir is None:
+        return
+    try:
+        id_ = enf.atualizar(jogos, mono)
+        pedir(id_ if "bandeiras" in _liberadas(ui) else None)
+    except Exception:  # noqa: BLE001 - enfeite quebrado não derruba o HUD
+        import logging
+        logging.getLogger(__name__).exception("santuário: falharam os enfeites do jogo")
+
+
 class WiredUI:
     """Estado e telas do tema wired. O HUD chama `poll` a 1 Hz, `build` quando algo muda, repassa
     os eventos da Magui e usa `screen(view)` para pintar/invalidar e `hit` para os cliques."""
@@ -441,7 +457,7 @@ class WiredUI:
             self._liberadas = fila.passo(chave, mono, self._etapa_ocupada)
         if tema_jogo is not None:
             self._pedir_tema_jogo(pedido)
-        self._enfeites_tick(jogos, mono)
+        _pedir_enfeites(self, jogos, mono)
         if "roupa" not in _liberadas(self):
             steam, emulacao = None, None  # roupa de sempre até a vez dela
         if self.acessorios is None:
@@ -465,21 +481,6 @@ class WiredUI:
         except Exception:  # noqa: BLE001 - tema quebrado não derruba o HUD
             import logging
             logging.getLogger(__name__).exception("santuário: falhou o tema do jogo")
-
-    def _enfeites_tick(self, jogos, mono: float) -> None:
-        """(enfeites por gênero) O id dos enfeites do jogo vai para a tela na vez das ``bandeiras`` da fila
-        (depois da roupa, com o tcham dela): nada troca junto. Sem a vez (outro jogo abrindo), os de antes
-        saem."""
-        enf = getattr(self, "enfeites_jogo", None)
-        pedir = getattr(self.main, "pedir_enfeites", None)
-        if enf is None or pedir is None:
-            return
-        try:
-            id_ = enf.atualizar(jogos, mono)
-            pedir(id_ if "bandeiras" in _liberadas(self) else None)
-        except Exception:  # noqa: BLE001 - enfeite quebrado não derruba o HUD
-            import logging
-            logging.getLogger(__name__).exception("santuário: falharam os enfeites do jogo")
 
     def _etapa_ocupada(self, etapa: str) -> bool:
         """A etapa da fila ainda anda (a próxima espera): a troca de tema, a roupa esperando o tempo dela ou
