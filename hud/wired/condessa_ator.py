@@ -26,8 +26,10 @@ Pedidos (tuplas):
   é desenhado normalmente (ela continua respirando, piscando, olhando) e, se ``cabeca[i]`` não é
   ``null`` e n > 0, a boca n daquela cabeça (frente/virada) vai por cima em ``pos`` + ``dy[i]``, na
   mesma escala inteira. Nível 0 é a boca fechada do próprio quadro; quadro com ``cabeca`` ``null``
-  (expressões, sono, pulinho) fica sem boca. **Fallback** (sem esses arquivos): a tag ``bocas`` como
-  pose segurada no quadro 7 (o corpo para de respirar enquanto fala).
+  (expressões, sono, pulinho) fica sem boca. Andando ela fala também: o andar da IA (``andar3``) traz
+  a cabeça e o (dx, dy) do rosto de cada quadro (``meta.magi.boca``), o espelho (para a direita) leva a
+  boca espelhada e o dissolve da emenda a do quadro mais forte. **Fallback** (sem esses arquivos): a tag
+  ``bocas`` como pose segurada no quadro 7 (o corpo para de respirar enquanto fala).
 
 Pressa: ``tocar`` de qualquer tag fora de ``SEM_PRESSA`` e as saídas do sono e do andar vão com pressa
 (``sprites.Player.pedir(..., pressa=True)``): o loop corre até o quadro 7 pelo lado mais curto (≤ ~360
@@ -106,7 +108,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QRect, QRectF
+from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from . import acessorio_glitch as glitch
@@ -231,9 +233,18 @@ def _ancora(img: QImage) -> tuple[float, int, int, int]:
 
 class CamadaBoca:
     """A boca da fala como camada (exportada da pixel art): ``boca(i, n)`` = (imagem da boca, x, y no
-    canvas do quadro) para o quadro ``i`` da folha e o nível ``n``, ou ``None`` (sem boca nesse quadro)."""
+    canvas do quadro) para o quadro ``i`` da folha e o nível ``n``, ou ``None`` (sem boca nesse quadro).
 
-    def __init__(self, bocas_json: Path, cabeca_json: Path, n_quadros: int) -> None:
+    Os quadros da folha oficial (``i < n_quadros``) seguem a ``condessa-cabeca.json`` pelo índice. Os da
+    montagem (``quadros``; "a boca andando", 2026-12-08) vão pelo recorte de origem: os das folhas com
+    ``meta.magi.boca`` (``temas``: o andar da IA, ``andar3``, com a cabeça e o (dx, dy) do rosto de cada
+    quadro), os repetidos da oficial (o ``comecar``/``parar`` emendados) pelos dela; o **espelho** (o andar
+    para a direita) leva a boca espelhada (os mesmos pixels virados, como o corpo) no x espelhado; o
+    **dissolve** leva a boca do quadro mais forte, no canvas da mistura, só se os dois lados têm boca (a
+    ponte para um tema sem boca não pisca uma boca na metade)."""
+
+    def __init__(self, bocas_json: Path, cabeca_json: Path, n_quadros: int,
+                 quadros: list[QuadroM] | None = None, temas: dict[str, list] | None = None) -> None:
         b = json.loads(Path(bocas_json).read_text(encoding="utf-8"))
         c = json.loads(Path(cabeca_json).read_text(encoding="utf-8"))
         img = QImage(str(Path(bocas_json).parent / b["imagem"]))
@@ -254,25 +265,94 @@ class CamadaBoca:
                 recorte = img.copy(f["x"], f["y"], f["w"], f["h"])
                 lista[int(nv["nivel"])] = (recorte, int(pos["x"]), int(pos["y"]))
             self.bocas[cab] = lista
+        self._espelhadas: dict[int, QImage] = {}
+        # o quadro i da montagem → (cabeça, dx, dy, w do canvas se espelhado ou 0), ou None
+        self._lugar: list[tuple[str, int, int, int] | None] = [
+            (cab, 0, dy, 0) if cab else None for cab, dy in self.quadros]
+        if quadros is None:
+            return
+        por_recorte: dict[tuple, tuple[str, int, int] | None] = {}
+        for q, (cab, dy) in zip(quadros[:n_quadros], self.quadros, strict=True):
+            por_recorte.setdefault(_recorte(q), (cab, 0, dy) if cab else None)
+        for img_tema, (frames, lista) in (temas or {}).items():
+            if len(frames) != len(lista):
+                raise ValueError(f"boca de {img_tema} com {len(lista)} quadros, folha com {len(frames)}")
+            for fr, bq in zip(frames, lista, strict=True):
+                r = fr["frame"]
+                lugar = (bq["cabeca"], int(bq.get("dx") or 0), int(bq.get("dy") or 0)) \
+                    if bq and bq.get("cabeca") else None
+                por_recorte.setdefault((os.path.normpath(img_tema), r["x"], r["y"], r["w"], r["h"]), lugar)
+        self._lugar += [self._resolver(q, por_recorte) for q in quadros[n_quadros:]]
+
+    @classmethod
+    def _resolver(cls, q: QuadroM, por_recorte: dict) -> tuple[str, int, int, int] | None:
+        if q.mistura is not None:
+            a, b, t = q.mistura
+            la, lb = cls._resolver(a, por_recorte), cls._resolver(b, por_recorte)
+            if la is None or lb is None:
+                return None
+            src, (cab, dx, dy, w) = (b, lb) if t >= 0.5 else (a, la)
+            mx, my = q.ref[0] - src.ref[0], q.ref[1] - src.ref[1]
+            # espelhada, a boca vai em w - (x + dx) - largura (``boca``): somar mx a dx e 2·mx a w a leva mx
+            # para a direita, como a sem espelho
+            return (cab, dx + mx, dy + my, w + 2 * mx if w else 0)
+        if q.origem is not None:
+            return cls._resolver(espelhar(q.origem) if q.espelho else q.origem, por_recorte)
+        if not q.img:
+            return None
+        lugar = por_recorte.get(_recorte(q))
+        if lugar is None:
+            return None
+        cab, dx, dy = lugar
+        return (cab, dx, dy, q.w if q.espelho else 0)
 
     def cabeca(self, i: int) -> str | None:
-        return self.quadros[i][0] if 0 <= i < len(self.quadros) else None
+        lugar = self._lugar[i] if 0 <= i < len(self._lugar) else None
+        return lugar[0] if lugar else None
 
     def boca(self, i: int, n: int | None) -> tuple[QImage, int, int] | None:
-        if not n or not 0 <= i < len(self.quadros):
+        if not n or not 0 <= i < len(self._lugar) or self._lugar[i] is None:
             return None
-        cab, dy = self.quadros[i]
-        lista = self.bocas.get(cab) if cab else None
+        cab, dx, dy, w = self._lugar[i]
+        lista = self.bocas.get(cab)
         if not lista or not 0 < n < len(lista) or lista[n] is None:
             return None
         im, x, y = lista[n]
-        return im, x, y + dy
+        if not w:
+            return im, x + dx, y + dy
+        esp = self._espelhadas.get(im.cacheKey())
+        if esp is None:
+            esp = self._espelhadas[im.cacheKey()] = im.flipped(Qt.Orientation.Horizontal)
+        return esp, w - (x + dx) - im.width(), y + dy
+
+
+def _recorte(q: QuadroM) -> tuple:
+    return (os.path.normpath(q.img), q.x, q.y, q.w, q.h)
+
+
+def _bocas_temas(json_path: str, temas: tuple[str, ...]) -> dict[str, tuple[list, list]]:
+    """{imagem da folha do tema: (frames, ``meta.magi.boca``)} dos temas que trazem a boca (o ``andar3``)."""
+    out = {}
+    for tema in temas:
+        p = Path(json_path).parent / tema / f"{tema}-sheet.json"
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        boca = d.get("meta", {}).get("magi", {}).get("boca")
+        if boca:
+            frames = d["frames"] if isinstance(d["frames"], list) else list(d["frames"].values())
+            out[str(p.parent / d["meta"].get("image", p.with_suffix(".png").name))] = (frames, boca)
+    return out
 
 
 @lru_cache(maxsize=2)
-def _camada_boca(bocas_json: str, cabeca_json: str, n_quadros: int) -> CamadaBoca | None:
+def _camada_boca(bocas_json: str, cabeca_json: str, json_path: str,
+                 temas: tuple[str, ...]) -> CamadaBoca | None:
     try:
-        return CamadaBoca(Path(bocas_json), Path(cabeca_json), n_quadros)
+        mt = _carregar(json_path, temas)
+        return CamadaBoca(Path(bocas_json), Path(cabeca_json), mt.n_oficial, mt.folha.quadros,
+                          _bocas_temas(json_path, mt.temas))
     except (OSError, ValueError, KeyError, TypeError) as e:
         log.warning("camada da boca indisponível (%s): a fala usa a tag bocas", e)
         return None
@@ -571,7 +651,7 @@ class CondessaAtor:
         self.loops = mt.loops
         # a boca da fala como camada; ``bocas_json=None`` (ou arquivos ausentes) = fallback na tag bocas
         self.camada_boca = (None if bocas_json is None else
-                            _camada_boca(str(bocas_json), str(cabeca_json), mt.n_oficial))
+                            _camada_boca(str(bocas_json), str(cabeca_json), *self._json_temas))
         self._ancora_x, self._pe_y, self._topo, self._altura = mt.ancora
         self.relogio = relogio
         self.player = Player(self.folha, regras=dict(mt.regras), equivalentes=dict(mt.equivalentes),

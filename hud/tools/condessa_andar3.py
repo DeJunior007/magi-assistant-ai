@@ -30,6 +30,9 @@ com:
 - ``meta.magi.emenda``: como o ``condessa_ator`` monta o ``comecar`` e o ``parar`` (os da folha oficial, só
   os quadros de pés parados, mais um dissolve pontilhado de ``ponte`` quadros até a passagem e dela de
   volta);
+- ``meta.magi.boca``: onde vai a boca da fala em cada quadro (``boca_virada``): a cabeça (``virada``: o
+  rosto 3/4 da IA é o da ``idle-virada``) e o (dx, dy) do rosto do quadro contra o do ``idle-virada`` 1, que o
+  ``condessa_ator`` soma à posição das bocas da ``condessa-bocas.json`` (a cabeça do g8 sobe e desce ~8 px);
 - ``meta.magi.origem``: o perfil, os nomes e o SHA-256 dos quadros de origem.
 
 Só cor (como as RC1 do ``condessa_temas``): o rosa claro da íris (``f29aa8``, a semente do olho no
@@ -157,6 +160,40 @@ def olho_oficial(q: np.ndarray) -> tuple[int, int, int, int] | None:
     return rx0, ry0, rx1, ry1
 
 
+#: a boca da fala (Pedro, 2026-12-08: "a boca andando"): o rosto de cada quadro casado com o do quadro
+#: ``BOCA_REF`` da folha oficial (o ``idle-virada`` 1, com ``dy`` 0 na ``condessa-cabeca.json``) pela pele
+#: (``BOCA_PELE`` ± ``BOCA_TOL`` na soma RGB), na caixa ``BOCA_CAIXA`` (o rosto, do olho ao queixo), com o
+#: deslocamento em ``BOCA_DX`` × ``BOCA_DY``: o (dx, dy) que menos difere. A boca fechada da IA cai a ≤ 1 px
+#: da oficial depois dele (medido nos 18 quadros), e a cabeça do g8 sobe e desce ~8 px no ciclo
+OFICIAL = RAIZ / "hud" / "images" / "condessa" / "condessa-sheet.json"
+BOCA_REF, BOCA_CABECA = 27, "virada"
+BOCA_PELE, BOCA_TOL = _h("c89c76"), 60
+BOCA_CAIXA = (36, 80, 60, 110)                                # x0, x1, y0, y1
+BOCA_DX, BOCA_DY = range(-5, 6), range(-3, 14)
+
+
+def _pele(q: np.ndarray) -> np.ndarray:
+    return (np.abs(q[..., :3].astype(int) - BOCA_PELE).sum(-1) < BOCA_TOL) & (q[..., 3] > 0)
+
+
+def boca_virada(q: np.ndarray, ref: np.ndarray) -> tuple[int, int, float]:
+    """(dx, dy, diferença) do rosto do quadro ``q`` contra o do ``ref`` (o ``idle-virada`` 1): a fração dos
+    pixels da caixa em que a pele de um não é a do outro, no deslocamento que menos difere (o menor |d| no
+    empate)."""
+    x0, x1, y0, y1 = BOCA_CAIXA
+    alvo, pele = _pele(ref)[y0:y1, x0:x1], _pele(q)
+    return min(((dx, dy, float((pele[y0 + dy:y1 + dy, x0 + dx:x1 + dx] != alvo).mean()))
+                for dy in BOCA_DY for dx in BOCA_DX), key=lambda t: (round(t[2], 9), abs(t[0]) + abs(t[1])))
+
+
+def _quadro_oficial(i: int) -> np.ndarray:
+    d = json.loads(OFICIAL.read_text(encoding="utf-8"))
+    fr = d["frames"] if isinstance(d["frames"], list) else list(d["frames"].values())
+    r = fr[i]["frame"]
+    img = Image.open(OFICIAL.parent / d["meta"]["image"]).convert("RGBA")
+    return np.asarray(img.crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])))
+
+
 def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -191,6 +228,7 @@ def gerar(origem: Path | None = None, destino: Path = DESTINO, perfil: str = PER
     if len(list(origem.glob("ciclo-*.png"))) != N:
         raise ValueError(f"{origem}: esperados {N} quadros ciclo-*.png")
     tira = np.zeros((H, W * N, 4), np.uint8)
+    ref_boca, bocas = _quadro_oficial(BOCA_REF), []
     for i, nome in enumerate(nomes):
         q = np.asarray(Image.open(origem / nome).convert("RGBA"))
         if q.shape != (H, W, 4):
@@ -206,6 +244,8 @@ def gerar(origem: Path | None = None, destino: Path = DESTINO, perfil: str = PER
         if not ((q[..., 3] == 0) | (q[..., 3] == 255)).all():
             raise ValueError(f"{nome}: alfa parcial (o ator cola pixel inteiro)")
         tira[:, i * W:(i + 1) * W] = q
+        dx, dy, _dif = boca_virada(q, ref_boca)
+        bocas.append({"cabeca": BOCA_CABECA, "dx": dx, "dy": dy})
     destino.mkdir(parents=True, exist_ok=True)
     png = destino / "andar3-sheet.png"
     Image.fromarray(tira).save(png, optimize=True)
@@ -222,6 +262,7 @@ def gerar(origem: Path | None = None, destino: Path = DESTINO, perfil: str = PER
                            "parar": list(reversed(pf.ponte)) + [0] * n_p},
                 "emenda": {"comecar": list(COMECAR), "parar": list(PARAR), "ponte": PONTE,
                            "ponte_ms": PONTE_MS},
+                "boca": bocas,
                 "origem": {"perfil": perfil,
                            "pasta": f"condessa-pet/pixel-art/fonte/sandevistan-andar/{pf.pasta}",
                            "quadros": nomes, "sha256": {n: _sha(origem / n) for n in [*nomes, *extras]}},

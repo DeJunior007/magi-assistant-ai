@@ -330,6 +330,98 @@
     "ponte": 3,
     "ponte_ms": 67
    },
+   "boca": [
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 2
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 3
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 5
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 8
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 8
+    },
+    {
+     "cabeca": "virada",
+     "dx": 0,
+     "dy": 7
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 5
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 5
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 1
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 1
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 2
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 5
+    },
+    {
+     "cabeca": "virada",
+     "dx": 0,
+     "dy": 5
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 9
+    },
+    {
+     "cabeca": "virada",
+     "dx": -1,
+     "dy": 9
+    },
+    {
+     "cabeca": "virada",
+     "dx": 0,
+     "dy": 5
+    },
+    {
+     "cabeca": "virada",
+     "dx": 0,
+     "dy": 3
+    },
+    {
+     "cabeca": "virada",
+     "dx": 0,
+     "dy": 3
+    }
+   ],
    "origem": {
     "perfil": "g8",
     "pasta": "condessa-pet/pixel-art/fonte/sandevistan-andar/g8/quadros-g8",
