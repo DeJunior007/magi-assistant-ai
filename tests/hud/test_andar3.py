@@ -1,6 +1,7 @@
-"""O andar g7 da IA no HUD (``images/condessa/andar3/``, 2026-12-08): a folha, a emenda com o comecar/parar
-da folha oficial (o dissolve só com os pixels dos dois quadros), o avanço do ``meta.magi.avanco`` e a ida no
-santuário (o pé preso: o corpo anda o avanço da folha a cada quadro do andar e chega exato)."""
+"""O andar da IA no HUD (``images/condessa/andar3/``, 2026-12-08; o g8, os quadros do vídeo, no lugar do
+g7): a folha, a emenda com o comecar/parar da folha oficial (o dissolve só com os pixels dos dois quadros), o
+avanço do ``meta.magi.avanco`` e a ida no santuário (o pé preso: o corpo anda o avanço da folha a cada quadro
+do andar e chega exato)."""
 from __future__ import annotations
 
 import json
@@ -27,10 +28,11 @@ def mt() -> ca.Montagem:
     return ca._carregar(str(ca.FOLHA_JSON))
 
 
-def test_folha_16_quadros_a_15_fps_sem_alfa_parcial(folha):
+def test_folha_18_quadros_a_15_fps_sem_alfa_parcial(folha):
     assert [t["name"] for t in folha["meta"]["frameTags"]] == ["andar"]
     fr = folha["frames"]
-    assert len(fr) == 16 and {f["duration"] for f in fr} == {67}
+    assert len(fr) == 18 and {f["duration"] for f in fr} == {67}
+    assert folha["meta"]["magi"]["origem"]["perfil"] == "g8"
     assert {tuple(f["ref"]) for f in fr} == {(79, 256)}
     px = np.asarray(Image.open(PASTA / folha["meta"]["image"]).convert("RGBA"))
     assert set(np.unique(px[..., 3])) <= {0, 255}
@@ -44,7 +46,8 @@ def test_folha_16_quadros_a_15_fps_sem_alfa_parcial(folha):
 def test_o_andar_e_o_da_folha_nova_com_o_avanco_dela(mt, folha):
     f = mt.folha
     av = folha["meta"]["magi"]["avanco"]
-    assert av["andar"] == [6] * 16
+    # (g8) o pé de apoio medido no vídeo, ~7,5 px por quadro: 8 e 7 alternados, 135 px por volta
+    assert av["andar"] == [8, 7] * 9 and sum(av["andar"]) == 135
     a = [f.quadros[i] for i in f.tags["andar"].sequencia()]
     assert all(q.img.endswith("andar3-sheet.png") and not q.espelho for q in a)
     for t in ("comecar", "andar", "parar"):
@@ -121,10 +124,10 @@ def test_ida_anda_o_avanco_por_quadro_e_chega_exato():
     assert not a.andando and a._disp_x(a._x) == a._disp_x(SANT.pontos[alvo][0])
     andar = next(t for t in ("andar", "andar~") if t in passos)
     d = np.abs(np.diff(passos[andar]))
-    assert len(d) >= 15 and np.median(d) == pytest.approx(6 * k, abs=1)   # o pé preso: ~6 px do sprite
+    assert len(d) >= 17 and np.median(d) == pytest.approx(7.5 * k, abs=1)   # o pé preso: ~7,5 px do sprite
 
 
-def test_o_olho_da_rebecca_e_o_do_witcher_nos_16_quadros(folha):
+def test_o_olho_da_rebecca_e_o_do_witcher_nos_18_quadros(folha):
     """O olho da IA vai para as cores do olho oficial (Pedro, 2026-12-08: "corrigir o olho antes"): o disco do
     olho D da Rebecca e o olho do Witcher em todo quadro do andar, sem piscar."""
     from wired import visual_recolor as vr

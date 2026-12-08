@@ -169,14 +169,12 @@ PRESILHA_A_OLHO = {
     **{("pcsentada", i): (157 - 79.5, 67.0) for i in (7, 58)},               # os mesmos dois, espelhados (158 px)
     **{("escada", i): (112.5, 113.0) for i in (17, 18, 19, 36, 37, 38)},     # topo da escada: só uma, meio apagada
     **{("expr2", i): (92.5, 59.7) for i in (4, 5, 6)},                       # surpresa: a gota de suor ao lado
-    # (g7) o andar da IA: as presilhas são menores (~20 px); o meio dos 3 cinzas delas (483c3f, 65575f,
-    # 747174) na faixa da franja, conferido no quadro ampliado
-    ("andar3", 2): (78.2, 64.4), ("andar3", 3): (79.2, 64.6), ("andar3", 4): (78.9, 64.2),
-    ("andar3", 7): (79.3, 66.6), ("andar3", 10): (75.7, 64.8), ("andar3", 12): (76.7, 65.3),
-    ("andar3", 13): (78.0, 66.1), ("andar3", 14): (76.6, 67.1), ("andar3", 15): (79.9, 67.0),
+    # (g8) o andar da IA: as presilhas são dois traços cinza finos (483c3f) na franja; o meio dos px deles,
+    # contado no quadro ampliado (no 0 o detector não as acha; no 15 ele acha a mão)
+    ("andar3", 0): (77.2, 59.7), ("andar3", 15): (78.4, 61.3),
 }
-# quadros em que o detector acha OUTRO cinza maior (o brinco, a sombra do olho da IA): vale o lido acima
-PRESILHA_OUTRA = {("andar3", 2), ("andar3", 10), ("andar3", 12)}
+# quadros em que o detector acha OUTRO cinza maior (a mão, o brinco, a sombra do olho): vale o lido acima
+PRESILHA_OUTRA = {("andar3", 15)}
 
 
 def _presilhas(q: np.ndarray):

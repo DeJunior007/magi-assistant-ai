@@ -1,32 +1,41 @@
-"""O andar g7 da Condessa (16 quadros a 15 fps, pernas e braços da IA) como a folha ``andar3/``.
+"""O andar da IA da Condessa (g8: 18 quadros do vídeo a 15 fps; antes o g7) como a folha ``andar3/``.
 
-Uso (``--origem`` padrão: ``~/Documentos/condessa-pet/pixel-art/fonte/sandevistan-andar/quadros-g7``)::
+Uso (``--perfil`` padrão: ``g8``; a pasta é ``FONTE`` / a do perfil: ``.../g8/quadros-g8``)::
 
-    .venv/bin/python hud/tools/condessa_andar3.py [--origem PASTA]
+    .venv/bin/python hud/tools/condessa_andar3.py [--perfil g8|g7] [--origem PASTA]
     .venv/bin/python hud/tools/condessa_ancora.py --so-tema andar3
     .venv/bin/python hud/tools/condessa_frente.py
 
-Os quadros de origem (``ciclo-0.png`` … ``ciclo-15.png`` + ``g7.json``) já vêm alinhados, recortados e na
-paleta do 387 (``montar_g7.py`` de lá: os 8 do g5-b e os 8 intermediários da IA, registrados pela pelve).
+Os quadros de origem (``ciclo-0.png`` … ``ciclo-<N-1>.png`` + o json do perfil) já vêm alinhados, recortados e
+na paleta do 387 (``PERFIS``):
+
+- **g8** (aprovado pelo Pedro em 2026-12-08, o caminho A): os próprios quadros do vídeo de IA dela andando
+  (``montar_g8.py`` de lá: o trecho 21→49 a 15 fps, escala ½, paleta do g7, a sola na linha 255, sem nada
+  pintado). O avanço é o pé de apoio medido no vídeo (``medida-pe.json`` → ``avanco_px_por_quadro_15fps``,
+  ~7,5 px): ``_avanco`` o reparte em px inteiros (8, 7, 8, 7…) com um acumulador, na fase que menos escorrega
+  contra o Δx da sola de cada troca;
+- **g7** (o anterior): os 8 do g5-b e os 8 intermediários da IA (``montar_g7.py``), 6 px por quadro
+  (``g7.json`` → ``avanco_constante_px``).
+
 Aqui nada é reamostrado nem pintado: cada quadro é copiado pixel a pixel para uma tira ``andar3-sheet.png``
 (canvas 158×260, o mesmo da folha oficial) e o ``andar3-sheet.json`` sai no formato json-array do Aseprite,
 com:
 
-- a tag ``andar`` (16 quadros, ``MS`` ms cada), começando na **passagem** (``ENTRADA``: as botas juntas
-  embaixo do corpo, a pose mais perto do em pé): é por ela que o andar entra e sai;
+- a tag ``andar`` (N quadros, ``MS`` ms cada), começando na **passagem** (``entrada`` do perfil: as botas
+  juntas embaixo do corpo, a pose mais perto do em pé): é por ela que o andar entra e sai;
 - ``frames[i].ref`` = o ponto de encaixe: o x da folha oficial (79) e a linha logo abaixo da sola dos
-  quadros g7 (``CHAO`` + 1: a sola deles fica 1 px abaixo da do idle);
-- ``meta.magi.avanco``: px do sprite que o corpo anda em cada quadro de ``comecar``, ``andar`` e ``parar``
-  (o pé preso medido no g7: ``g7.json`` → ``avanco_constante_px``), lido pelo ``condessa_ator`` no lugar
-  de ``PASSO_ANDAR``/``PESOS``;
+  quadros (``CHAO`` + 1: a sola deles fica 1 px abaixo da do idle);
+- ``meta.magi.avanco``: px do sprite que o corpo anda em cada quadro de ``comecar``, ``andar`` e ``parar``,
+  lido pelo ``condessa_ator`` no lugar de ``PASSO_ANDAR``/``PESOS``;
 - ``meta.magi.emenda``: como o ``condessa_ator`` monta o ``comecar`` e o ``parar`` (os da folha oficial, só
   os quadros de pés parados, mais um dissolve pontilhado de ``ponte`` quadros até a passagem e dela de
   volta);
-- ``meta.magi.origem``: os nomes e o SHA-256 dos quadros de origem.
+- ``meta.magi.origem``: o perfil, os nomes e o SHA-256 dos quadros de origem.
 
 Só cor (como as RC1 do ``condessa_temas``): o rosa claro da íris (``f29aa8``, a semente do olho no
 ``visual_recolor``) que a IA pôs no selo do brinco vira o vermelho do brinco (``b43c53``, a rampa ``rubi``);
-sem isso a caixa do olho cai no brinco e o olho do Witcher fica rosa nesses quadros (``SELO``).
+sem isso a caixa do olho cai no brinco e o olho do Witcher fica rosa nesses quadros (``SELO``). E o olho
+(``olho_oficial``), tom a tom e só no retângulo da íris (no g8 ele já vem aplicado: refazer não muda nada).
 
 Não mexe na origem (só leitura).
 """
@@ -36,6 +45,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -43,19 +53,39 @@ from PIL import Image
 
 RAIZ = Path(__file__).resolve().parents[2]
 DESTINO = RAIZ / "hud" / "images" / "condessa" / "andar3"
-ORIGEM = (Path.home() / "Documentos" / "condessa-pet" / "pixel-art" / "fonte" / "sandevistan-andar"
-          / "quadros-g7")
+FONTE = Path.home() / "Documentos" / "condessa-pet" / "pixel-art" / "fonte" / "sandevistan-andar"
 W, H = 158, 260               # o canvas da folha oficial
-N = 16
 MS = 67                       # 15 fps
-ENTRADA = 3                   # ciclo-3 = o meio do 1→2 do g5-b: a passagem (botas juntas, x 69/84)
-CHAO = 255                    # a linha da sola nos quadros g7 (``montar_g5.CHAO``); o idle pisa em 254
-REF = (79, CHAO + 1)          # x: o da folha oficial (o tronco do g7 está no x do idle-virada)
+CHAO = 255                    # a linha da sola nos quadros de origem (``montar_g5.CHAO``); o idle pisa em 254
+REF = (79, CHAO + 1)          # x: o da folha oficial (o tronco da IA está no x do idle-virada)
+
+
+@dataclass(frozen=True)
+class Perfil:
+    """Uma geração do andar da IA: a pasta (relativa a ``FONTE``), o json dela, quantos quadros, a passagem
+    (``entrada``) e de onde sai o avanço."""
+
+    pasta: str
+    json: str
+    n: int
+    entrada: int
+    medida: str | None = None       # o json do pé de apoio (g8); sem ele, ``avanco_constante_px`` do json
+    ponte: tuple[int, ...] = (2, 3, 5)  # o avanço nos quadros do dissolve (subindo até o do andar)
+
+
+PERFIS = {
+    # ciclo-3 = o meio do 1→2 do g5-b: a passagem (botas juntas, x 69/84)
+    "g7": Perfil("quadros-g7", "g7.json", 16, 3),
+    # ciclo-3 = o v26 do vídeo: a passagem (a caixa das botas mais estreita fora do giro, 38 px), a mais
+    # parecida com o 388/398 oficiais (onde o dissolve emenda); fora dos de tronco girado (0, 1, 13–17).
+    # A rampa do dissolve é a do g7 × 1,25 (7,5 px por quadro no andar, contra 6)
+    "g8": Perfil("g8/quadros-g8", "g8.json", 18, 3, "medida-pe.json", (3, 4, 6)),
+}
+PERFIL = "g8"
 #: o comecar e o parar: os quadros [de, até) das tags oficiais que ficam (de pés parados: o 389, o passo
 #: antigo, sai) e o dissolve até a passagem (``ponte`` quadros de ``ponte_ms``), com o avanço subindo/descendo
 COMECAR, PARAR = (0, 6), (0, 9)
 PONTE, PONTE_MS = 3, MS
-AVANCO_PONTE = (2, 3, 5)
 #: (de, para, x mínimo): a íris fica em x 60–70 (a virada olha para a esquerda); o brinco, em x 84–95
 SELO = ((0xF2, 0x9A, 0xA8), (0xB4, 0x3C, 0x53), 80)
 
@@ -131,11 +161,35 @@ def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def gerar(origem: Path, destino: Path = DESTINO) -> dict:
-    g7 = json.loads((origem / "g7.json").read_text(encoding="utf-8"))
-    passo = int(g7["resumo"]["avanco_constante_px"])
-    ordem = [(ENTRADA + j) % N for j in range(N)]
+def _avanco(media: float, n: int, dx: list[float] | None = None) -> list[int]:
+    """``media`` px por quadro em px inteiros para os ``n`` quadros do ciclo: um acumulador (o total do ciclo
+    arredondado, repartido sem resto: 8, 7, 8, 7… para 7,5) na rotação que menos difere do ``dx`` (o Δx da
+    sola que chega em cada quadro, na ordem da tag), se dado."""
+    total = round(media * n)
+    base = [int((j + 1) * total / n + 0.5) - int(j * total / n + 0.5) for j in range(n)]
+    if not dx:
+        return base
+    rot = [base[r:] + base[:r] for r in range(n)]
+    return min(rot, key=lambda a: sum(abs(v - d) for v, d in zip(a, dx, strict=True)))
+
+
+def gerar(origem: Path | None = None, destino: Path = DESTINO, perfil: str = PERFIL) -> dict:
+    pf = PERFIS[perfil]
+    origem = FONTE / pf.pasta if origem is None else origem
+    N = pf.n  # noqa: N806 - o N da folha
+    ger = json.loads((origem / pf.json).read_text(encoding="utf-8"))
+    ordem = [(pf.entrada + j) % N for j in range(N)]
     nomes = [f"ciclo-{j}.png" for j in ordem]
+    extras = [pf.json]
+    if pf.medida:
+        med = json.loads((origem / pf.medida).read_text(encoding="utf-8"))
+        troca = {int(t["troca"].split("->")[1]): float(t["dx_sola"]) for t in med["sprites"]}
+        passos = _avanco(float(med["resumo"]["avanco_px_por_quadro_15fps"]), N, [troca[j] for j in ordem])
+        extras.append(pf.medida)
+    else:
+        passos = [int(ger["resumo"]["avanco_constante_px"])] * N
+    if len(list(origem.glob("ciclo-*.png"))) != N:
+        raise ValueError(f"{origem}: esperados {N} quadros ciclo-*.png")
     tira = np.zeros((H, W * N, 4), np.uint8)
     for i, nome in enumerate(nomes):
         q = np.asarray(Image.open(origem / nome).convert("RGBA"))
@@ -164,12 +218,13 @@ def gerar(origem: Path, destino: Path = DESTINO) -> dict:
             "size": {"w": W * N, "h": H}, "scale": "1",
             "frameTags": [{"name": "andar", "from": 0, "to": N - 1, "direction": "forward"}],
             "magi": {
-                "avanco": {"comecar": [0] * n_c + list(AVANCO_PONTE), "andar": [passo] * N,
-                           "parar": list(reversed(AVANCO_PONTE)) + [0] * n_p},
+                "avanco": {"comecar": [0] * n_c + list(pf.ponte), "andar": passos,
+                           "parar": list(reversed(pf.ponte)) + [0] * n_p},
                 "emenda": {"comecar": list(COMECAR), "parar": list(PARAR), "ponte": PONTE,
                            "ponte_ms": PONTE_MS},
-                "origem": {"pasta": "condessa-pet/pixel-art/fonte/sandevistan-andar/quadros-g7",
-                           "quadros": nomes, "sha256": {n: _sha(origem / n) for n in [*nomes, "g7.json"]}},
+                "origem": {"perfil": perfil,
+                           "pasta": f"condessa-pet/pixel-art/fonte/sandevistan-andar/{pf.pasta}",
+                           "quadros": nomes, "sha256": {n: _sha(origem / n) for n in [*nomes, *extras]}},
             },
         },
     }
@@ -180,11 +235,13 @@ def gerar(origem: Path, destino: Path = DESTINO) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--origem", type=Path, default=ORIGEM)
+    ap.add_argument("--perfil", choices=list(PERFIS), default=PERFIL)
+    ap.add_argument("--origem", type=Path, help="a pasta dos quadros (padrão: a do perfil)")
     a = ap.parse_args()
-    d = gerar(a.origem.expanduser())
-    av = d["meta"]["magi"]["avanco"]["andar"][0]
-    print(f"{DESTINO.relative_to(RAIZ)}: {len(d['frames'])} quadros, avanço {av} px/quadro, ref {REF}")
+    d = gerar(a.origem.expanduser() if a.origem else None, perfil=a.perfil)
+    av = d["meta"]["magi"]["avanco"]["andar"]
+    print(f"{DESTINO.relative_to(RAIZ)}: {a.perfil}, {len(d['frames'])} quadros, avanço {av} px/quadro "
+          f"({sum(av)} px/ciclo), ref {REF}")
 
 
 if __name__ == "__main__":

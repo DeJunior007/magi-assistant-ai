@@ -132,18 +132,22 @@ dissolve. Vem de `~/Documentos/condessa-pet/pixel-art/aseprite/comer2/`. A másc
 Com a folha, a rotina `onigiri` usa a tag `comer2:comer-onigiri`; sem ela, a `comer:onigiri` de antes. O chá continua
 na `comer/`. Conferência: `tests/hud/test_comer2.py`.
 
-## O andar g7 (`andar3/`, 2026-12-08)
+## O andar g8 (`andar3/`, 2026-12-08)
 
-`andar3/andar3-sheet.{png,json}`: o andar da IA aprovado pelo Pedro (g7: os 8 quadros do g5-b e os 8 intermediários,
-16 quadros a 15 fps), no lugar do `andar` da folha oficial (que repetia 4 poses). Vem de
-`~/Documentos/condessa-pet/pixel-art/fonte/sandevistan-andar/quadros-g7/` (já alinhados e na paleta do 387), copiados
-pixel a pixel por `hud/tools/condessa_andar3.py` (re-copiável); só o olho muda de cor, tom a tom e dentro do
-retângulo da íris, para as cores do olho oficial (as sementes `2a2e70`/`f29aa8` do recolor, o cílio `140e1b`), e assim
-o olho da Rebecca e o do Witcher aparecem nos 16 quadros. A tag `andar` começa na passagem (as botas juntas);
-o `ref` é (79, 256): a sola do g7 fica 1 px abaixo da do idle. `meta.magi.avanco` (px do sprite por quadro: 6 no
-andar, o pé preso medido) e `meta.magi.emenda` dizem ao `condessa_ator` como andar e como emendar: o `comecar` e o
-`parar` oficiais só com os quadros de pés parados (o 389, o passo antigo, sai) e um dissolve pontilhado de 3 quadros
-até a passagem e dela de volta. Na ordem:
+`andar3/andar3-sheet.{png,json}`: o andar da IA aprovado pelo Pedro, no lugar do `andar` da folha oficial (que
+repetia 4 poses). É o **g8** (o caminho A): os próprios quadros do vídeo de IA dela andando, 18 quadros a 15 fps
+(o trecho 21→49, escala ½, paleta do g7, sem nada pintado). Vem de
+`~/Documentos/condessa-pet/pixel-art/fonte/sandevistan-andar/g8/quadros-g8/` (já alinhados, a sola na linha 255 e o
+olho nas cores do olho oficial), copiados pixel a pixel por `hud/tools/condessa_andar3.py` (re-copiável; `--perfil g7`
+refaz o anterior, 16 quadros). Só cor: o rosa da íris que a IA pôs no selo do brinco vira o vermelho do brinco, e o
+olho fica tom a tom nas cores do olho oficial (as sementes `2a2e70`/`f29aa8` do recolor, o cílio `140e1b`); o olho
+da Rebecca e o do Witcher aparecem nos 18 quadros (na íris alta do quadro 10, a máscara do olho junta as duas
+caixas, `visual_recolor.OLHO_EMENDA`). A tag `andar` começa na passagem (as botas juntas, o `ciclo-3`); o `ref` é
+(79, 256): a sola fica 1 px abaixo da do idle. `meta.magi.avanco` (px do sprite por quadro: 8 e 7 alternados no
+andar, 135 px por volta de 1,2 s, o pé de apoio medido no vídeo) e `meta.magi.emenda` dizem ao `condessa_ator` como
+andar e como emendar: o `comecar` e o `parar` oficiais só com os quadros de pés parados (o 389, o passo antigo,
+sai) e um dissolve pontilhado de 3 quadros até a passagem e dela de volta (a cabeça do g8 fica a 1–2 px da do
+idle). Na ordem:
 
     .venv/bin/python hud/tools/condessa_andar3.py
     .venv/bin/python hud/tools/condessa_ancora.py --so-tema andar3
@@ -151,5 +155,5 @@ até a passagem e dela de volta. Na ordem:
 
 Sem a pasta, o andar antigo volta sozinho. Conferência: `tests/hud/test_andar3.py`.
 
-    a0e8ee6610ac92f4908865e0ccc68ef6fbb1a3439df57990033e4d7cae64427c  andar3/andar3-sheet.png
-    525ee3d16bb7bc3cb651e3457c6107ecf9c82b9ef79758c5471d4f081c39e566  andar3/andar3-sheet.json
+    09a4ebcb3b091c31255edab311292c295ca034497d8cd3936972fd76e273cb1e  andar3/andar3-sheet.png
+    1ba207c66a19c0e3c96cbf6bfe04ee2a8c20932b1deee9f6f4e9fc863a2acd89  andar3/andar3-sheet.json

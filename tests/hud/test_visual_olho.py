@@ -55,8 +55,8 @@ def test_a_palpebra_corta_o_mesmo_desenho_sem_mover_o_disco(ator):
 
 
 def test_o_quadro_espelhado_tem_o_olho_espelhado(ator):
-    # (g7) a luz larga do andar da IA desloca o disco 1 px de um lado para o outro em parte dos quadros
-    # (os dois lados com o disco nos 16: test_andar3); o 1 é um dos simétricos
+    # (g7/g8) a luz larga do andar da IA desloca o disco 1 px de um lado para o outro em parte dos quadros
+    # (os dois lados com o disco em todos: test_andar3); o 1 é um dos simétricos
     for tag, pos in (("idle", 0), ("andar", 1), ("piscada", 0)):
         a = _quadro(ator, tag, pos)
         a = a[:, :a.shape[1] & ~1]

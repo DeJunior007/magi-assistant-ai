@@ -223,6 +223,34 @@
     79,
     256
    ]
+  },
+  {
+   "filename": "andar3 16",
+   "frame": {
+    "x": 2528,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
+  },
+  {
+   "filename": "andar3 17",
+   "frame": {
+    "x": 2686,
+    "y": 0,
+    "w": 158,
+    "h": 260
+   },
+   "duration": 67,
+   "ref": [
+    79,
+    256
+   ]
   }
  ],
  "meta": {
@@ -230,7 +258,7 @@
   "image": "andar3-sheet.png",
   "format": "RGBA8888",
   "size": {
-   "w": 2528,
+   "w": 2844,
    "h": 260
   },
   "scale": "1",
@@ -238,7 +266,7 @@
    {
     "name": "andar",
     "from": 0,
-    "to": 15,
+    "to": 17,
     "direction": "forward"
    }
   ],
@@ -251,32 +279,34 @@
      0,
      0,
      0,
-     2,
      3,
-     5
-    ],
-    "andar": [
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
-     6,
+     4,
      6
     ],
+    "andar": [
+     8,
+     7,
+     8,
+     7,
+     8,
+     7,
+     8,
+     7,
+     8,
+     7,
+     8,
+     7,
+     8,
+     7,
+     8,
+     7,
+     8,
+     7
+    ],
     "parar": [
-     5,
+     6,
+     4,
      3,
-     2,
      0,
      0,
      0,
@@ -301,7 +331,8 @@
     "ponte_ms": 67
    },
    "origem": {
-    "pasta": "condessa-pet/pixel-art/fonte/sandevistan-andar/quadros-g7",
+    "perfil": "g8",
+    "pasta": "condessa-pet/pixel-art/fonte/sandevistan-andar/g8/quadros-g8",
     "quadros": [
      "ciclo-3.png",
      "ciclo-4.png",
@@ -316,28 +347,33 @@
      "ciclo-13.png",
      "ciclo-14.png",
      "ciclo-15.png",
+     "ciclo-16.png",
+     "ciclo-17.png",
      "ciclo-0.png",
      "ciclo-1.png",
      "ciclo-2.png"
     ],
     "sha256": {
-     "ciclo-3.png": "c3c4805a65b5c9bca91b0164bc9850f002d7eaf1f42abaa3633baf328aaea473",
-     "ciclo-4.png": "08054b6965a015349ef3ae06982fc658f8eb46578ce5abdc36695976d2ae3659",
-     "ciclo-5.png": "5903156b751ca6a23341c5c8816085935d7d1f3b6748129bbb27f2e894015519",
-     "ciclo-6.png": "331e541c790f4234172c9a82678545bd1af458f87d4ae71438e252a4b5b6f94a",
-     "ciclo-7.png": "a5e56c7451405e90f109723884cfb40f856bb48cad884f2ab5ff2671e8989cb7",
-     "ciclo-8.png": "b0f6b8ea108d4831ebbb992d839735dd36ac7de6143fb1dcd6f8459ebc517e82",
-     "ciclo-9.png": "e7fc63c2729dfed9f9fad988edc2c38f908854bb6c28f6dbc9b955e66188ae22",
-     "ciclo-10.png": "6cdebf1b9c15aa248ca8172179f213054a32aa137a8fad356aa989d0cea856cd",
-     "ciclo-11.png": "1e5cdbcb3d7c04ec0ed47fb251698460473d47e9ab3c6f5c6540d8aede3db5ac",
-     "ciclo-12.png": "99d80631243a6ec67a93f1fd38ee31e930f159e50a09ba46a747773890c9e09b",
-     "ciclo-13.png": "feea6d96191dd4819b7d94c5ea1233c871b5239bc8678032799b8096ba348b81",
-     "ciclo-14.png": "95abdc5d9f0ac5348f3acefd474203097163cd25f14611e64c241b567481b6d3",
-     "ciclo-15.png": "c965338a9c0b661b08b1cf7f38f3d35687d3deaed6574d8d012f96e11aae378b",
-     "ciclo-0.png": "1d160dc9ca553f7fc8eb349d54b6c9c8b7a795510d0d7c5eef60077f5547e8d7",
-     "ciclo-1.png": "955d173d7c4e1fbac65fce4e7d5332ea2b03f6c3fb5ac38b074f32c1fd9d0003",
-     "ciclo-2.png": "3bc699e62148caa69c5fbeaa6b15034ae2787ff603038e2f141300418a9e71e4",
-     "g7.json": "28d2a5ec02948f50d7a9b4269d7621fc2e6eff3db3866a3e08cbf24ad7aa5db3"
+     "ciclo-3.png": "dab6462739a85daebb1469f3cbdf38601242fb6f441b733332af686c674133b2",
+     "ciclo-4.png": "fbe8b10c4ac02e7409b01ef20cf2f65d7f1c8ceb3e3c0241300acf745bfe3fc9",
+     "ciclo-5.png": "334be364a8ce481e3f2d4c15c885668c42e4298dbe5170b4382d6dd9c754f4bb",
+     "ciclo-6.png": "de03f2b2d83e6071e7b72380378fc4cdd9d33f51545f4f1b841a422af4caadbb",
+     "ciclo-7.png": "87cce0861634e1879a17a18805494211e365055d16fb9bbc14c5ee59891d0cf2",
+     "ciclo-8.png": "c882ed7b97014b25596318f3bb6a3e3eaf701b73ad51a97c409798c749b367de",
+     "ciclo-9.png": "b5917f7bcc7b972968d8e642642b70ac27fdb84632245e912e8fcbcb8dba8687",
+     "ciclo-10.png": "feea01c9731f4868bb8bd0e86df97408b64d206867d12ae2ad6142bad2df6e31",
+     "ciclo-11.png": "13f3ebb56453755417b12610f8d5c121f6cb426dfbb885d968ae0c21a768076b",
+     "ciclo-12.png": "70e678dbfe1330f9e1267fa414102cfa35af5440934e5674208bbd1e75b41197",
+     "ciclo-13.png": "8744a2a3ab9f490f508dbb0e51afba89d855b71c54a92a11ea6e17049f2e1834",
+     "ciclo-14.png": "4c723bd52e80640d78b8ecedd09962dd258c285632315ee44b5ce338e440cf28",
+     "ciclo-15.png": "ff43f9f2fb698c4d35fec81038555215c0999e5a872792ecb0cd7f733838c257",
+     "ciclo-16.png": "4922de6b33b9abccbd81908bc803b5f54c453fa1cdbaddd24230c38bf1f26dfb",
+     "ciclo-17.png": "d0b3a1625f4927347c7f4ba65152da82c4290baa435fa4ccacf6c2d85cca2379",
+     "ciclo-0.png": "abd9bf05b169f420f593b5a0cdbaf33cbc31cc9ea4e0a56f04c142d8c75c29c7",
+     "ciclo-1.png": "6b6dc5bdcea6c22d69a50447f9b759a47eacfdcc0148bcef338878b4c3978c16",
+     "ciclo-2.png": "499eb7f9c79778c099c8e9ba188a85390c2bd5718d799220c891c4ed670ad060",
+     "g8.json": "d03e277c6032e76cccf6be2d1b8274850b0b795d01dd500d54f74c5d972b9fe9",
+     "medida-pe.json": "3eaa1de79b5171426db6fea7100b0f0f0209564cc91bfe30b827f3bd27b79694"
     }
    }
   }

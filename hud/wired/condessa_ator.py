@@ -72,7 +72,7 @@ esquerda), a tag sintética passa por um **dissolve pontilhado** curto (``folhas
 ``comecar``/``andar``/
 ``parar`` da folha oficial (para a direita, o espelho dele) e a posição anda um pouco a cada quadro
 (``PESOS``; ~``PASSO_ANDAR`` px do sprite por quadro do andar), distribuída para cair exatamente no
-ponto ao fim do ``parar``. (g7) Com a folha ``andar3`` o ``andar`` é o da IA (16 quadros a 15 fps), o
+ponto ao fim do ``parar``. (g8) Com a folha ``andar3`` o ``andar`` é o da IA (18 quadros a 15 fps), o
 ``comecar``/``parar`` emendam nele por um dissolve e o avanço sai do ``meta.magi.avanco`` dela
 (``_andar3``). Enquanto anda, ``ocupado`` e os pedidos de loop/tocar esperam (a caminhada
 não é cortada no meio). O ``pc`` fica no deck de cima: ela passa por trás dos cards (``BASTIDOR``).
@@ -386,12 +386,13 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
 
 
 def _andar3(m: Montador, pesos: dict[str, list[float]]) -> bool:
-    """(g7, 2026-12-08) O andar da IA (``images/condessa/andar3/``, ``hud/tools/condessa_andar3.py``) no
-    lugar do ``andar`` da folha oficial: 16 quadros a 15 fps. O ``comecar``/``parar`` são os oficiais só com
-    os quadros de pés parados (o giro) e um dissolve pontilhado (``folhas.ponte``: só pixels dos dois
-    quadros) até a passagem do ciclo e dela de volta (``meta.magi.emenda``). O avanço de cada quadro vem de
-    ``meta.magi.avanco`` (px do sprite, o pé preso medido), em ``PASSO_ANDAR`` como os ``PESOS``. ``False``
-    (o andar antigo fica) sem a folha ou com o json incoerente."""
+    """(g7 → g8, 2026-12-08) O andar da IA (``images/condessa/andar3/``, ``hud/tools/condessa_andar3.py``)
+    no lugar do ``andar`` da folha oficial: os quadros da folha (g8: 18) a 15 fps. O ``comecar``/``parar``
+    são os oficiais só com os quadros de pés parados (o giro) e um dissolve pontilhado (``folhas.ponte``: só
+    pixels dos dois quadros) até a passagem do ciclo e dela de volta (``meta.magi.emenda``). O avanço de cada
+    quadro vem de ``meta.magi.avanco`` (px do sprite, o pé preso medido; g8: 8 e 7 alternados), em
+    ``PASSO_ANDAR`` como os ``PESOS``. ``False`` (o andar antigo fica) sem a folha ou com o json
+    incoerente."""
     e = m.extras.get("andar3", {})
     av, em = e.get("avanco", {}), e.get("emenda", {})
     if "andar3:andar" not in m.tags or not av or not em:
