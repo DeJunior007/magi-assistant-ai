@@ -199,7 +199,7 @@ def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str,
         x, y = int(x), int(y)
         if not (0 <= x < op.shape[1] and 0 <= y < op.shape[0]) or not op[y, x]:
             r.aviso(f"poleiro {nome_p}: as patas não pousam na estrutura ({x}, {y})")
-    _conferir_elementos(r, cen, geo, elementos)
+    _conferir_elementos(r, cen, geo, elementos, op)
     _conferir_poses(r, cen, geo, elementos)
     fundo = cen.get("fundo") or nome
     anim = ((tabelas.get("fundo") or {}).get("animado") or ())
@@ -228,9 +228,11 @@ def _conferir_poses(r: Resultado, cen: dict, geo, pasta: Path | None) -> None:
             r.falha(f"pose {n}: a rotina {p.rotina!r} não tem ponto na geometria")
 
 
-def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None) -> None:
+def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None,
+                        op: np.ndarray | None = None) -> None:
     """(I7, §5) Cada elemento: a folha bate com a caixa, as tags existem e o ponto ligado (``rotina:<nome>``)
-    existe; cada luz com ``elemento`` aponta um elemento que existe."""
+    existe; cada luz com ``elemento`` aponta um elemento que existe. Um elemento do plano ``longe`` precisa
+    pegar algum vão (``op``: o opaco da estrutura): todo atrás dela, nunca apareceria."""
     if pasta is None:
         return
     from wired import santuario_elementos as se
@@ -252,6 +254,11 @@ def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None) -> Non
             continue
         for m in se.conferir_folha(d.folha, d.caixa):
             r.falha(f"elemento {n}: {m}")
+        if d.plano == "longe" and op is not None:
+            x, y, w, h = d.caixa
+            sub = op[max(0, y):max(0, y + h), max(0, x):max(0, x + w)]
+            if not sub.size or sub.all():
+                r.falha(f"elemento {n}: no plano longe, mas a caixa não pega nenhum vão")
         for q in d.quando.split("|"):
             rot = q.removeprefix("rotina:")
             if q.startswith("rotina:") and geo.rotinas.get(rot) not in geo.pontos:

@@ -6,13 +6,20 @@ Cada elemento é um ``palco.Elemento`` no plano do ambiente: ``plano = "atras"``
 lado), com as tags:
 
 - ``apagada`` → ``acender`` → ``acesa`` (em laço) → ``apagar`` → ``apagada``: liga e desliga com o ``quando``
-  (``sempre``, ``noite`` ou ``rotina:<nome>``: ela parada no ponto da rotina). No fim do ``acender`` vem o
-  **tcham** (estrelinhas na cor da magia);
+  (``sempre``, ``noite``, ``rotina:<nome>``: ela parada no ponto da rotina, ou ``vezes:<fora>/<dentro>``: às
+  vezes, sorteado, ``Vezes``). No fim do ``acender`` vem o **tcham** (estrelinhas na cor da magia), menos com
+  ``tcham = false`` (um baú que espia de vez em quando não brilha a cada espiada);
 - ou só ``parada``: um quadro só, sempre à vista.
 
 Nada é seco: o elemento **surge** em pontilhado (Bayer, na grade de 2 px da arte) com o tcham quando o
 tema entra, e **some** do mesmo jeito quando sai. A luz ligada a ele (``[[cenario.luz]]`` com ``elemento``)
 acende e apaga junto (o nível dela segue o quadro), recortada pelo alfa da estrutura: não passa para o céu.
+Um quadro todo vazio (o cristal que ainda não apareceu) não ganha o tcham de surgir.
+
+``plano = "longe"``: o elemento mora no plano longe do fundo (um cristal brilhando na cidade). Os quadros
+são recortados, na carga, pelo alfa da estrutura e do plano perto (``recortar``): só aparece nos vãos, atrás
+dos telhados de perto. Pinta na camada do fundo, como o ``atras``; com o parallax ligado (desligado por
+padrão) o recorte não anda com o céu.
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ import json
 import logging
 import math
 import random
+import time
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +36,7 @@ from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from . import santuario_luz as luz
+from . import santuario_pecas as pc
 from . import santuario_pontos as sp
 
 log = logging.getLogger(__name__)
@@ -57,6 +66,7 @@ class Folha:
         self.tags = {t["name"]: list(range(t["from"], t["to"] + 1)) for t in tags}
         if not self.quadros:
             raise ValueError(f"folha vazia: {png.name}")
+        self.vazios = frozenset(i for i, q in enumerate(self.quadros) if not _alfa(q).any())
 
     @property
     def parada(self) -> bool:
@@ -65,6 +75,12 @@ class Folha:
     def tamanho(self) -> tuple[int, int]:
         q = self.quadros[0]
         return q.width(), q.height()
+
+
+def _alfa(img: QImage) -> np.ndarray:
+    """O alfa (cópia: a imagem pode ser temporária) de uma imagem ARGB32 (pré-multiplicada ou não)."""
+    a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4)
+    return a[:, :img.width(), 3].copy()
 
 
 def conferir_folha(png: Path, caixa: tuple[int, int, int, int]) -> list[str]:
@@ -91,22 +107,23 @@ class Elemento:
                  surgir: bool = True) -> None:
         self.d, self.folha, self.ligado = def_, folha, ligado
         self.nome = def_.nome
-        self.camada = "fundo" if def_.plano == "atras" else "cima"
+        self.camada = "fundo" if def_.plano in ("atras", "longe") else "cima"
+        self._q = 0   # o último quadro mostrado
         self.luzes = tuple(luzes)   # (QImage, QRect) px QHD
         self._t0 = mono
         self.surge: tuple[float, bool] | None = (mono, True) if surgir else None   # (início, surgindo)
         self.tcham: float | None = None
         self.removido = False
         self.palco = None   # quem o pôs (ao sumir, ele sai sozinho)
-        acesa = folha.parada or bool(self._ligado())
+        acesa = folha.parada or bool(self._ligado(mono))
         self.estado = "parada" if folha.parada else ("acesa" if acesa else "apagada")
         self._tag_t0 = mono
         self._visto: tuple | None = None
         self._antes: list[QRectF] = []
 
-    def _ligado(self) -> bool:
+    def _ligado(self, mono: float | None = None) -> bool:
         try:
-            return bool(self.ligado())
+            return bool(_chamar(self.ligado, mono))
         except Exception:  # noqa: BLE001 - na dúvida, como estava
             log.exception("elemento %s: o quando falhou", self.nome)
             return self.estado in ("acesa", "acender")
@@ -122,8 +139,9 @@ class Elemento:
         """(índice do quadro, nível da luz 0…1) agora; troca o estado quando a tag acaba."""
         f = self.folha
         if f.parada:
-            return f.tags.get("parada", [0])[0], 1.0
-        quer = self._ligado()
+            self._q = f.tags.get("parada", [0])[0]
+            return self._q, 1.0
+        quer = self._ligado(mono)
         if self.estado == "apagada" and quer:
             self.estado, self._tag_t0 = "acender", mono
         elif self.estado == "acesa" and not quer:
@@ -139,7 +157,9 @@ class Elemento:
             k += 1
         if k >= len(tag):   # a tag acabou: a próxima
             if self.estado == "acender":
-                self.estado, self._tag_t0, self.tcham = "acesa", mono, mono
+                self.estado, self._tag_t0 = "acesa", mono
+                if getattr(self.d, "tcham", True):
+                    self.tcham = mono
             elif self.estado == "apagar":
                 self.estado, self._tag_t0 = "apagada", mono
             else:   # não acontece (as que ficam estão em laço); por garantia, o último quadro
@@ -149,6 +169,7 @@ class Elemento:
         if nivel is None:
             u = (k + 1) / len(tag)
             nivel = u if self.estado == "acender" else 1 - u
+        self._q = tag[k]
         return tag[k], nivel
 
     def _fase_surge(self, mono: float) -> float | None:
@@ -158,7 +179,9 @@ class Elemento:
         t0, surgindo = self.surge
         u = min(1.0, max(0.0, (mono - t0) / SURGE_S))
         if u >= 1 and surgindo:
-            self.surge, self.tcham = None, mono
+            self.surge = None
+            if self._q not in self.folha.vazios:   # surgir o nada não dá tcham
+                self.tcham = mono
             return None
         return u if surgindo else 1 - u
 
@@ -255,16 +278,60 @@ class Elemento:
         return f"Elemento({self.nome}, {self.estado})"
 
 
-def ligado_por(quando: str, noite, ator) -> callable:
+def _chamar(f, mono: float | None):
+    """Chama o ``quando``: os que contam o tempo (``por_mono``) recebem o relógio do palco."""
+    return f(mono) if getattr(f, "por_mono", False) else f()
+
+
+class Vezes:
+    """``quando = "vezes:<fora>/<dentro>"``: apagado por um tempo sorteado em ``fora`` (s), aceso por um
+    sorteado em ``dentro``, e assim por diante. Começa apagado. O relógio é o ``mono`` do palco (sem ele,
+    ``relogio()``); depois de um sumiço longo (o HUD parado), recomeça apagado."""
+
+    por_mono = True
+    PERDIDO_S = 3600.0
+
+    def __init__(self, fora: tuple[float, float], dentro: tuple[float, float], relogio=time.monotonic,
+                 rnd: random.Random | None = None) -> None:
+        self.fora, self.dentro, self.relogio = fora, dentro, relogio
+        self.rnd = rnd or random.Random()
+        self.aceso = False
+        self.ate: float | None = None
+
+    def _sorteio(self) -> float:
+        return self.rnd.uniform(*(self.dentro if self.aceso else self.fora))
+
+    def __call__(self, mono: float | None = None) -> bool:
+        t = self.relogio() if mono is None else mono
+        if self.ate is None or t - self.ate > self.PERDIDO_S:
+            self.aceso, self.ate = False, t
+            self.ate = t + self._sorteio()
+        while t >= self.ate:
+            self.aceso = not self.aceso
+            self.ate += self._sorteio()
+        return self.aceso
+
+
+def ligado_por(quando: str, noite, ator, relogio=time.monotonic,
+               rnd: random.Random | None = None) -> callable:
     """O ``quando`` do elemento como função: ``sempre``; ``noite`` (``noite()``: as lâmpadas acesas);
-    ``rotina:<nome>`` (ela parada no ponto da rotina, com a rotina em curso); ``a|b``: qualquer um deles."""
+    ``rotina:<nome>`` (ela parada no ponto da rotina, com a rotina em curso); ``vezes:<fora>/<dentro>``
+    (``Vezes``); ``a|b``: qualquer um deles."""
     if "|" in quando:
-        fs = [ligado_por(q, noite, ator) for q in quando.split("|")]
-        return lambda: any(f() for f in fs)
+        fs = [ligado_por(q, noite, ator, relogio, rnd) for q in quando.split("|")]
+
+        def qualquer(mono: float | None = None) -> bool:
+            return any(_chamar(f, mono) for f in fs)
+
+        qualquer.por_mono = True
+        return qualquer
     if quando == "sempre":
         return lambda: True
     if quando == "noite":
         return noite
+    vezes = pc.ler_vezes(quando)
+    if vezes is not None:
+        return Vezes(*vezes, relogio=relogio, rnd=rnd)
     nome = quando.removeprefix("rotina:")
 
     def na_rotina() -> bool:
@@ -277,9 +344,39 @@ def ligado_por(quando: str, noite, ator) -> callable:
     return na_rotina
 
 
-def criar(m, noite, ator, amb: QImage | None, mono: float, surgir: bool = True) -> list[Elemento]:
+def recortar(folha: Folha, caixa: tuple[int, int, int, int], *frentes: QImage | None) -> Folha:
+    """(``plano = "longe"``) Os quadros só onde nenhuma das ``frentes`` (px QHD: a estrutura, o plano perto)
+    tampa: cada pixel fica com ``(1 − alfa)`` de cada uma. Muda a folha no lugar e a devolve."""
+    x, y, w, h = caixa
+    keep = np.ones((h, w), np.float32)
+    for fr in frentes:
+        if fr is None or fr.isNull():
+            continue
+        a = _alfa(fr.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied))
+        x0, y0, x1, y1 = max(0, x), max(0, y), min(a.shape[1], x + w), min(a.shape[0], y + h)
+        if x1 > x0 and y1 > y0:
+            keep[y0 - y:y1 - y, x0 - x:x1 - x] *= 1 - a[y0:y1, x0:x1] / 255.0
+    fmt = QImage.Format.Format_ARGB32_Premultiplied
+    novos = []
+    for q in folha.quadros:
+        q = q.convertToFormat(fmt)
+        b = np.frombuffer(q.constBits(), np.uint8).reshape(q.height(), q.bytesPerLine() // 4, 4)
+        b = b[:, :q.width()]
+        kh, kw = min(h, b.shape[0]), min(w, b.shape[1])
+        c = b.astype(np.float32)
+        c[:kh, :kw] *= keep[:kh, :kw, None]   # pré-multiplicado: os quatro canais juntos
+        c = np.ascontiguousarray(c.round().astype(np.uint8))
+        novos.append(QImage(c.data, c.shape[1], c.shape[0], c.shape[1] * 4, fmt).copy())
+    folha.quadros = novos
+    folha.vazios = frozenset(i for i, q in enumerate(novos) if not _alfa(q).any())
+    return folha
+
+
+def criar(m, noite, ator, amb: QImage | None, mono: float, surgir: bool = True,
+          perto: QImage | None = None) -> list[Elemento]:
     """Os elementos da montagem ``m`` (cenário inteiro). ``amb``: a estrutura em px QHD (recorta a luz
-    ligada); ``noite()``: se as lâmpadas estão acesas. Uma folha ruim só tira aquele elemento."""
+    ligada e os elementos do plano longe); ``perto``: o plano perto do fundo (também recorta os do longe);
+    ``noite()``: se as lâmpadas estão acesas. Uma folha ruim só tira aquele elemento."""
     out = []
     for d in getattr(m, "elementos", ()):
         try:
@@ -287,10 +384,12 @@ def criar(m, noite, ator, amb: QImage | None, mono: float, surgir: bool = True) 
         except (OSError, ValueError, KeyError, TypeError) as e:
             log.warning("elemento %s desligado: %s", d.nome, e)
             continue
+        if d.plano == "longe":
+            recortar(f, d.caixa, amb, perto)
         luzes = tuple(luz.luz_recortada(amb, v.x, v.y, v.raio, v.cor) if amb is not None
                       else luz.mapa_luz(v.x, v.y, v.raio, v.cor) for v in m.luzes if v.elemento == d.nome)
         out.append(Elemento(d, f, ligado_por(d.quando, noite, ator), luzes, mono, surgir))
     return out
 
 
-__all__ = ["Elemento", "Folha", "conferir_folha", "criar", "ligado_por"]
+__all__ = ["Elemento", "Folha", "Vezes", "conferir_folha", "criar", "ligado_por", "recortar"]

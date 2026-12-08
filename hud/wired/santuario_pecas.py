@@ -491,21 +491,43 @@ def ler_cenario(bruto: object, tema: str = "") -> Cenario | None:
     return Cenario(bruto.get("inteiro") is True, fundo or tema, tuple(pcs), dict(bruto))
 
 
-QUANDO = ("sempre", "noite")   # e "rotina:<nome>" (o elemento acende com ela na rotina)
-PLANOS_ELEMENTO = ("atras", "frente")
+QUANDO = ("sempre", "noite")   # e "rotina:<nome>" (o elemento acende com ela na rotina) e "vezes:…"
+#: ``longe``: no plano longe do fundo, atrás da estrutura e do plano perto (só aparece nos vãos)
+PLANOS_ELEMENTO = ("atras", "frente", "longe")
+#: ``vezes:<fora>/<dentro>``, cada um ``a-b`` em segundos: às vezes, sorteado (apagado de a a b s, aceso de
+#: a a b s), como um baú que espia de vez em quando
+_VEZES = re.compile(r"^vezes:(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$")
+
+
+def ler_vezes(q: object) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """``"vezes:60-180/4-8"`` → ((60, 180), (4, 8)); ``None`` se não for um ``vezes`` válido (0 < a ≤ b)."""
+    m = _VEZES.match(q) if isinstance(q, str) else None
+    if m is None:
+        return None
+    a, b, c, d = (float(v) for v in m.groups())
+    return ((a, b), (c, d)) if 0 < a <= b and 0 < c <= d else None
+
+
+def _quando_ok(q: object) -> bool:
+    return q in QUANDO or ler_vezes(q) is not None or (
+        isinstance(q, str) and q.startswith("rotina:") and "|" not in q)
 
 
 class ElementoTema(NamedTuple):
     """(I7) ``[[cenario.elemento]]``: uma peça própria do cenário inteiro, animada pelo HUD. ``folha``: o PNG
     (quadros na horizontal) com o ``.json`` ao lado (tags ``apagada``/``acender``/``acesa``/``apagar``, ou só
     ``parada``); ``caixa``: onde ela cola (px QHD); ``quando``: ``sempre``, ``noite`` ou ``rotina:<nome>``, ou
-    uma lista deles (I10: a lareira holo na noite **e** no chá), guardada com ``|``."""
+    uma lista deles (I10: a lareira holo na noite **e** no chá), guardada com ``|``, ou
+    ``vezes:<fora>/<dentro>`` (às vezes, sorteado). ``plano``: ``atras`` (antes dela), ``frente`` (depois) ou
+    ``longe`` (no plano longe: recortado pela estrutura e pelo plano perto). ``tcham``: as estrelinhas no fim
+    do ``acender`` (``false``: só ao surgir, como um baú que espia; o tcham de quando o tema entra fica)."""
 
     nome: str
     folha: Path
     caixa: tuple[int, int, int, int]
     plano: str = "atras"
     quando: str = "sempre"
+    tcham: bool = True
 
 
 class LuzTema(NamedTuple):
@@ -537,14 +559,13 @@ def ler_elementos(bruto: object, pasta: Path, tema: str = "") -> tuple[ElementoT
         partes = quando if isinstance(quando, list) and quando else [quando]
         ok = ok and folha.endswith(".png") and ".." not in folha and folha.count("/") <= 1 \
             and not folha.startswith("/") and e.get("plano", "atras") in PLANOS_ELEMENTO \
-            and all(q in QUANDO or (isinstance(q, str) and q.startswith("rotina:") and "|" not in q)
-                    for q in partes)
+            and all(_quando_ok(q) for q in partes) and isinstance(e.get("tcham", True), bool)
         quando = "|".join(partes) if ok else quando
         if not ok:
             log.warning("tema %s: [[cenario.elemento]] %r ignorado", tema, e)
             continue
         out.append(ElementoTema(e["nome"], (pasta / folha).absolute(), tuple(caixa), e.get("plano", "atras"),
-                                quando))
+                                quando, e.get("tcham", True)))
     return tuple(out)
 
 

@@ -459,7 +459,9 @@ class TelaSantuario(MainScreen):
         from . import santuario_elementos as se
 
         m = santuario.montagem()
-        chave = (m.elementos, m.luzes)
+        longe = any(getattr(d, "plano", "") == "longe" for d in m.elementos)
+        perto = m.plano("perto", 2) if longe else None   # (o plano longe) recorta pelo perto da noite
+        chave = (m.elementos, m.luzes, perto)
         if chave == self._elementos_de:
             return
         self._elementos_de = chave
@@ -473,7 +475,8 @@ class TelaSantuario(MainScreen):
         est = QImage(str(m.pilha[0].caminho)) if m.pilha else QImage()
         amb = None if est.isNull() else est.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         noite = lambda: santuario_luz.nivel_noite(santuario.hora()) > 0  # noqa: E731
-        novos = se.criar(m, noite, self.palco.ator, amb, mono, surgir=self._static is not None)
+        pp = QImage(str(perto.caminho)) if perto is not None else None
+        novos = se.criar(m, noite, self.palco.ator, amb, mono, surgir=self._static is not None, perto=pp)
         for e in novos:
             e.palco = self.palco
         self.palco.elementos += novos
