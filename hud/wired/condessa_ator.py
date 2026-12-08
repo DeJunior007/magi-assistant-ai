@@ -75,6 +75,16 @@ esquerda), a tag sintética passa por um **dissolve pontilhado** curto (``folhas
 ponto ao fim do ``parar``. Enquanto anda, ``ocupado`` e os pedidos de loop/tocar esperam (a caminhada
 não é cortada no meio). O ``pc`` fica no deck de cima: ela passa por trás dos cards (``BASTIDOR``).
 
+**Sandevistan** (F2a, ``sandevistan``): só com a roupa do Cyberpunk vestida (itens de um jogo só com ele
+ativo) e fora do modo quieto (``quieto()``: ``graficos_animados = false``; a tela põe). Com jogo aberto ele
+vale (Pedro, 2026-12-06: a roupa só existe com o jogo aberto; o resto do HUD é que fica quieto). Numa
+ida do mesmo piso: sorteado (``sandevistan.sortear``, 1 em 4 das de pelo menos um ciclo) e, em Night City,
+sempre nas longas (``TELEPORTE_LONGE``, a **rajada**; a areia fica só na troca de piso). Ligado, ela anda
+``Estilo.acelera``× mais rápido (``Player.ritmo`` no começar/andar/parar), dá o clarão na partida e deixa as
+cópias pelo caminho (o quadro que saiu e as do meio do passo, em px do sprite, então serve para qualquer folha
+do andar: o avanço sai da posição dela, não de ``PASSO_ANDAR``); no fim da ida elas somem da mais velha à mais
+nova. ``MAGI_NO_SANDEVISTAN=1`` desliga.
+
 Memória: as folhas decodificadas passam de 100 MB em ARGB32. Elas são lidas uma vez, cada quadro
 distinto é guardado comprimido (zlib, poucos MB no total) e só os últimos ``CACHE_QUADROS`` ficam
 decodificados. Os quadros idênticos pixel a pixel a um quadro de loop viram os pontos de corte da
@@ -104,6 +114,7 @@ from . import condessa_pontos as pontos
 from . import glitch_areia as areia
 from . import palco, pose_tema, pre_carga
 from . import rotinas_vida as rv
+from . import sandevistan as sv
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
@@ -155,6 +166,10 @@ PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 #: "teletransporte"``; sem a roupa, ela vai pela borda); ``TELEPORTE_TEMAS`` fica só para o cenário de peças
 #: sobre o quarto (sai quando a cobertura inteira for instalada, I10)
 TELEPORTE_LONGE = 420.0
+#: (Sandevistan) os mapas Indexed8 do rastro (~41,6 KB cada) e as tags que ele acelera
+SV_MAPAS = 48
+SV_TAGS = ("comecar", "andar", "parar", "comecar~", "andar~", "parar~")
+SV_TICK_S = 0.03   # o desbote e o clarão andam neste passo enquanto há rastro
 TELEPORTE_TEMAS = frozenset({"night-city"})
 #: (I10b) na escada de degraus (``TrocaDegraus``): quantos degraus cabem numa volta do ciclo do andar (um
 #: por pé) e quantas voltas, no mínimo
@@ -594,6 +609,15 @@ class CondessaAtor:
         self.poses_cenario = tuple
         self._pose: pose_tema.Atuacao | None = None
         self._folhas_pose: OrderedDict = OrderedDict()
+        #: (Sandevistan) () -> True com ``graficos_animados = false`` (o ``WiredUI`` põe; o jogo não conta)
+        self.quieto = lambda: False
+        self._sv: sv.Rastro | None = None        # o rastro (vivo ou sumindo)
+        self._sv_ida = False                     # a ida em curso vai com ele
+        self._sv_ant: tuple | None = None        # (quadro, x) do último quadro dela na ida
+        self._sv_mapas = sv.Mapas(limite=SV_MAPAS)
+        self._sv_clarao: OrderedDict = OrderedDict()
+        self._sv_rng = random.Random()
+        self._sv_t = 0.0
 
     # ---------------------------------------------------------------- o que existe
 
@@ -834,9 +858,13 @@ class CondessaAtor:
             piso_ant = pi
         if self._teleporte_pode(ponto):
             return self._teleportar(ponto)
+        self._sv_ida = self._sv_decidir(ponto, pernas)
+        self._sv_ant = None
+        self.player.ritmo = dict.fromkeys(SV_TAGS, sv.ESTILO.acelera) if self._sv_ida else {}
         self._plano = pernas
         if not self._nova_perna():
             self._plano = None
+            self._sv_fim()
         return True
 
     # ---------------------------------------------------------------- teletransporte por areia (Night City)
@@ -862,8 +890,8 @@ class CondessaAtor:
         if not isinstance(t, Teletransporte) and not self.em_night_city():
             return False
         x, piso = self.geo.pontos[ponto]
-        if piso == self._piso and abs(x - self._x) < TELEPORTE_LONGE:
-            return False
+        if piso == self._piso:
+            return False   # (Sandevistan, 2026-12-06) as longas do mesmo piso vão na rajada
         # (I10b) com a escada de degraus, a areia é uma escolha dela, às vezes (``chance``)
         chance = t.chance if isinstance(t, Teletransporte) else 1.0
         return chance >= 1.0 or self.rng_troca.random() < chance
@@ -898,6 +926,127 @@ class CondessaAtor:
             self._x, self._piso = self.geo.pontos[ponto]
             self._teleporte = None
             self._plano = None
+
+    # ---------------------------------------------------------------- Sandevistan (F2a)
+
+    def _sv_pode(self) -> bool:
+        """Com a roupa do Cyberpunk vestida, fora da magia e fora do modo quieto."""
+        if os.environ.get("MAGI_NO_SANDEVISTAN") == "1" or self._magia is not None:
+            return False
+        if not sv.ativo(self._acessorio, self._visual):
+            return False   # itens de um jogo só com ele ativo
+        try:
+            return not self.quieto()
+        except Exception:  # noqa: BLE001 - na dúvida, quieta
+            log.exception("condessa: o modo quieto falhou; sem Sandevistan")
+            return False
+
+    def _sv_decidir(self, ponto: str, pernas: list) -> bool:
+        """Esta ida vai com o Sandevistan? Só no mesmo piso: em Night City as longas sempre (a rajada), as
+        outras no sorteio."""
+        if not self._sv_pode() or any(troca is not None for _x, troca in pernas):
+            return False
+        x = self.geo.pontos[ponto][0]
+        nc = isinstance(self.geo.troca, Teletransporte) or self.em_night_city()
+        if nc and abs(x - self._x) >= TELEPORTE_LONGE:
+            return True
+        k = self.escala_inteira(self._escala)
+        dist = abs(self._disp_x(x) - self._disp_x(self._x)) / k   # px do sprite
+        return sv.sortear(dist, PASSO_ANDAR * len(self.montagem.pesos["andar"]), self._sv_rng)
+
+    @property
+    def sandevistan(self) -> bool:
+        """A ida em curso vai com o Sandevistan."""
+        return self._sv_ida
+
+    def _sv_semear(self) -> None:
+        """Quadro novo dela na ida: o que saiu fica onde estava e, entre lá e cá, as cópias do meio do passo.
+        Parada no lugar (o começo do começar, o fim do parar), nada nasce."""
+        i = self.player.indice
+        ant, self._sv_ant = self._sv_ant, (i, self._x)
+        if ant is None or ant[1] == self._x:
+            return
+        t = self._agora_ms if self._agora_ms is not None else self.relogio() * 1000.0
+        if self._sv is None or self._sv.desligou is not None:
+            self._sv = sv.Rastro(sv.ESTILO, self._sv_mapas)
+        k = self.escala_inteira(self._escala)
+        y = self._y_pes()
+        vis = id(self._visual)
+
+        def fonte(j: int):
+            return lambda: self._recolor(j, self.quadros.imagem(j))
+
+        antes = ((ant[0], vis), fonte(ant[0]), ant[1], y)
+        agora = ((i, vis), fonte(i), self._x, y)
+        self._sv.semear_caminho(t, antes, agora, (self._x - ant[1]) * self._escala / k)
+
+    def _sv_fim(self) -> None:
+        """A ida acabou: o passo volta ao normal e as cópias somem (da mais velha à mais nova)."""
+        self._sv_ida, self._sv_ant = False, None
+        self.player.ritmo = {}
+        if self._sv is not None:
+            self._sv.desligar(self._agora_ms if self._agora_ms is not None else self.relogio() * 1000.0)
+
+    def _sv_cortar(self) -> None:
+        """Sem rastro já (o modo quieto, a roupa saiu, o cenário mudou)."""
+        self._sv_fim()
+        self._sv = None
+
+    def _sv_tick(self, ms: float) -> None:
+        self._sv_t = ms
+        if (self._sv_ida or self._sv is not None) and not self._sv_pode():
+            self._sv_cortar()
+        elif self._sv_ida and self._plano is None:
+            self._sv_fim()
+        if self._sv is not None and self._sv.acabou(ms):
+            self._sv = None
+
+    def _sv_desenho(self) -> tuple | None:
+        r = self._sv
+        if r is None:
+            return None
+        return tuple((id(c), nv) for c, nv in r.visiveis(self._sv_t)), r.tcham(self._sv_t)
+
+    def _sv_retangulo(self, c, s: float, o: tuple[float, float], k: int) -> QRect:
+        """Onde a cópia ``c`` cai no dispositivo: os pés dela (base 1920, no parallax) e o ref do quadro."""
+        q = self.folha.quadros[c.chave[0]]
+        ref = q.ref if isinstance(q, QuadroM) else (round(self._ancora_x), self._pe_y)
+        px, py = pontos.disp(c.x, c.y, s, o)
+        return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
+
+    def _sv_caixa(self, s: float, o: tuple[float, float], k: int) -> QRect:
+        r = QRect()
+        if self._sv is not None:
+            for c, _nv in self._sv.visiveis(self._sv_t):
+                r = r.united(self._sv_retangulo(c, s, o, k))
+        return r
+
+    def _sv_pintar(self, p: QPainter, t_ms: float, s: float, k: int) -> QRect:
+        """As cópias, atrás dela; devolve a caixa delas (vazia sem rastro)."""
+        if self._sv is None:
+            return QRect()
+        o = self._origem
+        self._sv.pintar(p, t_ms, lambda c, _im: self._sv_retangulo(c, s, o, k))
+        return self._sv_caixa(s, o, k)
+
+    def _sv_pintar_clarao(self, p: QPainter, dst: QRect, t_ms: float) -> None:
+        """O clarão da partida por cima dela (3 fases de 40 ms)."""
+        r = self._sv
+        fase = 0 if r is None else r.tcham(t_ms)
+        if not fase:
+            return
+        i = self.player.indice
+        chave = (i, id(self._visual), fase)
+        im = self._sv_clarao.get(chave)
+        if im is None:
+            corpo = sv.rgba(self._recolor(i, self.quadros.imagem(i)))
+            a = sv.clarao(corpo, r.cor(t_ms), fase, r.est.clarao_forte)
+            h, w = a.shape[:2]
+            im = QImage(np.ascontiguousarray(a).tobytes(), w, h, w * 4, QImage.Format.Format_RGBA8888).copy()
+            self._sv_clarao[chave] = im
+            while len(self._sv_clarao) > 6:
+                self._sv_clarao.popitem(last=False)
+        p.drawImage(dst, im)
 
     # ---------------------------------------------------------------- a troca de cenário (I5, D1)
 
@@ -960,6 +1109,7 @@ class CondessaAtor:
         dormindo = self.dormindo
         # tudo o que era da geometria de antes acaba aqui (a areia esconde o corte)
         self._plano = self._passo = self._escada = self._y_degrau = None
+        self._sv_cortar()
         self._balao_fixo = None
         self._escondido = (None, False)
         if not dormindo and (self.player.loop_final != "idle" or self.player.fila):
@@ -1207,6 +1357,8 @@ class CondessaAtor:
             else:
                 off = round(ps["d"] * min(1.0, ps["c"] / ps["w"]))
                 self._x = ps["x0"] + off / self._escala
+            if self._sv_ida:
+                self._sv_semear()
             if tag == andar:
                 ps["andar"] += 1
                 # pede o parar já dentro da última volta (no 2º quadro dela): ele entra no quadro 0
@@ -1217,6 +1369,8 @@ class CondessaAtor:
             self._fim_perna()
             if self._escada is None:
                 self._nova_perna()
+            if self._plano is None:
+                self._sv_fim()
 
     def _bastidor_escondido(self) -> bool:
         """Os dois pontos do bastidor ficam inteiros fora do palco visível (atrás dos cards)?"""
@@ -1775,6 +1929,7 @@ class CondessaAtor:
         self._pontas_tick(mono)
         self._pulso_tick(mono)
         self._teleporte_tick(mono)
+        self._sv_tick(ms)
         visto = self._desenho()
         mudou = visto != self._visto
         self._visto = visto
@@ -1795,6 +1950,8 @@ class CondessaAtor:
             prazo = min(prazo, self._pontas[2].prazo(mono))
         if self._pose is not None:
             prazo = min(prazo, self._pose.prazo_ms(ms) / 1000.0)
+        if self._sv is not None:
+            prazo = min(prazo, mono + SV_TICK_S)
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
@@ -1823,7 +1980,7 @@ class CondessaAtor:
                 self._vivo_estado(self._vivo_mono), pulso,
                 0 if self._queda is None else self._queda[1].tcham(self._vivo_mono),
                 None if self._teleporte is None else self._teleporte[0].quadro_n(self._vivo_mono),
-                None if self._pose is None else self._pose.desenho(self._pose._t))
+                None if self._pose is None else self._pose.desenho(self._pose._t), self._sv_desenho())
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem
@@ -1857,6 +2014,8 @@ class CondessaAtor:
             r = r.united(QRect(d.x() + x0 * k, d.y() + y0 * k, (x1 - x0 + 1) * k, (y1 - y0 + 1) * k))
         if self._glitch_ativo(self._vivo_mono):   # (A3) as lascas e as fatias passam do quadro
             r = r.united(self._rect_glitch(d, k))
+        if self._sv is not None:   # (Sandevistan) as cópias pelo caminho
+            r = r.united(self._sv_caixa(s, o, k))
         return pontos.rect_base(r, s, o)
 
     def rects(self) -> list[QRectF]:
@@ -1883,6 +2042,7 @@ class CondessaAtor:
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         k = dst.width() // max(1, self.folha.quadros[self.player.indice].w)
+        trilha = self._sv_pintar(p, mono * 1000.0, s, k)   # (Sandevistan) as cópias, atrás de tudo dela
         pecas = self._pecas_dispositivo(dst, k, mono)
         for im, r, z in pecas:  # (C1) o que fica atrás do corpo: a aba do chapéu de costas, o cachecol
             if z == "atras":
@@ -1902,9 +2062,12 @@ class CondessaAtor:
                 p.drawImage(r, im)
         for x, y in self._queda_brilho(self._vivo_mono):   # o tcham do chapéu que assentou
             p.fillRect(QRect(dst.x() + x * k, dst.y() + y * k, k, k), QColor(vivo.BRILHO_QUEDA))
+        self._sv_pintar_clarao(p, dst, mono * 1000.0)
         if self._magia is not None:   # (M1) a magia por cima do corpo e das peças
             self._pintar_magia(p, dst, k, mono)
         # o que fica na frente do piso dela (no santuário, o guarda-corpo de cima), só sobre o quadro dela
+        if not trilha.isEmpty():
+            area = area.united(trilha)
         pontos.pintar_frente(p, self.geo, self.piso_frente, area, s, self._origem)
         p.restore()
         self.pinturas += 1

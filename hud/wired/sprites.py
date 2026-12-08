@@ -197,6 +197,8 @@ class Player:
     _fila: list[str] = field(default_factory=list)
     _pressa: bool = False
     _apressado: _Clipe | None = None  # ``apressar``
+    #: tag → quanto mais rápido ela toca (a duração de cada quadro dividida); o Sandevistan acelera o andar
+    ritmo: dict[str, float] = field(default_factory=dict)
 
     # -- consulta -------------------------------------------------------------------------------
     @property
@@ -382,6 +384,9 @@ class Player:
         if c is None or c.parado:
             return float("inf")
         dur = self.folha.quadros[c.seq[c.pos]].dur
+        r = self.ritmo.get(c.tag)
+        if r:
+            dur = dur / r
         if self._correndo(c):
             dur = min(dur, self._passo_ms(c))
         return c.inicio + dur

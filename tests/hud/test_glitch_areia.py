@@ -195,11 +195,12 @@ def test_desligado_ela_anda():
         del os.environ["MAGI_NO_TELEPORTE"]
 
 
-def test_ida_curta_no_mesmo_piso_e_a_pe_e_longa_e_teletransporte():
+def test_no_mesmo_piso_nunca_e_areia_a_longa_vai_na_rajada():
+    """(Sandevistan, 2026-12-06) a areia fica só na troca de piso; a ida longa do mesmo piso é a rajada."""
     a = _ator(ponto="casa")
     assert a.ir("braseiro") and not a.teleportando           # 142 px na base: anda
     b = _ator(ponto="parapeito")
-    assert b.ir("terminal") and b.teleportando                # 517 px na base: teletransporte
+    assert b.ir("terminal") and not b.teleportando and b.sandevistan   # 517 px na base: a rajada
     assert abs(SANT.pontos["terminal"][0] - SANT.pontos["parapeito"][0]) >= ca.TELEPORTE_LONGE
 
 

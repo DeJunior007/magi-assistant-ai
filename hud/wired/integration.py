@@ -260,6 +260,9 @@ class WiredUI:
             condessa = condessa_ator.criar(geo=self.main.geometria() if santo else geometria.PALCO_PIXEL)
         self.condessa = condessa
         self.main.palco.ator = condessa
+        if condessa is not None and condessa is not False:   # (Sandevistan) desligado com
+            # ``graficos_animados = false``
+            condessa.quieto = self._condessa_quieta
         if santo and condessa is not None:  # o teletransporte dela é só em Night City (o tema do cenário)
             condessa.cenario_temas = self.main.cenario_temas
             condessa.poses_cenario = self.main.poses_cenario   # (netrunner) a pose do PC do tema inteiro
@@ -476,6 +479,13 @@ class WiredUI:
     def jogo_aberto(self) -> bool:
         """Há um jogo (Steam, Minecraft ou emulador) aberto, pelo sinal dos acessórios, sem piscar."""
         return self._jogo_debounce.atual is not None
+
+    def _condessa_quieta(self) -> bool:
+        """O modo quieto para o Sandevistan dela: só ``graficos_animados = false`` (o ``player`` do santuário
+        lê o config). Com jogo aberto ele vale, ao contrário do resto do HUD (Pedro, 2026-12-06: a roupa do
+        Cyberpunk só existe com o jogo aberto)."""
+        anim = getattr(getattr(self.main, "player", None), "animado", True)
+        return anim is False
 
     def _atividade_visivel(self) -> str:
         """O estado comum, corrigido pelo palco: a placa não diz DORMINDO com ela ainda acordada (a ação
