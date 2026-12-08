@@ -96,6 +96,7 @@ from . import (
     santuario_chuva_cpu,
     santuario_clima,
     santuario_clima_topo,
+    santuario_enfeites,
     santuario_estado,
     santuario_gpu_luz,
     santuario_jogo,
@@ -364,6 +365,8 @@ class TelaSantuario(MainScreen):
         self._clima_olhado = -math.inf
         self.chuva = santuario_chuva_cpu.ChuvaCpu()  # a chuva do quarto sem a GPU (a rampa é a mesma)
         self.nuvens = santuario_nuvens.NuvensCpu()  # as nuvens do céu sem a GPU (a rampa é a mesma)
+        # (enfeites por gênero, 2026-12-08) o jogo aberto enfeita o quarto padrão (``santuario_enfeites``)
+        self.enfeites = santuario_enfeites.Gerente()
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -546,6 +549,20 @@ class TelaSantuario(MainScreen):
         self._jogo = pedido
         santuario_jogo.gravar_ativo(pedido)  # trava o menu e o pedido à Condessa enquanto vale
         self.ir_para(self.alvo(), size)
+
+    def pedir_enfeites(self, id_: str | None) -> None:
+        """(enfeites por gênero) O id dos enfeites do jogo aberto (``santuario_generos``); None = fechou."""
+        self.enfeites.pedir(id_)
+
+    def _enfeites_tick(self, mono: float) -> float:
+        """Os enfeites só no quarto padrão: nem num cenário inteiro nem com o tema de um jogo. Durante a magia
+        de uma troca nada entra nem sai (depois dela, sim)."""
+        if self.troca is not None:
+            return mono + 0.25
+        m = santuario.montagem()
+        pode = not m.inteiro and not self._jogo
+        noite = lambda: santuario_luz.nivel_noite(santuario.hora()) / santuario_luz.NIVEIS  # noqa: E731
+        return self.enfeites.passo(self.palco, pode, mono, noite)
 
     def _origem(self, size: QSize) -> tuple[float, float]:
         """De onde a magia sai: o peito dela (fração da tela)."""
@@ -982,7 +999,9 @@ class TelaSantuario(MainScreen):
 
     def scene_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[list[QRect], float]:
         mono = time.monotonic() if mono is None else mono
+        prazo_enfeites = self._enfeites_tick(mono)  # antes do palco andar: quem entra já anda neste passo
         rects, nxt = super().scene_tick(mono, size)
+        nxt = min(nxt, prazo_enfeites)
         size = size or QSize(round(W), round(H))
         learn = list(self._learning_sujos)  # o LEARNING do rodapé (o super andou): fica fora do corte da GPU
         s = self.scale(size)

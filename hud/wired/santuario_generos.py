@@ -1,0 +1,358 @@
+"""Enfeites por gênero de jogo no quarto padrão (Pedro, 2026-12-08): o mapa de vagas, o ``enfeites.toml`` e a
+escolha pelo jogo aberto. Sem Qt (o desenho é o ``santuario_enfeites``).
+
+Com um jogo de um gênero aberto (o gênero do ``acessorio_regra``: tags do SteamSpy antes dos gêneros da loja),
+o quarto padrão, com o cenário e o fundo de sempre, ganha os enfeites daquele gênero; eles aparecem com a
+animação e o tcham e somem quando o jogo fecha. Num tema de jogo (Night City, Lumiose) ou num cenário inteiro
+nada aparece: o tema já é o enfeite dele.
+
+**Onde mora a arte** (fora do repo: a arte é feita no AI Studio a partir de jogos de terceiros)::
+
+    <MAGI_SANTUARIO_DIR>/generos/<id>/enfeites.toml     # padrão ~/.local/share/magi/santuario/generos/
+    <MAGI_SANTUARIO_DIR>/generos/<id>/<folha>.png + .json
+
+O ``<id>`` é um id do ``acessorio_regra.ACESSORIOS``. Sem a pasta, nada muda.
+
+**O ``enfeites.toml``** (o formato dos ``[[cenario.elemento]]``, com o que o enfeite tem a mais)::
+
+    [[enfeite]]
+    nome = "saco"                 # minúsculas, dígitos, - e _
+    vaga = "parede"        # uma das VAGAS (sem ``caixa``: a peça fica embaixo e no meio da vaga)
+    folha = "saco.png"            # quadros na horizontal, com o .json ao lado (tags abaixo)
+    caixa = [2000, 790, 70, 170]  # opcional, px QHD; tem de caber na vaga
+    plano = "atras"               # atras (padrão: antes dela) | frente (depois dela)
+    brilho = "saco-brilho.png"    # opcional: os mesmos quadros, só o que tem luz própria (neon, chama)
+    luz = { x = 2035, y = 840, raio = 120, cor = "#ff4060" }   # opcional: o halo, px QHD
+    [[enfeite.vez]]               # "às vezes": a tag toca uma vez, a cada intervalo sorteado (s)
+    tag = "soco"
+    intervalo = [40, 120]
+
+    [[enfeite]]                   # na vaga ``ceu-alto``: passa de vez em quando, recortado pelas aberturas
+    nome = "dragao"
+    vaga = "ceu-alto"
+    folha = "dragao.png"
+    rota = [[700, 300], [2100, 250]]  # o centro, px QHD
+    velocidade = 160              # px/s
+    intervalo = [120, 360]        # s entre duas passagens
+    primeira = 30                 # s até a primeira
+
+**Tags da folha:** ``laco`` (ou ``parada``, um quadro só) é obrigatória; ``entrar`` e ``sair`` (opcionais)
+tocam uma vez ao aparecer e ao sumir; as das ``[[enfeite.vez]]`` tocam de vez em quando e voltam ao ``laco``.
+
+No máximo ``MAX_QUARTO`` enfeites nas vagas do quarto e ``MAX_CEU`` no céu por gênero; uma vaga só cabe um
+enfeite (a não ser que as caixas não se cruzem).
+"""
+
+from __future__ import annotations
+
+import logging
+import tomllib
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import santuario_pecas as pc
+from .acessorio_regra import ACESSORIOS, GENEROS, SAIR_S, Debounce, Info, Jogo, Seletor, _niveis
+
+log = logging.getLogger(__name__)
+
+ARQUIVO = "enfeites.toml"
+ENTRAR_S = 5.0
+MAX_QUARTO = 4
+MAX_CEU = 1
+OLHAR_DE_NOVO_S = 10.0   # um jogo ainda sem gênero (a loja buscando) é olhado de novo a cada tanto
+IDS_GENERO = frozenset(g.id for g in GENEROS)
+PLANOS = ("atras", "frente")
+
+
+@dataclass(frozen=True)
+class Vaga:
+    """Um lugar fixo do quarto padrão para os enfeites (px QHD). ``apoio``: onde a peça encosta (``chao``:
+    a base dela na base da vaga; ``pendurada``: o topo no topo; ``parede``/``livre``: no meio).
+    ``plano``: o padrão dos enfeites dela. ``nota``: o que cabe e com quem convive."""
+
+    nome: str
+    caixa: tuple[int, int, int, int]
+    apoio: str = "chao"
+    plano: str = "atras"
+    nota: str = ""
+
+
+#: O mapa de vagas do quarto padrão (proposta de 2026-12-08, para o Pedro aprovar com a prévia de layout). Os
+#: nomes seguem os das vagas comuns propostas em 2026-12-04 (``ceu-alto``, ``varal``, ``varal-curto``,
+#: ``parede``, ``corrimao``, ``chao``), para um cenário novo poder declarar as mesmas.
+#: Medidas na arte de hoje (``ambiente.webp``): ela anda em y 975 (baixo, cabeça em ~748) e 565 (cima, cabeça
+#: em ~340); o corrimão de cima tem o topo em ~452; a viga do meio acaba em ~640.
+VAGAS: dict[str, Vaga] = {v.nome: v for v in (
+    Vaga("ceu-alto", (800, 185, 1190, 255), "livre", "atras",
+         "o céu de cima, só nas aberturas: o que passa ao longe (o dragão do RPG)"),
+    Vaga("teto", (1080, 188, 380, 145), "pendurada", "atras",
+         "pendurado na viga de cima, entre as duas lanternas; acima da cabeça dela na varanda"),
+    Vaga("pano", (1715, 190, 150, 200), "pendurada", "atras",
+         "um pano ou quadro pendurado à direita do estandarte do gato, acima do corrimão"),
+    Vaga("corrimao-esq", (900, 382, 230, 70), "chao", "frente",
+         "pousado no corrimão de cima, à esquerda (prateleira); na frente de quem anda lá em cima"),
+    Vaga("corrimao-dir", (1705, 392, 170, 60), "chao", "frente",
+         "pousado no corrimão de cima, à direita, entre o vaso do corrimão e o vaso grande"),
+    Vaga("varal", (885, 642, 570, 100), "pendurada", "atras",
+         "pendurado na viga do meio, vão da esquerda; acima da cabeça dela embaixo"),
+    Vaga("varal-curto", (1540, 642, 240, 100), "pendurada", "atras",
+         "pendurado na viga do meio, vão da direita (sobre o quiosque)"),
+    Vaga("parede", (1995, 770, 80, 190), "chao", "atras",
+         "a parede de pedra da direita, atrás da escada, do chão até a lanterna (coisas altas e finas)"),
+    Vaga("chao-meio", (1228, 842, 150, 98), "chao", "atras",
+         "o chão do fundo, encostado no guarda-corpo, entre o braseiro e a casa; atrás de todos"),
+    Vaga("chao-esq", (965, 860, 110, 80), "chao", "atras",
+         "o chão do fundo, entre o vaso do poste e o braseiro; atrás de todos (ela só passa ou se debruça)"),
+)}
+
+
+@dataclass(frozen=True)
+class Vez:
+    tag: str
+    intervalo: tuple[float, float] = (40.0, 120.0)
+
+
+@dataclass(frozen=True)
+class Luz:
+    x: int
+    y: int
+    raio: int
+    cor: str
+
+
+@dataclass(frozen=True)
+class DefEnfeite:
+    nome: str
+    vaga: str
+    folha: Path
+    caixa: tuple[int, int, int, int] | None = None   # None: a vaga decide (pelo tamanho da folha)
+    plano: str = "atras"
+    brilho: Path | None = None
+    luz: Luz | None = None
+    vezes: tuple[Vez, ...] = ()
+    rota: tuple[tuple[int, int], ...] = ()
+    velocidade: float = 160.0
+    intervalo: tuple[float, float] = (120.0, 360.0)
+    primeira: float = 30.0
+
+    @property
+    def ceu(self) -> bool:
+        return self.vaga == "ceu-alto"
+
+
+@dataclass(frozen=True)
+class Enfeites:
+    """Os enfeites de um id (``ler``): a pasta e as definições válidas."""
+
+    id: str
+    pasta: Path
+    defs: tuple[DefEnfeite, ...] = field(default_factory=tuple)
+
+
+def pasta_generos() -> Path:
+    """``<MAGI_SANTUARIO_DIR>/generos`` (irmã de ``temas/`` e ``jogos/``)."""
+    return pc.pastas_temas()[0].parent / "generos"
+
+
+def caixa_na_vaga(vaga: Vaga, w: int, h: int) -> tuple[int, int, int, int]:
+    """Onde uma peça de ``w``×``h`` fica na vaga, pelo apoio dela (no meio, na horizontal)."""
+    x0, y0, vw, vh = vaga.caixa
+    x = x0 + (vw - w) // 2
+    if vaga.apoio == "pendurada":
+        y = y0
+    elif vaga.apoio == "chao":
+        y = y0 + vh - h
+    else:
+        y = y0 + (vh - h) // 2
+    return x, y, w, h
+
+
+def dentro(caixa: tuple[int, int, int, int], vaga: Vaga, folga: int = 2) -> bool:
+    x, y, w, h = caixa
+    vx, vy, vw, vh = vaga.caixa
+    return x >= vx - folga and y >= vy - folga and x + w <= vx + vw + folga and y + h <= vy + vh + folga
+
+
+def _par(v, nome: str) -> tuple[float, float]:
+    if (not isinstance(v, (list, tuple)) or len(v) != 2
+            or not all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in v)
+            or not 0 < v[0] <= v[1]):
+        raise ValueError(f"{nome} = {v!r}: [mínimo, máximo] em s, 0 < mínimo ≤ máximo")
+    return float(v[0]), float(v[1])
+
+
+def _inteiros(v, n: int, nome: str) -> tuple[int, ...]:
+    if (not isinstance(v, (list, tuple)) or len(v) != n
+            or not all(isinstance(k, int) and not isinstance(k, bool) for k in v)):
+        raise ValueError(f"{nome} = {v!r}: {n} inteiros")
+    return tuple(v)
+
+
+def _arquivo(pasta: Path, v, nome: str) -> Path:
+    if not isinstance(v, str) or not v.endswith(".png") or "/" in v or "\\" in v or v.startswith("."):
+        raise ValueError(f"{nome} = {v!r}: um .png da pasta do gênero")
+    return pasta / v
+
+
+def _def(pasta: Path, d: dict) -> DefEnfeite:
+    nome = d.get("nome")
+    if not pc.nome_valido(nome):
+        raise ValueError(f"nome = {nome!r} inválido")
+    vaga = d.get("vaga")
+    if vaga not in VAGAS:
+        raise ValueError(f"{nome}: vaga = {vaga!r} (as vagas: {', '.join(VAGAS)})")
+    v = VAGAS[vaga]
+    caixa = d.get("caixa")
+    if caixa is not None:
+        caixa = _inteiros(caixa, 4, "caixa")
+        if caixa[2] <= 0 or caixa[3] <= 0:
+            raise ValueError(f"{nome}: caixa = {caixa!r} sem área")
+        if vaga != "ceu-alto" and not dentro(caixa, v):
+            raise ValueError(f"{nome}: caixa {list(caixa)} fora da vaga {vaga} {list(v.caixa)}")
+    plano = d.get("plano", v.plano)
+    if plano not in PLANOS:
+        raise ValueError(f"{nome}: plano = {plano!r} (atras ou frente)")
+    brilho = _arquivo(pasta, d["brilho"], "brilho") if "brilho" in d else None
+    luz = None
+    if "luz" in d:
+        lz = d["luz"]
+        if not isinstance(lz, dict):
+            raise ValueError(f"{nome}: luz = {{x, y, raio, cor}}")
+        x, y, raio = _inteiros([lz.get("x"), lz.get("y"), lz.get("raio")], 3, "luz")
+        cor = lz.get("cor", "#ffd27a")
+        if not (isinstance(cor, str) and cor.startswith("#") and len(cor) == 7) or raio <= 0:
+            raise ValueError(f"{nome}: luz com raio {raio} e cor {cor!r}")
+        luz = Luz(x, y, raio, cor)
+    vezes = []
+    for vz in d.get("vez", ()):
+        tag = vz.get("tag") if isinstance(vz, dict) else None
+        if not isinstance(tag, str) or not tag or tag in ("laco", "parada", "entrar", "sair"):
+            raise ValueError(f"{nome}: vez com tag {tag!r}")
+        vezes.append(Vez(tag, _par(vz.get("intervalo", [40, 120]), "intervalo")))
+    out = DefEnfeite(nome, vaga, _arquivo(pasta, d.get("folha"), "folha"), caixa, plano, brilho, luz,
+                     tuple(vezes))
+    if vaga == "ceu-alto":
+        rota = d.get("rota")
+        if (not isinstance(rota, list) or len(rota) < 2
+                or not all(isinstance(q, list) and len(q) == 2 and all(isinstance(k, int) for k in q)
+                           for q in rota)):
+            raise ValueError(f"{nome}: rota = [[x, y], [x, y], ...] (px QHD) no céu")
+        vel = d.get("velocidade", 160.0)
+        if not isinstance(vel, (int, float)) or vel <= 0:
+            raise ValueError(f"{nome}: velocidade = {vel!r}")
+        primeira = d.get("primeira", 30.0)
+        if not isinstance(primeira, (int, float)) or primeira < 0:
+            raise ValueError(f"{nome}: primeira = {primeira!r}")
+        out = DefEnfeite(out.nome, out.vaga, out.folha, out.caixa, out.plano, out.brilho, out.luz, out.vezes,
+                         tuple((q[0], q[1]) for q in rota), float(vel),
+                         _par(d.get("intervalo", [120, 360]), "intervalo"), float(primeira))
+    return out
+
+
+def ler(id_: str, raiz: Path | None = None) -> Enfeites | None:
+    """O ``enfeites.toml`` de ``id_``. Ausente → None; um enfeite ruim só tira ele (com aviso)."""
+    if not pc.nome_valido(id_):
+        return None
+    pasta = (raiz or pasta_generos()) / id_
+    try:
+        bruto = tomllib.loads((pasta / ARQUIVO).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        log.warning("enfeites: %s/%s ilegível (%s): o gênero fica sem enfeites", id_, ARQUIVO, e)
+        return Enfeites(id_, pasta)
+    defs: list[DefEnfeite] = []
+    vistos: set[str] = set()
+    for d in bruto.get("enfeite", ()):
+        try:
+            e = _def(pasta, d if isinstance(d, dict) else {})
+        except (ValueError, TypeError, KeyError) as err:
+            log.warning("enfeites: %s: %s; o enfeite fica de fora", id_, err)
+            continue
+        if e.nome in vistos:
+            log.warning("enfeites: %s: %s repetido; fica o primeiro", id_, e.nome)
+            continue
+        n_ceu = sum(x.ceu for x in defs)
+        if e.ceu and n_ceu >= MAX_CEU or not e.ceu and len(defs) - n_ceu >= MAX_QUARTO:
+            log.warning("enfeites: %s: %s passa do máximo (%d no quarto, %d no céu)", id_, e.nome, MAX_QUARTO,
+                        MAX_CEU)
+            continue
+        vistos.add(e.nome)
+        defs.append(e)
+    return Enfeites(id_, pasta, tuple(defs))
+
+
+def tem(id_: str, raiz: Path | None = None) -> bool:
+    return ((raiz or pasta_generos()) / id_ / ARQUIVO).is_file() if pc.nome_valido(id_) else False
+
+
+def escolher(jogo: Jogo | None, info: Info | None = None, correcao: str | None = None,
+             tem_pasta: Callable[[str], bool] = tem) -> str | None:
+    """O id dos enfeites do jogo, ou None. Desce os níveis do acessório (correção → específico → LEGO →
+    gênero): um **específico** (Witcher, Pokémon, LEGO…) para a descida, com ou sem pasta (os enfeites dele
+    vêm depois, e os de gênero não se misturam com ele); um gênero sem pasta cai no próximo gênero."""
+    if jogo is None:
+        return None
+    vistos = set()
+    for id_ in _niveis(jogo, info, correcao):
+        if id_ in vistos or id_ not in ACESSORIOS:
+            continue
+        vistos.add(id_)
+        if tem_pasta(id_):
+            return id_
+        if id_ not in IDS_GENERO:
+            return None
+    return None
+
+
+class EnfeitesDoJogo:
+    """Os jogos abertos → o id estável dos enfeites (``atualizar`` a cada ciclo do chip). Vale o mais
+    recente a abrir (D2); o mesmo debounce do acessório (entra em 5 s, sai em 2,5 s)."""
+
+    def __init__(self, loja=None, entrar: float = ENTRAR_S, sair: float = SAIR_S, raiz: Path | None = None,
+                 tem_pasta: Callable[[str], bool] | None = None) -> None:
+        self.loja = loja
+        self._ordem = Seletor()
+        self.debounce = Debounce(entrar, sair)
+        self.raiz = raiz
+        self._tem = tem_pasta or (lambda i: tem(i, self.raiz))
+        self._ids: dict[tuple, tuple[str | None, float]] = {}   # jogo aberto → (o id dele, quando olhou)
+
+    def _algum(self) -> bool:
+        """Há a pasta de algum gênero (sem nenhuma, nem a loja é consultada)."""
+        try:
+            return any((self.raiz or pasta_generos()).glob(f"*/{ARQUIVO}"))
+        except OSError:
+            return False
+
+    def _id(self, jogo: Jogo) -> str | None:
+        if not self._algum():
+            return None
+        info = correcao = None
+        if jogo.appid and self.loja is not None:
+            try:
+                correcao, info = self.loja.correcao(jogo.appid), self.loja.info(jogo.appid)
+            except Exception:  # noqa: BLE001 - loja quebrada: sem gênero
+                log.exception("enfeites: a loja falhou para %s", jogo.appid)
+        return escolher(jogo, info, correcao, self._tem)
+
+    def atualizar(self, jogos: Iterable[Jogo], mono: float) -> str | None:
+        jogos = list(jogos)
+        atual = self._ordem.atual(jogos, mono)
+        abertos = {j.chave for j in jogos}
+        self._ids = {k: v for k, v in self._ids.items() if k in abertos}
+        cru = None
+        if atual is not None:
+            antes = self._ids.get(atual.chave)
+            if antes is None or (antes[0] is None and atual.appid and mono - antes[1] >= OLHAR_DE_NOVO_S):
+                # sem gênero ainda: a loja pode estar buscando (nunca bloqueia); olha de novo de vez em quando
+                self._ids[atual.chave] = (self._id(atual), mono)
+            cru = self._ids[atual.chave][0]
+        return self.debounce.passo(cru, mono)
+
+
+__all__ = [
+    "ARQUIVO", "DefEnfeite", "Enfeites", "EnfeitesDoJogo", "IDS_GENERO", "Luz", "MAX_CEU", "MAX_QUARTO",
+    "VAGAS", "Vaga", "Vez", "caixa_na_vaga", "dentro", "escolher", "ler", "pasta_generos", "tem",
+]

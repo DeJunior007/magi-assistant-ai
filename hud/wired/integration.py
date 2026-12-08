@@ -30,6 +30,7 @@ from . import (
     graficos_estado,
     kit,
     pokemon_vigia,
+    santuario_generos,
     santuario_jogo,
     sons_bichos,
     tela_santuario,
@@ -331,6 +332,10 @@ class WiredUI:
         # (santuario_jogo) jogo com tema aberto → o santuário troca para ele e volta ao fechar; com
         # ``MAGI_SANTUARIO_TEMA`` (prévias, testes) o tema é fixo e a pasta dos jogos nem é lida
         self.tema_jogo = santuario_jogo.TemaDoJogo() if santo and santuario_jogo.ligado() else None
+        # (enfeites por gênero, 2026-12-08) jogo de um gênero aberto → enfeites no quarto padrão; a mesma loja
+        # (gêneros e tags) dos acessórios (sem eles, só os jogos sem loja: Minecraft, emulador)
+        loja = self.acessorios.seletor.loja if self.acessorios is not None else None
+        self.enfeites_jogo = santuario_generos.EnfeitesDoJogo(loja) if santo else None
         self.pikachu_rotina = PikachuRotina()
         self._pk_elemento = None  # o Pikachu do palco (False = não há)
         self._pk_chegou_em: float | None = None
@@ -436,6 +441,7 @@ class WiredUI:
             self._liberadas = fila.passo(chave, mono, self._etapa_ocupada)
         if tema_jogo is not None:
             self._pedir_tema_jogo(pedido)
+        self._enfeites_tick(jogos, mono)
         if "roupa" not in _liberadas(self):
             steam, emulacao = None, None  # roupa de sempre até a vez dela
         if self.acessorios is None:
@@ -459,6 +465,21 @@ class WiredUI:
         except Exception:  # noqa: BLE001 - tema quebrado não derruba o HUD
             import logging
             logging.getLogger(__name__).exception("santuário: falhou o tema do jogo")
+
+    def _enfeites_tick(self, jogos, mono: float) -> None:
+        """(enfeites por gênero) O id dos enfeites do jogo vai para a tela na vez das ``bandeiras`` da fila
+        (depois da roupa, com o tcham dela): nada troca junto. Sem a vez (outro jogo abrindo), os de antes
+        saem."""
+        enf = getattr(self, "enfeites_jogo", None)
+        pedir = getattr(self.main, "pedir_enfeites", None)
+        if enf is None or pedir is None:
+            return
+        try:
+            id_ = enf.atualizar(jogos, mono)
+            pedir(id_ if "bandeiras" in _liberadas(self) else None)
+        except Exception:  # noqa: BLE001 - enfeite quebrado não derruba o HUD
+            import logging
+            logging.getLogger(__name__).exception("santuário: falharam os enfeites do jogo")
 
     def _etapa_ocupada(self, etapa: str) -> bool:
         """A etapa da fila ainda anda (a próxima espera): a troca de tema, a roupa esperando o tempo dela ou
