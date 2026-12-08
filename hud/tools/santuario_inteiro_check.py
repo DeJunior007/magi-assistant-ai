@@ -6,6 +6,7 @@
 |---|---|
 | a estrutura existe, 2560×1440, alfa 0/255 | falha |
 | fundo nos vãos: cada plano, onde aparece num vão, desce até a borda dele + ``FOLGA_CAMERA`` | falha |
+| (o ``longe`` fica de fora: atrás dele só há o céu, ``PLANOS_COM_CEU``) | |
 | ``por-cima``: alfa ⊆ o da estrutura, com as mesmas cores (é um recorte) | falha |
 | pisos: a linha dos pés pousa sobre a estrutura opaca em ≥ 98% das colunas do limite | falha |
 | a ``[geometria]`` (``geometria_tema.ler``: pontos, limites, ocupados, vagas Q1) | falha |
@@ -41,6 +42,9 @@ PISO_MIN = 0.98      # fração das colunas do limite em que o pé pousa no opac
 DEGRAU_FUNDO = 6     # (I10b) px QHD abaixo do pé de cada degrau que têm de ser opacos
 PLANO_MIN = 0.99     # fração das colunas de vão em que o plano desce sem buraco
 MOLDURA_OPACA = 230
+#: os planos que podem deixar o céu aparecer nos vãos (Pedro, 2026-12-08): atrás do ``longe`` só há o céu, e
+#: um buraco nele (o vão entre as pontas de uma coroa, o céu ao lado de uma antena) mostra o céu de verdade
+PLANOS_COM_CEU = tuple(n for n in pc.CEUS_PLANOS if n.startswith("ceu-longe"))
 #: (px QHD) a caixa de um pet parado na borda, em volta do x dela: esquerda, direita e altura (as metades da
 #: gata e do lobo, com folga; o quarto de sempre passa)
 PET_NA_BORDA = (40, 40, 120)
@@ -140,6 +144,8 @@ def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str,
     if not vao.any():
         r.aviso("a estrutura não tem vão: o fundo não aparece")
     for peca, img in planos.items():
+        if peca in PLANOS_COM_CEU:
+            continue
         n, ruins = plano_nos_vaos(img[..., 3], vao)
         if n and ruins > (1 - PLANO_MIN) * n:
             msg = f"{peca}: {ruins} de {n} colunas de vão com buraco abaixo do plano"

@@ -182,6 +182,23 @@ def test_o_plano_desce_ate_a_borda_dos_vaos():
     assert r.resultado == "ok", r.motivos
 
 
+def test_o_plano_longe_aceita_ceu_nos_vaos():
+    """O ``longe`` pode deixar o céu aparecer num vão (atrás dele só há o céu); o ``perto``, não."""
+    com_ceu = np.zeros((1440, 2560, 4), np.uint8)
+    com_ceu[300:1100, :, 3] = 255
+    com_ceu[500:1100, 1600:1630, 3] = 0            # o vão entre as pontas da coroa, até abaixo da janela
+    assert ic.PLANOS_COM_CEU == ("ceu-longe", "ceu-longe-dia", "ceu-longe-tarde")
+    for peca in ic.PLANOS_COM_CEU:
+        res = {peca: __import__("santuario_pecas_check").Resultado()}
+        r, _ = _conferir(planos={peca: com_ceu}, res=res)
+        assert r.resultado == "ok" and res[peca].resultado == "ok", (peca, r.motivos)
+    curto = com_ceu.copy()
+    curto[940:, :, 3] = 0                          # o longe que acaba antes da borda: também passa
+    assert _conferir(planos={"ceu-longe": curto})[0].resultado == "ok"
+    r, _ = _conferir(planos={"ceu-perto": com_ceu})
+    assert r.resultado == "falha" and any(m.startswith("ceu-perto:") for m in r.motivos)
+
+
 def test_o_por_cima_e_recorte_da_estrutura():
     est = _est()
     pcs = _por_cima(est)
