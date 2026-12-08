@@ -48,6 +48,7 @@ FAMILIA_DA_RAMPA = {"cabelo": "cabelo", "pele": "pele", "rubor": "rubor", "casac
 VERDE_MIN = 30                       # px: verde em pedaço menor que isto é contorno do cabelo, não casaco
 OLHO_SEMENTES = ("2a2e70", "f29aa8")  # só aparecem na íris
 OLHO_FOLGA = (4, 2)                   # caixa do olho = sementes ± (x, y)
+OLHO_EMENDA = 2                       # linhas, no máximo, entre duas caixas da mesma íris (uma sobre a outra)
 CABELO_MIN = 300                      # px: componente de tom de cabelo maior que isto é o cabelo
 GEMA_MAX = 120                        # px: pedaço pequeno de tom de cabelo cercado de casaco é a gema do broche
 EMBLEMA_MAX = 90                      # px: mancha clara cercada de casaco (borboleta, caveira)
@@ -348,11 +349,20 @@ def mascaras(a: np.ndarray) -> dict[str, np.ndarray]:
     sem = onde(lambda c: hexes[c] in OLHO_SEMENTES)
     tom_olho = onde(lambda c: fam[c] != "escuro" and na_rampa(c, FONTE["olho"], 0.03) is not None)
     olho = np.zeros((H, W), bool)
+    caixas = []
     for ys, xs in _componentes(_dilatar(sem, 3)):
         y0, y1 = ys.min() + 3 - OLHO_FOLGA[1], ys.max() - 3 + OLHO_FOLGA[1]
         x0, x1 = xs.min() + 3 - OLHO_FOLGA[0], xs.max() - 3 + OLHO_FOLGA[0]
+        caixas.append((max(y0, 0), y1, max(x0, 0), x1))
+    # (g8) a íris alta do andar da IA: o brilho em cima e a luz embaixo ficam em duas caixas, uma sobre a
+    # outra, com até ``OLHO_EMENDA`` linhas entre elas; as linhas do meio (na faixa de x das duas) são do olho
+    for a in list(caixas):
+        for b in list(caixas):
+            if 0 < b[0] - a[1] - 1 <= OLHO_EMENDA and max(a[2], b[2]) <= min(a[3], b[3]):
+                caixas.append((a[1] + 1, b[0] - 1, max(a[2], b[2]), min(a[3], b[3])))
+    for y0, y1, x0, x1 in caixas:
         caixa = np.zeros((H, W), bool)
-        caixa[max(y0, 0):y1 + 1, max(x0, 0):x1 + 1] = True
+        caixa[y0:y1 + 1, x0:x1 + 1] = True
         olho |= caixa & tom_olho
     olho |= _olho_entreaberto(onde, fam, hexes, olho, tom_olho)
     olho |= _dilatar(olho, 1) & onde(lambda c: hexes[c] == MECHA_CLARA)   # o brilho rosa colado na íris
