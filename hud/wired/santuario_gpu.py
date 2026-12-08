@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -184,6 +185,68 @@ def tirar_lua(ceu: QImage) -> tuple[QImage, QImage]:
         b = np.ascontiguousarray(np.clip(arr, 0, 255).astype(np.uint8))
         out.append(QImage(b.data, b.shape[1], b.shape[0], b.shape[1] * 4, RGBA).copy())
     return out[0], out[1]
+
+
+#: (sol e lua, T6) o que a arte pintou no próprio céu de um tema (a torre do Lumiose): mais que ``TORRE_DIF``
+#: de diferença da cor da linha é objeto; o que não cabe um quadrado de ``2 * TORRE_R + 1`` px é estrela, e a
+#: linha em que mais de ``TORRE_LINHA`` do céu difere é um degradê (o clarão do horizonte), não objeto
+TORRE_DIF, TORRE_R, TORRE_LINHA = 28.0, 6, 0.30
+
+
+def _abre(m: np.ndarray, r: int) -> np.ndarray:
+    """Abertura com um quadrado de ``2r + 1`` px (o que não cabe nele sai)."""
+    e = m.copy()
+    for op in (np.logical_and, np.logical_or):
+        for eixo in (0, 1):
+            o = e.copy()
+            for k in range(-r, r + 1):
+                o = op(o, np.roll(e, k, eixo))
+            e = o
+    return e & m
+
+
+def _cresce(n: np.ndarray, m: np.ndarray, voltas: int = 400) -> np.ndarray:
+    """``n`` crescido dentro de ``m`` até parar: volta o que de ``m`` toca ``n`` (a ponta fina da torre)."""
+    for _ in range(voltas):
+        g = n.copy()
+        for eixo in (0, 1):
+            g |= np.roll(n, 1, eixo) | np.roll(n, -1, eixo)
+        g &= m
+        if np.array_equal(g, n):
+            break
+        n = g
+    return n
+
+
+def torres_no_ceu(ceus: dict[str, QImage], profundidade: float) -> dict[str, QImage]:
+    """(sol e lua, T6) Os céus de um tema (``ceu_de_tema``: o alfa é a profundidade) com o que a arte pintou
+    no céu (uma torre) na ``profundidade`` do plano de longe: o disco passa atrás dela e só o clarão passa.
+    O céu liso, as estrelas e o degradê do horizonte ficam como estão. Só com os astros ligados."""
+    arrs = {n: _rgba(img.convertToFormat(RGBA)) for n, img in ceus.items()}
+    if not arrs:
+        return ceus
+    ar = next(iter(arrs.values()))[..., 3] < 18  # os três céus têm o mesmo mapa: céu = bem longe
+    obj = np.zeros(ar.shape, bool)
+    for a in arrs.values():
+        c = a[..., :3].astype(np.float32)
+        with warnings.catch_warnings():  # linha sem céu: a mediana fica NaN e nada ali é objeto
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.nanmedian(np.where(ar[..., None], c, np.nan), axis=1)
+        obj |= (np.abs(c - med[:, None, :]).max(2) > TORRE_DIF) & ar
+    obj[obj.sum(1) > TORRE_LINHA * np.maximum(ar.sum(1), 1)] = False
+    marca = _cresce(_abre(obj, TORRE_R), obj)
+    if not marca.any():
+        return ceus
+    for eixo in (0, 1):  # um px de folga: a borda da torre não deixa um fio do disco
+        marca = marca | np.roll(marca, 1, eixo) | np.roll(marca, -1, eixo)
+    marca &= ar
+    v = round(min(1.0, profundidade / 0.28) * 255)
+    out = {}
+    for n, a in arrs.items():
+        a = np.ascontiguousarray(a.copy())
+        a[..., 3][marca] = v
+        out[n] = QImage(a.data, a.shape[1], a.shape[0], a.shape[1] * 4, RGBA).copy()
+    return out
 
 
 def mapa_dos_planos(longe: QImage | None, perto: QImage | None, fundo, mapa: QImage | None) -> QImage:

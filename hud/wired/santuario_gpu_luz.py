@@ -262,8 +262,9 @@ class _Carga:
     """Abre os céus de um tema fora da linha do desenho. ``imgs`` fica ``None`` se algum não abre: a pintura
     de sempre também volta ao céu de hoje."""
 
-    def __init__(self, quer: tuple, sincrona: bool) -> None:
+    def __init__(self, quer: tuple, sincrona: bool, torres: bool = False) -> None:
         self.quer, self.imgs, self.pronta = quer, None, threading.Event()
+        self.torres = torres  # (sol e lua) o que a arte pintou no céu tapa o disco (``gpu.torres_no_ceu``)
         if sincrona:
             self._abrir()
         else:
@@ -303,6 +304,8 @@ class _Carga:
             except Ruim as e:
                 log.warning("luz na GPU: %s ilegível: fica o céu de sempre", e)
                 return
+            if self.torres:
+                out = gpu.torres_no_ceu(out, (fundo or pecas.Fundo()).longe.profundidade)
             self.imgs = out
         except Exception:  # noqa: BLE001 - arte ruim não derruba o HUD
             log.exception("luz na GPU: o céu do tema não abriu; fica o de sempre")
@@ -406,7 +409,7 @@ class LuzGpu:
         imgs = None
         if quer is not None:
             if self._carga is None or self._carga.quer != quer:
-                self._carga = _Carga(quer, self.sincrona)
+                self._carga = _Carga(quer, self.sincrona, torres=self.astros_op is not None)
             if not self._carga.pronta.is_set():
                 return False
             imgs = self._carga.imgs
@@ -637,8 +640,10 @@ class LuzGpu:
         """A receita com o sol e a lua de agora: onde estão, quanto aparecem, a fase e a sombra da luz de
         fora. Na chuva (``Opcoes.chuva``): ``"intensidade"`` vela o disco e enfraquece a sombra pelo peso das
         nuvens; ``"apaga"``: qualquer chuva tira os dois e a sombra deles; ``"igual"``: a chuva não mexe. Num
-        tema, ``[fundo] sol`` e ``lua`` dizem se eles aparecem no céu dele. O ``Deslize`` leva os dois até o
-        lugar (degrau a degrau da grade, ou em 2 s quando o HUD acorda) e faz o brilho da lua cheia."""
+        tema, ``[fundo] sol`` e ``lua`` dizem se eles aparecem no céu dele (e se fazem raios e sombra): um
+        tema só de noite (o Night City) liga só a lua, e de dia fica sem a luz de fora. O ``Deslize`` leva
+        os dois até o lugar (degrau a degrau da grade, ou em 2 s quando o HUD acorda) e faz o brilho da lua
+        cheia."""
         op = self.astros_op
         agora = self.relogio()
         a = self._deslize.agora(astros.em(agora, op, arco=self._arco), mono, agora.date())
@@ -667,10 +672,14 @@ class LuzGpu:
             k_lamp=round(k_lamp, 2),
             sol_ela=1.0 if op.sombra_ela else 0.0,
         )
-        if "pesos" in r and fundo is not None:  # o tema diz se tem sol e lua
+        if "pesos" in r and fundo is not None:  # (T6) o tema diz se tem sol e lua
+            tem = float(fundo.sol if a.luz == a.sol else fundo.lua)  # quem manda na luz de fora agora
             out["tem_sol"] = out["sol_k"] * fundo.sol
             out["tem_lua"] = out["lua_k"] * fundo.lua
-            out["raios"] = out["raios"] * (fundo.sol if a.luz == a.sol else fundo.lua)
+            out["raios"] = out["raios"] * tem
+            # sem o astro no céu do tema não há a sombra dele (o Night City, só noite, não tem sol)
+            s = out["sombra_sol"]
+            out["sombra_sol"] = (s[0], s[1], round(s[2] * tem, 2), s[3])
         return out
 
     def _nivel_elemento(self, nome: str, mono: float) -> float | None:

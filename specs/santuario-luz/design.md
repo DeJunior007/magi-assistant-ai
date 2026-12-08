@@ -345,6 +345,11 @@ mostrar o GIF ao Pedro antes de instalar.
   perto até y 914.
 - **`[fundo]` no `tema.toml`**, tudo `true` ou `false`: `chuva`, `nuvens`, `nevoa` (padrão `true`), `sol` e `lua` (padrão
   `false`: só se a arte não tiver os dela). Sem sol nem lua não há raios. `chuva = false` seca o quarto todo.
+  Com `[hud] luz_astros` (sol e lua andando, desligada por padrão) as mesmas duas chaves dizem se cada um anda no céu do tema
+  e se faz raios e sombra. Um tema de um céu só (só noite, como o Night City) leva só `lua = true`: a lua cruza de noite e de
+  dia não há luz de fora (nem sombra do sol). Um tema de três céus (como o Lumiose) leva `sol = true` e `lua = true`. Num
+  cenário inteiro o arco sai dos vãos da estrutura dele. O que a arte pintou no próprio céu (a torre do Lumiose) vai para a
+  profundidade do plano de longe ao carregar: o disco passa atrás e só o clarão passa (estrelas e degradê ficam).
 - **Troca:** a placa fica na tela enquanto o tema novo carrega, sai em 0,5 s, a magia corre inteira na pintura de sempre, e a luz volta
   já com o céu novo. As texturas do tema de antes são soltas primeiro.
 - Com tema de **cenário** a luz continua desligada (precisa do mapa de cada cenário, T8).
