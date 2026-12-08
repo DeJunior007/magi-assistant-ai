@@ -2,9 +2,19 @@
 
 Aprovado pelo Pedro em 2026-12-02 e 2026-12-08 (``APROVACAO-2026-12-02.md``, "Enfeites por jogo e luz"): o
 desenho animado de batalha (``pokemon_animado``: o pixel da 5ª geração, depois o 3D animado, senão o parado),
-em escala inteira sem filtro (2×, o vizinho mais próximo), de pé no chão da vaga e virado para a sala. Só com
+em escala inteira sem filtro (o vizinho mais próximo), de pé no chão da vaga e virado para a sala. Só com
 um Pokémon aberto (a equipe do ``pokemon_vigia``) e um tema com ``[[vaga]] nome = "lider"``; a vaga pode
-dizer ``escala`` e ``virar`` (padrão 2 e sim).
+dizer ``escala`` (fixa) e ``virar`` (padrão sim).
+
+O tamanho (Pedro, 2026-12-08: "grandes são grandes, pequenos pequenos") segue a altura de verdade da espécie
+(``pokemon_animado.altura``) na régua da Condessa (``PX_POR_M``: ela tem ``CONDESSA_PX`` px para
+``CONDESSA_M`` m), entre ``PISO_PX`` e ``TETO_PX``; a escala é a inteira (``ESCALAS``) que chega mais perto
+disso (``escala_para``). Sem a altura, ``ESCALA``. Os pés ficam no chão da vaga e ele cresce para cima; largo
+demais, encosta na esquerda da vaga (a coluna) e cresce para a direita. A bola, a queda, o pulinho e o clarão
+crescem junto.
+
+A sombra (luz na GPU): como a dela e a dos pets (``santuario_gpu_luz.atores``: ``disp``, ``player``,
+``quadros``, ``folha``, ``piso``), só com ele inteiro à vista (``visivel``). Na CPU ninguém tem sombra.
 
 Nada é seco (um só contador de passos de ``PASSO_S``):
 
@@ -43,7 +53,13 @@ from . import santuario_pontos as sp
 log = logging.getLogger(__name__)
 
 NOME_VAGA = "lider"
-ESCALA = 2
+ESCALA = 2  # sem a altura da espécie
+ESCALAS = (1, 2, 3)
+# a régua: a Condessa de pé tem ~254 px QHD do pé ao alto do cabelo; ela tem 1,60 m. Assim o Pikachu de 0,4 m
+# dá ~64 px (o pet dela tem por aí) e um de 1,5 m fica quase da altura dela
+CONDESSA_PX, CONDESSA_M = 254, 1.6
+PX_POR_M = CONDESSA_PX / CONDESSA_M
+PISO_PX, TETO_PX = 32, 330  # o menor que ainda se vê; o maior que cabe entre o chão (975) e a viga de cima
 VIRAR = True
 PASSO_S = 0.05
 CEL = 2  # a grade da arte do cenário (px QHD)
@@ -92,8 +108,9 @@ class Vaga:
     """Onde ele fica (px QHD): a caixa da vaga (os pés no fundo dela), a escala e se vira para a direita."""
 
     caixa: tuple[int, int, int, int]
-    escala: int = ESCALA
+    escala: int | None = None  # None = pela altura da espécie
     virar: bool = VIRAR
+    piso: str = "baixo"  # o piso da geometria em que os pés pousam (a sombra)
 
     @property
     def chao(self) -> int:
@@ -115,7 +132,21 @@ def vaga_do_tema(m) -> Vaga | None:
         return None
     op = getattr(geo, "vagas_opcoes", {}).get(NOME_VAGA, {})
     caixa = tuple(round(c / sp.BASE_K) for c in v)
-    return Vaga(caixa, int(op.get("escala", ESCALA)), bool(op.get("virar", VIRAR)))
+    chao = v[1] + v[3]
+    piso = min(geo.pisos, key=lambda n: abs(geo.pisos[n] - chao)) if geo.pisos else "baixo"
+    esc = op.get("escala")
+    return Vaga(caixa, None if esc is None else int(esc), bool(op.get("virar", VIRAR)), piso)
+
+
+def escala_para(altura_m: float | None, alt_px: int) -> int:
+    """A escala inteira do desenho (``alt_px`` de altura em 1×) para a altura de verdade ``altura_m`` na régua
+    da Condessa: a de ``ESCALAS`` que chega mais perto do alvo (empate: a menor), sem passar do
+    ``TETO_PX``."""
+    if altura_m is None or alt_px <= 0:
+        return ESCALA
+    alvo = min(TETO_PX, max(PISO_PX, altura_m * PX_POR_M))
+    cabem = [k for k in ESCALAS if alt_px * k <= TETO_PX] or [ESCALAS[0]]
+    return min(cabem, key=lambda k: (abs(alt_px * k - alvo), k))
 
 
 def quem(p) -> tuple | None:
@@ -181,6 +212,9 @@ class Lider:
         self._sujas: list[QRect] = []
         self._cache: dict[tuple, QImage] = {}
         self._avisou = False
+        self._k = ESCALA  # a escala do desenho de agora
+        self._mono = 0.0  # o último tick (a sombra pergunta fora dele)
+        self._sombra: _Sombra | None = None
 
     # -- de fora
 
@@ -192,8 +226,46 @@ class Lider:
         self.vaga_alvo = vaga
 
     @property
-    def visivel(self) -> bool:
+    def ativo(self) -> bool:
+        """Algo dele (a bola, o clarão, ele) está na tela."""
         return self.estado in ("entra", "fica", "volta", "some")
+
+    # -- a sombra na GPU (o mesmo protocolo dos pets: ``santuario_gpu_luz.atores``)
+
+    @property
+    def visivel(self) -> bool:
+        """Ele inteiro à vista, com os pés no chão (a sombra só então)."""
+        if self._quadros is None:
+            return False
+        k = self._passo(self._mono)
+        return (self.estado == "fica" or self.estado == "entra" and k >= E_COR
+                or self.estado == "volta" and k < V_ENCOLHE)
+
+    @property
+    def piso(self) -> str:
+        return self.vaga.piso if self.vaga is not None else "baixo"
+
+    @property
+    def player(self):
+        return _Indice(self._quadros.indice(self._mono - self._laco0) if self._quadros is not None else 0)
+
+    @property
+    def quadros(self):
+        return self._sombra
+
+    @property
+    def folha(self):
+        return self._sombra
+
+    def disp(self, s: float, o: tuple[float, float]) -> QRect:
+        """O desenho de agora (sem o pulinho: a sombra fica no chão) em px do dispositivo."""
+        from . import condessa_pontos as cp
+
+        r = self._rect_desenho()
+        x, y = cp.disp(sp.base(r.x()), sp.base(r.y()), s, o)
+        k = max(1, round(self._k * sp.BASE_K * s))
+        w, h = self._quadros.tamanho
+        return QRect(x, y, w * k, h * k)
 
     def __repr__(self) -> str:  # nunca quem é
         return f"Lider({self.estado})"
@@ -207,6 +279,7 @@ class Lider:
         self.estado, self._t0 = estado, mono
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
+        self._mono = mono
         self._transitar(mono)
         vista = self._estado_visto(mono)
         area = self._area_de_agora()
@@ -250,18 +323,22 @@ class Lider:
                 self._ir("volta", mono)
             return
         if e == "volta" and self._passo(mono) >= V_FIM or e == "some" and self._passo(mono) >= SOME:
-            self.atual, self.vaga, self._quadros, self._bola = None, None, None, None
+            self.atual, self.vaga, self._quadros, self._bola, self._sombra = None, None, None, None, None
             self._cache.clear()
             self._ir("nada", mono)
 
     def _preparar(self) -> None:
         """Carrega o desenho do alvo (já guardado) ou pede o download."""
         p = self.alvo
-        self.atual, self.vaga, self._quadros, self._bola = p, self.vaga_alvo, None, None
+        self.atual, self.vaga, self._quadros, self._bola, self._sombra = p, self.vaga_alvo, None, None, None
         self._cache.clear()
         pasta = self.pasta or arte.pasta_padrao()
         caminho = arte.achar(p.nacional, p.forma, p.brilhante, pasta)
-        if caminho is None:
+        alt = arte.altura(p.nacional, p.forma, pasta)
+        pode_pedir = arte.ligado() or self._get is not None
+        sem_altura = alt is None and self.vaga.escala is None and pode_pedir and not (
+            arte.chegou(p.nacional, p.forma, p.brilhante) or arte.desistiu(p.nacional, p.forma, p.brilhante))
+        if caminho is None or sem_altura:
             if not self._avisou:
                 self._avisou = True
                 log.info("líder: sem o desenho guardado; pedindo à PokeAPI")
@@ -276,6 +353,8 @@ class Lider:
         if v.virar:
             q = arte.Quadros(tuple(i.flipped(Qt.Orientation.Horizontal) for i in q.imagens), q.duracoes)
         self._quadros = q
+        self._sombra = _Sombra(q)
+        self._k = self.vaga.escala or escala_para(alt, q.tamanho[1])
         b = arte.achar_bola(dados.bola(p.bola), pasta)
         bola = arte.carregar(b) if b is not None else None
         self._bola = bola.imagens[0] if bola is not None else _bola_desenhada(dados.bola(p.bola))
@@ -298,7 +377,7 @@ class Lider:
                 or self.estado == "volta" and k < V_ENCOLHE or self.estado == "some")
 
     def _estado_visto(self, mono: float) -> tuple:
-        if not self.visivel:
+        if not self.ativo:
             return (self.estado,)
         k = self._passo(mono) if self.estado != "fica" else 0
         i = self._quadros.indice(mono - self._laco0) if self._mostra_desenho(mono) else -1
@@ -308,26 +387,43 @@ class Lider:
 
     def _tam(self) -> tuple[int, int]:
         w, h = self._quadros.tamanho
-        return w * self.vaga.escala, h * self.vaga.escala
+        return w * self._k, h * self._k
+
+    def _px(self, v: float) -> int:
+        """Um deslocamento da animação (desenhada para 2×) na escala de agora, na grade."""
+        return round(v * self._k / 2 / CEL) * CEL
 
     def _rect_desenho(self, pulo: int = 0) -> QRect:
+        """No meio da vaga, os pés no chão dela; largo demais, encosta na esquerda da vaga (a coluna fica
+        livre) e cresce para a direita."""
         w, h = self._tam()
-        x = (self.vaga.centro - w // 2) // CEL * CEL
+        x = max((self.vaga.centro - w // 2) // CEL * CEL, self.vaga.caixa[0] // CEL * CEL)
         return QRect(x, self.vaga.chao - h + pulo, w, h)
 
+    def _centro(self) -> int:
+        """O meio do desenho (onde a bola cai)."""
+        r = self._rect_desenho()
+        return (r.x() + r.width() // 2) // CEL * CEL
+
     def _rect_bola(self, dx: int = 0, dy: int = 0) -> QRect:
-        k = self.vaga.escala
+        k = self._k
         w, h = self._bola.width() * k, self._bola.height() * k
-        x = (self.vaga.centro - w // 2) // CEL * CEL
+        x = (self._centro() - w // 2) // CEL * CEL
         return QRect(x + dx, self.vaga.chao - h + dy, w, h)
 
     def _area_de_agora(self) -> QRect | None:
-        if not self.visivel or self._quadros is None:
+        if not self.ativo or self._quadros is None:
             return None
-        r = self._rect_desenho().united(QRect(*self.vaga.caixa)).united(self._rect_bola(dy=QUEDA[0]))
-        m = max(CLARAO) * CEL + 4
-        r = r.united(QRect(self.vaga.centro - m, self.vaga.chao - m, 2 * m, 2 * m))
-        return r.adjusted(-16, -16 + min(PULO), 16, 8)
+        bola = self._rect_bola(dy=self._px(QUEDA[0]))
+        r = self._rect_desenho().united(QRect(*self.vaga.caixa)).united(bola)
+        m = self._raio(max(CLARAO)) * CEL + 4 * CEL
+        c = self._rect_bola().center()
+        r = r.united(QRect(c.x() - m, c.y() - m, 2 * m, 2 * m))
+        return r.adjusted(-16, -16 + self._px(min(PULO)), 16, 8)
+
+    def _raio(self, raio: int) -> int:
+        """O raio do clarão (células, desenhado para 2×) na escala de agora."""
+        return max(1, round(raio * self._k / 2))
 
     def rects(self) -> list[QRectF]:
         areas = list(self._sujas)
@@ -366,21 +462,21 @@ class Lider:
             c["desenho"] = (fase, 0)
         elif self.estado == "entra":
             if k < len(QUEDA):
-                c["bola"] = (0, QUEDA[k], 0, 1.0)
+                c["bola"] = (0, self._px(QUEDA[k]), 0, 1.0)
             elif k < E_TAMPA:
-                c["bola"] = (BALANCO[k - len(QUEDA)], 0, 0, 1.0)
+                c["bola"] = (self._px(BALANCO[k - len(QUEDA)]), 0, 0, 1.0)
             else:
                 j = k - E_TAMPA
-                tampa = TAMPA[min(j, len(TAMPA) - 1)]
+                tampa = self._px(TAMPA[min(j, len(TAMPA) - 1)])
                 sai = k - E_BOLA_SAI
                 fase = 1.0 if sai < 0 else max(0.0, 1 - (sai + 1) / BOLA_SAI)
                 if fase > 0:
                     c["bola"] = (0, 0, tampa, fase)
             if E_CLARAO <= k < E_CLARAO + len(CLARAO):
-                c["clarao"] = (CLARAO[k - E_CLARAO], BRANCO, CIANO)
+                c["clarao"] = (self._raio(CLARAO[k - E_CLARAO]), BRANCO, CIANO)
             if k >= E_SURGE:
                 fase = min(1.0, (k - E_SURGE + 1) / SURGE)
-                pulo = PULO[k - E_PULO] if E_PULO <= k < E_PULO + len(PULO) else 0
+                pulo = self._px(PULO[k - E_PULO]) if E_PULO <= k < E_PULO + len(PULO) else 0
                 c["desenho"] = (fase, pulo)
                 if k < E_COR:
                     c["silhueta"] = (BRANCO, 1.0, 1.0)
@@ -391,11 +487,11 @@ class Lider:
         elif self.estado == "volta":
             if k < V_FECHA:
                 fase = min(1.0, (k + 1) / V_BOLA)
-                c["bola"] = (0, 0, TAMPA[-1], fase)
+                c["bola"] = (0, 0, self._px(TAMPA[-1]), fase)
             elif k < V_BALANCA:
-                c["bola"] = (0, 0, FECHA[k - V_FECHA], 1.0)
+                c["bola"] = (0, 0, self._px(FECHA[k - V_FECHA]), 1.0)
             elif k < V_SOME:
-                c["bola"] = (BALANCO[k - V_BALANCA], 0, 0, 1.0)
+                c["bola"] = (self._px(BALANCO[k - V_BALANCA]), 0, 0, 1.0)
             else:
                 c["bola"] = (0, 0, 0, max(0.0, 1 - (k - V_SOME + 1) / BOLA_SAI))
             if k < V_ENCOLHE:
@@ -404,11 +500,11 @@ class Lider:
             elif k < V_FECHA:
                 c["silhueta"] = (VERMELHO_COR, 1.0, ENCOLHE[k - V_ENCOLHE])
             if V_ENCOLHE <= k < V_ENCOLHE + len(CLARAO_V):
-                c["clarao"] = (CLARAO_V[k - V_ENCOLHE], VERMELHO_BORDA, VERMELHO_COR)
+                c["clarao"] = (self._raio(CLARAO_V[k - V_ENCOLHE]), VERMELHO_BORDA, VERMELHO_COR)
         return c
 
     def paint(self, p: QPainter, mono: float, sky, brilho: bool = True) -> None:
-        if not self.visivel or self._quadros is None:
+        if not self.ativo or self._quadros is None:
             return
         c = self._cena(mono)
         p.save()
@@ -430,7 +526,7 @@ class Lider:
         b = self._bola
         if fase < 1:
             b = self._img(("bola", round(fase * 16)), lambda: _pontilhado(self._bola, fase))
-        k = self.vaga.escala
+        k = self._k
         r = self._rect_bola(dx, dy)
         meio = b.height() // 2
         # a metade de baixo fica; a de cima sobe ``tampa`` px (abre)
@@ -440,7 +536,7 @@ class Lider:
 
     def paint_brilho(self, p: QPainter, mono: float) -> None:
         """Só o que tem luz própria: o clarão, a silhueta branca ou vermelha e as estrelas."""
-        if not self.visivel or self._quadros is None:
+        if not self.ativo or self._quadros is None:
             return
         c = self._cena(mono)
         if not ({"clarao", "silhueta", "estrelas"} & c.keys()):
@@ -493,6 +589,29 @@ class Lider:
                 p.fillRect(QRect(ex, ey - a, CEL, 2 * a + CEL), cor)
 
 
+class _Indice:
+    """O ``player.indice`` que a sombra da GPU lê."""
+
+    def __init__(self, i: int) -> None:
+        self.indice = i
+
+
+class _Q:
+    def __init__(self, w: int) -> None:
+        self.w = w
+
+
+class _Sombra:
+    """Os quadros como a sombra da GPU os lê: ``imagem(i)`` e ``quadros[i].w`` (1×)."""
+
+    def __init__(self, q: arte.Quadros) -> None:
+        self._q = q
+        self.quadros = [_Q(i.width()) for i in q.imagens]
+
+    def imagem(self, i: int) -> QImage:
+        return self._q.imagens[i]
+
+
 def _clarao(raio: int, miolo: str, borda: str) -> QImage:
     """Um clarão redondo em células de ``CEL`` px: o miolo forte, a borda na cor dela e quatro raios."""
     n = raio + 3
@@ -520,4 +639,5 @@ def _clarao(raio: int, miolo: str, borda: str) -> QImage:
     return img
 
 
-__all__ = ["ESCALA", "Lider", "NOME_VAGA", "VIRAR", "Vaga", "quem", "vaga_do_tema"]
+__all__ = ["CONDESSA_M", "CONDESSA_PX", "ESCALA", "ESCALAS", "Lider", "NOME_VAGA", "PISO_PX", "PX_POR_M",
+           "TETO_PX", "VIRAR", "Vaga", "escala_para", "quem", "vaga_do_tema"]

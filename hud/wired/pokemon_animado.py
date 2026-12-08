@@ -17,6 +17,9 @@ Mesma política dos ícones das bandeiras (``pokemon_icones``): só o **número 
 para a rede; o log nunca diz quem é; uma thread por pedido; falha (sem rede) espera ``ESPERA_FALHA_S``; um
 404 passa para a fonte seguinte. Desligado com ``MAGI_NO_ICONES=1`` ou ``MAGI_NO_EMULADOR=1`` (testes).
 
+A altura de verdade da espécie (``height`` de ``pokemon/<id>``, em decímetros; Pedro, 2026-12-08: "grandes são
+grandes, pequenos pequenos") vem junto, uma vez, e fica em ``<pasta>/lider/alturas.json`` (``altura``).
+
 Guardado em ``<pasta dos desenhos>/lider/<n>[-<forma>][-brilhante].gif`` (ou ``.png``) e
 ``<pasta>/lider/bolas/<chave>.png``. ``carregar`` lê os quadros (``Quadros``: recortados à caixa de todos,
 com a duração de cada um), dentro do teto de memória ``LIMITE_BYTES`` (quadros demais: pula de dois em dois).
@@ -24,6 +27,7 @@ com a duração de cada um), dentro do teto de memória ``LIMITE_BYTES`` (quadro
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -44,13 +48,15 @@ log = logging.getLogger(__name__)
 
 RAW = pokemon_icones.RAW
 ITENS = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/"
+API_POKEMON = "https://pokeapi.co/api/v2/pokemon/"
 #: (nome, subpasta, extensão), na ordem em que se tenta
 FONTES = (
     ("animado", "versions/generation-v/black-white/animated/", ".gif"),
     ("3d", "other/showdown/", ".gif"),
     ("parado", "", ".png"),
 )
-MAX_BYTES = 1_500_000
+MAX_BYTES = 1_500_000  # um desenho
+MAX_JSON = 4_000_000  # o ``pokemon/<id>`` traz todos os golpes: é grande
 MAX_LADO = 512
 MAX_QUADROS = 400
 LIMITE_BYTES = 48 * 1024 * 1024  # o teto dos quadros (regra da Condessa)
@@ -74,7 +80,7 @@ def _get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "magi-icones"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 - só os hosts fixos acima
-            return r.read(MAX_BYTES + 1)
+            return r.read(MAX_JSON + 1)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise NaoHa(url) from None
@@ -265,6 +271,49 @@ def baixar(n: int, forma: int, brilhante: bool, pasta: Path, get: Baixar = _get)
     raise NaoHa("sem desenho")
 
 
+ALTURAS = "alturas.json"
+_trava_alturas = threading.Lock()
+
+
+def _chave_altura(n: int, forma: int) -> str:
+    return nome_base(n, forma, False)
+
+
+def altura(n: int, forma: int, pasta: Path) -> float | None:
+    """A altura de verdade da espécie (m), se já veio da PokeAPI; None = não se sabe."""
+    try:
+        d = json.loads((pasta / ALTURAS).read_text(encoding="utf-8"))
+        dm = d.get(_chave_altura(n, forma))
+    except (OSError, ValueError, AttributeError):
+        return None
+    return dm / 10 if isinstance(dm, int | float) and not isinstance(dm, bool) and dm > 0 else None
+
+
+def baixar_altura(n: int, forma: int, pasta: Path, get: Baixar = _get) -> float:
+    """Pede o ``height`` (dm) de ``pokemon/<id>`` e o guarda em ``alturas.json``; devolve em metros."""
+    ja = altura(n, forma, pasta)
+    if ja is not None:
+        return ja
+    pid = pokemon_icones.id_da_forma(n, forma, get)
+    if pid is None:
+        raise NaoHa("forma sem id")
+    b = get(f"{API_POKEMON}{int(pid)}/")
+    if len(b) > MAX_JSON:
+        raise ValueError("grande demais")
+    dm = json.loads(b)["height"]
+    if isinstance(dm, bool) or not isinstance(dm, int) or not 0 < dm < 1000:
+        raise ValueError("altura estranha")
+    with _trava_alturas:
+        try:
+            d = json.loads((pasta / ALTURAS).read_text(encoding="utf-8"))
+            d = d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            d = {}
+        d[_chave_altura(n, forma)] = dm
+        _gravar(pasta / ALTURAS, json.dumps(d, sort_keys=True).encode())
+    return dm / 10
+
+
 def nome_bola(chave: str) -> str:
     """A chave da bola (``pokemon_dados.bola``) → o nome do item na PokeAPI."""
     return f"{chave}-ball"
@@ -315,6 +364,10 @@ def pedir(n: int, forma: int, brilhante: bool, bola: str, pasta: Path, get: Baix
 
     def rodar() -> None:
         try:
+            try:  # a altura primeiro (pequena); sem ela na API, fica o tamanho padrão
+                baixar_altura(chave[0], chave[1], pasta, get)
+            except (NaoHa, ValueError, KeyError, TypeError):
+                log.info("líder: a PokeAPI não deu a altura; fica o tamanho padrão")
             baixar(chave[0], chave[1], chave[2], pasta, get)
         except NaoHa:
             log.info("líder: a PokeAPI não tem desenho para ele; fica sem")
@@ -343,6 +396,12 @@ def pedir(n: int, forma: int, brilhante: bool, bola: str, pasta: Path, get: Baix
         threading.Thread(target=rodar, name="pokemon-lider", daemon=True).start()
 
 
+def desistiu(n: int, forma: int, brilhante: bool) -> bool:
+    """O pedido falhou (sem rede ou sem desenho) e ainda está na espera."""
+    with _trava:
+        return time.monotonic() < _falhas.get((int(n), int(forma or 0), bool(brilhante)), -1.0)
+
+
 def chegou(n: int, forma: int, brilhante: bool) -> bool:
     with _trava:
         return (int(n), int(forma or 0), bool(brilhante)) in _prontos
@@ -356,6 +415,6 @@ def esquecer() -> None:
         _falhas.clear()
 
 
-__all__ = ["FONTES", "LIMITE_BYTES", "NaoHa", "Quadros", "achar", "achar_bola", "baixar", "baixar_bola",
-           "carregar", "chegou", "esquecer", "ligado", "nome_base", "pasta_padrao", "pedir",
-           "quadros_de_bytes", "urls"]
+__all__ = ["FONTES", "LIMITE_BYTES", "NaoHa", "Quadros", "achar", "achar_bola", "altura", "baixar",
+           "baixar_altura", "baixar_bola", "carregar", "chegou", "desistiu", "esquecer", "ligado",
+           "nome_base", "pasta_padrao", "pedir", "quadros_de_bytes", "urls"]

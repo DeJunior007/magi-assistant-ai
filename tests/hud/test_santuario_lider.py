@@ -23,15 +23,21 @@ from wired import santuario_pecas as pc
 from wired import santuario_pontos as sp
 from wired.santuario_lider import (
     BRANCO,
+    E_COR,
     E_FIM,
     E_SURGE,
+    ESCALA,
     PASSO_S,
+    PISO_PX,
+    PX_POR_M,
     SOME,
+    TETO_PX,
     V_ENCOLHE,
     V_FIM,
     VERMELHO_COR,
     Lider,
     Vaga,
+    escala_para,
     vaga_do_tema,
 )
 
@@ -197,7 +203,7 @@ def test_pedir_uma_vez_falha_espera_e_nao_ha_para(tmp_path):
     pa.pedir(7, 0, False, "poke", tmp_path, lambda u: n.append(u) or (_png() if "items" in u else _gif()),
              sincrono=True)
     pa.pedir(7, 0, False, "poke", tmp_path, lambda u: n.append(u) or _gif(), sincrono=True)
-    assert pa.chegou(7, 0, False) and len([u for u in n if "items" not in u]) == 1
+    assert pa.chegou(7, 0, False) and len([u for u in n if "sprites/pokemon/" in u]) == 1
     assert (tmp_path / "bolas" / "poke.png").exists()
 
     def sem_rede(u):
@@ -271,10 +277,10 @@ def test_escala_e_virar_da_vaga():
     geo, erros = _geo({"nome": "lider", "caixa": [900, 820, 148, 160], "escala": 3, "virar": False})
     assert not erros and dict(geo.vagas_opcoes["lider"]) == {"escala": 3, "virar": False}
     m = type("M", (), {"inteiro": True, "geometria": geo})()
-    assert vaga_do_tema(m) == Vaga((900, 820, 148, 160), 3, False)
+    assert vaga_do_tema(m) == Vaga((900, 820, 148, 160), 3, False, "baixo")
     geo, _ = _geo({"nome": "lider", "caixa": [900, 820, 148, 160]})
     padrao = vaga_do_tema(type("M", (), {"inteiro": True, "geometria": geo})())
-    assert padrao == Vaga((900, 820, 148, 160), 2, True)
+    assert padrao == Vaga((900, 820, 148, 160), None, True, "baixo")  # a escala pela altura
     assert vaga_do_tema(type("M", (), {"inteiro": False, "geometria": geo})()) is None
     for ruim in ({"escala": 0}, {"escala": 1.5}, {"escala": True}, {"virar": "sim"}):
         _g, erros = _geo({"nome": "lider", "caixa": [900, 820, 148, 160], **ruim})
@@ -541,3 +547,194 @@ def test_na_tela_ele_recebe_a_luz_e_o_clarao_vem_por_cima(tmp_path, monkeypatch)
     x, y = r.center().x() - 4, r.center().y()
     cd, cn = QColor(dia.pixel(x, y)), QColor(noite.pixel(x, y))
     assert cd.lightness() > cn.lightness(), (cd.name(), cn.name())
+
+
+# ------------------------------------------------------------ o tamanho pela altura de verdade (2026-12-08)
+
+
+def _json_pokemon(dm: int) -> bytes:
+    return json.dumps({"height": dm, "moves": []}).encode()
+
+
+def test_a_altura_vem_da_api_uma_vez_e_fica_guardada(tmp_path):
+    pedidos = []
+
+    def get(url):
+        pedidos.append(url)
+        return _json_pokemon(15) if url.startswith(pa.API_POKEMON) else _gif()
+
+    assert pa.baixar_altura(7, 0, tmp_path, get) == 1.5
+    assert pa.baixar_altura(7, 0, tmp_path, get) == 1.5 and len(pedidos) == 1
+    assert pedidos == [pa.API_POKEMON + "7/"] and pa.altura(7, 0, tmp_path) == 1.5
+    assert pa.altura(8, 0, tmp_path) is None
+    for ruim in (b"{}", json.dumps({"height": 0}).encode(), json.dumps({"height": "x"}).encode()):
+        with pytest.raises((KeyError, ValueError)):
+            pa.baixar_altura(9, 0, tmp_path, lambda u, r=ruim: r)
+
+
+def test_pedir_traz_a_altura_junto_e_sem_ela_segue(tmp_path):
+    def get(url):
+        if url.startswith(pa.API_POKEMON):
+            return _json_pokemon(4)
+        return _png() if "items" in url else _gif()
+
+    pa.pedir(7, 0, False, "poke", tmp_path, get, sincrono=True)
+    assert pa.chegou(7, 0, False) and pa.altura(7, 0, tmp_path) == 0.4
+
+    def sem_altura(url):
+        if url.startswith(pa.API_POKEMON):
+            raise pa.NaoHa(url)
+        return _png() if "items" in url else _gif()
+
+    pa.pedir(8, 0, False, "poke", tmp_path, sem_altura, sincrono=True)
+    assert pa.chegou(8, 0, False) and pa.altura(8, 0, tmp_path) is None
+
+
+def test_a_regua_da_condessa_escolhe_a_escala_inteira_mais_perto():
+    assert abs(PX_POR_M * 1.6 - 254) < 1                  # ela: 1,60 m
+    assert escala_para(None, 60) == ESCALA                 # sem a altura: a de sempre
+    assert escala_para(0.4, 40) == 2                        # 0,4 m → 64 px: 40 × 2 = 80 é o mais perto
+    assert escala_para(0.2, 40) == 1                        # minúsculo: o piso (32 px) → 1×
+    assert escala_para(1.5, 63) == 3                        # 1,5 m → 240 px: 63 × 3 = 189
+    assert escala_para(20.0, 60) == 3 and escala_para(20.0, 96) == 3   # enorme: o teto (330)
+    assert escala_para(20.0, 120) == 2                      # 3× passaria do teto
+    assert escala_para(0.1, 200) == 1                       # nunca menos que 1×
+    assert PISO_PX < TETO_PX
+
+
+def _com_altura(tmp_path, n, dm):
+    (tmp_path / pa.ALTURAS).write_text(json.dumps({**(json.loads((tmp_path / pa.ALTURAS).read_text())
+                                                      if (tmp_path / pa.ALTURAS).exists() else {}),
+                                                   str(n): dm}))
+
+
+def _fica(e, t0=0.0):
+    t = _rodar(e, t0, t0 + E_FIM * PASSO_S + 0.2)
+    assert e.estado == "fica"
+    return t
+
+
+def test_pequeno_e_pequeno_grande_e_grande(tmp_path):
+    _guardar(tmp_path, 7)   # o bloco tem 12 × 17 em 1×
+    _guardar(tmp_path, 8, VERDE)
+    _com_altura(tmp_path, 7, 1)     # 0,1 m: o piso (32 px)
+    _com_altura(tmp_path, 8, 30)    # 3 m
+    alturas = {}
+    for n in (7, 8):
+        e = Lider(pasta=tmp_path)
+        e.definir(poke(n), VAGA)
+        t = _fica(e)
+        a = _pintar(e, t)
+        ys, xs = np.nonzero(a[..., 3])
+        alturas[n] = (ys.max() - ys.min() + 1, e._k)
+        assert ys.max() + 1 in (VAGA.chao, VAGA.chao - e._k)  # os pés no chão em qualquer tamanho
+    assert alturas[7] == (32, 2) and alturas[8] == (48, 3)  # o bloco tem 16 px num quadro
+
+
+def test_a_vaga_com_escala_fixa_manda(tmp_path):
+    _guardar(tmp_path, 7)
+    _com_altura(tmp_path, 7, 30)
+    e = Lider(pasta=tmp_path)
+    e.definir(poke(7), Vaga(VAGA.caixa, 1))
+    _fica(e)
+    assert e._k == 1
+
+
+def test_largo_demais_encosta_na_esquerda_da_vaga_e_cresce_para_a_direita(tmp_path):
+    pasta = tmp_path
+    pasta.mkdir(exist_ok=True)
+    (pasta / "7.gif").write_bytes(_gif_largo())
+    (pasta / "bolas").mkdir(exist_ok=True)
+    (pasta / "bolas" / "poke.png").write_bytes(_png())
+    _com_altura(pasta, 7, 40)
+    e = Lider(pasta=pasta)
+    e.definir(poke(7), VAGA)
+    t = _fica(e)
+    r = e._rect_desenho()
+    assert r.width() > VAGA.caixa[2] and r.x() == VAGA.caixa[0] and r.bottom() + 1 == VAGA.chao
+    a = _pintar(e, t)
+    xs = np.nonzero(a[..., 3])[1]
+    assert xs.min() >= VAGA.caixa[0]
+
+
+def _gif_largo() -> bytes:
+    im = Image.new("RGBA", (90, 40), (0, 0, 0, 0))
+    for y in range(5, 40):
+        for x in range(0, 90):
+            im.putpixel((x, y), (*AZUL, 255))
+    buf = io.BytesIO()
+    im.save(buf, "GIF")
+    return buf.getvalue()
+
+
+def test_a_bola_o_pulo_e_o_clarao_crescem_junto(tmp_path):
+    medidas = {}
+    for n, dm in ((7, 1), (8, 30)):
+        _guardar(tmp_path, n)
+        _com_altura(tmp_path, n, dm)
+        e = Lider(pasta=tmp_path)
+        e.definir(poke(n), VAGA)
+        e.tick(0.0, None)
+        bola = e._rect_bola()
+        raio = max(e._cena(t)["clarao"][0] for t in np.arange(0, E_FIM * PASSO_S, PASSO_S)
+                   if "clarao" in e._cena(t))
+        pulo = min(e._cena(t).get("desenho", (1, 0))[1] for t in np.arange(0, E_FIM * PASSO_S, PASSO_S))
+        medidas[e._k] = (bola.width(), raio, pulo)
+    assert sorted(medidas) == [2, 3]
+    (b2, r2, p2), (b3, r3, p3) = medidas[2], medidas[3]
+    assert 2 * b3 == 3 * b2 and r3 > r2 and p3 < p2 < 0
+
+
+def test_a_sombra_da_gpu_le_o_mesmo_protocolo_dos_pets(tmp_path):
+    from wired import santuario_gpu_luz as gl
+
+    e = _pronto(tmp_path)
+    e.tick(0.0, None)
+    assert not e.visivel  # só a bola: sem sombra
+    t = 0.0
+    while e._passo(t) < E_COR:
+        t += PASSO_S
+    e.tick(t, None)
+    assert e.visivel and e.piso == "baixo"
+    s, o = 1 / sp.BASE_K, (-100.0, -50.0)
+    d = e.disp(s, o)
+    r = e._rect_desenho()
+    assert (d.x(), d.y(), d.width(), d.height()) == (r.x() - 100, r.y() - 50, r.width(), r.height())
+    i = e.player.indice
+    so = gl.solas(gl._alfa(e.quadros.imagem(i)))
+    assert so is not None and d.width() // e.folha.quadros[i].w == e._k
+    assert d.y() + so.baixa * e._k in (VAGA.chao - 50, VAGA.chao - 50 - e._k)  # a sola no chão
+    t = _rodar(e, t, t + E_FIM * PASSO_S)
+    e.definir(None, VAGA)
+    e.tick(t, None)
+    t2 = t
+    while e._passo(t2) < V_ENCOLHE:
+        t2 += PASSO_S
+    e.tick(t2, None)
+    assert not e.visivel  # encolhendo para a bola: a sombra já foi
+
+
+def test_na_gpu_ele_entra_nos_atores_da_sombra(tmp_path):
+    """``LuzGpu.atores`` com um palco de mentira: ele vira um ator de sombra no chão do piso da vaga."""
+    from types import SimpleNamespace
+
+    from wired import santuario_gpu_luz as gl
+
+    e = _pronto(tmp_path)
+    _fica(e)
+    geo = SimpleNamespace(pisos={"baixo": sp.base(VAGA.chao)})
+    luz = gl.LuzGpu.__new__(gl.LuzGpu)
+    luz._solas = {}
+    luz._cenario = object()
+    luz.cfg = SimpleNamespace(profundidade=False)
+    luz.tela = SimpleNamespace(palco=SimpleNamespace(ator=None, elementos=[e]))
+    import dataclasses
+
+    m = dataclasses.replace(santuario.montagem(), geometria=geo, luzes=())
+    orig = santuario.montagem
+    santuario.montagem = lambda: m
+    try:
+        out = luz.atores({"lanternas": [1.0], "sol_em": (1000.0, 200.0)})
+    finally:
+        santuario.montagem = orig
+    assert len(out) == 1
