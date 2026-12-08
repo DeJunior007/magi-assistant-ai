@@ -317,6 +317,8 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
     if tem("fogueira:sentar") and vir7 is not None:
         S, DS, DD = "fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada"
         loops |= {S, DS, DD}
+        from . import cabelo_dormindo  # o cabelo ao vento no DS, com o dissolve curto na entrada e na saída
+        cabelo_dormindo.instalar(m)
         R("fogueira:sentar", {"idle-virada": S}, 7, 0)
         R("fogueira:levantar", {S: "idle-virada"}, 0, 7)
         R("fogueira:cochilar", {S: S})

@@ -16,7 +16,10 @@ def ator():
 
 
 def _quadro(ator, tag: str, pos: int = 0) -> np.ndarray:
-    return vr._np(ator.quadros.imagem(ator.folha.tags[tag].de + pos)).copy()
+    """O quadro ``pos`` da tag na folha (sem a ponte em dissolve que o ator põe no começo dela: o acordar)."""
+    seq = ator.folha.tags[tag].sequencia()
+    ponte = next(k for k, i in enumerate(seq) if ator.folha.quadros[i].mistura is None)
+    return vr._np(ator.quadros.imagem(seq[ponte + pos])).copy()
 
 
 def _zona(o: np.ndarray, *nomes: str) -> np.ndarray:

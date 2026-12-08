@@ -316,6 +316,8 @@ class Ancoras:
             return replace(an, cabeca=(an.cabeca[0] + dx, an.cabeca[1] + dy),
                            pescoco=(an.pescoco[0] + dx, an.pescoco[1] + dy),
                            **{c: (m[0], m[1] + dx, m[2] + dy) for c in CANAIS if (m := getattr(an, c))})
+        if q.origem is not None:  # quadro redesenhado (o cabelo dormindo): corpo e âncora são os da origem
+            return self.ancora(espelhar(q.origem) if q.espelho else q.origem)
         if not q.img:
             return None
         orig = espelhar(q) if q.espelho else q

@@ -593,7 +593,7 @@ PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
 #: ``hud/tools/santuario_condessa_check.py --vagas`` (ela: as rotinas do ponto e o idle; a gata sentada,
 #: deitada e dormindo; o Pikachu nas quatro poses paradas)
 LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingProxyType({
-    "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 82),
+    "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 88),
             "teclado": (92, 118)},  # medido na folha ``pcsentada`` (sentada, teclar e espreguicar)
     "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
     "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)

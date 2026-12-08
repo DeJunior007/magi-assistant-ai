@@ -43,24 +43,28 @@ BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 class QuadroM(Quadro):
     """Quadro de uma folha montada: o recorte (x, y, w, h) de ``img``, colado com ``ref`` na posição
     dela; ``espelho`` = virado na horizontal (o ``ref`` já vem espelhado); ``mistura`` = (a, b, t): o
-    dissolve pontilhado de ``a`` para ``b`` na fração ``t`` (0..1), no canvas que cobre os dois."""
+    dissolve pontilhado de ``a`` para ``b`` na fração ``t`` (0..1), no canvas que cobre os dois; ``origem`` =
+    o quadro da folha que este **redesenha** (mesmo canvas e ``ref``, o corpo igual; ``cabelo_dormindo``):
+    os pixels vêm de ``img``, e a âncora dos acessórios e as máscaras da frente vêm da ``origem``."""
 
     img: str = ""
     ref: tuple[int, int] = (0, 0)
     espelho: bool = False
     mistura: tuple | None = None
+    origem: QuadroM | None = None
 
 
 VAZIO = QuadroM(0, 0, 1, 1, 1000, img="", ref=(0, 0))  # quadro transparente (sumir/surgir por dissolve)
 
 
 def com_dur(q: QuadroM, dur: int) -> QuadroM:
-    return QuadroM(q.x, q.y, q.w, q.h, int(dur), img=q.img, ref=q.ref, espelho=q.espelho, mistura=q.mistura)
+    return QuadroM(q.x, q.y, q.w, q.h, int(dur), img=q.img, ref=q.ref, espelho=q.espelho, mistura=q.mistura,
+                   origem=q.origem)
 
 
 def espelhar(q: QuadroM) -> QuadroM:
     return QuadroM(q.x, q.y, q.w, q.h, q.dur, img=q.img, ref=(q.w - q.ref[0], q.ref[1]),
-                   espelho=not q.espelho, mistura=q.mistura)
+                   espelho=not q.espelho, mistura=q.mistura, origem=q.origem)
 
 
 def misturar(a: QuadroM, b: QuadroM, t: float, dur: int) -> QuadroM:

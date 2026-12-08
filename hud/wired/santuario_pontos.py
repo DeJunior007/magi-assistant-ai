@@ -80,7 +80,7 @@ GATA_PONTOS = {
     "escada-pe": (1791, "baixo"),
     "escada-topo": (1760, "cima"),
     "varanda": (1120, "cima"),
-    "braseiro": (1440, "baixo"),
+    "braseiro": (1442, "baixo"),  # (cabelo dormindo) a rajada leva o cabelo dela até 88 px à direita
 }
 
 # ---------------------------------------------------------------- recortes e caixas (x, y, w, h)
