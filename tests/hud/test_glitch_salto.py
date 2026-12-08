@@ -4,6 +4,7 @@ relógio injetado."""
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def test_sai_de_la_some_e_volta_ca():
     me, mc = glitch.MARGEM[0], glitch.MARGEM[1]
     la, ca_ = s.quadro(10.0 + 0.3), s.quadro(10.0 + 1.5)
     assert (la.x, la.y) == (100 - me, 50 - mc) and (ca_.x, ca_.y) == (300 - me, 10 - mc)
-    vazio = s.quadro(10.0 + 1.0)
+    vazio = s.quadro(10.0 + gs.PONTO[1] + Q)
     assert vazio.imagem.isNull()                           # o salto: nada na tela
     fim = _np(s.quadro(10.0 + gs.DURACAO - Q))
     assert (fim[..., 3] > 0).sum() > 0
@@ -86,6 +87,32 @@ def test_o_corpo_some_por_faixas_e_entra_por_faixas():
     assert dela(0.7) < dela(0.4)                           # sumindo
     assert dela(0.94) < 0.2 * inteiro
     assert dela(1.3) < dela(1.6) and dela(gs.DURACAO - Q) > 0.9 * inteiro   # entrando e inteira no fim
+
+
+def test_a_ida_fecha_para_o_centro_sem_vao_no_meio():
+    """(2026-12-08) Na ida o corpo some de fora para dentro e o leque encolhe junto até o peito: nenhum quadro
+    com as lascas abertas em volta de um vão vazio, e no fim uma estrelinha onde fechou."""
+    lim = gs.limiares_ida(3, 10, 100, 120)
+    c = round(10 + 0.45 * 90)
+    assert lim[c - 3:c + 4].min() > max(lim[10:20].max(), lim[92:101].max())   # o peito vai por último
+    assert gs.escala_ida(0.3) == 1.0 and gs.escala_ida(0.7) < 1.0 and gs.escala_ida(gs.SOME[1]) == 0.0
+    assert gs.escala_ida(gs.CHEGA[0] + Q) == 1.0                              # a chegada não muda
+    # o leque: aberto, as bases ficam num anel em volta do peito; fechando, elas se encontram no meio
+    caixa, cx, cy = (40, 24, 100, 112), *gs.centro((40, 24, 100, 112))
+
+    def bases(escala):
+        ls = gs.lascas(caixa, 200, 200, 1.0, 3, 0, escala)
+        return [math.hypot(x - cx, y - cy) for _c, pts, _p in ls for x, y in (pts[0], pts[2])], ls
+
+    anel, _ = bases(1.0)
+    miolo, ls = bases(0.3)
+    assert min(anel) > 7 and max(miolo) <= 4.5
+    pontas = [math.hypot(x - cx, y - cy) for _c, _pts, (x, y) in ls]
+    assert max(pontas) > 3 * max(miolo)                    # as pontas seguem fora
+    s = gs.Salto(_boneco(), (0, 0), (0, 0), 0.0, semente=4)
+    cx, cy = (round(v) for v in gs.centro(s._caixa))
+    ponto = _np(s.quadro(gs.PONTO[0] + Q))
+    assert ponto[cy, cx, 3] > 0 and _cor(ponto, "#ffffff") == (ponto[..., 3] > 0).sum()
 
 
 def test_o_tcham_tem_clarao_e_estrelinhas():
