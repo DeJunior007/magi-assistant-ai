@@ -79,11 +79,11 @@ não é cortada no meio). O ``pc`` fica no deck de cima: ela passa por trás dos
 ativo) e fora do modo quieto (``quieto()``: ``graficos_animados = false``; a tela põe). Com jogo aberto ele
 vale (Pedro, 2026-12-06: a roupa só existe com o jogo aberto; o resto do HUD é que fica quieto). Numa
 ida do mesmo piso: sorteado (``sandevistan.sortear``, 1 em 4 das de pelo menos um ciclo) e, em Night City,
-sempre nas longas (``TELEPORTE_LONGE``, a **rajada**; a areia fica só na troca de piso). Ligado, ela anda
-``Estilo.acelera``× mais rápido (``Player.ritmo`` no começar/andar/parar), dá o clarão na partida e deixa as
-cópias pelo caminho (o quadro que saiu e as do meio do passo, em px do sprite, então serve para qualquer folha
-do andar: o avanço sai da posição dela, não de ``PASSO_ANDAR``); no fim da ida elas somem da mais velha à mais
-nova. ``MAGI_NO_SANDEVISTAN=1`` desliga.
+sempre nas longas (``TELEPORTE_LONGE``, a **rajada**; o salto do glitch, I10c, fica só na troca de piso).
+Ligado, ela anda ``Estilo.acelera``× mais rápido (``Player.ritmo`` no começar/andar/parar), dá o clarão na
+partida e deixa as cópias pelo caminho (o quadro que saiu e as do meio do passo, em px do sprite, então serve
+para qualquer folha do andar: o avanço sai da posição dela, não de ``PASSO_ANDAR``); no fim da ida elas somem
+da mais velha à mais nova. ``MAGI_NO_SANDEVISTAN=1`` desliga.
 
 Memória: as folhas decodificadas passam de 100 MB em ARGB32. Elas são lidas uma vez, cada quadro
 distinto é guardado comprimido (zlib, poucos MB no total) e só os últimos ``CACHE_QUADROS`` ficam
@@ -112,6 +112,7 @@ from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import glitch_areia as areia
+from . import glitch_salto as salto
 from . import palco, pose_tema, pre_carga
 from . import rotinas_vida as rv
 from . import sandevistan as sv
@@ -160,7 +161,8 @@ PONTE_PASSOS, PONTE_MS = 3, 80  # dissolve entre poses sem quadro em comum (terr
 PONTES_DISSOLVE = os.environ.get("MAGI_CONDESSA_PONTES") == "1"
 #: (2026-12-04) o teletransporte por areia de glitch no lugar de andar, só em Night City e (2026-12-05) só com
 #: a roupa do Cyberpunk ativa
-#: (Pedro): sempre que muda de piso (no lugar da escada) e nas idas longas do mesmo piso (base 1920).
+#: (Pedro): sempre que muda de piso (no lugar da escada); as idas longas do mesmo piso (base 1920) vão na
+#: rajada do Sandevistan (F2a). (I10c) O salto é o glitch da Capri (``glitch_salto``), não a areia.
 #: "Em Night City" = o cenário da tela num destes temas (ou num que herda deles; ``cenario_temas``).
 #: ``MAGI_NO_TELEPORTE=1`` desliga. (I6, D3) Num cenário inteiro quem diz é a geometria (``troca =
 #: "teletransporte"``; sem a roupa, ela vai pela borda); ``TELEPORTE_TEMAS`` fica só para o cenário de peças
@@ -600,7 +602,8 @@ class CondessaAtor:
         self._glitch_cache: OrderedDict = OrderedDict()
         # o teletransporte em curso: (Teleporte, ponto de destino, escala, origem da tela, a geometria e
         # o piso de onde ela saiu: na troca de cenário, a de antes)
-        self._teleporte: tuple[areia.Teleporte, str, float, tuple[float, float], Geometria, str] | None = None
+        self._teleporte: tuple[areia.Teleporte | salto.Salto, str, float, tuple[float, float], Geometria,
+                               str] | None = None
         #: () -> os temas do cenário da tela (o tema e os que ele herda); a tela do santuário põe o dela
         #: (``TelaSantuario.cenario_temas``). Sem tela, nenhum: ela sempre anda
         self.cenario_temas = tuple
@@ -892,12 +895,13 @@ class CondessaAtor:
         x, piso = self.geo.pontos[ponto]
         if piso == self._piso:
             return False   # (Sandevistan, 2026-12-06) as longas do mesmo piso vão na rajada
-        # (I10b) com a escada de degraus, a areia é uma escolha dela, às vezes (``chance``)
+        # (I10b) com a escada de degraus, o glitch (I10c, o ``Salto``) é uma escolha dela, às vezes
+        # (``chance``)
         chance = t.chance if isinstance(t, Teletransporte) else 1.0
         return chance >= 1.0 or self.rng_troca.random() < chance
 
     def _teleportar(self, ponto: str) -> bool:
-        """Some daqui em areia de glitch e se remonta em ``ponto`` (o idle de frente lá)."""
+        """Some daqui no glitch da Capri e volta por ele em ``ponto`` (o idle de frente lá; I10c)."""
         s, o = self._escala, self._origem
         k = self.escala_inteira(s)
         mono = self._agora_ms / 1000.0 if self._agora_ms is not None else self.relogio()
@@ -913,7 +917,9 @@ class CondessaAtor:
             return round((r.x() - ox) / k), round((r.y() - oy) / k)
 
         semente = hash((ponto, round(mono * 10))) & 0xffff
-        tp = areia.Teleporte(img, canto(a), img, canto(b), mono, semente=semente)
+        # (I10c) o glitch da Capri (as lascas de trás dela e o corpo falhando), não a areia: a areia fica só
+        # para a troca de cenário (``trocar_geometria``)
+        tp = salto.Salto(img, canto(a), canto(b), mono, semente=semente)
         self._teleporte = (tp, ponto, s, o, self.geo, self._piso)
         self._plano = []   # ocupada e fora de qualquer ponto até chegar
         return True
