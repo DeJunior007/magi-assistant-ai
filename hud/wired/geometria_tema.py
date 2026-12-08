@@ -257,10 +257,23 @@ def _montar(bruto: Mapping, tema: str, vagas: object, frentes: Mapping[str, G.Fr
                           _num(p.get("x"), "poleiro.x"), _num(p.get("y"), "poleiro.y")) for p in lista)
     elif pai is None:
         poleiros = ()     # do zero: sem poleiro, o corvo não entra (§1.5)
-    vg = {}
+    vg, vg_op = {}, {}
     for v in vagas or ():
         t = _tabela(v, "vaga")
-        vg[str(t.get("nome", ""))] = _caixa(t.get("caixa"), f"vaga {t.get('nome', '')}")
+        nome = str(t.get("nome", ""))
+        vg[nome] = _caixa(t.get("caixa"), f"vaga {nome}")
+        op = {}
+        if "escala" in t:  # (o líder) escala inteira, sem filtro
+            e = t["escala"]
+            if isinstance(e, bool) or not isinstance(e, int) or not 1 <= e <= 4:
+                raise Invalida(f"vaga {nome}: escala {e!r} não é inteira de 1 a 4")
+            op["escala"] = e
+        if "virar" in t:  # (o líder) espelhado, olhando para a direita
+            if not isinstance(t["virar"], bool):
+                raise Invalida(f"vaga {nome}: virar {t['virar']!r} não é true/false")
+            op["virar"] = t["virar"]
+        if op:
+            vg_op[nome] = op
     s = G.SANTUARIO
     return G.Geometria(
         nome="santuario", tema=tema, pisos=pisos, limites=limites, pontos=pontos, casa=casa, rotinas=rotinas,
@@ -269,7 +282,8 @@ def _montar(bruto: Mapping, tema: str, vagas: object, frentes: Mapping[str, G.Fr
         frentes=dict(frentes if frentes is not None else (pai.frentes if pai is not None else {})),
         balao=balao, balao_folga=s.balao_folga, larguras=s.larguras, ocupados=ocupados,
         sobreposicoes_ok=frozenset(sob), folga=s.folga, pets_pontos=outros,
-        gata_fica=gata_fica if gata_fica in gata else None, vagas=vg, poleiros=poleiros)
+        gata_fica=gata_fica if gata_fica in gata else None, vagas=vg, vagas_opcoes=vg_op,
+        poleiros=poleiros)
 
 
 def _erros_do_tema(geo: G.Geometria, bruto: Mapping) -> list[str]:

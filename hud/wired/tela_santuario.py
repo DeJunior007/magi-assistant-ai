@@ -100,6 +100,7 @@ from . import (
     santuario_gpu_luz,
     santuario_jogo,
     santuario_letreiro,
+    santuario_lider,
     santuario_luz,
     santuario_molduras,
     santuario_nuvens,
@@ -327,6 +328,7 @@ class TelaSantuario(MainScreen):
 
         self.bandeiras: santuario_bandeiras.Bandeiras | None = None  # só com ``[hud] pokemon_equipe``
         self._equipe = None  # a última equipe (as bandeiras enrolam num cenário inteiro e voltam com ela)
+        self.lider: santuario_lider.Lider | None = None  # o 1º da equipe na vaga ``lider`` do cenário
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
         self.mudanca = None  # (cenário inteiro, I5) ela e os pets mudando de geometria nesta troca
@@ -365,8 +367,10 @@ class TelaSantuario(MainScreen):
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
-        no palco na primeira equipe, atrás de tudo o que é vivo."""
+        no palco na primeira equipe, atrás de tudo o que é vivo. O líder vai para a vaga dele, se o cenário
+        tiver uma (``_lider_por_cenario``)."""
         self._equipe = equipe
+        self._lider_por_cenario()
         if self.bandeiras is None:
             if equipe is None:
                 return
@@ -445,6 +449,7 @@ class TelaSantuario(MainScreen):
         self._por_chamas()
         L.definir_cores(santuario_molduras.cores(santuario_molduras.tema_das_molduras(m)))
         self._cores = None
+        self._lider_por_cenario()
         self.fita.apagar()
         self._fita_ligar = m.led is not None  # aparece ligando, com o "tcham" da fita
 
@@ -631,6 +636,7 @@ class TelaSantuario(MainScreen):
             if t.cfg is None:
                 self._anotar_hora(t, mono)
             self._por_chamas()
+            self._lider_por_cenario()
             if "graficos" in t.camadas and not t.erro:
                 if santuario.montagem().led is not None:
                     self.fita.ligar(mono)  # as molduras novas chegaram: a fita acende e dá o "tcham"
@@ -661,6 +667,23 @@ class TelaSantuario(MainScreen):
         voltam com ele."""
         if self.bandeiras is not None:
             self.bandeiras.definir(None if santuario.montagem().inteiro else self._equipe)
+
+    def _lider_por_cenario(self) -> None:
+        """O líder da equipe na vaga ``lider`` do cenário de agora (``santuario_lider``): entra na primeira
+        equipe com a vaga; sem a vaga, ou sem equipe, ele volta para a bola (ou some com o cenário). Fica no
+        fim da lista, depois dos elementos do tema (o poste e a lanterna ficam atrás dele)."""
+        vaga = santuario_lider.vaga_do_tema(santuario.montagem())
+        pk = self._equipe.lider if self._equipe is not None and vaga is not None else None
+        if self.lider is None:
+            if pk is None:
+                return
+            self.lider = santuario_lider.Lider()
+        els = self.palco.elementos
+        if els and els[-1] is not self.lider:
+            self.palco.elementos = [e for e in els if e is not self.lider] + [self.lider]
+        elif not els:
+            self.palco.elementos = [self.lider]
+        self.lider.definir(pk, vaga)
 
     def _cores_tick(self, t: santuario_troca.Troca, size: QSize) -> list[QRect]:
         """(§12.8) As cores dos textos, das barras e dos gráficos andam com a magia: das de antes às do tema

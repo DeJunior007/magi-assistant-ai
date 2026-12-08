@@ -232,6 +232,9 @@ class Geometria:
     tema: str = field(default="", compare=False)
     #: (cenário inteiro) as vagas dos enfeites (``[[vaga]]`` do tema): nome → (x, y, w, h) na base 1920
     vagas: Mapping[str, tuple[float, float, float, float]] = field(default_factory=dict)
+    #: (cenário inteiro) o que uma vaga diz além da caixa (a do líder: ``escala`` e ``virar``):
+    #: nome → {chave: valor}
+    vagas_opcoes: Mapping[str, Mapping[str, object]] = field(default_factory=dict, compare=False)
     #: (cenário inteiro) os poleiros do corvo (``[[geometria.poleiro]]``): (nome, grupo, x, y) em **px QHD**,
     #: como ``corvo_poleiros.Poleiro``; ``None`` = os medidos no quarto (``corvo_poleiros.POLEIROS``)
     poleiros: tuple[tuple[str, str, float, float], ...] | None = None
@@ -245,6 +248,8 @@ class Geometria:
         object.__setattr__(self, "sobreposicoes_ok", frozenset(self.sobreposicoes_ok))
         object.__setattr__(self, "pets_pontos",
                            _congelar({n: _congelar(v) for n, v in self.pets_pontos.items()}))
+        object.__setattr__(self, "vagas_opcoes",
+                           _congelar({n: _congelar(v) for n, v in self.vagas_opcoes.items()}))
 
     # -- leituras
     @property
