@@ -4,6 +4,7 @@ sem janela.
     /usr/bin/python3 -B hud/tools/santuario_gpu_check.py imagens PASTA [--horas dia,tarde,noite,chuva]
     /usr/bin/python3 -B hud/tools/santuario_gpu_check.py gif PASTA [--horas noite] [--zoom 2]
     /usr/bin/python3 -B hud/tools/santuario_gpu_check.py medir SEGUNDOS [--fps 10,15] [--leitura pbo,direta]
+        [--astros parado|mudando] [--profundidade]
 
 Precisa da plataforma real do Qt (o ``offscreen`` não tem OpenGL), mas nunca abre janela. Com
 ``LIBGL_ALWAYS_SOFTWARE=1`` as imagens saem sem usar a placa (``medir`` aí não vale nada).
@@ -226,6 +227,34 @@ def gif(a) -> int:
     return 0
 
 
+#: (sol e lua) ``medir --astros mudando``: o relógio corre 1 h por segundo, e o sol dá um degrau de grade a
+#: cada quadro (o pior caso: os passes parados refeitos todo quadro)
+CORRE = 3600.0
+
+
+def _astros(t, modo: str, hora_nome: str):
+    """Liga o sol e a lua na ``t`` (``modo``: ``nao``, ``parado`` ou ``mudando``). Volta o que acerta o
+    relógio a cada quadro (``mono``)."""
+    if modo == "nao":
+        return lambda _m: None
+    from datetime import datetime, timedelta
+
+    from wired import santuario_astros as astros
+
+    h0 = {"manha": 7, "dia": 12, "tarde": 17, "noite": 22, "chuva": 12, "chuva-dia": 12}.get(hora_nome, 12)
+    base = datetime(2026, 12, 20, h0) if modo == "parado" else datetime(2026, 12, 20, 6)
+    agora = {"dt": base, "t0": None}
+    t.luz.astros_op = astros.Opcoes()
+    t.luz.relogio = lambda: agora["dt"]
+
+    def acertar(m: float) -> None:
+        if modo == "mudando":
+            agora["t0"] = m if agora["t0"] is None else agora["t0"]
+            agora["dt"] = base + timedelta(seconds=((m - agora["t0"]) * CORRE) % (12 * 3600))
+
+    return acertar
+
+
 def medir(a) -> int:
     import math
 
@@ -238,8 +267,9 @@ def medir(a) -> int:
     for leitura in a.leitura.split(","):
         for fps in (float(v) for v in a.fps.split(",")):
             trava(desde)
-            t = Tela(a.estilo, leitura == "pbo", a.fundo, a.temas)
+            t = Tela(a.estilo, leitura == "pbo", a.fundo, a.temas, profundidade=a.profundidade)
             t.por(a.horas.split(",")[0])
+            relogio = _astros(t, a.astros, a.horas.split(",")[0])
             t.check.por(t.tela, t.ator, "casa")
             if a.cena == "parada":
                 t.tela.palco.ator.diretor = None
@@ -250,6 +280,7 @@ def medir(a) -> int:
             while time.monotonic() < fim:  # abrir o contexto e a mistura ficam fora da conta
                 time.sleep(max(0.0, min(0.1, t.andar(time.monotonic()) - time.monotonic())))
             t.ms.clear()
+            relogio(time.monotonic())
             g0, c0, t0, q0, proximo_s = (
                 vg.processo()[0],
                 time.process_time(),
@@ -264,6 +295,7 @@ def medir(a) -> int:
                     if int((m - t0) / 3) != ida:  # e ela indo e voltando
                         ida = int((m - t0) / 3)
                         t.ator.ir("teclado" if ida % 2 else "casa")
+                relogio(m)
                 prazo = t.andar(m)
                 if int(m - t0) >= proximo_s:  # o relógio e os dados, como o HUD: 1 vez por segundo
                     proximo_s += 1
@@ -290,7 +322,8 @@ def medir(a) -> int:
                 f"luz p50/p95/máx {p(tick, 0.5):.1f}/{p(tick, 0.95):.1f}/{p(tick, 1):.1f} ms | "
                 f"pintura {p(pint, 0.5):.1f}/{p(pint, 0.95):.1f} ms | "
                 f"juntos {p(tot, 0.5):.1f}/{p(tot, 0.95):.1f} ms | "
-                f"{'DENTRO' if cabe else 'FORA'} {t.luz.morta}",
+                f"{'DENTRO' if cabe else 'FORA'} {t.luz.morta} | astros {a.astros}"
+                f"{' ' + str(getattr(t.luz.motor, 'refeitos', '')) if a.astros != 'nao' else ''}",
                 flush=True,
             )
             t.tela.fechar_luz()
@@ -318,6 +351,8 @@ def main() -> int:
     m.add_argument("--fps", default="10,15")
     m.add_argument("--leitura", default="direta,pbo")
     m.add_argument("--cena", default="andando", choices=("andando", "parada"))
+    m.add_argument("--astros", default="nao", choices=("nao", "parado", "mudando"), help="o sol e a lua")
+    m.add_argument("--profundidade", action="store_true", help="liga a luz_profundidade (§10)")
     for x, horas in ((i, "dia,tarde,noite,chuva"), (g, "noite"), (m, "chuva")):
         x.add_argument("--horas", default=horas)
         x.add_argument("--fundo", default="", help="um tema de fundo (menos no gif)")
