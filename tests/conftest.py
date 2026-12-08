@@ -14,3 +14,8 @@ os.environ.setdefault("MAGI_CONDESSA_ESTADO_FILE",
 
 # o cache em disco da abertura do HUD (wired/cache_disco.py) nunca vai para o ~/.cache/magi real
 os.environ.setdefault("MAGI_HUD_CACHE_DIR", os.path.join(tempfile.mkdtemp(prefix="magi-teste-cache-"), "hud"))
+
+# a marca do disjuntor da luz na GPU (wired/santuario_gpu_vigia.py) nunca vai para o ~/.local/state real: um
+# teste que esqueça a pasta dele cai aqui, numa pasta temporária
+os.environ.setdefault("MAGI_HUD_LUZ_MARCA",
+                      os.path.join(tempfile.mkdtemp(prefix="magi-teste-luz-"), "hud-luz-gpu.marca"))
