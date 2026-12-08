@@ -9,6 +9,10 @@ princípios: [sprite-ai.art](https://www.sprite-ai.art/guides/animation-principl
 [cxong](https://cxong.github.io/2023/03/12-principles-of-animation) (10 dos 12, sem números). Quando o artigo for lido, este
 arquivo é conferido contra ele. O que está marcado **(Pedro)** já era regra dele e ganha de qualquer guia.
 
+**Núcleo (2026-12-08).** Os truques de animação limitada (batida de 40 ms, uns/dois/três, papéis dos quadros, smear,
+congelar, clarão, tremor, overshoot, som, receitas) estão em [NUCLEO-ANIMACAO.md](NUCLEO-ANIMACAO.md), com etiquetas
+para o grep, e o código em `hud/wired/anim_nucleo.py` + `hud/tools/anim_check.py`.
+
 ## 1. Antes de animar
 
 1. **Fechar o desenho mestre** e ter o ok do Pedro. Cabeça que muda no meio obriga a refazer tudo.
