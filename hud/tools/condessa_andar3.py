@@ -60,6 +60,73 @@ AVANCO_PONTE = (2, 3, 5)
 SELO = ((0xF2, 0x9A, 0xA8), (0xB4, 0x3C, 0x53), 80)
 
 
+def _h(s: str) -> tuple[int, int, int]:
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+
+
+#: o olho da IA nas cores do olho oficial (Pedro, 2026-12-08: "corrigir o olho antes"), tom a tom e só
+#: dentro do retângulo da íris: o cinza escuro do brilho (ou, sem ele, o tom mais escuro do branco do brilho,
+#: ``ab9488``) → o azul-marinho do brilho oficial (``2a2e70``, semente do olho no ``visual_recolor``), o vinho
+#: escuro de cima → o da íris oficial, os vermelhos → ``b43c53`` e o tom mais claro da íris (o magenta
+#: ``c02d81``, tom de cabelo, ou o rosa ``d2566f`` quando não há magenta) → a luz de baixo (``f29aa8``, a
+#: outra semente e a âncora do olho D da Rebecca)
+OLHO_ZONA = (45, 90, 70, 100)                                 # x0, x1, y0, y1 em que o olho pode estar
+OLHO_BRANCO = tuple(_h(c) for c in ("e8e8cc", "fbf7ee", "dce3ec", "d3c4bd"))
+OLHO_VERMELHO = tuple(_h(c) for c in ("b43c53", "b3262e", "a23e30", "c02d81", "d2566f"))
+OLHO_CILIO = tuple(_h(c) for c in ("140e1b", "0f0106", "1c1923", "1d0006", "26000b"))
+OLHO_ACIMA = 8                                                # linhas, no máximo, da íris acima do vermelho
+OLHO_TROCA = {**{_h(c): _h("2a2e70") for c in ("483c3f", "65575f", "747174", "ab9488")},
+              _h("460f21"): _h("3d0116"), _h("b3262e"): _h("b43c53"), _h("a23e30"): _h("b43c53")}
+OLHO_LUZ = (_h("c02d81"), _h("d2566f"))                         # o mais claro presente vira ``f29aa8``
+#: o cílio logo acima da íris (``CILIO_LINHAS`` linhas, a íris ± 1 px): os escuros da IA (tons de cabelo,
+#: que o recolor pintava de cabelo) → o do cílio oficial (``140e1b``, que o olho D procura em cima da íris)
+CILIO_LINHAS = 2
+CILIO_TROCA = {c: _h("140e1b") for c in OLHO_CILIO}
+
+
+def _cores(q: np.ndarray, cores) -> np.ndarray:
+    m = np.zeros(q.shape[:2], bool)
+    for c in cores:
+        m |= (q[..., :3] == c).all(-1)
+    return m & (q[..., 3] > 0)
+
+
+def olho_oficial(q: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Troca as cores do olho da IA pelas do olho oficial (``OLHO_TROCA``/``OLHO_LUZ``), só no retângulo da
+    íris: o maior pedaço de vermelho da íris encostado (a até 2 px) no branco do olho, em x, e da linha logo
+    abaixo do cílio até o fim dele, em y. Devolve o retângulo (x0, y0, x1, y1), ou ``None`` se não achou o
+    olho."""
+    from scipy import ndimage as nd
+
+    x0, x1, y0, y1 = OLHO_ZONA
+    zona = np.zeros(q.shape[:2], bool)
+    zona[y0:y1, x0:x1] = True
+    verm = _cores(q, OLHO_VERMELHO) & zona
+    perto = nd.binary_dilation(_cores(q, OLHO_BRANCO) & zona, iterations=2)
+    lab, n = nd.label(verm, np.ones((3, 3)))
+    pedacos = [k for k in range(1, n + 1) if (perto & (lab == k)).any()]
+    if not pedacos:
+        return None
+    k = max(pedacos, key=lambda k: int((lab == k).sum()))
+    ys, xs = np.nonzero(lab == k)
+    rx0, rx1, ry1 = int(xs.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    cilio = _cores(q, OLHO_CILIO)
+    ry0 = int(ys.min())
+    while ry0 > max(y0, int(ys.min()) - OLHO_ACIMA) and cilio[ry0 - 1, rx0:rx1].sum() * 2 < rx1 - rx0:
+        ry0 -= 1
+    r = q[ry0:ry1, rx0:rx1]
+    luz = next((c for c in OLHO_LUZ if _cores(r, (c,)).any()), None)
+    troca = {**OLHO_TROCA, **({luz: _h("f29aa8")} if luz else {})}
+    novo = r.copy()
+    for de, para in troca.items():
+        novo[_cores(r, (de,)), :3] = para
+    q[ry0:ry1, rx0:rx1] = novo
+    cy0, cx0, cx1 = max(0, ry0 - CILIO_LINHAS), max(0, rx0 - 1), rx1 + 1
+    c = q[cy0:ry0, cx0:cx1]
+    c[_cores(c, tuple(CILIO_TROCA)), :3] = _h("140e1b")
+    return rx0, ry0, rx1, ry1
+
+
 def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -80,6 +147,8 @@ def gerar(origem: Path, destino: Path = DESTINO) -> dict:
         selo = (q[..., :3] == de).all(-1)
         selo[:, :x0] = False
         q[selo, :3] = para
+        if olho_oficial(q) is None:
+            raise ValueError(f"{nome}: o olho não foi achado")
         if not ((q[..., 3] == 0) | (q[..., 3] == 255)).all():
             raise ValueError(f"{nome}: alfa parcial (o ator cola pixel inteiro)")
         tira[:, i * W:(i + 1) * W] = q

@@ -137,7 +137,9 @@ na `comer/`. Conferência: `tests/hud/test_comer2.py`.
 `andar3/andar3-sheet.{png,json}`: o andar da IA aprovado pelo Pedro (g7: os 8 quadros do g5-b e os 8 intermediários,
 16 quadros a 15 fps), no lugar do `andar` da folha oficial (que repetia 4 poses). Vem de
 `~/Documentos/condessa-pet/pixel-art/fonte/sandevistan-andar/quadros-g7/` (já alinhados e na paleta do 387), copiados
-pixel a pixel por `hud/tools/condessa_andar3.py` (re-copiável). A tag `andar` começa na passagem (as botas juntas);
+pixel a pixel por `hud/tools/condessa_andar3.py` (re-copiável); só o olho muda de cor, tom a tom e dentro do
+retângulo da íris, para as cores do olho oficial (as sementes `2a2e70`/`f29aa8` do recolor, o cílio `140e1b`), e assim
+o olho da Rebecca e o do Witcher aparecem nos 16 quadros. A tag `andar` começa na passagem (as botas juntas);
 o `ref` é (79, 256): a sola do g7 fica 1 px abaixo da do idle. `meta.magi.avanco` (px do sprite por quadro: 6 no
 andar, o pé preso medido) e `meta.magi.emenda` dizem ao `condessa_ator` como andar e como emendar: o `comecar` e o
 `parar` oficiais só com os quadros de pés parados (o 389, o passo antigo, sai) e um dissolve pontilhado de 3 quadros
@@ -149,5 +151,5 @@ até a passagem e dela de volta. Na ordem:
 
 Sem a pasta, o andar antigo volta sozinho. Conferência: `tests/hud/test_andar3.py`.
 
-    316bbc1f917efc867c06836a511e9c78935baa2d9ecb7e9145a92ee812ff9c74  andar3/andar3-sheet.png
+    a0e8ee6610ac92f4908865e0ccc68ef6fbb1a3439df57990033e4d7cae64427c  andar3/andar3-sheet.png
     525ee3d16bb7bc3cb651e3457c6107ecf9c82b9ef79758c5471d4f081c39e566  andar3/andar3-sheet.json

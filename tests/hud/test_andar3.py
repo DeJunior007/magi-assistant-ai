@@ -122,3 +122,25 @@ def test_ida_anda_o_avanco_por_quadro_e_chega_exato():
     andar = next(t for t in ("andar", "andar~") if t in passos)
     d = np.abs(np.diff(passos[andar]))
     assert len(d) >= 15 and np.median(d) == pytest.approx(6 * k, abs=1)   # o pé preso: ~6 px do sprite
+
+
+def test_o_olho_da_rebecca_e_o_do_witcher_nos_16_quadros(folha):
+    """O olho da IA vai para as cores do olho oficial (Pedro, 2026-12-08: "corrigir o olho antes"): o disco do
+    olho D da Rebecca e o olho do Witcher em todo quadro do andar, sem piscar."""
+    from wired import visual_recolor as vr
+
+    def zona(o: np.ndarray, v: dict, *nomes: str) -> int:
+        m = np.zeros(o.shape[:2], bool)
+        for n in nomes:
+            for c in set(v[n]) - {"ffc09c"}:
+                m |= (o[..., :3] == vr._h(c)).all(-1) & (o[..., 3] > 0)
+        return int(m.sum())
+
+    px = np.asarray(Image.open(PASTA / folha["meta"]["image"]).convert("RGBA"))
+    for i, f in enumerate(folha["frames"]):
+        r = f["frame"]
+        q = px[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]].copy()
+        reb, wit = vr.VISUAIS["rebecca"], vr.VISUAIS["witcher"]
+        assert zona(vr.recolorir(q, reb, "rebecca"), reb, "olho_disco", "olho_pupila") >= 8, i
+        assert zona(vr.recolorir(q[:, ::-1].copy(), reb, "rebecca"), reb, "olho_disco", "olho_pupila") >= 8, i
+        assert zona(vr.recolorir(q, wit, "witcher"), wit, "olho") >= 40, i

@@ -55,10 +55,9 @@ def test_a_palpebra_corta_o_mesmo_desenho_sem_mover_o_disco(ator):
 
 
 def test_o_quadro_espelhado_tem_o_olho_espelhado(ator):
-    # (g7, 2026-12-08) no andar da IA o olho D só é achado em 3 dos 16 quadros (1, 4 e 9; o olho desenhado
-    # pela IA não tem as sementes da íris): o 4 confere o espelho; nos outros fica o olho recolorido comum
-    # (pendente)
-    for tag, pos in (("idle", 0), ("andar", 4), ("piscada", 0)):
+    # (g7) a luz larga do andar da IA desloca o disco 1 px de um lado para o outro em parte dos quadros
+    # (os dois lados com o disco nos 16: test_andar3); o 1 é um dos simétricos
+    for tag, pos in (("idle", 0), ("andar", 1), ("piscada", 0)):
         a = _quadro(ator, tag, pos)
         a = a[:, :a.shape[1] & ~1]
         z = _zona(_rebecca(a), "olho_disco", "olho_pupila")
