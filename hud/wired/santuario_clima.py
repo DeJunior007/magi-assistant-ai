@@ -19,6 +19,9 @@ nunca vai para o repositório nem para o log.
   ``RALA``: céu fechado e uma garoa quase sem gotas. O código 95 para cima é trovoada.
 - **Sem rede:** a última leitura boa vale ``VALIDADE_S``; depois, o sorteio, até uma leitura boa.
 - ``[hud] clima_clarao = false`` desliga o clarão da trovoada.
+- **Nuvens** (``cobertura()``, 0 a 1): o ``cloud_cover`` da última leitura boa, para as nuvens que passam no
+  céu (``santuario_nuvens``). Sem lugar, sem leitura ou com ela vencida: 0 (céu limpo; a chuva do sorteio
+  fecha o céu sozinha).
 
 Quem anima é ``santuario_gpu_horas.RampaChuva``.
 """
@@ -325,6 +328,12 @@ class Clima:
         if ultimo is None or self._relogio() - ultimo[1] >= VALIDADE_S:
             return None
         return Tempo(ultimo[2], ultimo[0])
+
+    def cobertura(self) -> float:
+        """As nuvens de fora (0 a 1, o ``cloud_cover``) da última leitura boa, até ``VALIDADE_S``; 0 sem ela.
+        Barato, como ``agora()``."""
+        t = self.tempo()
+        return 0.0 if t is None else min(1.0, max(0.0, t.leitura.nuvens / 100.0))
 
     def agora(self) -> Chuva:
         """Barato: pode ser chamado a cada quadro."""

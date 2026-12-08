@@ -81,6 +81,7 @@ OBJETOS = (
     ((1840, 600, 2045, 986), 984, (0.74, 0.84), 1.0),
 )
 SOMBRA_LANTERNA = (0.0, 4.6, 0.0, 1.0)  # ``sombra_sol`` sem astros
+SEM_NUVENS = (0.70, 0.0)  # ``nuvem_k`` sem as nuvens do céu de verdade (a presença 0 pula a conta)
 #: as chaves da receita que a profundidade lê (``santuario_gpu_horas.PROFUNDIDADE``)
 Q_QUARTO = ("q_fundo", "q_teto", "q_canto", "q_viga", "q_jan", "q_lamp", "q_somb")
 Q_FUNDO = ("q_nevoa", "q_bruma", "q_meio", "q_perto")
@@ -563,13 +564,14 @@ class Motor:
         do_ceu = {"foco": 3.0 if pixel else 2.4, "pixel": px, "sol": h.get("sol_disco", (786.0, 67.0)), **ceu}
         if self.profundidade:
             self._parar(h, do_ceu, temas)
-        chave = (px, desl, self._versao, self._fundo_n, *ceu.values())
+        ar_ate = float(h.get("planos", PLANOS_HOJE)[1][0])  # as nuvens: abaixo do plano de longe é ar
+        chave = (px, desl, self._versao, self._fundo_n, ar_ate, *ceu.values())
         if chave != self._cena:  # com a câmera parada e ela no mesmo quadro, a cena é a do quadro anterior
             self._cena = chave
             texs = {k: k for k in ("ceu", "amb", "prof", "atras", "ela", "lua_tex")}
             texs |= temas
             texs["fundo"] = "fundo" if self.profundidade else "ceu"
-            vals = {"cam": desl, "prof3d": float(self.profundidade), **do_ceu}
+            vals = {"cam": desl, "prof3d": float(self.profundidade), "ar_ate": ar_ate, **do_ceu}
             self._passe("cena", "cena", texs, vals)
         vals = {
             "amb_cor": h["amb"],
@@ -586,6 +588,8 @@ class Motor:
             "relevo": relevo,
             "tem_vivo": 1.0 if tem_vivo else 0.0,
             "espelho": h.get("espelho", ESPELHO_QUARTO),
+            "nuvem_k": h.get("nuvem_k", SEM_NUVENS),  # as nuvens do céu (``santuario_nuvens.forma``)
+            "cam": desl,  # elas andam com o céu
         }
         vals |= {
             k: h[k]

@@ -38,6 +38,9 @@ tetos. O disjuntor e a queda por erro valem em todos. **S8**: os painéis não m
 **S5**: com ``clima`` (``santuario_clima.Clima``, posto pelo ``ligar_luz``), quem diz o quanto
 chove é ele, a ``RampaChuva`` anima e o ``Clarao`` faz a trovoada. O da tela (``clima_proprio = False``) é
 dela: o clima do topo também o lê, então a placa caindo não o fecha. Sem ele vale ``tempo``, à mão.
+
+**Nuvens** (2026-12-08): a cobertura do clima (``Clima.cobertura``; sem ele, ``cobertura`` à mão) anda na
+``RampaNuvens`` (a da tela, emprestada) e vira o ``nuvem_k`` da receita (``santuario_nuvens``).
 """
 
 from __future__ import annotations
@@ -65,6 +68,7 @@ from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
 from . import santuario_gpu_inteiro as gi
 from . import santuario_gpu_vigia as vg
+from . import santuario_nuvens as nv
 from . import santuario_pecas as pecas
 from . import santuario_pontos as sp
 
@@ -264,7 +268,7 @@ class _Carga:
 
     def __init__(self, quer: tuple, sincrona: bool, torres: bool = False) -> None:
         self.quer, self.imgs, self.pronta = quer, None, threading.Event()
-        self.torres = torres  # (sol e lua) o que a arte pintou no céu tapa o disco (``gpu.torres_no_ceu``)
+        self.torres = torres  # o que a arte pintou no céu tapa o disco e as nuvens (``gpu.torres_no_ceu``)
         if sincrona:
             self._abrir()
         else:
@@ -272,45 +276,53 @@ class _Carga:
 
     def _abrir(self) -> None:
         try:
-            ceu, ceus, prof, planos, fundo = self.quer
-            m = pecas.Montagem(planos=planos)
-            mapa = None if prof is None else QImage(str(prof.caminho))
-            if mapa is not None and mapa.size() != TAMANHO:
-                log.warning("luz na GPU: %s ilegível: vale a faixa", prof.caminho)
-                mapa = None
-
-            class Ruim(Exception):
-                pass
-
-            def abrir(a: pecas.Arte) -> QImage:
-                img = QImage(str(a.caminho))
-                if img.size() != TAMANHO:
-                    raise Ruim(a.caminho)
-                return img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
-
-            out = {}
-            try:
-                if m.planos:  # §10: os planos achatados no céu, e o alfa diz qual é qual
-                    mapa = gpu.mapa_dos_planos(
-                        abrir(m.plano("longe", 2)) if m.plano("longe", 2) else None,
-                        abrir(m.plano("perto", 2)) if m.plano("perto", 2) else None,
-                        fundo or pecas.Fundo(),
-                        mapa,
-                    )
-                horas_ = zip(gpu.CEUS_TEMA, (*ceus, ceu), strict=True) if ceus else (("noite", ceu),)
-                for nome, a in horas_:
-                    img = santuario.com_planos(abrir(a), m, gpu.CEUS_TEMA.index(nome), abrir)
-                    out[nome] = gpu.ceu_de_tema(img, mapa)
-            except Ruim as e:
-                log.warning("luz na GPU: %s ilegível: fica o céu de sempre", e)
-                return
-            if self.torres:
-                out = gpu.torres_no_ceu(out, (fundo or pecas.Fundo()).longe.profundidade)
-            self.imgs = out
+            self.imgs = ceus_do_tema(self.quer, self.torres)
         except Exception:  # noqa: BLE001 - arte ruim não derruba o HUD
             log.exception("luz na GPU: o céu do tema não abriu; fica o de sempre")
         finally:
             self.pronta.set()
+
+
+def ceus_do_tema(quer: tuple, torres: bool = False) -> dict[str, QImage] | None:
+    """Os céus de um tema (``quer``: o ``ceu``, os ``ceus``, o ``ceu_prof``, os ``planos`` e o ``fundo`` da
+    montagem) no recorte ``TEX``, com a profundidade no alfa (``gpu.ceu_de_tema``); com ``torres``, o que a
+    arte pintou no céu fica no plano de longe. ``None`` se algum arquivo não abre. As nuvens da CPU
+    (``santuario_nuvens``) leem o mesmo alfa para saber onde é céu."""
+    ceu, ceus, prof, planos, fundo = quer
+    m = pecas.Montagem(planos=planos)
+    mapa = None if prof is None else QImage(str(prof.caminho))
+    if mapa is not None and mapa.size() != TAMANHO:
+        log.warning("luz na GPU: %s ilegível: vale a faixa", prof.caminho)
+        mapa = None
+
+    class Ruim(Exception):
+        pass
+
+    def abrir(a: pecas.Arte) -> QImage:
+        img = QImage(str(a.caminho))
+        if img.size() != TAMANHO:
+            raise Ruim(a.caminho)
+        return img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+
+    out = {}
+    try:
+        if m.planos:  # §10: os planos achatados no céu, e o alfa diz qual é qual
+            mapa = gpu.mapa_dos_planos(
+                abrir(m.plano("longe", 2)) if m.plano("longe", 2) else None,
+                abrir(m.plano("perto", 2)) if m.plano("perto", 2) else None,
+                fundo or pecas.Fundo(),
+                mapa,
+            )
+        horas_ = zip(gpu.CEUS_TEMA, (*ceus, ceu), strict=True) if ceus else (("noite", ceu),)
+        for nome, a in horas_:
+            img = santuario.com_planos(abrir(a), m, gpu.CEUS_TEMA.index(nome), abrir)
+            out[nome] = gpu.ceu_de_tema(img, mapa)
+    except Ruim as e:
+        log.warning("luz na GPU: %s ilegível: fica o céu de sempre", e)
+        return None
+    if torres:
+        out = gpu.torres_no_ceu(out, (fundo or pecas.Fundo()).longe.profundidade)
+    return out
 
 
 # ---------------------------------------------------------------- a luz
@@ -343,6 +355,9 @@ class LuzGpu:
         #: o clima é só dela (fecha junto com a placa)? O da ``TelaSantuario`` não: o topo também o lê
         self.clima_proprio = True
         self.rampa, self.clarao = horas.RampaChuva(), horas.Clarao()
+        #: as nuvens do céu de verdade: a cobertura à mão (só sem ``clima``) e a rampa (a da tela, emprestada)
+        self.cobertura = 0.0
+        self.nuvens = nv.RampaNuvens()
         self.morta = ""  # o motivo, quando a GPU falhou nesta sessão
         self.k = 0.0  # 0 = a pintura de sempre, 1 = só a GPU
         self.quadros = 0
@@ -409,7 +424,9 @@ class LuzGpu:
         imgs = None
         if quer is not None:
             if self._carga is None or self._carga.quer != quer:
-                self._carga = _Carga(quer, self.sincrona, torres=self.astros_op is not None)
+                # o que a arte pintou no céu (a torre) fica no plano de longe: o sol, a lua e as nuvens passam
+                # atrás dele (antes das nuvens, só com os astros ligados)
+                self._carga = _Carga(quer, self.sincrona, torres=True)
             if not self._carga.pronta.is_set():
                 return False
             imgs = self._carga.imgs
@@ -603,6 +620,10 @@ class LuzGpu:
         if self._cenario is not None:   # (I8) a arte do cenário inteiro já vem na luz dela: perto da neutra
             r = gi.receita(r)
             r["espelho"] = gi.espelhos(m.geometria)  # as poças espelham na linha de cada piso do tema
+        # as nuvens do céu de verdade (um tema sem ``[fundo] nuvens`` fica limpo; a rampa leva até lá)
+        cob = self.cobertura if self.clima is None else nv.cobertura_de(self.clima)
+        cob = self.nuvens.andar(0.0 if fundo is not None and not fundo.nuvens else cob, mono)
+        r = dict(r, cobertura=cob, nuvem_k=nv.forma(cob))
         t = mono - self._t0
         lanternas = []
         if self._cenario is not None:   # (I8) as lâmpadas do tema

@@ -36,6 +36,7 @@ from . import santuario
 from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
 from . import santuario_gpu_inteiro as gi
+from . import santuario_nuvens as nuvens
 
 GOTAS_QPS = 6  # os quadros das gotas por segundo (o shader anda a 10–15; aqui cada um repinta os vãos)
 CLARAO_QPS = 10
@@ -227,7 +228,11 @@ def mascaras(tam: QSize) -> Mascaras | None:
         ys = np.arange(y0, y1, dtype=np.float32)[:, None]
         alto = np.clip((NUVEM_ATE[1] - ys) / (NUVEM_ATE[1] - NUVEM_ATE[0]), 0, 1)
         n = np.zeros_like(a)
-        n[..., :] = np.round(255 * corte * (alto * alto * (3 - 2 * alto)))[..., None].astype(np.uint8)
+        # só no céu: atrás dos planos, das torres e dos prédios (o ar das nuvens do ``santuario_nuvens``)
+        ar = 1.0
+        if ceu is not None and ceu.size() == amb.size():
+            ar = nuvens.ar_do_ceu(santuario.montagem(), ceu)[y0:y1, x0:x1]
+        n[..., :] = np.round(255 * corte * ar * (alto * alto * (3 - 2 * alto)))[..., None].astype(np.uint8)
         nuvem_img = _escalar(_img(n), k) if n[..., 3].any() else None
         ceu_rect = QRect(QPoint(round(x0 * k), round(y0 * k)), ceu_img.size())
     else:

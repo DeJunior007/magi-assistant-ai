@@ -62,6 +62,10 @@ Chuva na CPU (2026-12-06): sem a GPU mandando (luz na CPU, ou a placa caída pel
 frente. A rampa e o clarão são os mesmos da ``LuzGpu`` (``ligar_luz`` empresta os dela): a troca entre as
 duas não faz a chuva pular.
 
+Nuvens (2026-12-08): a cobertura do céu de verdade (``Clima.cobertura``) passa como nuvens no céu. Na CPU são
+as do ``santuario_nuvens`` (``self.nuvens``), logo depois do céu e do ambiente (atrás dos animados, dela e
+da chuva); a rampa também é emprestada à ``LuzGpu``.
+
 A escolha da tela (``escolher_tela``) vem de ``[hud] tela`` no ``config.toml`` (``"santuario"`` |
 ``"pixel"``, padrão ``"santuario"``) ou de ``MAGI_HUD_TELA``; sem as camadas cai na ``"pixel"``.
 """
@@ -98,6 +102,7 @@ from . import (
     santuario_letreiro,
     santuario_luz,
     santuario_molduras,
+    santuario_nuvens,
     santuario_particulas,
     santuario_player,
     santuario_troca,
@@ -356,6 +361,7 @@ class TelaSantuario(MainScreen):
         self._clima_vis: santuario_clima_topo.Visual | None = None
         self._clima_olhado = -math.inf
         self.chuva = santuario_chuva_cpu.ChuvaCpu()  # a chuva do quarto sem a GPU (a rampa é a mesma)
+        self.nuvens = santuario_nuvens.NuvensCpu()  # as nuvens do céu sem a GPU (a rampa é a mesma)
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -384,6 +390,7 @@ class TelaSantuario(MainScreen):
             self.luz.clima_proprio = False  # a placa caindo não fecha o clima do topo
             # a mesma chuva nas duas: a placa caindo no meio dela, a CPU segue de onde estava
             self.luz.rampa, self.luz.clarao = self.chuva.rampa, self.chuva.clarao
+            self.luz.nuvens = self.nuvens.rampa  # e as mesmas nuvens
             self.luz.astros_op = santuario_gpu_luz.opcoes_astros(cfg, self.clima.latitude)  # sol e lua
             if jogo_aberto is not None:
                 self.luz.jogo_aberto = jogo_aberto
@@ -973,6 +980,8 @@ class TelaSantuario(MainScreen):
             nxt = min(nxt, prazo)
             chuva, prazo = self._chuva_tick(mono, size, quieto)
             tema, nxt = tema + chuva, min(nxt, prazo)
+            nuvens, prazo = self._nuvens_tick(mono, size, quieto)
+            tema, nxt = tema + nuvens, min(nxt, prazo)
         anim, prazo = self._animados_tick(mono, size)
         tema, nxt = tema + anim, min(nxt, prazo)
         so_gpu = False
@@ -1116,6 +1125,16 @@ class TelaSantuario(MainScreen):
         if sujo == "gotas":
             return self.chuva.faixas(santuario.tamanho_dispositivo(self.scale(size))), prazo
         return [], prazo
+
+    def _nuvens_tick(self, mono: float, size: QSize, quieto: bool) -> tuple[list[QRect], float]:
+        """As nuvens do céu na CPU (``santuario_nuvens``): a cobertura do clima, só sem a GPU mandando e fora
+        de uma troca. Devolve (o vão a repintar num passo delas ou num degrau da cobertura; o próximo
+        prazo)."""
+        c = self.clima
+        fundo = santuario.montagem().fundo
+        alvo = santuario_nuvens.cobertura_de(c) if fundo is None or fundo.nuvens else 0.0
+        ativa = self.troca is None and (self.luz is None or not self.luz.manda)
+        return self.nuvens.tick(alvo, mono, ativa, quieto, santuario.tamanho_dispositivo(self.scale(size)))
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -1402,6 +1421,9 @@ class TelaSantuario(MainScreen):
         pesos = horas.alvo(self._agora_luz).pesos if com_hora else (0.0, 0.0, 1.0)
         if not so_gpu:
             p.drawPixmap(dev, fundo, dev)
+            if self.troca is None and self.nuvens.visiveis:  # no céu: atrás dos animados, dela e da chuva
+                hora_n = horas.alvo(self._agora_luz).pesos if self._agora_luz is not None else (0.0, 0.0, 1.0)
+                self.nuvens.pintar(p, dev, santuario.tamanho_dispositivo(s), hora_n)
             if self.troca is None and self.animados:
                 self.animados.pintar(p, dev, santuario.tamanho_dispositivo(s))
             if chove:  # o piso molhado, as nuvens, as gotas e o clarão: atrás dela

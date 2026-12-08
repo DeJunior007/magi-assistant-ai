@@ -43,6 +43,7 @@ uniform vec2 tam;
 const float PIVO = 0.71875;   // 23/32: a profundidade dos pés dela, que não sai do lugar
 const float DELA = 0.7255;    // o alfa que marca "é ela ou um pet" na cena (185/255)
 const float M = 48.0;
+const float NAO_AR = 0.05;  // nuvens: a cena guarda (1 - ar) × isto no alfa do fundo (0 = céu aberto)
 float ruido(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33);
 return fract((p.x + p.y) * p.x); }
 float vnoise(vec2 p) {
@@ -70,6 +71,8 @@ uniform float lua_brilho;  // o brilho curto da primeira lua cheia do mês (0 a 
 const vec3 LUA_HALO = vec3(0.60, 0.46, 0.80);
 float AR_PLANO = 1.0;  // o passe do fundo diz se o ponto é ar (0 atrás de qualquer plano da cidade)
 float HALO_PLANO = 0.0;  // atrás da cidade de longe o disco some, mas o clarão ainda passa pela bruma
+// nuvens (``santuario_nuvens``): quanto o último ponto de céu lido é ar (0 atrás de prédio, plano ou torre)
+float AR_NUVEM = 1.0;
 vec4 ceu_px(vec2 q) { return texture(ceu, (q + M) / (tam + 2.0 * M)); }
 // o céu da hora sobre o da arte (``r``: o brilho relativo); ``ks``: o sol de antes, que fica no lugar da lua
 vec3 ceu_hora(vec4 s, vec2 p, vec2 q, float r, float ks) {
@@ -125,6 +128,7 @@ vec3 ceu_em(vec2 p) {
         s += ceu_px(q + vec2(x, y) * foco) * (x == 0 && y == 0 ? 4.0 : (x * y == 0 ? 2.0 : 1.0));
     s /= 16.0;
     float r = s.a * 4.0;  // o brilho contra o céu liso daquela linha: prédio < 1 < lua e nuvem
+    AR_NUVEM = min(AR_PLANO, 1.0 - smoothstep(0.95, 0.80, r) * smoothstep(380.0, 430.0, q.y));
     if (astro_on > 0.5) {  // os prédios da arte (embaixo) e os planos da cidade tampam o disco
         float ar = min(AR_PLANO, 1.0 - smoothstep(0.95, 0.80, r) * smoothstep(380.0, 430.0, q.y));
         if (mistura <= 0.0) return astros(s.rgb, q0, ar, sol_k, lua_k);
@@ -157,6 +161,7 @@ vec3 tema_em(vec2 p) {
     }
     vec2 q = p + cam * (PIVO - d);
     float longe = smoothstep(0.03, 0.01, tema_prof(q));  // só o que está bem longe fica atrás do sol e da lua
+    AR_NUVEM = longe;  // e na frente das nuvens
     if (pixel > 0.5) q = (floor(q / 3.0) + 0.5) * 3.0;
     vec3 c = vec3(0.0);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
@@ -196,10 +201,16 @@ CENA = (
     + """
 uniform sampler2D amb, prof, atras, ela, fundo;
 uniform float prof3d;  // §10: o céu vem do passe do fundo, em planos (alfa = o plano, 0 longe)
+uniform float ar_ate;  // o alfa do fundo em que começa o plano de longe (abaixo dele é ar)
 vec3 fundo_em(vec2 p) {
     vec2 tt = tam + 2.0 * M;
     float v = texture(fundo, (p + cam * PIVO + M) / tt).a;
-    return texture(fundo, (p + cam * (PIVO - v * PERTO) + M) / tt).rgb;
+    vec2 f = p + cam * (PIVO - v * PERTO);
+    vec4 s = texture(fundo, (f + M) / tt);
+    // as nuvens: só no ar, e no céu de hoje também não nos prédios da arte (como o sol e a lua)
+    AR_NUVEM = step(s.a, ar_ate - 0.001) * (tema > 0.5 ? smoothstep(0.03, 0.01, s.a * PERTO)
+        : 1.0 - smoothstep(0.95, 0.80, ceu_px(f).a * 4.0) * smoothstep(380.0, 430.0, f.y));
+    return s.rgb;
 }
 void main() {
     vec2 p = uv * tam, tt = tam + 2.0 * M;
@@ -226,11 +237,14 @@ void main() {
     if (achou == 0 && erro < 0.07) { q = reserva; d = rd; achou = 2; }  // entre dois degraus: o mais perto
     if (achou == 1) { vec4 a = texture(amb, (q + M) / tt); c = a.rgb / max(a.a, 0.01); }
     if (achou == 2) c = texture(atras, (q + M) / tt).rgb;
-    if (d < 0.1) { c = prof3d > 0.5 ? fundo_em(p) : (tema > 0.5 ? tema_em(p) : ceu_em(p)); d = 0.0; }
+    bool ceu = d < 0.1;
+    if (ceu) { c = prof3d > 0.5 ? fundo_em(p) : (tema > 0.5 ? tema_em(p) : ceu_em(p)); d = 0.0; }
     vec4 e = texture(ela, (p + M) / tt);
     // a sombra pintada dos itens é translúcida
     bool chao = achou == 1 && texture(prof, (q + M) / tt).b > 0.9;  // os pés podem passar da linha de 0.79
     if (e.a > 0.0 && (d < 0.79 || chao)) { c = e.rgb + c * (1.0 - e.a); if (e.a > 0.85) d = DELA; }
+    // o fundo diz à luz quanto é ar (as nuvens passam só ali, e não na frente dela)
+    if (ceu && d < 0.1) d = (1.0 - AR_NUVEM * (1.0 - e.a)) * NAO_AR;
     col = vec4(c, d);
 }"""
 )
@@ -247,6 +261,8 @@ uniform vec4 ator[6];    // x do meio, y da sola mais baixa no chão, meia largu
 uniform vec4 pes[6];
 uniform vec2 sol;        // px
 uniform float nevoa_ceu, nuvens, clarao, teto;  // o céu fechado e a trovoada
+// as nuvens do céu de verdade (``santuario_nuvens.forma``): o corte do ruído e a presença (0 = nenhuma)
+uniform vec2 nuvem_k;
 uniform vec4 espelho;    // a linha de cada piso (y do recorte, até 4; -1e4 = nenhuma): onde a poça espelha
 uniform float t, pixel, molhado, nevoa, deslav, frestas, contorno, min_ela, vidro, ceu_k, relevo, tem_vivo;
 // §10: a luz parada do quarto (multiplica e soma), quem está fora do piso de baixo e a força das sombras
@@ -305,8 +321,21 @@ void main() {
         nv *= 0.65 + 0.35 * vnoise(c / vec2(170.0, 46.0) + vec2(t * 0.05, 0.0));
         cor = mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8));
         cor *= mix(ceu_k, 1.0, smoothstep(0.52, 0.80, lum(cor)));  // a lua não apaga
+        float ar = 1.0 - clamp(d / NAO_AR, 0.0, 1.0);  // atrás de prédio, plano e torre não há nuvem
+        if (nuvem_k.y > 0.0 && ar > 0.0) {  // as nuvens que passam, mais e maiores com a cobertura
+            vec2 cn = c + cam * PIVO;  // no plano do céu
+            vec2 qn = vec2(cn.x / 340.0 + t * 0.012, cn.y / 95.0);
+            float f = 0.55 * vnoise(qn) + 0.30 * vnoise(qn * 2.1 + vec2(t * 0.007, 3.0))
+                + 0.15 * vnoise(qn * 4.3 + vec2(0.0, 7.0));
+            float a = smoothstep(nuvem_k.x, nuvem_k.x + 0.10, f) * smoothstep(940.0, 600.0, c.y) * nuvem_k.y;
+            float l = lum(cor);
+            vec3 nvc = mix(vec3(0.62 + 0.38 * l),
+                           nevoa_cor / max(lum(nevoa_cor), 0.01) * (0.35 + 0.6 * l), 0.5);
+            nvc *= 0.92 + 0.16 * smoothstep(0.4, 0.9, f);
+            cor = mix(cor, nvc, degrau(a * 0.88, 10.0) * ar);
+        }
         if (nuvens > 0.0 || clarao > 0.0) {  // nuvens só no vão de cima: no de baixo há cidade
-            float alto = smoothstep(380.0, 250.0, c.y);
+            float alto = smoothstep(380.0, 250.0, c.y) * ar;  // também atrás dos planos e das torres
             vec2 q = vec2(c.x / 210.0 + t * 0.013, c.y / 62.0);
             float n = 0.62 * vnoise(q) + 0.38 * vnoise(q * 2.3 + vec2(t * 0.011, 5.0));
             float l = max(lum(cor), 0.01), por_tras = min(l, teto + (l - teto) * 0.18);  // a lua e o sol
