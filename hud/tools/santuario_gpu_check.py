@@ -4,7 +4,7 @@ sem janela.
     /usr/bin/python3 -B hud/tools/santuario_gpu_check.py imagens PASTA [--horas dia,tarde,noite,chuva]
     /usr/bin/python3 -B hud/tools/santuario_gpu_check.py gif PASTA [--horas noite] [--zoom 2]
     /usr/bin/python3 -B hud/tools/santuario_gpu_check.py medir SEGUNDOS [--fps 10,15] [--leitura pbo,direta]
-        [--astros parado|mudando] [--profundidade]
+        [--astros parado|mudando] [--profundidade] [--cobertura 40]
 
 Precisa da plataforma real do Qt (o ``offscreen`` não tem OpenGL), mas nunca abre janela. Com
 ``LIBGL_ALWAYS_SOFTWARE=1`` as imagens saem sem usar a placa (``medir`` aí não vale nada).
@@ -269,6 +269,8 @@ def medir(a) -> int:
             trava(desde)
             t = Tela(a.estilo, leitura == "pbo", a.fundo, a.temas, profundidade=a.profundidade)
             t.por(a.horas.split(",")[0])
+            t.luz.cobertura = a.cobertura / 100  # as nuvens do céu de verdade, já assentadas
+            t.luz.nuvens._v = t.luz.nuvens._s = t.luz.cobertura
             relogio = _astros(t, a.astros, a.horas.split(",")[0])
             t.check.por(t.tela, t.ator, "casa")
             if a.cena == "parada":
@@ -323,6 +325,7 @@ def medir(a) -> int:
                 f"pintura {p(pint, 0.5):.1f}/{p(pint, 0.95):.1f} ms | "
                 f"juntos {p(tot, 0.5):.1f}/{p(tot, 0.95):.1f} ms | "
                 f"{'DENTRO' if cabe else 'FORA'} {t.luz.morta} | astros {a.astros}"
+                f" | nuvens {a.cobertura:.0f}%"
                 f"{' ' + str(getattr(t.luz.motor, 'refeitos', '')) if a.astros != 'nao' else ''}",
                 flush=True,
             )
@@ -353,6 +356,7 @@ def main() -> int:
     m.add_argument("--cena", default="andando", choices=("andando", "parada"))
     m.add_argument("--astros", default="nao", choices=("nao", "parado", "mudando"), help="o sol e a lua")
     m.add_argument("--profundidade", action="store_true", help="liga a luz_profundidade (§10)")
+    m.add_argument("--cobertura", type=float, default=0.0, help="as nuvens do céu (%%, 0 = céu limpo)")
     for x, horas in ((i, "dia,tarde,noite,chuva"), (g, "noite"), (m, "chuva")):
         x.add_argument("--horas", default=horas)
         x.add_argument("--fundo", default="", help="um tema de fundo (menos no gif)")
