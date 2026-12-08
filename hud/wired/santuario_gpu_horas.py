@@ -481,6 +481,11 @@ class Clarao:
         self._em: float | None = None  # quando começa o próximo
         self._forca = 0.0
 
+    @property
+    def proximo(self) -> float | None:
+        """Quando começa o próximo (o relógio do ``agora``); ``None`` antes do primeiro ``agora``."""
+        return self._em
+
     def agora(self, raio: float, mono: float) -> float:
         """0 a 1. ``raio``: o do ``Tempo``."""
         if self._em is None or mono > self._em + self.SOBE_S + self.DESCE_S:

@@ -194,6 +194,7 @@ uniform vec4 ator[6];    // x do meio, y da sola mais baixa no chão, meia largu
 uniform vec4 pes[6];
 uniform vec2 sol;        // px
 uniform float nevoa_ceu, nuvens, clarao, teto;  // o céu fechado e a trovoada
+uniform vec4 espelho;    // a linha de cada piso (y do recorte, até 4; -1e4 = nenhuma): onde a poça espelha
 uniform float t, pixel, molhado, nevoa, deslav, frestas, contorno, min_ela, vidro, ceu_k, relevo, tem_vivo;
 // §10: a luz parada do quarto (multiplica e soma), quem está fora do piso de baixo e a força das sombras
 uniform sampler2D quarto_m, quarto_a;
@@ -207,6 +208,12 @@ float movel(vec2 p) { float d = prof_em(p); return abs(d - DELA) < 0.002 ? 0.0 :
 float lum(vec3 c) { return dot(c, L3); }
 float degrau(float v, float n) { return pixel > 0.5 ? floor(v * n + 0.5) / n : v; }
 float ela_em(vec2 q) { return texture(ela, (q + M) / (tam + 2.0 * M)).a; }
+// a linha do piso de quem está em ``y``: a mais baixa que ainda fica acima dele (o quarto: 775)
+float linha_piso(float y) {
+    float l = -1.0e4;
+    for (int i = 0; i < 4; i++) if (espelho[i] > l && espelho[i] <= y + 0.5) l = espelho[i];
+    return l < -1.0e3 ? espelho.x : l;
+}
 // a sombra deitada no piso de quem está em ``i``: nasce na sola mais alta do quadro de agora e clareia e
 // amolece com a distância. Com o pé no ar o chão não sobe junto: a silhueta é que começa mais alta, e a
 // sombra se solta do pé. ``incl``: para que lado ela cai
@@ -393,11 +400,14 @@ void main() {
         cor *= aceso ? vec3(vidro) : luz;
         cor += sol_cor * min(rim, 1.0) * contorno * (cor + 0.10);
     }
-    if (piso && molhado > 0.0) {  // o piso espelha o que está em pé nele e as lanternas
+    // o quanto este piso molha (o alfa do mapa: o de baixo de uma janela ou ao ar livre; o quarto, todo)
+    float molha = piso ? molhado * texture(prof, (p + M) / (tam + 2.0 * M)).a : 0.0;
+    if (molha > 0.0) {  // o piso espelha o que está em pé nele e as lanternas
+        float lp = linha_piso(p.y);
         float o = floor(sin(floor(p.y / 4.0) * 1.1 + t * 2.0) * 1.4 + 0.5) * 2.0;
-        vec4 e = texture(cena, vec2(p.x + o, 2.0 * 775.0 - p.y - 2.0) / tam);
+        vec4 e = texture(cena, vec2(p.x + o, 2.0 * lp - p.y - 2.0) / tam);
         if (abs(e.a - DELA) < 0.002)  // ela tem o reflexo dela, mais embaixo: aqui vai o fundo do lado
-            e = texture(cena, vec2(p.x - 135.0, 2.0 * 775.0 - p.y - 2.0) / tam);
+            e = texture(cena, vec2(p.x - 135.0, 2.0 * lp - p.y - 2.0) / tam);
         // a água quase não pega a cor do quarto (de dia ela puxaria para o verde)
         vec3 r = e.rgb * (mix(amb_cor, vec3(lum(amb_cor)), 0.8) * 0.7 + 0.35);
         for (int i = 0; i < 6; i++) {
@@ -408,14 +418,14 @@ void main() {
         }
         for (int i = 2; i < 6; i++)
             r += lamp_cor * lamp[i].w * 0.9 * exp(-abs(c.x + o * 2.0 - lamp[i].x) / 15.0) * (1.0 - 0.5
-                * (c.y - 775.0) / 80.0);
+                * (c.y - lp) / 80.0);
         float poca = smoothstep(0.40, 0.56, vnoise(c / vec2(85.0, 20.0) + 3.0));
         // anéis das gotas que entram pela beirada
         vec2 cz = floor(c / vec2(64.0, 16.0)); float h = ruido(cz + floor(t * 0.9 + ruido(cz)));
         vec2 rr = (fract(c / vec2(64.0, 16.0)) - 0.5) * vec2(4.0, 1.0) * vec2(1.0, 2.6);
         float an = fract(t * 0.9 + ruido(cz));
         float anel = smoothstep(0.16, 0.0, abs(length(rr) - an * 1.3)) * (1.0 - an) * step(0.55, h);
-        cor = mix(cor, r, degrau(poca * 0.72 + 0.10, 8.0) * molhado) + anel * poca * molhado * 0.16;
+        cor = mix(cor, r, degrau(poca * 0.72 + 0.10, 8.0) * molha) + anel * poca * molha * 0.16;
     }
     // a névoa por distância dentro do quarto
     float nv = nevoa * pow(clamp(1.0 - d, 0.0, 1.0), 1.8) * (0.75 + 0.5 * vnoise(c / vec2(150.0,

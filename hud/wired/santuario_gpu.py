@@ -51,6 +51,10 @@ log = logging.getLogger(__name__)
 
 REC = (690, 150, 1420, 870)  # o quarto visível (px QHD): o que a GPU pinta
 MARGEM = 48  # as texturas têm isto a mais de cada lado (igual ao ``santuario_profundidade``)
+#: a linha de cada piso onde a poça espelha (y do recorte, até 4; -1e4 = nenhuma): o quarto tem uma só, a do
+#: pé do guarda-corpo de baixo (o topo do piso no ``mapa-profundidade``). Um cenário inteiro manda as dele na
+#: receita (``santuario_gpu_inteiro.espelhos``)
+ESPELHO_QUARTO = (775.0, -1.0e4, -1.0e4, -1.0e4)
 TEX = (REC[0] - MARGEM, REC[1] - MARGEM, REC[2] + 2 * MARGEM, REC[3] + 2 * MARGEM)
 W, H = REC[2], REC[3]
 CAM = (34.0, 10.0)  # S2: px entre o céu e a frente, nos extremos da câmera
@@ -463,6 +467,7 @@ class Motor:
             "pixel": px,
             "relevo": relevo,
             "tem_vivo": 1.0 if tem_vivo else 0.0,
+            "espelho": h.get("espelho", ESPELHO_QUARTO),
         }
         vals |= {
             k: h[k]

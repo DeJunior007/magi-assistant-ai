@@ -556,6 +556,7 @@ class LuzGpu:
             r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
         if self._cenario is not None:   # (I8) a arte do cenário inteiro já vem na luz dela: perto da neutra
             r = gi.receita(r)
+            r["espelho"] = gi.espelhos(m.geometria)  # as poças espelham na linha de cada piso do tema
         t = mono - self._t0
         lanternas = []
         if self._cenario is not None:   # (I8) as lâmpadas do tema

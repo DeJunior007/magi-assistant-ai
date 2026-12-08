@@ -57,6 +57,11 @@ consulta para a chuva) em qualquer modo de luz; a thread dele nasce com a tela �
 ``fechar_luz``. Sem clique ali: o Learning Mode abre pela voz ("modo aula") e pelo ``[ LEARNING ]`` da tela
 de espera.
 
+Chuva na CPU (2026-12-06): sem a GPU mandando (luz na CPU, ou a placa caída pelo disjuntor) a chuva do quarto
+é a do ``santuario_chuva_cpu`` (``self.chuva``): o piso molhado e as gotas atrás dela, o véu e o clarão na
+frente. A rampa e o clarão são os mesmos da ``LuzGpu`` (``ligar_luz`` empresta os dela): a troca entre as
+duas não faz a chuva pular.
+
 A escolha da tela (``escolher_tela``) vem de ``[hud] tela`` no ``config.toml`` (``"santuario"`` |
 ``"pixel"``, padrão ``"santuario"``) ou de ``MAGI_HUD_TELA``; sem as camadas cai na ``"pixel"``.
 """
@@ -83,6 +88,7 @@ from . import (
     santuario_animados,
     santuario_balao,
     santuario_bandeiras,
+    santuario_chuva_cpu,
     santuario_clima,
     santuario_clima_topo,
     santuario_estado,
@@ -97,6 +103,7 @@ from . import (
     vivo_tecnica,
 )
 from . import santuario_camera as camera
+from . import santuario_gpu_horas as horas
 from . import santuario_layout as L
 from . import santuario_pecas as PC
 from . import santuario_pontos as SP
@@ -347,6 +354,7 @@ class TelaSantuario(MainScreen):
         self.topo = santuario_clima_topo.Topo()  # o clima no topo, na tela
         self._clima_vis: santuario_clima_topo.Visual | None = None
         self._clima_olhado = -math.inf
+        self.chuva = santuario_chuva_cpu.ChuvaCpu()  # a chuva do quarto sem a GPU (a rampa é a mesma)
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -373,6 +381,8 @@ class TelaSantuario(MainScreen):
             self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
             self.luz.clima = self.clima  # S5: quando chove
             self.luz.clima_proprio = False  # a placa caindo não fecha o clima do topo
+            # a mesma chuva nas duas: a placa caindo no meio dela, a CPU segue de onde estava
+            self.luz.rampa, self.luz.clarao = self.chuva.rampa, self.chuva.clarao
             if jogo_aberto is not None:
                 self.luz.jogo_aberto = jogo_aberto
 
@@ -948,6 +958,8 @@ class TelaSantuario(MainScreen):
             if sujo is not None:
                 tema.append(dev_rect(CAIXAS_RECT["clima"] if sujo == "tudo" else CLIMA_ICONE, s))
             nxt = min(nxt, prazo)
+            chuva, prazo = self._chuva_tick(mono, size, quieto)
+            tema, nxt = tema + chuva, min(nxt, prazo)
         anim, prazo = self._animados_tick(mono, size)
         tema, nxt = tema + anim, min(nxt, prazo)
         so_gpu = False
@@ -1076,6 +1088,21 @@ class TelaSantuario(MainScreen):
                                         datetime.now(), c is not None and c.falhou)
         sujo, prazo = self.topo.tick(self._clima_vis, mono, quieto)
         return sujo, min(prazo, self._clima_olhado + ct.OLHAR_S)
+
+    def _chuva_tick(self, mono: float, size: QSize, quieto: bool) -> tuple[list[QRect], float]:
+        """A chuva do quarto na CPU (``santuario_chuva_cpu``): só aparece sem a GPU mandando e fora de uma
+        troca. Devolve (o que repintar: a tela num degrau do véu ou do piso, os vãos num quadro das gotas ou
+        do clarão; o próximo prazo)."""
+        c = self.clima
+        fundo = santuario.montagem().fundo
+        ativa = self.troca is None and (self.luz is None or not self.luz.manda)
+        sujo, prazo = self.chuva.tick(c.agora() if c is not None else None, mono, ativa, quieto,
+                                      fundo is None or fundo.chuva, getattr(c, "clarao", True))
+        if sujo == "tudo":
+            return [QRect(0, 0, size.width(), size.height())], prazo
+        if sujo == "gotas":
+            return self.chuva.faixas(santuario.tamanho_dispositivo(self.scale(size))), prazo
+        return [], prazo
 
     def _estados_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[list[QRectF], float]:
         """O estado das três unidades (D6): (as colunas a repintar, próximo prazo)."""
@@ -1357,10 +1384,15 @@ class TelaSantuario(MainScreen):
         p.save()
         p.setClipRect(dev)
         so_gpu = self.luz is not None and self.luz.cobre(dev)
+        chove = not so_gpu and self.troca is None and self.chuva.molhando
+        com_hora = chove and self._agora_luz is not None
+        pesos = horas.alvo(self._agora_luz).pesos if com_hora else (0.0, 0.0, 1.0)
         if not so_gpu:
             p.drawPixmap(dev, fundo, dev)
             if self.troca is None and self.animados:
                 self.animados.pintar(p, dev, santuario.tamanho_dispositivo(s))
+            if chove:  # o piso molhado, as nuvens, as gotas e o clarão: atrás dela
+                self.chuva.pintar_atras(p, dev, santuario.tamanho_dispositivo(s), pesos)
         if self.troca is not None:
             self.troca.brilho(p, ("fundo", "cenario"), dev)
             if self.troca.final is not None and self.troca.passo >= 0:
@@ -1370,6 +1402,11 @@ class TelaSantuario(MainScreen):
         p.scale(s, s)
         if toca["scene"] and not so_gpu:
             self.paint_scene(p, snap, mono, s)
+        if chove:  # o véu: na frente dela
+            p.save()
+            p.resetTransform()
+            self.chuva.pintar_frente(p, dev, santuario.tamanho_dispositivo(s), pesos)
+            p.restore()
         if self.luz is not None:
             p.save()
             p.resetTransform()
