@@ -14,6 +14,7 @@
 | luzes, vagas e poleiros: dentro da tela e sobre a estrutura opaca | aviso |
 | ``[[fundo.animado]]`` no plano ``frente`` com o fundo de outro tema | aviso |
 | elementos (I7): folha do tamanho da caixa, tags, ponto ligado existe, luz aponta um elemento | falha |
+| voos: grupo com intervalo, folha legível (quadros iguais), a faixa pega algum vão | falha |
 
 ``previa`` desenha a geometria por cima da cena (a Condessa em cada ponto, na pose da rotina dele, com o
 ``por-cima`` na frente lá em cima), para o Pedro ver antes de instalar.
@@ -200,6 +201,7 @@ def conferir(nome: str, tabelas: dict, est: np.ndarray | None, planos: dict[str,
         if not (0 <= x < op.shape[1] and 0 <= y < op.shape[0]) or not op[y, x]:
             r.aviso(f"poleiro {nome_p}: as patas não pousam na estrutura ({x}, {y})")
     _conferir_elementos(r, cen, geo, elementos, op)
+    _conferir_voos(r, cen, elementos, op)
     _conferir_poses(r, cen, geo, elementos)
     fundo = cen.get("fundo") or nome
     anim = ((tabelas.get("fundo") or {}).get("animado") or ())
@@ -226,6 +228,41 @@ def _conferir_poses(r: Resultado, cen: dict, geo, pasta: Path | None) -> None:
             r.falha(m)
         if geo.rotinas.get(p.rotina) not in geo.pontos:
             r.falha(f"pose {n}: a rotina {p.rotina!r} não tem ponto na geometria")
+
+
+def _conferir_voos(r: Resultado, cen: dict, pasta: Path | None, op: np.ndarray | None = None) -> None:
+    """Cada ``[[cenario.voo]]``: bem formado, com o grupo em ``[cenario.voos]``, a folha legível (quadros do
+    mesmo tamanho) e a faixa ``altura`` pegando algum vão (``op``: o opaco da estrutura): todo atrás dela,
+    nunca apareceria."""
+    if pasta is None:
+        return
+    from wired import santuario_elementos as se
+
+    brutos = cen.get("voo") or ()
+    grupos = cen.get("voos")
+    lidos = {v.nome: v for v in pc.ler_voos(brutos, grupos, pasta)[0]}
+    for e in brutos:
+        n = e.get("nome", "?") if isinstance(e, dict) else "?"
+        v = lidos.get(n)
+        if v is None:
+            r.falha(f"voo {n}: nome, grupo (com o intervalo em [cenario.voos]), folha, altura, travessia ou "
+                    "onda inválidos")
+            continue
+        if not v.folha.is_file() or not v.folha.with_suffix(".json").is_file():
+            r.falha(f"voo {n}: sem a folha ({e.get('folha')}) e o .json dela")
+            continue
+        try:
+            f = se.Folha(v.folha)
+        except (OSError, ValueError, KeyError, TypeError) as ex:
+            r.falha(f"voo {n}: folha ilegível ({ex})")
+            continue
+        if len({(q.width(), q.height()) for q in f.quadros}) != 1:
+            r.falha(f"voo {n}: quadros de tamanhos diferentes")
+        if op is not None:
+            h = f.tamanho()[1]
+            y0, y1 = max(0, v.altura[0] - h // 2), min(op.shape[0], v.altura[1] + h // 2)
+            if y1 <= y0 or op[y0:y1].all():
+                r.falha(f"voo {n}: a faixa {v.altura[0]}–{v.altura[1]} não pega nenhum vão")
 
 
 def _conferir_elementos(r: Resultado, cen: dict, geo, pasta: Path | None,

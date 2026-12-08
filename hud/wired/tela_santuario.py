@@ -460,26 +460,37 @@ class TelaSantuario(MainScreen):
         """(I7) Os elementos do cenário inteiro de agora no palco: os do tema que saiu somem em pontilhado, os
         do que entrou surgem com o tcham (abrindo o HUD, já estão lá)."""
         from . import santuario_elementos as se
+        from . import santuario_voos as sv
 
         m = santuario.montagem()
-        longe = any(getattr(d, "plano", "") == "longe" for d in m.elementos)
+        voos = getattr(m, "voos", ())
+        longe = voos or any(getattr(d, "plano", "") == "longe" for d in m.elementos)
         perto = m.plano("perto", 2) if longe else None   # (o plano longe) recorta pelo perto da noite
-        chave = (m.elementos, m.luzes, perto)
+        chave = (m.elementos, m.luzes, perto, voos, getattr(m, "grupos_voo", ()))
         if chave == self._elementos_de:
             return
         self._elementos_de = chave
         mono = time.monotonic()
         for e in self.palco.elementos:
-            if isinstance(e, se.Elemento):
+            if isinstance(e, se.Elemento | sv.Passagens):
                 e.palco = self.palco
                 e.sumir(mono)
-        if not (m.inteiro and m.elementos):
+        if not (m.inteiro and (m.elementos or voos)):
             return
         est = QImage(str(m.pilha[0].caminho)) if m.pilha else QImage()
         amb = None if est.isNull() else est.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         noite = lambda: santuario_luz.nivel_noite(santuario.hora()) > 0  # noqa: E731
         pp = QImage(str(perto.caminho)) if perto is not None else None
         novos = se.criar(m, noite, self.palco.ator, amb, mono, surgir=self._static is not None, perto=pp)
+        if voos:   # o que passa voando no céu: recortado pela estrutura e pelos dois planos do fundo
+            lp = m.plano("longe", 2)
+
+            def abrir(a):
+                return QImage(str(a.caminho)) if a is not None else None
+
+            dia, tarde = (tuple(m.ceus) + (None, None))[:2]
+            novos += sv.criar(m, amb, abrir(lp), pp, (abrir(dia), abrir(tarde), abrir(m.ceu)),
+                              lambda: sv.pesos_da_hora(santuario.hora()), mono)
         for e in novos:
             e.palco = self.palco
         self.palco.elementos += novos

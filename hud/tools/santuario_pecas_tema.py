@@ -457,8 +457,8 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
            cen: ck.Resultado | None = None, origem_cenario: Path | None = None) -> None:
     """Grava as peças, o ``tema.toml`` e o ``conferencia.json``. Cenário inteiro: ``tabelas`` (as da origem;
     ``[cenario]``, ``[geometria]`` e ``[[vaga]]`` substituem as do destino), ``por_cima`` (piso → (imagem,
-    x, y), ``cen`` (o resultado do §5) e ``origem_cenario`` (de onde as folhas dos elementos são copiadas,
-    com o ``.json``: a mesma ``folha`` relativa no destino)."""
+    x, y), ``cen`` (o resultado do §5) e ``origem_cenario`` (de onde as folhas dos elementos e dos voos são
+    copiadas, com o ``.json``: a mesma ``folha`` relativa no destino)."""
     pasta.mkdir(parents=True, exist_ok=True)
     tabelas, por_cima = dict(tabelas or {}), por_cima or {}
     velhas = ler_tabelas(pasta / "tema.toml")
@@ -472,7 +472,9 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             Image.fromarray(img).save(pasta / f"{POR_CIMA}{piso}.png")
             pcs[piso] = {"arquivo": f"{POR_CIMA}{piso}.png", "x": int(x), "y": int(y)}
         tabelas["cenario"]["por_cima"] = pcs
-    for e in (tabelas.get("cenario") or {}).get("elemento") or () if origem_cenario is not None else ():
+    cen_tab = tabelas.get("cenario") or {}
+    folhas = [*(cen_tab.get("elemento") or ()), *(cen_tab.get("voo") or ())]   # os elementos e os voos
+    for e in folhas if origem_cenario is not None else ():
         folha = e.get("folha", "") if isinstance(e, dict) else ""
         de = origem_cenario / folha
         if folha.endswith(".png") and ".." not in folha and de.is_file():
@@ -542,6 +544,13 @@ def gravar(pasta: Path, nome: str, prontas: dict, res: dict, herda: str, luz: st
             if folha is not None and folha.is_file():
                 els[e.get("nome", "")] = {"sha256": hashlib.sha256(folha.read_bytes()).hexdigest()}
         c["elementos"] = els
+        voos = {}
+        for e in tabelas["cenario"].get("voo") or ():
+            ok = isinstance(e, dict) and isinstance(e.get("folha"), str)
+            folha = pasta / e["folha"] if ok else None
+            if folha is not None and folha.is_file():
+                voos[e.get("nome", "")] = {"sha256": hashlib.sha256(folha.read_bytes()).hexdigest()}
+        c["voos"] = voos
         from wired import pose_tema
 
         c["poses"] = {p.nome: {a.name: hashlib.sha256(a.read_bytes()).hexdigest()

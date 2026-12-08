@@ -584,6 +584,62 @@ def ler_luzes(bruto: object, tema: str = "") -> tuple[LuzTema, ...]:
     return tuple(out)
 
 
+class VooTema(NamedTuple):
+    """``[[cenario.voo]]``: o que passa voando ao longe, no céu do cenário inteiro, de vez em quando (um
+    bando, um balão). ``folha``: os quadros na horizontal com o ``.json`` ao lado (o bater de asas, em laço;
+    a arte olha para a DIREITA e, indo para a esquerda, vira). ``grupo``: os voos do mesmo grupo dividem o
+    céu (passa um de cada vez, sorteado, a cada ``[cenario.voos]`` ``<grupo> = [a, b]`` s). ``altura``: a
+    faixa (y px QHD) por onde passa o meio dele; ``travessia``: quantos s ele leva para cruzar; ``onda``: o
+    sobe e desce (amplitude px, período s; ``[0, 0]`` = reto)."""
+
+    nome: str
+    grupo: str
+    folha: Path
+    altura: tuple[int, int]
+    travessia: tuple[float, float]
+    onda: tuple[float, float] = (0.0, 0.0)
+
+
+def _par(v, inteiro: bool = False, ordem: bool = True) -> tuple | None:
+    """``[a, b]`` com a, b ≥ 0 (e a ≤ b, com ``ordem``; inteiros, com ``inteiro``) → (a, b); senão
+    ``None``."""
+    ok = isinstance(v, list) and len(v) == 2 and all(
+        _int(x) if inteiro else (isinstance(x, int | float) and not isinstance(x, bool)) for x in v)
+    return (v[0], v[1]) if ok and min(v) >= 0 and (not ordem or v[0] <= v[1]) else None
+
+
+def ler_voos(bruto: object, grupos: object, pasta: Path,
+             tema: str = "") -> tuple[tuple[VooTema, ...], tuple[tuple[str, tuple[float, float]], ...]]:
+    """Os ``[[cenario.voo]]`` válidos e os intervalos dos grupos usados (``[cenario.voos]``: grupo → [a, b] s,
+    0 < a ≤ b). Um voo estranho, ou de um grupo sem intervalo, fica de fora com aviso. A folha mora na pasta
+    do tema (uma subpasta no máximo, nada de ``..``)."""
+    inter = {}
+    for g, v in grupos.items() if isinstance(grupos, dict) else ():
+        par = _par(v)
+        if nome_valido(g) and par is not None and par[0] > 0:
+            inter[g] = (float(par[0]), float(par[1]))
+        else:
+            log.warning("tema %s: [cenario.voos] %s = %r ignorado (o intervalo é [a, b] s, 0 < a ≤ b)", tema,
+                        g, v)
+    out = []
+    for e in bruto if isinstance(bruto, list) else ():
+        ok = isinstance(e, dict) and nome_valido(e.get("nome")) and isinstance(e.get("folha"), str)
+        folha = e.get("folha", "") if ok else ""
+        alt = _par(e.get("altura"), inteiro=True) if ok else None
+        trav = _par(e.get("travessia")) if ok else None
+        onda = _par(e.get("onda", [0, 0]), ordem=False) if ok else None
+        ok = ok and folha.endswith(".png") and ".." not in folha and folha.count("/") <= 1 \
+            and not folha.startswith("/") and e.get("grupo") in inter and alt is not None \
+            and trav is not None and trav[0] > 0 and onda is not None
+        if not ok:
+            log.warning("tema %s: [[cenario.voo]] %r ignorado", tema, e)
+            continue
+        out.append(VooTema(e["nome"], e["grupo"], (pasta / folha).absolute(), (int(alt[0]), int(alt[1])),
+                           (float(trav[0]), float(trav[1])), (float(onda[0]), float(onda[1]))))
+    usados = {v.grupo for v in out}
+    return tuple(out), tuple(sorted((g, i) for g, i in inter.items() if g in usados))
+
+
 @dataclass
 class Tema:
     nome: str
@@ -830,6 +886,9 @@ class Montagem:
     elementos: tuple = ()
     luzes: tuple = ()
     pasta_cenario: Path | None = None
+    #: os ``[[cenario.voo]]`` conferidos e os intervalos dos grupos deles (``ler_voos``)
+    voos: tuple = ()
+    grupos_voo: tuple = ()
     #: (netrunner) as poses do tema (``pose_tema.PoseTema``): só as conferidas pela T1
     poses: tuple = ()
 
@@ -848,7 +907,8 @@ class Montagem:
     def da_camada(self, camada: str) -> tuple:
         return {"fundo": (self.ceu, self.ceus, self.ceu_prof, self.fundo, self.planos),
                 "cenario": (self.pilha, self.braseiro, self.luz, self.acesas, self.inteiro, self.geometria,
-                            self.por_cima, self.elementos, self.luzes, self.poses),
+                            self.por_cima, self.elementos, self.luzes, self.poses, self.voos,
+                            self.grupos_voo),
                 "graficos": (self.molduras, self.enfeites, self.led)}[camada]
 
 
@@ -937,6 +997,8 @@ def resolver(cfg: ConfigPecas, pastas: list[Path] | None = None, conferir_hash: 
                     elementos=inteiro["elementos"] if inteiro is not None else (),
                     luzes=inteiro["luzes"] if inteiro is not None else (),
                     poses=inteiro["poses"] if inteiro is not None else (),
+                    voos=inteiro["voos"] if inteiro is not None else (),
+                    grupos_voo=inteiro["grupos_voo"] if inteiro is not None else (),
                     pasta_cenario=tema.pasta if tema is not None else None)
 
 
@@ -1021,8 +1083,20 @@ def _inteiro(cfg: ConfigPecas, pastas, conferir_hash: bool, arte, ceu_tema: str)
         els.append(e)
     nomes = {e.nome for e in els}
     luzes = tuple(v for v in ler_luzes(c.bruto.get("luz"), nome) if not v.elemento or v.elemento in nomes)
+    voos, grupos = ler_voos(c.bruto.get("voo"), c.bruto.get("voos"), tema.pasta, nome)
+    conf_voos = (tema.conf_cenario or {}).get("voos") or {}
+    bons = []
+    for v in voos:
+        conf = conf_voos.get(v.nome) if isinstance(conf_voos, dict) else None
+        if not v.folha.is_file() or not isinstance(conf, dict) or (
+                conferir_hash and conf.get("sha256") != _sha256(v.folha)):
+            log.warning("tema %s: voo %s sem a folha conferida: fica de fora", nome, v.nome)
+            continue
+        bons.append(v)
+    usados = {v.grupo for v in bons}
     return {"pilha": (est,), "geometria": geo, "por_cima": tuple(por_cima), "elementos": tuple(els),
-            "luzes": luzes, "poses": _poses_conferidas(tema, c, conferir_hash)}
+            "luzes": luzes, "poses": _poses_conferidas(tema, c, conferir_hash), "voos": tuple(bons),
+            "grupos_voo": tuple(g for g in grupos if g[0] in usados)}
 
 
 def _poses_conferidas(tema: Tema, c, conferir_hash: bool) -> tuple:
