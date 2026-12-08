@@ -891,8 +891,9 @@ class WiredUI:
         """Alvo do clique: "led", "prev"/"playpause"/"next", "card:cpu|gpu|ram", "detail" (fecha
         o painel aberto), "face" (mascote → push-to-talk), "lm_summary" (cartão LAST SESSION,
         LM4.6: fecha), "learning" (LM1.7: o HUD pede ``lm_mode``; o botão LEARNING do topo da tela pixel e o
-        ``[ LEARNING ]`` da espera antiga. O santuário não tem o botão desde 2026-12-06: lá o Learning Mode
-        abre pela voz, "modo aula") ou None. Na view learning só os alvos
+        ``[ LEARNING ]`` da espera antiga), "learning_rodape" (2026-12-06: o "LEARNING · " antes do META+M no
+        rodapé do santuário, da tela pixel e do Modo Discreto; o mesmo pedido, com o tcham) ou None. Na view
+        learning só os alvos
         da ``LearningScreen`` (END SESSION → "learning"): o retrato não é push-to-talk lá; os
         eventos de mouse dessa view vão por ``learning_mouse``."""
         if view == "learning":

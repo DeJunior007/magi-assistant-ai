@@ -38,12 +38,23 @@ from datetime import datetime
 from PySide6.QtCore import QRect, QRectF, QSize
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import learning_rodape as LR
 from . import learning_summary as lsum
 from . import pairing_card as pcard
 from . import sky as _sky
 from . import tela_base as tb
 from . import tela_texto as tt
-from .main_screen import Screen, Snapshot, dev_rect, mq, wrapped
+from .main_screen import (
+    F,
+    Screen,
+    Snapshot,
+    dev_rect,
+    draw_learning_rodape,
+    learning_rodape_caixa,
+    learning_rodape_cor,
+    mq,
+    wrapped,
+)
 from .tela_base import Faixa, Op, Sobre
 
 log = logging.getLogger(__name__)
@@ -328,9 +339,15 @@ class TelaDiscreta(Screen):
             "clock": [mq(*tt.CLOCK)],
             "estado": [self._estado_rect()],
             "talk": [_base(FALA, B)],
+            "learning_rodape": [self.learning_rect()],  # (2026-12-06) o clique do Learning Mode no rodapé
             "lm_summary": [self.SUMMARY_RECT],
             "pairing": [self.SUMMARY_RECT],
         }
+
+    def learning_rect(self) -> QRectF:
+        """(2026-12-06) O "LEARNING · " antes do "META+M · CONDESSA · LOW PROFILE" (base 1920)."""
+        r = learning_rodape_caixa(tt.FOOT_RIGHT, tt.RODAPE_Y + 25)[1]
+        return mq(r.x(), r.y(), r.width(), r.height())
 
     def _estado_rect(self) -> QRectF:
         x0, y0, x1, y1 = self.cena.textos["subtitulo"]["rect"]
@@ -350,6 +367,8 @@ class TelaDiscreta(Screen):
             return lsum.card_key(self.summary() if self.summary else None)
         if name == "pairing":
             return pcard.card_key(self.pairing() if self.pairing else None)
+        if name == "learning_rodape":
+            return (learning_rodape_cor(self.learning, self.learning.ultimo),)
         return ()
 
     def draw_group(self, name: str, p: QPainter, snap: Snapshot, now: datetime, s: float) -> None:
@@ -372,9 +391,16 @@ class TelaDiscreta(Screen):
             cur = self.pairing() if self.pairing else None
             if cur is not None:
                 pcard.paint_card(p, self.SUMMARY_RECT, cur, px=SUMARIO_PX)
+        elif name == "learning_rodape":
+            p.save()
+            p.scale(F, F)  # o rodapé é do espaço do mockup (``tela_texto.rodape``)
+            draw_learning_rodape(p, tt.FOOT_RIGHT, tt.RODAPE_Y + 25,
+                                 learning_rodape_cor(self.learning, self.learning.ultimo))
+            p.restore()
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        return {}  # sem o botão LEARNING no topo (o clique na Condessa é o "face", do ``WiredUI.hit``)
+        # sem o botão LEARNING no topo: o do rodapé (2026-12-06); o clique nela é o "face" (``WiredUI.hit``)
+        return {LR.ALVO: self.learning_rect()}
 
     def paint(self, p: QPainter, size: QSize, snap: Snapshot, now: datetime | None = None,
               mono: float | None = None, region: QRect | None = None) -> None:
@@ -433,7 +459,8 @@ class TelaDiscreta(Screen):
         sujos = [r.intersected(full) for r in sujos if not r.intersected(full).isEmpty()]
         if sujos:
             self._compor(sujos, size)
-        return sujos, max(prazo, mono + 0.02)
+        learn, p2 = self._learning_tick(mono, size)  # o LEARNING do rodapé: só repinta (não recompõe)
+        return sujos + learn, max(min(prazo, p2), mono + 0.02)
 
 
 # ====================================================================== fábrica

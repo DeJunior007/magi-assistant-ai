@@ -430,6 +430,8 @@ _T += [
 # rodapé
 # ====================================================================
 
+RODAPE_DIREITA = "META+M · CONDESSA · PIXEL EDITION"
+
 _C += [
     Caixa("rodape", 70, 910, 1668, 940),
     _cx("rodape-meio", 600, 1394, 2100, 1438),  # o log de eventos, entre os textos fixos do rodapé
@@ -438,7 +440,8 @@ _T += [
     _t("rodape", 128, 1416, 2, "MAGI"),
     _t("rodape", 190, 1416, 2, "// MULTI AGENT GUIDANCE INTERFACE", cor="mu"),
     _t("rodape-meio", 1350, 1416, 2, chave="eventos", alinha="c"),
-    _t("rodape", 2512, 1416, 2, "META+M · CONDESSA · PIXEL EDITION", cor="mu", alinha="r"),
+    # (2026-12-06) "LEARNING · " antes do META+M: o clique do Learning Mode (``learning_rodape``)
+    _t("rodape", 2512, 1416, 2, chave="rodape.direita", cor="mu", alinha="r"),
 ]
 
 

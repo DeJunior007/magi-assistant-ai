@@ -3,7 +3,8 @@
 tarefas (regras do KWin em ``install.sh``) e o controle visual mora aqui.
 
 Clique: abre/fecha o MAGI Gamer. Clique do meio: Condessa surda (mudo só para ela; o ícone vira um
-microfone cortado). Menu: HUD, tela de ociosidade, overlay da Condessa, surda, RGB Sync e Sair
+microfone cortado). Menu: HUD, tela de ociosidade, Learning Mode (liga e desliga, com o HUD aberto),
+overlay da Condessa, surda, RGB Sync e Sair
 (fecha HUD, overlay e o próprio ícone; os serviços de voz seguem no systemd). As ações usam os
 mesmos comandos dos atalhos (``alternar.py``), soltos em segundo plano para não travar o menu."""
 from __future__ import annotations
@@ -178,6 +179,7 @@ def main() -> int:
     menu = QMenu()
     a_hud = QAction(menu)
     a_view = QAction("Alternar tela de ociosidade", menu)
+    a_learning = QAction("Learning Mode", menu)  # (2026-12-06) o mesmo do LEARNING do rodapé
     a_overlay = QAction("Condessa (overlay)", menu, checkable=True)
     a_surda = QAction("Condessa surda (não me ouve)", menu, checkable=True)
     surda = ControleSurda(tray, a_surda, icone, mudo)
@@ -194,6 +196,7 @@ def main() -> int:
         hud = hud_aberto()
         a_hud.setText("Fechar MAGI Gamer" if hud else "Abrir MAGI Gamer")
         a_view.setEnabled(hud)
+        a_learning.setEnabled(hud)  # quem abre o Learning Mode é o HUD (pede ao núcleo)
         a_overlay.setChecked(overlay_vivo())
         surda.atualizar()
         a_rgb.setChecked(rgb_ligado())
@@ -213,10 +216,11 @@ def main() -> int:
 
     a_hud.triggered.connect(alternar_hud)
     a_view.triggered.connect(lambda: alternar.alternar_view())
+    a_learning.triggered.connect(lambda: alternar.pedir_learning())
     a_overlay.triggered.connect(alternar_overlay)
     a_rgb.triggered.connect(lambda: _soltar(["python3", str(HERE / "gamerhud.py"), "--toggle-rgb"]))
     a_sair.triggered.connect(sair)
-    for a in (a_hud, a_view, None, a_overlay, a_surda, a_rgb, None, a_sair):
+    for a in (a_hud, a_view, a_learning, None, a_overlay, a_surda, a_rgb, None, a_sair):
         menu.addSeparator() if a is None else menu.addAction(a)
     santuario = menu_santuario(menu)
     menu.insertMenu(a_rgb, santuario)

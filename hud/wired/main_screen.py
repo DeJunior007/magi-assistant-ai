@@ -47,6 +47,7 @@ from PySide6.QtGui import (
 )
 
 from . import fonts, kit, palco, scene, sky
+from . import learning_rodape as LR
 from . import learning_summary as lsum
 from . import pairing_card as pcard
 from .caption_scroll import CaptionScroll
@@ -659,11 +660,36 @@ class Screen:
         self._keys: dict[str, tuple] = {}
         self._snap: Snapshot | None = None
         self.hover: str | None = None  # área sob o ponteiro (``hover_rects``), ex.: "mood"
+        self.learning = LR.Realce()  # (2026-12-06) o LEARNING do rodapé: o hover e o tcham do clique
+        self._learning_sujos: list[QRect] = []  # os do último ``_learning_tick``
 
     def hover_rects(self) -> dict[str, QRectF]:
-        """Áreas com hover: o medidor mostra as 3 últimas causas (acordo §6)."""
+        """Áreas com hover: o medidor mostra as 3 últimas causas (acordo §6); o LEARNING do rodapé acende."""
         mood = self.groups().get("mood")
-        return {"mood": mood[0]} if mood else {}
+        out = {"mood": mood[0]} if mood else {}
+        r = self.learning_rect()
+        if r is not None:
+            out[LR.ALVO] = r
+        return out
+
+    def learning_rect(self) -> QRectF | None:
+        """(2026-12-06) O LEARNING do rodapé (base 1920), o alvo ``learning_rodape``; None = sem ele."""
+        return None
+
+    def learning_apertado(self, mono: float) -> None:
+        """O clique no LEARNING do rodapé: o tcham (quem pede o ``lm_mode`` é o HUD)."""
+        self.learning.apertar(mono)
+
+    def _learning_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
+        """O hover e o tcham do LEARNING do rodapé: (o retângulo dele, se mudou; o próximo prazo). Com jogo
+        aberto o hover acende direto."""
+        r = self.learning_rect()
+        if r is None:
+            return [], math.inf
+        quieto = self._snap is not None and self._snap.gaming
+        sujo, prazo = self.learning.tick(mono, quieto)
+        self._learning_sujos = [dev_rect(r, self.scale(size))] if sujo else []
+        return self._learning_sujos, prazo
 
     TIP_F = 1.0  # escala do espaço de pintura do hover para a base 1920 (a principal pinta em F)
 
@@ -705,9 +731,11 @@ class Screen:
             draw_tip(p, self.tip_box(snap), snap)
 
     def set_hover(self, name: str | None) -> bool:
-        """Muda a área em hover; True se mudou (quem chama pede repintura pelo ``dirty_regions``)."""
+        """Muda a área em hover; True se mudou (quem chama pede repintura pelo ``dirty_regions`` e o
+        ``scene_tick`` anda a rampa do LEARNING do rodapé)."""
         changed = name != self.hover
         self.hover = name
+        self.learning.hover(name == LR.ALVO)
         return changed
 
     def tip_key(self, snap: Snapshot) -> tuple:
@@ -1014,6 +1042,7 @@ FOOTER = mq(420, 908, 960, 22)
 FOOT_Y = 925.0  # linha de base do rodapé
 FOOT_LEFT = "MULTI AGENT GUIDANCE INTERFACE"
 FOOT_RIGHT = "META+M · CONDESSA · PIXEL EDITION"
+FOOT_COR, FOOT_ACESO = "#a776af", "#f6e6ff"  # o rodapé da direita; o LEARNING com o ponteiro em cima
 
 
 # ====================================================================== texto (coordenadas do mockup)
@@ -1395,6 +1424,28 @@ def talk_lines(snap: Snapshot) -> tuple[list[str], str]:
 # ====================================================================== tela
 
 
+def learning_rodape_caixa(resto: str, base: float) -> tuple[float, QRectF]:
+    """(2026-12-06) O "LEARNING · " antes do ``resto`` do rodapé (alinhado à direita em x 1640, linha de base
+    ``base``; espaço do mockup): (o x onde o ``resto`` começa, a caixa do LEARNING com uma folga para o
+    clique)."""
+    xr = 1640 - tw(resto, px=12, ls=0.02)
+    ws, wl = tw(LR.SEP, px=12, ls=0.02), tw(LR.ROTULO, px=12, ls=0.02)
+    return xr, QRectF(xr - ws - wl - 4, base - 15, wl + 8, 21)
+
+
+def draw_learning_rodape(p: QPainter, resto: str, base: float, cor: str) -> None:
+    """"LEARNING · " antes do ``resto`` (que já está na camada estática), na fonte e na cor do rodapé; a
+    palavra na ``cor`` (a do hover e do tcham)."""
+    xr, _ = learning_rodape_caixa(resto, base)
+    tx(p, xr, base, LR.SEP, px=12, ls=0.02, c=FOOT_COR, align=R)
+    tx(p, xr - tw(LR.SEP, px=12, ls=0.02), base, LR.ROTULO, px=12, ls=0.02, c=cor, align=R)
+
+
+def learning_rodape_cor(realce: LR.Realce, mono: float) -> str:
+    """A cor do LEARNING do rodapé das telas pixel: a do rodapé, acesa no hover, rosa no tcham."""
+    return realce.cor(FOOT_COR, FOOT_ACESO, PX_PINK, mono)
+
+
 class MainScreen(Screen):
     """Painel completo (nova UI pixel, docs/design/nova-ui/PIXEL.md)."""
 
@@ -1472,11 +1523,13 @@ class MainScreen(Screen):
         mono = time.monotonic() if mono is None else mono
         self.palco.sky = getattr(self, "sky", None)
         moved, nxt = self.palco.tick(mono)
+        learn, prazo = self._learning_tick(mono, size)  # o LEARNING do rodapé acendendo (hover, tcham)
+        nxt = min(nxt, prazo)
         if not moved:
-            return [], nxt
+            return learn, nxt
         s = self.scale(size)
         full = QRect(0, 0, size.width(), size.height())
-        return [dev_rect(r, s).intersected(full) for r in self.palco.sujos()], nxt
+        return [dev_rect(r, s).intersected(full) for r in self.palco.sujos()] + learn, nxt
 
     def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
         self.palco.paint(p, mono, self._clip_palco)
@@ -1615,6 +1668,7 @@ class MainScreen(Screen):
             "player": [mq(1372, 140, 278, 232)],
             "radio": [mq(1372, RADIO_LIST_TOP - 15, 278, RADIO_LINES * RADIO_ITEM_H + 12)],
             "footer": [FOOTER],
+            "learning_rodape": [self.learning_rect()],  # (2026-12-06) o clique do Learning Mode no rodapé
             "lm_summary": [SUMMARY_RECT],  # por último: sobrepõe o SPEC (LM4.6)
             "pairing": [SUMMARY_RECT],  # código de pareamento (Y6.6c): por cima do LAST SESSION
             "mood_tip": [TIP_MAIN],  # hover do medidor: por cima de tudo
@@ -1658,6 +1712,8 @@ class MainScreen(Screen):
                     t.cover.cacheKey() if t.cover is not None else None)
         if name == "radio":
             return tuple(sn.news[:RADIO_LINES])
+        if name == "learning_rodape":
+            return (learning_rodape_cor(self.learning, self.learning.ultimo),)
         if name == "footer":
             return tuple(sn.events)
         if name == "lm_summary":
@@ -2016,6 +2072,13 @@ class MainScreen(Screen):
         if cur is not None:
             lsum.paint_card(p, QRectF(*B_SUMMARY), cur, px=SUMMARY_PX)
 
+    def _g_learning_rodape(self, p, snap, now, s):
+        draw_learning_rodape(p, FOOT_RIGHT, FOOT_Y, learning_rodape_cor(self.learning, self.learning.ultimo))
+
+    def learning_rect(self) -> QRectF | None:
+        r = learning_rodape_caixa(FOOT_RIGHT, FOOT_Y)[1]
+        return mq(r.x(), r.y(), r.width(), r.height())
+
     def _g_footer(self, p, snap, now, s):
         """Log de eventos no meio do rodapé (o mockup deixa o espaço vazio; o log continua)."""
         msg = " · ".join(snap.events) if snap.events else ""
@@ -2025,12 +2088,12 @@ class MainScreen(Screen):
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        # unidades MAGI abrem o detalhe por processo; LEARNING no topo (LM1.7)
+        # unidades MAGI abrem o detalhe por processo; LEARNING no topo (LM1.7) e no rodapé (2026-12-06)
         return {"learning": LEARN_BTN, "led": LED_BTN, **BTNS, "card:cpu": UNITS[0], "card:gpu": UNITS[1],
-                "card:ram": UNITS[2]}
+                "card:ram": UNITS[2], LR.ALVO: self.learning_rect()}
 
 
 __all__ = ["CAM", "CARDS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA", "PALCO",
            "Pilot", "Screen", "Snapshot", "Track", "accent", "draw_learning_box", "draw_learning_btn",
-           "draw_causas", "draw_mood", "draw_mood_dela", "led_lit", "mood_color", "mood_dela_key", "mq",
-           "tip_rect"]
+           "draw_causas", "draw_learning_rodape", "draw_mood", "draw_mood_dela", "learning_rodape_caixa",
+           "learning_rodape_cor", "led_lit", "mood_color", "mood_dela_key", "mq", "tip_rect"]

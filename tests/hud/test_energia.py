@@ -424,7 +424,9 @@ def test_layout_so_o_lugar_a():
     chaves = [t.chave for t in L.TEXTOS if t.chave and t.chave.startswith("energia.")]
     assert chaves == ["energia.rot", "energia.agora", "energia.media", "energia.fim"]
     assert not hasattr(L, "LUGAR_ENERGIA")
-    assert any(t.fixo == "META+M · CONDESSA · PIXEL EDITION" for t in L.TEXTOS)  # o rodapé fica como era
+    # o rodapé fica como era; (2026-12-06) com o "LEARNING · " clicável antes dele (``learning_rodape``)
+    assert L.RODAPE_DIREITA == "META+M · CONDESSA · PIXEL EDITION"
+    assert any(t.chave == "rodape.direita" for t in L.TEXTOS)
 
 
 @pytest.mark.parametrize("larg", [1920, 2560, 3840])

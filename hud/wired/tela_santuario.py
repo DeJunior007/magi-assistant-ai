@@ -54,8 +54,8 @@ padrão) ou se a GPU falhar, a pintura é a de sempre.
 Clima no topo (2026-12-06): a moldura do antigo botão LEARNING mostra o tempo de fora
 (``santuario_clima_topo``). ``ligar_luz()`` cria o ``self.clima`` (``santuario_clima``, o mesmo que a luz
 consulta para a chuva) em qualquer modo de luz; a thread dele nasce com a tela à vista e morre no
-``fechar_luz``. Sem clique ali: o Learning Mode abre pela voz ("modo aula") e pelo ``[ LEARNING ]`` da tela
-de espera.
+``fechar_luz``. O clique do Learning Mode foi para o rodapé ("LEARNING · META+M · …", ``learning_rodape``),
+além da voz ("modo aula") e do item da bandeja.
 
 Chuva na CPU (2026-12-06): sem a GPU mandando (luz na CPU, ou a placa caída pelo disjuntor) a chuva do quarto
 é a do ``santuario_chuva_cpu`` (``self.chuva``): o piso molhado e as gotas atrás dela, o véu e o clarão na
@@ -81,6 +81,7 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
 
 from . import energia as EN
+from . import learning_rodape as LR
 from . import main_screen as ms
 from . import (
     palco,
@@ -762,6 +763,9 @@ class TelaSantuario(MainScreen):
         if self.letreiros[0].visto:
             d["estados"] = [(x.antes, x.atual, x.andamento(), x.mostra()[2]) for x in self.letreiros]
         d["clima"] = self.topo.mostra() if self.topo.visto else santuario_clima_topo.VAZIO
+        cx = L.CAIXAS["rodape"]
+        d["learning_cor"] = self.learning.cor(L.cor("mu", cx), L.cor("tx", cx), L.cor("pk", cx),
+                                              self.learning.ultimo)
         return d
 
     def _chave_caixa(self, nome: str, snap: Snapshot, dados: dict, now: datetime) -> tuple:
@@ -931,7 +935,14 @@ class TelaSantuario(MainScreen):
         return None  # sem o medidor de humor no santuário (por enquanto)
 
     def hover_rects(self) -> dict[str, QRectF]:
-        return {}
+        return {LR.ALVO: self.learning_rect()}  # só o LEARNING do rodapé (sem o medidor de humor)
+
+    def learning_rect(self) -> QRectF:
+        """(2026-12-06) O LEARNING do rodapé, antes do META+M (base 1920): a conta do ``santuario_textos``."""
+        w = self._larg
+        r = ST.learning_rodape(w, round(w * H / W))[0]
+        s = w / W
+        return QRectF(r.x() / s, r.y() / s, r.width() / s, r.height() / s)
 
     # ---------------------------------------------------------------- palco
 
@@ -939,9 +950,10 @@ class TelaSantuario(MainScreen):
         mono = time.monotonic() if mono is None else mono
         rects, nxt = super().scene_tick(mono, size)
         size = size or QSize(round(W), round(H))
+        learn = list(self._learning_sujos)  # o LEARNING do rodapé (o super andou): fica fora do corte da GPU
         s = self.scale(size)
         tema, prazo = self._troca_tick(mono, size)
-        nxt = min(nxt, prazo)
+        tema, nxt = tema + learn, min(nxt, prazo)
         capa, prazo = self.player.tick(self._snap, mono, size.width())
         tema, nxt = tema + capa, min(nxt, prazo)
         fita, prazo = self._fita_tick(mono, size)
@@ -1488,7 +1500,8 @@ class TelaSantuario(MainScreen):
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        out = {"led": LED_BTN, **BTNS}  # o LEARNING saiu do topo (o clima não é botão)
+        # o LEARNING saiu do topo (o clima não é botão) e foi para o rodapé (2026-12-06)
+        out = {"led": LED_BTN, **BTNS, LR.ALVO: self.learning_rect()}
         for alvo, (nome, valor) in UNIDADES.items():
             out[alvo] = _uniao(CAIXAS_RECT[nome], CAIXAS_RECT[valor])
         return out

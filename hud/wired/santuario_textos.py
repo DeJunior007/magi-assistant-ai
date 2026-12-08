@@ -28,6 +28,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QRawFont
 
 from . import energia as EN
 from . import fonts
+from . import learning_rodape as LR
 from . import main_screen as ms
 from . import santuario_clima_topo as CT
 from . import santuario_estado as SE
@@ -168,6 +169,8 @@ def valor(chave: str, snap: ms.Snapshot, dados: dict, agora: datetime) -> tuple[
         return valor_clima(resto, dados)
     if nome == "learning":  # (sem caixa no santuário desde 2026-12-06: o botão volta depois, noutro lugar)
         return "LEARNING", "pk" if snap.lm_on else None
+    if chave == "rodape.direita":  # "LEARNING · META+M · …": a cor é a da palavra (o hover e o tcham)
+        return LR.ROTULO + LR.SEP + L.RODAPE_DIREITA, dados.get("learning_cor")
     if nome == "learning_sub":
         return dados.get("learning_sub") or "ENGLISH · B2", None
     if nome == "dia_jp":
@@ -376,9 +379,43 @@ def _quebrar(s: str, fm: QFontMetrics, larg: int, n: int) -> list[str]:
     return [_cortar(x, fm, larg) for x in linhas[:n]]
 
 
+def learning_rodape(w: int, h: int) -> tuple[QRect, int, int, int]:
+    """O LEARNING do rodapé na tela ``w``×``h``: (a caixa de clique em px de tela, o x dele, o x do resto,
+    a linha de base). A mesma conta da pintura (``_Tela.rodape_direita``)."""
+    it = next(t for t in L.TEXTOS if t.chave == "rodape.direita")
+    px = L.px_fonte(it.pontos, w)
+    fm = QFontMetrics(fonts.font("pixel", px))
+    resto = limpar((LR.SEP + L.RODAPE_DIREITA).upper())
+    xr = L.grade_x(it.x, w) - fm.horizontalAdvance(resto)
+    xl = xr - fm.horizontalAdvance(LR.ROTULO)
+    base = round(L.tela_y(it.y, h) + 9 * (px / L.PX_PONTO) / 2)
+    folga = px // 2  # o clique pega um pouco em volta das letras
+    direita = xr + fm.horizontalAdvance(" ") // 2  # à direita, só até o meio do espaço antes do "·"
+    caixa = QRect(xl - folga, base - fm.ascent() - folga, direita - (xl - folga),
+                  fm.ascent() + fm.descent() + 2 * folga)
+    return caixa, xl, xr, base
+
+
 class _Tela:
     def __init__(self, p: QPainter, w: int, h: int, regs: list[Registro]):
         self.p, self.w, self.h, self.regs = p, w, h, regs
+
+    def rodape_direita(self, it: L.Texto, cor: str | None) -> None:
+        """"LEARNING · META+M · CONDESSA · PIXEL EDITION" alinhado à direita: a palavra na ``cor`` (a do
+        hover; None = a do rodapé), o resto na do rodapé."""
+        cx = L.CAIXAS[it.caixa]
+        _, xl, xr, base = learning_rodape(self.w, self.h)
+        px = L.px_fonte(it.pontos, self.w)
+        fm = QFontMetrics(fonts.font("pixel", px))
+        self.p.setFont(fonts.font("pixel", px))
+        fixo = L.cor(it.cor, cx)
+        resto = limpar((LR.SEP + L.RODAPE_DIREITA).upper())
+        for x, s, hexa in ((xl, LR.ROTULO, cor or fixo), (xr, resto, fixo)):
+            hexa = hexa if hexa.startswith("#") else L.cor(hexa, cx)
+            self.p.setPen(QColor(hexa))
+            self.p.drawText(QPoint(x, base), s)
+            tinta = fm.tightBoundingRect(s).translated(x, base)
+            self.regs.append(Registro(it.caixa, tinta, s, px=px, cor=hexa, pedido=s))
 
     def caixa(self, nome: str) -> tuple[int, int, int, int]:
         return L.caixa_tela(L.CAIXAS[nome], self.w, self.h)
@@ -616,6 +653,9 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
             continue
         if it.chave is None:
             tela.texto(it, it.fixo, None)
+            continue
+        if it.chave == "rodape.direita":
+            tela.rodape_direita(it, dados.get("learning_cor"))
             continue
         s_, c = valor(it.chave, snap, dados, agora)
         x = None

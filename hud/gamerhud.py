@@ -43,6 +43,7 @@ from wired import fila_jogo as wfila  # noqa: E402
 from wired import fonts as wfonts  # noqa: E402
 from wired import pre_carga  # noqa: E402
 from wired import learning_topic as wtopic  # noqa: E402
+from wired.learning_rodape import ALVO as LEARNING_RODAPE  # noqa: E402
 from wired import theme as wtheme  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
 from wired.emulador import emulacao_atual  # noqa: E402
@@ -59,6 +60,7 @@ FLATPAK_FPS_GLOB = os.path.expanduser("~/.var/app/*/cache/gamerhud/fps")
 WP_STATE = os.path.join(CACHE, "wallpaper_state.json")
 RGB_STATE = os.path.join(CACHE, "last_rgb.json")
 SETTINGS = os.path.expanduser("~/.config/gamerhud/settings.json")
+LEARNING_PEDIDO = "learning_pedido"   # a bandeja grava a hora do pedido (``alternar.pedir_learning``)
 
 
 def load_settings():
@@ -1065,6 +1067,8 @@ class HUD(QWidget):
         cfg = load_settings()
         self.view = cfg.get("view", "full")   # 'full' | 'idle' (Meta+M) | 'learning' (LM1.5, só wired)
         self.lm_return = None   # view guardada ao entrar no Learning Mode (LM1.7); Meta+M muda só ela
+        # (2026-12-06) o "Learning Mode" da bandeja: um pedido novo no settings.json (o de antes não vale)
+        self.learning_pedido = cfg.get(LEARNING_PEDIDO)
         self.ui = "eva" if cfg.get("ui", UI_DEFAULT) == "eva" else "wired"
         self.wired = WiredUI() if self.ui == "wired" else None   # tema wired (U4)
         if self.wired is not None and fila is not None:
@@ -1476,6 +1480,11 @@ class HUD(QWidget):
             self.rgb_sync = cfg.get("rgb_sync", True)
             if not instant:
                 self.apply_ui(cfg.get("ui", UI_DEFAULT))
+            pedido = cfg.get(LEARNING_PEDIDO)
+            if pedido != self.learning_pedido:   # a bandeja pediu o Learning Mode: o mesmo caminho do clique
+                self.learning_pedido = pedido
+                if not instant and self.wired:
+                    self.bridge.send_lm("lm_mode", {"on": self.view != "learning"})
             new_view = cfg.get("view", "full")
             self.detail_return = None   # Meta+M manda mais que o detalhe pedido pela voz
             # durante o Learning Mode o Meta+M só muda a view de retorno (LM1.7)
@@ -1984,6 +1993,7 @@ class HUD(QWidget):
         if hasattr(scr, "hover_test") and scr.set_hover(
                 None if pos is None else scr.hover_test(pos, self.size())):
             self.update()
+            self.face_tick()   # o LEARNING do rodapé acende aos poucos: o relógio da cena anda já
         if inside != self.face_hover:
             self.face_hover = inside
             self.wired.on_hover("in" if inside else "out", self.mono())
@@ -2035,8 +2045,12 @@ class HUD(QWidget):
         com o núcleo fora o envio falha e nada muda: o rodapé já mostra DISCONNECTED).
         A Condessa olha para onde o Pedro clicou (wired.reactions)."""
         self.wired.on_click(target)
+        if target == LEARNING_RODAPE:   # o LEARNING do rodapé (2026-12-06): o tcham, e o mesmo pedido
+            scr = self.wired.screen(self.view)
+            if hasattr(scr, "learning_apertado"):
+                scr.learning_apertado(time.monotonic())
         self.face_tick()
-        if target == "learning":
+        if target in ("learning", LEARNING_RODAPE):
             self.bridge.send_lm("lm_mode", {"on": self.view != "learning"})
         elif target == "pairing":   # clique no cartão do código de pareamento fecha (Y6.6c)
             self.wired.pairing_close()

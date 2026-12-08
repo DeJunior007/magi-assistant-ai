@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -97,6 +98,25 @@ def alternar_view(caminho: Path = SETTINGS) -> str:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     caminho.write_text(json.dumps(cfg))
     return cfg["view"]
+
+
+def pedir_learning(caminho: Path = SETTINGS, agora: float | None = None) -> float:
+    """(2026-12-06, a bandeja) Pede ao HUD aberto que alterne o Learning Mode: grava a hora do pedido em
+    ``learning_pedido`` no settings.json (o HUD percebe em ~0,3 s e faz o mesmo que o clique no LEARNING do
+    rodapé). Devolve o pedido gravado."""
+    try:
+        cfg = json.loads(caminho.read_text())
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except (OSError, ValueError):
+        cfg = {}
+    pedido = time.time() if agora is None else agora
+    if cfg.get("learning_pedido") == pedido:  # dois pedidos no mesmo instante ainda são dois
+        pedido += 1e-6
+    cfg["learning_pedido"] = pedido
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    caminho.write_text(json.dumps(cfg))
+    return pedido
 
 
 def executar(
