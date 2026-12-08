@@ -6,11 +6,12 @@
 
 - ``--vagas PASTA``: ``01-vagas-quarto.png`` (o quarto padrão com as vagas numeradas) e
   ``02-generos-por-vaga.png`` (um painel por gênero, com a tela de verdade montando os enfeites
-  **sintéticos** de ``PLANO``: caixas com o nome, não é arte). Só layout, para aprovar antes da arte.
+  **sintéticos** de ``PLANO``: caixas com o nome, não é arte) e ``03-generos-com-extras.png`` (o mesmo, com
+  os extras aprovados em amarelo). Só layout, para aprovar antes da arte.
 - ``--sintetico RAIZ``: grava ``RAIZ/<gênero>/enfeites.toml`` e as folhas sintéticas de todos os gêneros
   (os testes e as prévias usam).
-- ``--custo [GENERO]``: repinturas/s e ms por paint, parada, 20 s de relógio falso, com os enfeites do
-  gênero (padrão ``rpg``, que tem o céu) já à vista, contra o quarto sem eles.
+- ``--custo [GENERO]``: ticks com pintura/s, retângulos/s e ms por retângulo, parada, 20 s de relógio
+  falso, com os enfeites do gênero (padrão ``rpg``, que tem o céu) já à vista, contra o quarto sem eles.
 
 ``PLANO`` é a proposta de vaga e tamanho (px QHD) de cada enfeite aprovado; os nomes são genéricos (a arte
 de verdade, de jogos de terceiros, mora fora do repo).
@@ -35,7 +36,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from PySide6.QtCore import QRect, QSize, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QImage, QPainter, QPen  # noqa: E402
 
-#: gênero → [(nome, vaga, w, h, extras)]; extras: ``vez`` (tags), ``brilho``, ``luz`` (cor), ``rota``
+#: gênero → [(nome, vaga, w, h, extras)]; extras: ``vez`` (tags), ``brilho``, ``luz`` (cor), ``rota`` e
+#: ``extra`` (um dos extras aprovados na tarde de 2026-12-08, que somam aos itens do gênero)
 PLANO: dict[str, list[tuple[str, str, int, int, dict]]] = {
     "luta": [
         ("saco-de-pancada", "parede", 70, 170, {"vez": ["soco"]}),
@@ -58,12 +60,18 @@ PLANO: dict[str, list[tuple[str, str, int, int, dict]]] = {
         ("cristal-de-save", "parede", 64, 120, {"brilho": True, "luz": "#80e0ff", "vez": ["gira"]}),
         ("bau", "chao-meio", 96, 72, {"vez": ["abre"]}),
         ("slime", "chao-esq", 60, 46, {"vez": ["pula"]}),
+        ("pelucia-ave", "corrimao-esq", 70, 66, {"vez": ["asas"], "extra": True}),
+        ("pelucia-alada", "varal", 60, 92, {"vez": ["acorda"], "extra": True}),
+        ("marcador-de-missao", "teto", 44, 80,
+         {"brilho": True, "luz": "#ffd84a", "vez": ["pula"], "extra": True}),
     ],
     "cartas": [
         ("mesa-de-cartas", "chao-meio", 140, 90, {"vez": ["vira"]}),
         ("dado", "corrimao-esq", 120, 48, {"vez": ["rola"]}),
         ("mapa-de-caminhos", "pano", 140, 120, {"brilho": True}),
         ("vela-e-caveira", "corrimao-dir", 70, 60, {"brilho": True, "luz": "#ffb050"}),
+        ("carta-coringa", "parede", 72, 110, {"brilho": True, "vez": ["brilha"], "extra": True}),
+        ("arminho", "chao-esq", 72, 64, {"vez": ["fala"], "extra": True}),
     ],
     "fazenda": [
         ("horta", "chao-meio", 150, 80, {"vez": ["cresce"]}),
@@ -81,6 +89,7 @@ PLANO: dict[str, list[tuple[str, str, int, int, dict]]] = {
         ("livros", "corrimao-esq", 100, 62, {"vez": ["pagina"]}),
         ("maquina-de-escrever", "chao-meio", 120, 90, {"vez": ["datilografa"]}),
         ("diario-e-pena", "corrimao-dir", 80, 50, {"vez": ["escreve"]}),
+        ("gramofone", "parede", 76, 120, {"vez": ["notas"], "extra": True}),
     ],
     "esporte": [
         ("bola", "chao-esq", 60, 80, {"vez": ["quica"]}),
@@ -92,6 +101,7 @@ PLANO: dict[str, list[tuple[str, str, int, int, dict]]] = {
         ("mapa-do-mundo", "pano", 140, 120, {}),
         ("grimorio", "corrimao-esq", 64, 56, {"brilho": True, "vez": ["pagina"]}),
         ("orbe", "corrimao-dir", 50, 60, {"brilho": True, "luz": "#b080ff"}),
+        ("dado-d20", "chao-esq", 60, 60, {"brilho": True, "luz": "#ffd060", "vez": ["rola"], "extra": True}),
         ("dragao", "ceu-alto", 160, 96, {"rota": [[640, 330], [1500, 250], [2160, 290]]}),
     ],
     "aventura": [
@@ -139,13 +149,18 @@ def folha(png: Path, w: int, h: int, cor: str, rotulo: str, tags: dict[str, int]
                                         encoding="utf-8")
 
 
-def sintetico(raiz: Path, generos: list[str] | None = None) -> None:
+def plano(g: str, extras: bool = True) -> list[tuple[str, str, int, int, dict]]:
+    """Os enfeites do gênero ``g`` no ``PLANO`` (sem os extras, se ``extras`` for falso)."""
+    return [i for i in PLANO[g] if extras or not i[4].get("extra")]
+
+
+def sintetico(raiz: Path, generos: list[str] | None = None, extras: bool = True) -> None:
     """``raiz/<gênero>/enfeites.toml`` com as folhas sintéticas do ``PLANO``."""
     for g in generos or list(PLANO):
         pasta = raiz / g
         pasta.mkdir(parents=True, exist_ok=True)
         linhas = []
-        for n, (nome, vaga, w, h, ex) in enumerate(PLANO[g]):
+        for n, (nome, vaga, w, h, ex) in enumerate(plano(g, extras)):
             tags = {"entrar": 2, "laco": 2, **{v: 2 for v in ex.get("vez", ())}, "sair": 2}
             folha(pasta / f"{nome}.png", w, h, CORES[n % len(CORES)], nome, tags)
             linhas += ["[[enfeite]]", f'nome = "{nome}"', f'vaga = "{vaga}"', f'folha = "{nome}.png"']
@@ -242,14 +257,23 @@ def vagas(out: Path) -> None:
     p.end()
     img.save(str(out / "01-vagas-quarto.png"))
 
+    _grade(out / "02-generos-por-vaga.png", extras=False)
+    _grade(out / "03-generos-com-extras.png", extras=True)
+    print(f"prévias em {out}")
+
+
+def _grade(arq: Path, extras: bool) -> None:
+    """Um painel por gênero com a tela de verdade montando os enfeites sintéticos; os extras em amarelo."""
+    tam = QSize(2560, 1440)
     with tempfile.TemporaryDirectory(prefix="magi-enfeites-") as tmp:
         raiz = Path(tmp)
-        sintetico(raiz)
+        sintetico(raiz, extras=extras)
         paineis = []
+        n_max = max(len(plano(g, extras)) for g in PLANO)
         for g in PLANO:
             tela, _ator = _tela(raiz)
             tela.pedir_enfeites(g)
-            mono = _ate(tela, tam, 45.0 if g == "rpg" else 6.0)   # o dragão passa aos 20 s
+            mono = _ate(tela, tam, 45.0 if g == "rpg" else 8.0)   # o dragão passa aos 20 s
             if g == "rpg":   # no meio da passagem
                 drag = next(e for e in tela.enfeites.elementos if e.d.ceu)
                 mono = drag._prox_voo if drag._voo is None else mono
@@ -257,7 +281,7 @@ def vagas(out: Path) -> None:
             quadro = _pintar(tela, tam, mono).copy(QUARTO).scaled(
                 QUARTO.width() // 2, QUARTO.height() // 2, Qt.AspectRatioMode.IgnoreAspectRatio,
                 Qt.TransformationMode.SmoothTransformation)
-            rodape = 8 + 20 * 5
+            rodape = 8 + 20 * n_max
             pn = QImage(quadro.width(), 30 + quadro.height() + rodape, QImage.Format.Format_ARGB32)
             pn.fill(QColor(20, 10, 40))
             q = QPainter(pn)
@@ -266,9 +290,11 @@ def vagas(out: Path) -> None:
             q.setFont(QFont("DejaVu Sans", 13, QFont.Weight.Bold))
             q.drawText(QRect(8, 0, pn.width(), 30), Qt.AlignmentFlag.AlignVCenter, g.upper())
             q.setFont(QFont("DejaVu Sans", 10))
-            for k, (nome, vaga, w, h, _ex) in enumerate(PLANO[g]):
+            for k, (nome, vaga, w, h, ex) in enumerate(plano(g, extras)):
+                q.setPen(QColor("#ffd84a" if ex.get("extra") else "#ffffff"))
                 q.drawText(QRect(8, 34 + quadro.height() + 20 * k, pn.width(), 20),
-                           Qt.AlignmentFlag.AlignVCenter, f"{nome} → {vaga} ({w}×{h})")
+                           Qt.AlignmentFlag.AlignVCenter,
+                           f"{'+ ' if ex.get('extra') else ''}{nome} → {vaga} ({w}×{h})")
             q.end()
             paineis.append(pn)
     cols = 3
@@ -280,8 +306,7 @@ def vagas(out: Path) -> None:
     for i, pn in enumerate(paineis):
         p.drawImage(8 + (i % cols) * (w + 8), 8 + (i // cols) * (h + 8), pn)
     p.end()
-    grade.save(str(out / "02-generos-por-vaga.png"))
-    print(f"prévias em {out}")
+    grade.save(str(arq))
 
 
 def custo(genero: str = "rpg") -> None:
@@ -294,16 +319,18 @@ def custo(genero: str = "rpg") -> None:
             tela.pedir_enfeites(g)
             inicio = _ate(tela, tam, 10.0)
             img = _pintar(tela, tam, inicio)
-            mono, fim, n, gasto = inicio, inicio + 20.0, 0, 0.0
+            mono, fim, n, gasto, ticks = inicio, inicio + 20.0, 0, 0.0, 0
             while mono < fim:
                 rects, nxt = tela.scene_tick(mono, tam)
+                ticks += bool(rects)   # o Qt junta os update() de um tick numa pintura só
                 for r in rects:
                     t0 = time.perf_counter()
                     _pintar(tela, tam, mono, img, r)
                     gasto += time.perf_counter() - t0
                     n += 1
                 mono = max(mono + 0.001, min(nxt, mono + 1.0))
-            print(f"{rot}: {n / 20:.1f} repinturas/s, {1000 * gasto / max(1, n):.2f} ms por paint")
+            print(f"{rot}: {ticks / 20:.1f} ticks com pintura/s, {n / 20:.1f} retângulos/s, "
+                  f"{1000 * gasto / max(1, n):.2f} ms por retângulo")
 
 
 def main() -> int:

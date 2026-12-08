@@ -47,7 +47,7 @@ PASSO_ENTRE_S = 0.35  # um enfeite depois do outro
 N_ESTRELAS = 6
 CELULA_VOO = 2      # px QHD: o que passa no céu anda em células inteiras
 FPS_VOO = 24.0
-LACO_MIN_S = 0.2    # o quadro mais curto do laço (5 quadros/s)
+LACO_MIN_S = 0.2    # o passo do laço (5 quadros/s), no relógio comum: todos trocam de quadro no mesmo tick
 ARGB = QImage.Format.Format_ARGB32_Premultiplied
 
 
@@ -166,14 +166,9 @@ class Enfeite:
     def _dur(self, tag) -> float:
         return sum(self.p.folha.duracoes[i] for i in tag) if tag else 0.0
 
-    def _na_tag(self, tag, t: float, laco: bool) -> tuple[int, float]:
-        """(quadro, s até trocar) da ``tag`` ``t`` s depois de começar."""
+    def _na_tag(self, tag, t: float) -> tuple[int, float]:
+        """(quadro, s até trocar) da ``tag`` (tocada uma vez) ``t`` s depois de começar."""
         durs = [self.p.folha.duracoes[i] for i in tag]
-        if laco:   # o que fica parado na tela anda no máximo a 5 quadros/s (custo, com o jogo aberto)
-            durs = [max(d, LACO_MIN_S) for d in durs]
-        total = max(1e-6, sum(durs))
-        if laco:
-            t %= total
         acc = 0.0
         for k, dur in enumerate(durs):
             if t < acc + dur:
@@ -196,7 +191,7 @@ class Enfeite:
         if self.saida is not None and mono >= self.saida:
             t = mono - self.saida
             if self._sair and t < self._dur(self._sair):
-                q, resto = self._na_tag(self._sair, t, False)
+                q, resto = self._na_tag(self._sair, t)
                 return q, resto, None
             u = (t - self._dur(self._sair)) / SURGE_S
             q = self._sair[-1] if self._sair else self._laco_quadro(mono)[0]
@@ -205,7 +200,7 @@ class Enfeite:
             return self._laco[0], self.inicio - mono, 0.0
         fase = None if mono >= self._surge_ate else (mono - self.inicio) / SURGE_S
         if self._entrar and mono < self._laco_t0:
-            q, resto = self._na_tag(self._entrar, mono - self.inicio, False)
+            q, resto = self._na_tag(self._entrar, mono - self.inicio)
             return q, min(resto, 1 / 30 if fase is not None else resto), fase
         q, resto = self._laco_quadro(mono)
         if fase is not None:
@@ -217,7 +212,7 @@ class Enfeite:
             tag, t0 = self._vez
             seq = self.p.folha.tags[tag]
             if mono - t0 < self._dur(seq):
-                return self._na_tag(seq, mono - t0, False)
+                return self._na_tag(seq, mono - t0)
             v = next(v for v in self.d.vezes if v.tag == tag)
             self._prox[tag] = t0 + self._dur(seq) + self.rng.uniform(*v.intervalo)
             self._vez = None
@@ -228,7 +223,19 @@ class Enfeite:
                     return self._laco_quadro(mono)
         if len(self._laco) == 1:
             return self._laco[0], math.inf
-        return self._na_tag(self._laco, mono - self._laco_t0, True)
+        return self._na_laco(mono)
+
+    def _na_laco(self, mono: float) -> tuple[int, float]:
+        """(quadro, s até trocar) do laço no relógio comum: cada quadro dura um número inteiro de passos de
+        ``LACO_MIN_S`` contados do mono 0, e os enfeites trocam juntos (7 no quarto: 5 ticks/s, não 35)."""
+        passos = [max(1, round(self.p.folha.duracoes[i] / LACO_MIN_S)) for i in self._laco]
+        k = math.floor(mono / LACO_MIN_S + 1e-6)
+        r = k % sum(passos)
+        for q, n in zip(self._laco, passos, strict=True):
+            if r < n:
+                return q, max(1e-3, (k + n - r) * LACO_MIN_S - mono)
+            r -= n
+        return self._laco[-1], math.inf
 
     # ---- o céu
 

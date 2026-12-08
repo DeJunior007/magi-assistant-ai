@@ -39,8 +39,9 @@ O ``<id>`` é um id do ``acessorio_regra.ACESSORIOS``. Sem a pasta, nada muda.
 **Tags da folha:** ``laco`` (ou ``parada``, um quadro só) é obrigatória; ``entrar`` e ``sair`` (opcionais)
 tocam uma vez ao aparecer e ao sumir; as das ``[[enfeite.vez]]`` tocam de vez em quando e voltam ao ``laco``.
 
-No máximo ``MAX_QUARTO`` enfeites nas vagas do quarto e ``MAX_CEU`` no céu por gênero; uma vaga só cabe um
-enfeite (a não ser que as caixas não se cruzem).
+No máximo ``max_quarto(id)`` enfeites nas vagas do quarto (``MAX_QUARTO``, ou mais nos gêneros de
+``MAX_QUARTO_GENERO``) e ``MAX_CEU`` no céu por gênero; uma vaga só cabe um enfeite (a não ser que as caixas
+não se cruzem).
 """
 
 from __future__ import annotations
@@ -59,6 +60,9 @@ log = logging.getLogger(__name__)
 ARQUIVO = "enfeites.toml"
 ENTRAR_S = 5.0
 MAX_QUARTO = 4
+#: Os extras aprovados na tarde de 2026-12-08 somam aos itens já aprovados (sem trocar nenhum), e o limite
+#: sobe nesses gêneros. Com uma peça por vaga, o teto de verdade é o número de vagas do quarto.
+MAX_QUARTO_GENERO: dict[str, int] = {"jrpg": 7, "cartas": 6, "rpg": 5}
 MAX_CEU = 1
 OLHAR_DE_NOVO_S = 10.0   # um jogo ainda sem gênero (a loja buscando) é olhado de novo a cada tanto
 IDS_GENERO = frozenset(g.id for g in GENEROS)
@@ -78,7 +82,7 @@ class Vaga:
     nota: str = ""
 
 
-#: O mapa de vagas do quarto padrão (proposta de 2026-12-08, para o Pedro aprovar com a prévia de layout). Os
+#: O mapa de vagas do quarto padrão (aprovado em 2026-12-08 com a prévia de layout). Os
 #: nomes seguem os das vagas comuns propostas em 2026-12-04 (``ceu-alto``, ``varal``, ``varal-curto``,
 #: ``parede``, ``corrimao``, ``chao``), para um cenário novo poder declarar as mesmas.
 #: Medidas na arte de hoje (``ambiente.webp``): ela anda em y 975 (baixo, cabeça em ~748) e 565 (cima, cabeça
@@ -153,6 +157,11 @@ class Enfeites:
 def pasta_generos() -> Path:
     """``<MAGI_SANTUARIO_DIR>/generos`` (irmã de ``temas/`` e ``jogos/``)."""
     return pc.pastas_temas()[0].parent / "generos"
+
+
+def max_quarto(id_: str) -> int:
+    """Quantos enfeites o gênero ``id_`` põe nas vagas do quarto."""
+    return MAX_QUARTO_GENERO.get(id_, MAX_QUARTO)
 
 
 def caixa_na_vaga(vaga: Vaga, w: int, h: int) -> tuple[int, int, int, int]:
@@ -274,9 +283,9 @@ def ler(id_: str, raiz: Path | None = None) -> Enfeites | None:
             log.warning("enfeites: %s: %s repetido; fica o primeiro", id_, e.nome)
             continue
         n_ceu = sum(x.ceu for x in defs)
-        if e.ceu and n_ceu >= MAX_CEU or not e.ceu and len(defs) - n_ceu >= MAX_QUARTO:
-            log.warning("enfeites: %s: %s passa do máximo (%d no quarto, %d no céu)", id_, e.nome, MAX_QUARTO,
-                        MAX_CEU)
+        if e.ceu and n_ceu >= MAX_CEU or not e.ceu and len(defs) - n_ceu >= max_quarto(id_):
+            log.warning("enfeites: %s: %s passa do máximo (%d no quarto, %d no céu)", id_, e.nome,
+                        max_quarto(id_), MAX_CEU)
             continue
         vistos.add(e.nome)
         defs.append(e)
@@ -354,5 +363,6 @@ class EnfeitesDoJogo:
 
 __all__ = [
     "ARQUIVO", "DefEnfeite", "Enfeites", "EnfeitesDoJogo", "IDS_GENERO", "Luz", "MAX_CEU", "MAX_QUARTO",
-    "VAGAS", "Vaga", "Vez", "caixa_na_vaga", "dentro", "escolher", "ler", "pasta_generos", "tem",
+    "MAX_QUARTO_GENERO", "VAGAS", "Vaga", "Vez", "caixa_na_vaga", "dentro", "escolher", "ler", "max_quarto",
+    "pasta_generos", "tem",
 ]

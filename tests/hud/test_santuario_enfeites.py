@@ -50,12 +50,24 @@ def test_as_vagas_cabem_no_quarto_e_o_plano_cabe_nas_vagas():
     for g, itens in ec.PLANO.items():
         assert g in sg.IDS_GENERO
         quarto_n = [i for i in itens if i[1] != "ceu-alto"]
-        assert len(quarto_n) <= sg.MAX_QUARTO and len(itens) - len(quarto_n) <= sg.MAX_CEU
+        assert len(quarto_n) <= sg.max_quarto(g) and len(itens) - len(quarto_n) <= sg.MAX_CEU
         for nome, vaga, w, h, _ex in itens:
             if vaga != "ceu-alto":
                 assert sg.dentro(sg.caixa_na_vaga(sg.VAGAS[vaga], w, h), sg.VAGAS[vaga]), (g, nome)
         vagas = [i[1] for i in itens]
         assert len(vagas) == len(set(vagas)), f"{g}: duas peças na mesma vaga"
+
+
+def test_os_extras_somam_aos_aprovados():
+    """Tarde de 2026-12-08: os extras somam (nenhum aprovado sai) e o limite sobe só nesses gêneros."""
+    extras = {g: [i[0] for i in ec.PLANO[g] if i[4].get("extra")] for g in ec.PLANO}
+    assert {g: len(v) for g, v in extras.items() if v} == {"jrpg": 3, "cartas": 2, "narrativa": 1, "rpg": 1}
+    for g in ec.PLANO:
+        sem = [i for i in ec.PLANO[g] if i[1] != "ceu-alto" and not i[4].get("extra")]
+        assert len(sem) <= sg.MAX_QUARTO, g
+        assert ec.plano(g, extras=False) == [i for i in ec.PLANO[g] if not i[4].get("extra")]
+    assert "grimorio" in [i[0] for i in ec.plano("rpg")]
+    assert sg.max_quarto("luta") == sg.MAX_QUARTO and sg.max_quarto("jrpg") == 7
 
 
 def test_as_vagas_de_baixo_ficam_acima_da_cabeca_dela_ou_no_fundo_do_chao():
@@ -73,7 +85,8 @@ def test_as_vagas_de_baixo_ficam_acima_da_cabeca_dela_ou_no_fundo_do_chao():
 
 def test_ler_o_toml_sintetico_e_os_erros(raiz, caplog):
     enf = sg.ler("rpg", raiz)
-    assert [d.nome for d in enf.defs] == ["espada-e-escudo", "mapa-do-mundo", "grimorio", "orbe", "dragao"]
+    assert [d.nome for d in enf.defs] == ["espada-e-escudo", "mapa-do-mundo", "grimorio", "orbe", "dado-d20",
+                                         "dragao"]
     dragao = enf.defs[-1]
     assert dragao.ceu and len(dragao.rota) == 3 and dragao.primeira == 20
     orbe = enf.defs[3]
@@ -106,6 +119,8 @@ tag = "laco"
     um = '[[enfeite]]\nnome = "e{}"\nvaga = "varal"\nfolha = "e.png"\n'
     _toml(raiz, "luta", "".join(um.format(i) for i in range(6)))
     assert len(sg.ler("luta", raiz).defs) == sg.MAX_QUARTO
+    _toml(raiz, "jrpg", "".join(um.format(i) for i in range(9)))
+    assert len(sg.ler("jrpg", raiz).defs) == sg.max_quarto("jrpg") == 7
     _toml(raiz, "luta", "isto não é toml [")
     assert sg.ler("luta", raiz).defs == ()
 
@@ -222,6 +237,25 @@ def test_entram_um_por_um_com_pontilhado_e_tcham_e_saem(raiz):
         for e in list(palco.elementos):
             e.tick(t, None)
     assert palco.elementos == []
+
+
+def test_o_laco_de_todos_troca_no_mesmo_tick(raiz):
+    """Com os 7 do JRPG parados no laço, os quadros trocam juntos: 5 prazos/s, não um por enfeite."""
+    palco, g = Palco(), _gerente(raiz)
+    g.pedir("jrpg")
+    g.passo(palco, True, 0.0)
+    els = g.elementos
+    assert len(els) == 7
+    for e in els:
+        e._prox = {}   # sem "às vezes" nesta conta
+    prazos = set()
+    t = 10.0
+    while t < 12.0:
+        mudou = [e.tick(t, None) for e in els]
+        assert all(m for m, _p in mudou) or not any(m for m, _p in mudou)
+        prazos |= {round(p, 6) for _m, p in mudou}
+        t = min(p for _m, p in mudou)
+    assert len(prazos) <= 11 and all(abs(p / se.LACO_MIN_S - round(p / se.LACO_MIN_S)) < 1e-6 for p in prazos)
 
 
 def test_quem_nao_apareceu_ainda_sai_sem_animacao(raiz):
