@@ -528,6 +528,39 @@ def do_tema(r: Receita, fundo, pesos: tuple[float, float, float], tempo: Tempo) 
     )
 
 
+#: (2026-12-09) as luzes do plano longe (a torre do Lumiose) acendem com o céu fechado, mesmo de dia: acima
+#: de ``LIGA`` de céu fechado acendem, abaixo de ``DESLIGA`` apagam; a força cresce com o peso das nuvens
+LUZES_LIGA, LUZES_DESLIGA = 0.5, 0.3
+LUZES_BASE, LUZES_ESCURO = 0.75, 0.5
+LUZES_SOBE_S, LUZES_DESCE_S, LUZES_MACIO_S = 4.0, 6.0, 0.8
+
+
+class Acende:
+    """As luzes do longe pelo tempo (0 a 1): ``andar(tempo, mono)`` liga com o céu fechado (``LUZES_LIGA``,
+    com folga até ``LUZES_DESLIGA``) na força do escuro, e sobe em ``LUZES_SOBE_S`` (desce em
+    ``LUZES_DESCE_S``), macio nas pontas. Sem tcham."""
+
+    def __init__(self) -> None:
+        self.ligada = False
+        self._v = self._s = 0.0
+        self._mono: float | None = None
+
+    def alvo(self, tempo: Tempo) -> float:
+        self.ligada = tempo.ceu >= (LUZES_DESLIGA if self.ligada else LUZES_LIGA)
+        return min(1.0, LUZES_BASE + LUZES_ESCURO * tempo.escuro) if self.ligada else 0.0
+
+    def andar(self, tempo: Tempo, mono: float) -> float:
+        dt = 0.0 if self._mono is None else min(60.0, max(0.0, mono - self._mono))
+        self._mono = mono
+        a = self.alvo(tempo)
+        v = self._v
+        self._v = min(a, v + dt / LUZES_SOBE_S) if a > v else max(a, v - dt / LUZES_DESCE_S)
+        self._s += (self._v - self._s) * (1 - math.exp(-dt / LUZES_MACIO_S))
+        if abs(self._s - self._v) < 0.002:
+            self._s = self._v
+        return round(self._s, 3)
+
+
 class Transicao:
     """Do alvo que está na tela para o novo em ``TRANSICAO_S``, suave nas pontas. Um alvo novo no meio
     parte de onde está; o primeiro entra pronto (a entrada da GPU já é animada por quem chama)."""

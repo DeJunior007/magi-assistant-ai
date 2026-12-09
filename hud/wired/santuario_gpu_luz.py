@@ -322,6 +322,15 @@ def ceus_do_tema(quer: tuple, torres: bool = False) -> dict[str, QImage] | None:
         return None
     if torres:
         out = gpu.torres_no_ceu(out, (fundo or pecas.Fundo()).longe.profundidade)
+    try:  # (2026-12-09) as luzes do longe (a torre acesa da noite), para o céu fechado de dia
+        noite, dia = m.plano("longe", 2), m.plano("longe", 0)
+        if ceus and noite is not None and dia is not None and noite != dia:
+            perto = m.plano("perto", 2)
+            luz = gpu.luzes_do_longe(abrir(noite), abrir(dia), abrir(perto) if perto else None)
+            if luz is not None:
+                out["luz"] = luz
+    except Ruim as e:
+        log.warning("luz na GPU: %s ilegível: o longe fica sem as luzes na chuva", e)
     return out
 
 
@@ -355,6 +364,7 @@ class LuzGpu:
         #: o clima é só dela (fecha junto com a placa)? O da ``TelaSantuario`` não: o topo também o lê
         self.clima_proprio = True
         self.rampa, self.clarao = horas.RampaChuva(), horas.Clarao()
+        self.acende = horas.Acende()  # (2026-12-09) as luzes do longe com o céu fechado
         #: as nuvens do céu de verdade: a cobertura à mão (só sem ``clima``) e a rampa (a da tela, emprestada)
         self.cobertura = 0.0
         self.nuvens = nv.RampaNuvens()
@@ -613,6 +623,7 @@ class LuzGpu:
         r = self.transicao.receita(mono, tempo)
         if fundo is not None:
             r = horas.do_tema(r, fundo, self.transicao.agora(mono).pesos, tempo)
+            r["luz_tempo"] = self.acende.andar(tempo, mono)
         if tempo.raio > 0 and (self.clima is None or self.clima.clarao):
             r = horas.com_clarao(r, self.clarao.agora(tempo.raio, mono))
         if self.astros_op is not None:

@@ -139,7 +139,8 @@ vec3 ceu_em(vec2 p) {
 }
 // o céu de um tema de fundo: os três céus dele pelos pesos da hora; o alfa do da noite é a profundidade
 uniform sampler2D tema_dia, tema_tarde, tema_noite;
-uniform float tema, tem_sol, tem_lua, fecha, escuro;
+uniform sampler2D tema_luz;  // as luzes do longe (rgb pré-multiplicado): acendem com o tempo escuro
+uniform float tema, tem_sol, tem_lua, fecha, escuro, luz_tempo;
 uniform vec3 pesos, ncor;
 const float PERTO = 0.28;  // o mais perto que o fundo chega (o quarto começa em 12/32)
 const vec2 LUA = vec2(815.0, 73.0);
@@ -189,6 +190,14 @@ vec3 tema_em(vec2 p) {
         float viva = smoothstep(0.35, 0.60, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) * pesos.z;
         vec3 f = mix(mix(c, ncor * l / ln, 0.72), ncor, 0.16 + 0.10 * escuro);
         c = mix(c, f * (1.0 - 0.10 - 0.30 * escuro), fecha * (1.0 - 0.75 * viva));
+    }
+    if (luz_tempo > 0.0) {  // as luzes do longe com o céu fechado: luz própria, a névoa da chuva não apaga
+        vec4 l = vec4(0.0);
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+            l += texture(tema_luz, (q + vec2(x, y) * foco + M) / (tam + 2.0 * M))
+                * (x == 0 && y == 0 ? 4.0 : (x * y == 0 ? 2.0 : 1.0));
+        l /= 16.0;
+        c = c * (1.0 - l.a * luz_tempo) + l.rgb * luz_tempo;
     }
     return c;
 }

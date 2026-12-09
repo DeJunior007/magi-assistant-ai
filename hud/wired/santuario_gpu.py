@@ -250,6 +250,30 @@ def torres_no_ceu(ceus: dict[str, QImage], profundidade: float) -> dict[str, QIm
     return out
 
 
+#: (2026-12-09) as luzes do plano longe: onde a noite é mais clara que o dia em mais que ``LUZ_DE`` (num
+#: canal) começa a luz, inteira a partir de ``LUZ_ATE``
+LUZ_DE, LUZ_ATE = 12.0, 40.0
+
+
+def luzes_do_longe(noite: QImage, dia: QImage, perto: QImage | None = None) -> QImage | None:
+    """(2026-12-09) As luzes do plano longe (px QHD) no recorte ``TEX``, em RGBA pré-multiplicado: a cor é a
+    da noite e o alfa, o quanto ela acende sobre o dia (a torre do Lumiose), recortado pelo alfa do longe e
+    pelo ``perto`` na frente. ``None`` se nada acende. A arte é a do tema: aqui é só a diferença."""
+    n = _rgba(noite.copy(*TEX).convertToFormat(RGBA)).astype(np.float32)
+    d = _rgba(dia.copy(*TEX).convertToFormat(RGBA)).astype(np.float32)
+    sobe = (n[..., :3] - d[..., :3]).max(2)
+    a = np.clip((sobe - LUZ_DE) / (LUZ_ATE - LUZ_DE), 0.0, 1.0) * (n[..., 3] / 255.0)
+    if perto is not None:
+        a *= 1.0 - _rgba(perto.copy(*TEX).convertToFormat(RGBA))[..., 3] / 255.0
+    if not (a > 0.004).any():
+        return None
+    out = np.zeros(n.shape, np.uint8)
+    out[..., :3] = np.clip(n[..., :3] * a[..., None] + 0.5, 0, 255).astype(np.uint8)
+    out[..., 3] = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
+    out = np.ascontiguousarray(out)
+    return QImage(out.data, out.shape[1], out.shape[0], out.shape[1] * 4, RGBA).copy()
+
+
 def mapa_dos_planos(longe: QImage | None, perto: QImage | None, fundo, mapa: QImage | None) -> QImage:
     """§10: a profundidade de um fundo em planos (px QHD, em cinza como o ``ceu-profundidade``): onde o
     perto é opaco vale o dele, onde o longe é, o do longe, e no resto o mapa do tema (ou o céu, 0)."""
@@ -481,8 +505,9 @@ class Motor:
             self._versao += 1
 
     def por_ceus(self, imgs: dict[str, QImage] | None) -> None:
-        """Os céus de um tema (``ceu_de_tema``; só a ``noite`` é obrigatória) ou ``None``, o céu de sempre. As
-        texturas do tema de antes saem da placa primeiro."""
+        """Os céus de um tema (``ceu_de_tema``; só a ``noite`` é obrigatória; ``luz``: as luzes do longe,
+        ``luzes_do_longe``) ou ``None``, o céu de sempre. As texturas do tema de antes saem da placa
+        primeiro."""
         self._corrente()
         for n in [n for n in self.tex if n.startswith("tema_")]:
             self.tex.pop(n).destroy()
@@ -557,6 +582,9 @@ class Motor:
         temas = {}
         for n in CEUS_TEMA:  # sem tema o shader não as lê, mas cada uma precisa de uma textura válida
             temas[f"tema_{n}"] = next((x for x in (f"tema_{n}", "tema_noite") if x in self.tex), "ceu")
+        tem_luz = com_tema and "tema_luz" in self.tex
+        temas["tema_luz"] = "tema_luz" if tem_luz else "ceu"  # (2026-12-09) só é lida com ``luz_tempo`` > 0
+        ceu["luz_tempo"] = float(h.get("luz_tempo", 0.0)) if tem_luz else 0.0
         astro = self.astros and "lua_em" in h  # a receita passou pelos astros (``LuzGpu._com_astros``)
         ceu["astro_on"] = float(astro)
         if astro:
