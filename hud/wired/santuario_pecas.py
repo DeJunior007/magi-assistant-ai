@@ -590,7 +590,10 @@ class VooTema(NamedTuple):
     a arte olha para a DIREITA e, indo para a esquerda, vira). ``grupo``: os voos do mesmo grupo dividem o
     céu (passa um de cada vez, sorteado, a cada ``[cenario.voos]`` ``<grupo> = [a, b]`` s). ``altura``: a
     faixa (y px QHD) por onde passa o meio dele; ``travessia``: quantos s ele leva para cruzar; ``onda``: o
-    sobe e desce (amplitude px, período s; ``[0, 0]`` = reto)."""
+    sobe e desce da trajetória (amplitude px, período s; ``[0, 0]`` = reto). O resto é para dar movimento,
+    bem de leve: ``bate`` (px): o corpo sobe e desce com o bater de asas (o laço da folha); ``balanco``
+    (graus, período s): balança devagar, como um balão; ``rastro`` (``{ cor = "#rrggbb", vida = s }``):
+    deixa brilhos para trás, que somem em ``vida`` s (``None``: sem)."""
 
     nome: str
     grupo: str
@@ -598,6 +601,25 @@ class VooTema(NamedTuple):
     altura: tuple[int, int]
     travessia: tuple[float, float]
     onda: tuple[float, float] = (0.0, 0.0)
+    bate: float = 0.0
+    balanco: tuple[float, float] = (0.0, 0.0)
+    rastro: tuple[str, float] | None = None
+
+
+#: o máximo do sobe e desce com as asas (px) e do balanço (graus): é para ser de leve
+BATE_MAX = 8.0
+BALANCO_MAX = 10.0
+RASTRO_VIDA_MAX = 3.0
+
+
+def _rastro(v: object) -> tuple[str, float] | None:
+    """``{ cor = "#rrggbb", vida = s }`` (0 < vida ≤ ``RASTRO_VIDA_MAX``; sem ela, 0,6 s) → (cor, vida)."""
+    if not isinstance(v, dict) or not _COR_OK.match(str(v.get("cor", ""))):
+        return None
+    vida = v.get("vida", 0.6)
+    if not isinstance(vida, int | float) or isinstance(vida, bool) or not 0 < vida <= RASTRO_VIDA_MAX:
+        return None
+    return str(v["cor"]), float(vida)
 
 
 def _par(v, inteiro: bool = False, ordem: bool = True) -> tuple | None:
@@ -628,14 +650,21 @@ def ler_voos(bruto: object, grupos: object, pasta: Path,
         alt = _par(e.get("altura"), inteiro=True) if ok else None
         trav = _par(e.get("travessia")) if ok else None
         onda = _par(e.get("onda", [0, 0]), ordem=False) if ok else None
+        bate = e.get("bate", 0) if ok else None
+        bal = _par(e.get("balanco", [0, 0]), ordem=False) if ok else None
+        rastro = _rastro(e.get("rastro")) if ok and "rastro" in e else None
         ok = ok and folha.endswith(".png") and ".." not in folha and folha.count("/") <= 1 \
             and not folha.startswith("/") and e.get("grupo") in inter and alt is not None \
-            and trav is not None and trav[0] > 0 and onda is not None
+            and trav is not None and trav[0] > 0 and onda is not None \
+            and isinstance(bate, int | float) and not isinstance(bate, bool) and 0 <= bate <= BATE_MAX \
+            and bal is not None and bal[0] <= BALANCO_MAX and (bal[0] == 0 or bal[1] > 0) \
+            and ("rastro" not in e or rastro is not None)
         if not ok:
             log.warning("tema %s: [[cenario.voo]] %r ignorado", tema, e)
             continue
         out.append(VooTema(e["nome"], e["grupo"], (pasta / folha).absolute(), (int(alt[0]), int(alt[1])),
-                           (float(trav[0]), float(trav[1])), (float(onda[0]), float(onda[1]))))
+                           (float(trav[0]), float(trav[1])), (float(onda[0]), float(onda[1])), float(bate),
+                           (float(bal[0]), float(bal[1])), rastro))
     usados = {v.grupo for v in out}
     return tuple(out), tuple(sorted((g, i) for g, i in inter.items() if g in usados))
 

@@ -1,6 +1,7 @@
 """O que passa voando ao longe no céu de um cenário inteiro (``[[cenario.voo]]``, 2026-12-08): o tema.toml,
-o recorte pelo céu, o desfoque e a névoa do plano longe, o sorteio dos grupos, o sentido, a onda, o sumiço
-quando o tema sai e a T1. Tudo sintético: um bando de blocos e um balão de blocos."""
+o recorte pelo céu, o desfoque e a névoa do plano longe, o sorteio dos grupos, o sentido, a onda, o bater de
+asas, o balanço, o rastro de brilhos, o sumiço quando o tema sai e a T1. Tudo sintético: um bando de blocos
+e um balão de blocos."""
 
 from __future__ import annotations
 
@@ -14,11 +15,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QImage, QPainter
 from wired import santuario
 from wired import santuario_elementos as se
 from wired import santuario_luz as luz
 from wired import santuario_pecas as pc
+from wired import santuario_pontos as sp
 from wired import santuario_voos as sv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud" / "tools"))
@@ -86,6 +88,21 @@ def test_os_voos_sao_lidos_e_os_estranhos_ficam_de_fora(tmp_path):
                  {"nome": ""}):
         assert pc.ler_voos([base | ruim], grupos, tmp_path)[0] == (), ruim
     assert pc.ler_voos(None, None, tmp_path) == ((), ())
+
+
+def test_o_movimento_e_o_rastro_sao_lidos_e_os_exagerados_ficam_de_fora(tmp_path):
+    base = {"nome": "grande", "grupo": "ceu", "folha": "elementos/grande.png", "altura": [200, 300],
+            "travessia": [10, 14]}
+    grupos = {"ceu": [120, 360]}
+    voos, _ = pc.ler_voos([base | {"bate": 3, "balanco": [3, 6.5], "rastro": {"cor": "#D8F4FF", "vida": 0.8}},
+                           base | {"nome": "liso", "rastro": {"cor": "#ffffff"}}], grupos, tmp_path)
+    assert (voos[0].bate, voos[0].balanco, voos[0].rastro) == (3.0, (3.0, 6.5), ("#D8F4FF", 0.8))
+    assert voos[1].rastro == ("#ffffff", 0.6) and voos[1].bate == 0.0 and voos[1].balanco == (0.0, 0.0)
+    for ruim in ({"bate": 20}, {"bate": -1}, {"bate": True}, {"balanco": [30, 5]}, {"balanco": [3, 0]},
+                 {"rastro": "#ffffff"}, {"rastro": {"cor": "azul"}},
+                 {"rastro": {"cor": "#ffffff", "vida": 0}},
+                 {"rastro": {"cor": "#ffffff", "vida": 9}}):
+        assert pc.ler_voos([base | ruim], grupos, tmp_path)[0] == (), ruim
 
 
 # ---------------------------------------------------------------- o céu
@@ -233,7 +250,7 @@ def test_criar_faz_uma_passagem_por_grupo(tmp_path):
     ps = sv.criar(m, _qimg(est), None, None, (None, None, None), lambda: (1.0, 0.0, 0.0), 0.0)
     assert [(p.grupo, len(p.voos)) for p in ps] == [("ceu", 2), ("raro", 1)]
     assert ps[0].ceu is ps[1].ceu and ps[0].ceu.foco == pc.Fundo().longe.foco
-    assert ps[0].camada == "fundo" and ps[0].nivel_luz(0.0) == 0.0
+    assert ps[0].camada == "fundo" and hasattr(ps[0], "paint_brilho") and not hasattr(ps[0], "nivel_luz")
     assert sv.criar(SimpleNamespace(voos=()), None, None, None, (), None, 0.0) == []
 
 
@@ -286,3 +303,102 @@ def test_a_t1_instala_o_voo_e_o_hud_monta(tmp_path):
     (pasta / "elementos" / "bando.png").write_bytes(b"mudou")      # depois da conferência: fica de fora
     santuario.limpar_cache()
     assert pc.resolver(pc.ConfigPecas(sint.NOME), [raiz]).voos == ()
+
+
+# ---------------------------------------------------------------- o movimento e o rastro
+
+
+def test_o_corpo_sobe_e_desce_com_as_asas(tmp_path):
+    png = _folha(tmp_path, "bando", n=4, ms=100)        # o laço das asas: 0,4 s
+    v = _voo(png)._replace(bate=4.0)
+    ps = sv.Passagens("ceu", (60.0, 60.0), [(v, se.Folha(png))], _ceu(), 0.0, random.Random(2))
+    p = ps.passar(0.0, sentido=1, y=20)
+    cima, baixo = p.onde(0.0), p.onde(0.2)               # asas em cima: o corpo desce; embaixo: sobe
+    assert cima[1] - baixo[1] == 8 and (cima[2], baixo[2]) == (0, 2)
+    assert {p.onde(t / 100)[1] for t in range(0, 400, 40)} == {cima[1]}   # no mesmo ponto do laço, a mesma
+    reto = sv.Passagens("ceu", (60.0, 60.0), [(_voo(png), se.Folha(png))], _ceu(), 0.0)
+    liso = reto.passar(0.0, sentido=1, y=20)
+    assert liso.onde(0.0)[1] == liso.onde(0.2)[1]
+
+
+def test_o_balao_balanca_devagar_em_versoes_giradas(tmp_path):
+    png = _folha(tmp_path, "balao", w=16, h=24, n=2, ms=500)
+    v = _voo(png, "balao")._replace(balanco=(3.0, 6.0))
+    ps = sv.Passagens("ceu", (60.0, 60.0), [(v, se.Folha(png))], _ceu(), 0.0, random.Random(4))
+    p = ps.passar(0.0, sentido=1, y=20)
+    assert p.angulos == [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
+    assert len(p._giros) == 2                            # as giradas só quando aparecem
+    formas = {p.versao(g, q).shape for g in range(7) for q in range(2)}
+    assert formas == {p.quadros[0].shape}                # todas do mesmo tamanho
+    assert p.w > 16 and p.h > 24                         # com folga para girar
+    gs = [p.giro(t / 10) for t in range(60)]
+    assert min(gs) == 0 and max(gs) == 6                 # vai de um lado ao outro em 6 s
+    assert all(abs(a - b) <= 1 for a, b in zip(gs, gs[1:], strict=False))   # de grau em grau
+    assert not np.array_equal(p.versao(0, 0), p.versao(6, 0)) and p.versao(3, 0) is p.quadros[0]
+
+
+def _passagem_com_rastro(tmp_path, noite: float = 0.0, vida: float = 0.5):
+    png = _folha(tmp_path, "grande", w=20, h=12, n=4, ms=100)
+    v = _voo(png, "grande", travessia=(4.0, 4.0))._replace(rastro=("#c0e0ff", vida))
+    ceu = sv.Ceu(np.full((40, 100), 255, np.uint8), (None, None, None), 0.0, 0.0,
+                 lambda: (1 - noite, 0.0, noite))
+    ps = sv.Passagens("ceu", (60.0, 60.0), [(v, se.Folha(png))], ceu, 0.0, random.Random(7))
+    return ps, ps.passar(0.0, sentido=1, y=20)
+
+
+def test_o_rastro_fica_para_tras_e_some(tmp_path):
+    ps, p = _passagem_com_rastro(tmp_path)
+    x, _y, _q = p.onde(2.0)
+    bs = p.brilhos(2.0)
+    assert 4 <= len(bs) <= 10                            # 16 por s, vivos por 0,5 s
+    assert all(b[0] < x + p.w * 0.5 for b in bs)          # atrás do corpo (indo para a direita)
+    assert {b[3] for b in bs} == {0, 1, 2}                # em degraus até sumir
+    assert p.brilhos(2.0) == bs                           # o mesmo instante, os mesmos brilhos
+    assert p.brilhos(4.2) and not p.brilhos(4.6)          # depois da travessia, os últimos somem em 0,5 s
+    ps.tick(4.2, None)
+    assert ps.agora is p                                  # espera o rastro sumir
+    ps.tick(4.6, None)
+    assert ps.agora is None
+
+
+def test_o_rastro_brilha_por_conta_propria_e_mais_a_noite(tmp_path):
+    ps, p = _passagem_com_rastro(tmp_path)
+    tela = QImage(100, 40, QImage.Format.Format_ARGB32_Premultiplied)
+
+    def pintar(f) -> np.ndarray:
+        tela.fill(0)
+        q = QPainter(tela)
+        q.scale(1 / sp.BASE_K, 1 / sp.BASE_K)           # o palco pinta na base; o voo, em px QHD
+        f(q)
+        q.end()
+        return _alfa(tela)
+
+    tudo = pintar(lambda q: ps.paint(q, 2.0, None))
+    so_ele = pintar(lambda q: ps.paint(q, 2.0, None, com_luz=False, brilho=False))
+    so_brilho = pintar(lambda q: ps.paint_brilho(q, 2.0))
+    assert so_brilho.any() and (tudo >= so_ele).all() and (tudo > so_ele).any()
+    x, y, _q = p.onde(2.0)
+    assert not so_ele[:, :x].any() and so_brilho[:, :x].any()   # o rastro, atrás; o bicho, não
+    dia = p.rastro_img(p.brilhos(2.0), 0.0)[0][..., 3].astype(int).sum()
+    _ps, pn = _passagem_com_rastro(tmp_path, noite=1.0)
+    noite = pn.rastro_img(pn.brilhos(2.0), 1.0)[0][..., 3].astype(int).sum()
+    assert noite > dia                                    # à noite, mais forte e com halo
+    assert len(p._carimbos) <= 2 * 3                     # cada brilho é um carimbo pronto, feito uma vez
+
+
+def test_os_carimbos_somados_sao_o_desfoque_de_tudo_junto(tmp_path):
+    png = _folha(tmp_path, "grande", w=20, h=12, n=4, ms=100)
+    v = _voo(png, "grande", travessia=(4.0, 4.0))._replace(rastro=("#c0e0ff", 0.5))
+    bs = ((40, 20, 0, 0), (60, 24, 1, 1))
+
+    def rastro(foco: float):
+        ps = sv.Passagens("ceu", (60.0, 60.0), [(v, se.Folha(png))], _ceu(foco=foco), 0.0, random.Random(7))
+        return ps.passar(0.0, sentido=1, y=20).rastro_img(bs, 0.0)
+
+    a, x0, y0 = rastro(2.0)                               # os carimbos já desfocados, somados
+    nitido, nx, ny = rastro(0.0)                          # os mesmos brilhos, sem desfoque
+    junto = np.zeros(a.shape, np.uint8)
+    junto[ny - y0:ny - y0 + nitido.shape[0], nx - x0:nx - x0 + nitido.shape[1]] = nitido
+    r = 5                                                 # o desfoque devolve a borda que espalha (2,5 σ)
+    junto = (sv.desfocar(junto, 2.0)[r:-r, r:-r].astype(np.float32) * sv.RASTRO_GANHO).clip(0, 255)
+    assert np.abs(junto - a).max() <= 6                   # o mesmo que desfocar tudo junto (só o arredondar)

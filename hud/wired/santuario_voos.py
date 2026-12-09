@@ -13,6 +13,12 @@ passam na frente; na GPU vai na camada dela e recebe a luz da hora como os eleme
 
 Não tem tcham: entra e sai pela borda do céu. Se o tema sai no meio de uma passagem, some em pontilhado.
 Anda em células inteiras (2 px QHD), como a arte.
+
+Movimento, bem de leve (o que o voo pede): o corpo sobe e desce com o bater de asas (``bate``), a trajetória
+ondula (``onda``), o balão balança devagar (``balanco``: versões giradas de grau em grau, feitas uma vez por
+passagem). ``rastro``: brilhos de luz (não é pintar o bicho) que ficam para trás, caem um pouco e somem em
+degraus em ``vida`` s; desfocados e com a névoa como ele. Brilham por conta própria: na GPU vão na camada
+``vivo`` (``paint_brilho``), então a noite não os apaga, e à noite ganham um halo.
 """
 
 from __future__ import annotations
@@ -30,9 +36,21 @@ from .santuario_elementos import CEL, SURGE_S, Elemento, Folha, _alfa
 
 log = logging.getLogger(__name__)
 
-FPS = 24.0
+#: a batida do HUD (40 ms; o núcleo de animação): o passo de quem passa
+FPS = 25.0
 #: a névoa do plano longe pesa menos num bicho pequeno que passa (a cidade toda some nela; ele, não)
 NEVOA_K = 0.6
+#: graus entre uma versão girada e a outra (o balanço)
+GIRO_PASSO = 1.0
+#: brilhos do rastro por s, quanto caem (px/s) e o alfa de cada degrau até sumir
+RASTRO_TAXA = 16.0
+RASTRO_QUEDA = (4.0, 12.0)
+RASTRO_DEGRAUS = (1.0, 0.6, 0.3)
+#: o desfoque do plano longe espalha um brilho de 1 célula em ~11 px (o pico cai para ~1/8): o ganho devolve
+#: a força dele depois do desfoque, sem mudar o tamanho (fica macio, mas se vê de dia)
+RASTRO_GANHO = 2.5
+_CRUZ = ((-1, 0), (1, 0), (0, -1), (0, 1))
+_DIAGONAIS = ((-1, -1), (1, -1), (-1, 1), (1, 1))
 FMT = QImage.Format.Format_ARGB32_Premultiplied
 
 
@@ -108,6 +126,27 @@ def nevoar(a: np.ndarray, cor: np.ndarray, k: float) -> np.ndarray:
     return out.clip(0, 255).round().astype(np.uint8)
 
 
+def _girar(img: QImage, graus: float, m: int) -> QImage:
+    """``img`` girada ``graus`` em volta do meio (pixel a pixel, sem suavizar: o desfoque do plano longe vem
+    depois), numa tela com ``m`` px de folga em cada borda."""
+    if m <= 0 and graus == 0:
+        return img
+    out = QImage(img.width() + 2 * m, img.height() + 2 * m, FMT)
+    out.fill(0)
+    p = QPainter(out)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)   # sem reamostrar: pixel a pixel
+    p.translate(out.width() / 2, out.height() / 2)
+    p.rotate(graus)
+    p.drawImage(QRectF(-img.width() / 2, -img.height() / 2, img.width(), img.height()), img)
+    p.end()
+    return out
+
+
+def _bgr(cor: str) -> np.ndarray:
+    c = cor.lstrip("#")
+    return np.array([int(c[4:6], 16), int(c[2:4], 16), int(c[0:2], 16)], np.float32)
+
+
 class Ceu:
     """O que todas as passagens de um tema dividem: onde o céu aparece, a cor dele por linha em cada hora
     (dia, tarde, noite) e o plano longe (``foco`` em px, ``nevoa`` 0 a 1). ``pesos()``: os da hora agora
@@ -132,6 +171,14 @@ class Ceu:
             peso += w
         return soma / peso if peso > 0 else None
 
+    def noite(self) -> float:
+        """Quanto é noite agora (0 a 1)."""
+        try:
+            ps = tuple(self.pesos())
+        except Exception:  # noqa: BLE001
+            return 0.0
+        return float(ps[2]) if len(ps) > 2 else 0.0
+
     def faixa_x(self, y0: int, y1: int) -> tuple[int, int] | None:
         """As colunas (x0, x1) onde o céu aparece entre as linhas ``y0`` e ``y1``; ``None``: nenhuma."""
         sub = self.aberto[max(0, y0):max(0, y1)]
@@ -143,21 +190,24 @@ class Ceu:
 
 class Passagem:
     """Uma passagem em curso: o voo, o sentido (+1 para a direita), a altura do meio, o começo e a duração, e
-    os quadros já virados, desfocados e com a névoa."""
+    os quadros já virados, girados (o balanço), desfocados e com a névoa."""
 
     def __init__(self, voo, folha: Folha, ceu: Ceu, mono: float, y: int, sentido: int, dur: float,
-                 fase_onda: float) -> None:
+                 fase_onda: float, semente: int = 0) -> None:
         self.voo, self.folha, self.y, self.sentido, self.dur = voo, folha, y, sentido, dur
-        self.t0, self.fase_onda = mono, fase_onda
-        cor = ceu.cor(y)
-        k = ceu.nevoa * NEVOA_K
-        self.quadros = []
-        for q in folha.quadros:
-            img = q.flipped(Qt.Orientation.Horizontal) if sentido < 0 else q
-            a = desfocar(_np(img), ceu.foco)
-            if cor is not None:
-                a = nevoar(a, cor, k)
-            self.quadros.append(a)
+        self.t0, self.fase_onda, self.semente, self.ceu = mono, fase_onda, semente, ceu
+        self.cor_ceu = ceu.cor(y)
+        self.k_nevoa = ceu.nevoa * NEVOA_K
+        imgs = [q.flipped(Qt.Orientation.Horizontal) if sentido < 0 else q for q in folha.quadros]
+        amp = float(getattr(voo, "balanco", (0.0, 0.0))[0])
+        n = int(amp // GIRO_PASSO)
+        self.angulos = [i * GIRO_PASSO for i in range(-n, n + 1)]
+        w0, h0 = imgs[0].width(), imgs[0].height()
+        folga = math.hypot(w0, h0) / 2 * math.sin(math.radians(n * GIRO_PASSO))
+        m = 0 if n == 0 else math.ceil(folga / CEL) * CEL
+        self._imgs, self._m, self._meio = imgs, m, n
+        self._giros: dict[tuple[int, int], np.ndarray] = {}   # (giro, quadro) → pronto; feito na 1ª vez
+        self.quadros = [self.versao(n, q) for q in range(len(imgs))]
         self.h, self.w = self.quadros[0].shape[:2]
         fx = ceu.faixa_x(y - self.h // 2, y + self.h // 2) or (0, ceu.aberto.shape[1])
         ida = (fx[0] - self.w, fx[1])
@@ -165,20 +215,146 @@ class Passagem:
         ciclo = sum(folha.duracoes) or 1.0
         self._marcas = np.cumsum(folha.duracoes) / ciclo
         self._ciclo = ciclo
+        self.rastro = getattr(voo, "rastro", None)
+        self._carimbos: dict[tuple[int, int, int], np.ndarray] = {}
+        self._fontes = [self._de_tras(_np(_girar(img, 0.0, m))) for img in imgs] if self.rastro else []
+
+    def _tratar(self, img: QImage) -> np.ndarray:
+        a = desfocar(_np(img), self.ceu.foco)
+        return nevoar(a, self.cor_ceu, self.k_nevoa) if self.cor_ceu is not None else a
+
+    def _de_tras(self, a: np.ndarray) -> np.ndarray:
+        """As células opacas da metade de trás (de onde saem os brilhos do rastro)."""
+        al = a[::CEL, ::CEL, 3]
+        ys, xs = np.nonzero(al > 128)
+        w = al.shape[1]
+        tras = xs < w * 0.45 if self.sentido > 0 else xs > w * 0.55
+        return np.stack([xs[tras] * CEL, ys[tras] * CEL], 1) if tras.any() else np.zeros((0, 2), int)
 
     def acabou(self, mono: float) -> bool:
         return mono - self.t0 >= self.dur
 
     def onde(self, mono: float) -> tuple[int, int, int]:
         """(x, y do canto, quadro) agora, em células inteiras."""
-        u = min(1.0, max(0.0, (mono - self.t0) / self.dur))
+        t = mono - self.t0
+        u = min(1.0, max(0.0, t / self.dur))
         x = self.x0 + (self.x1 - self.x0) * u
         amp, per = self.voo.onda
-        dy = amp * math.sin(2 * math.pi * ((mono - self.t0) / per + self.fase_onda)) if amp and per else 0.0
+        dy = amp * math.sin(2 * math.pi * (t / per + self.fase_onda)) if amp and per else 0.0
+        f = (t % self._ciclo) / self._ciclo
+        bate = float(getattr(self.voo, "bate", 0.0))
+        if bate:   # asas para baixo (o meio do laço), o corpo sobe; para cima (o começo), desce
+            dy += bate * math.cos(2 * math.pi * f)
         y = self.y + dy - self.h / 2
-        f = ((mono - self.t0) % self._ciclo) / self._ciclo
         q = min(int(np.searchsorted(self._marcas, f, side="right")), len(self.quadros) - 1)
         return round(x / CEL) * CEL, round(y / CEL) * CEL, q
+
+    def giro(self, mono: float) -> int:
+        """Qual das versões giradas agora (o balanço)."""
+        if len(self.angulos) == 1:
+            return 0
+        amp, per = self.voo.balanco
+        ang = amp * math.sin(2 * math.pi * ((mono - self.t0) / per + self.fase_onda * 0.37))
+        return min(len(self.angulos) - 1, max(0, round((ang - self.angulos[0]) / GIRO_PASSO)))
+
+    def quadro(self, mono: float) -> tuple[int, int, np.ndarray]:
+        x, y, q = self.onde(mono)
+        return x, y, self.versao(self.giro(mono), q)
+
+    def versao(self, g: int, q: int) -> np.ndarray:
+        """O quadro ``q`` na versão girada ``g``, virado, desfocado e com a névoa. Cada uma é feita na
+        primeira vez que aparece (o balanço passa por todas aos poucos: sem um tranco no começo)."""
+        a = self._giros.get((g, q))
+        if a is None:
+            a = self._giros[g, q] = self._tratar(_girar(self._imgs[q], self.angulos[g], self._m))
+        return a
+
+    def brilhos(self, mono: float) -> tuple[tuple[int, int, int, int], ...]:
+        """Os brilhos do rastro vivos agora: (x, y, tipo, degrau), px QHD em células. Cada um nasce num
+        instante fixo da travessia, atrás do corpo, e o sorteio dele é só dele (a mesma hora, o mesmo céu)."""
+        if not self.rastro:
+            return ()
+        vida = self.rastro[1]
+        t = min(mono - self.t0, self.dur + vida)
+        out = []
+        primeiro = max(0, math.floor((t - vida) * RASTRO_TAXA))
+        for i in range(primeiro, math.floor(min(t, self.dur) * RASTRO_TAXA) + 1):
+            tb = i / RASTRO_TAXA
+            idade = t - tb
+            if not 0 <= idade < vida:
+                continue
+            x, y, q = self.onde(self.t0 + tb)
+            pts = self._fontes[q]
+            if not len(pts):
+                continue
+            r = random.Random(self.semente * 1_000_003 + i)
+            px, py = pts[r.randrange(len(pts))]
+            queda = r.uniform(*RASTRO_QUEDA) * idade
+            tipo = 1 if r.random() < 0.5 else 0
+            u = idade / vida
+            degrau = 0 if u < 0.4 else 1 if u < 0.75 else 2
+            bx, by = round((x + int(px)) / CEL) * CEL, round((y + int(py) + queda) / CEL) * CEL
+            out.append((bx, by, tipo, degrau))
+        return tuple(out)
+
+    def _carimbo(self, tipo: int, degrau: int, noite: int) -> np.ndarray:
+        """Um brilho sozinho, já desfocado e com o ganho (float, BGRA pré-multiplicado, ``CARIMBO`` de lado, o
+        brilho no meio). ``noite`` em quartos (0 a 4). O desfoque é linear: somar os carimbos é o mesmo que
+        desfocar todos juntos, e cada um é feito uma vez só."""
+        chave = (tipo, degrau, noite)
+        c = self._carimbos.get(chave)
+        if c is not None:
+            return c
+        r = max(1, math.ceil(2.5 * self.ceu.foco))
+        o = r + 2 * CEL                      # o meio (o canto da célula do brilho)
+        lado = 2 * o + CEL
+        a = np.zeros((lado, lado, 4), np.float32)
+        cor = _bgr(self.rastro[0])
+        miolo = cor + (255 - cor) * 0.8
+        nt = noite / 4
+        al = RASTRO_DEGRAUS[degrau] * min(1.0, 0.75 + 0.4 * nt)
+
+        def pinta(dx: int, dy: int, c: np.ndarray, k: float) -> None:
+            if k <= 0:
+                return
+            sl = a[o + dy * CEL:o + dy * CEL + CEL, o + dx * CEL:o + dx * CEL + CEL]
+            sl *= 1 - k
+            sl[..., :3] += c * k
+            sl[..., 3] += 255 * k
+
+        if nt > 0:   # o halo, só à noite
+            for dx, dy in _DIAGONAIS if tipo else _CRUZ:
+                pinta(dx, dy, cor, al * 0.3 * nt)
+        if tipo:
+            for dx, dy in _CRUZ:
+                pinta(dx, dy, cor, al * 0.8)
+        pinta(0, 0, miolo if tipo else cor, al)
+        if self.ceu.foco > 0.05:
+            a = desfocar(a.clip(0, 255).round().astype(np.uint8), self.ceu.foco).astype(np.float32)
+            a *= RASTRO_GANHO
+        self._carimbos[chave] = a
+        return a
+
+    def rastro_img(self, brilhos, noite: float) -> tuple[np.ndarray, int, int] | None:
+        """Os ``brilhos`` (cruz de 1 célula de braço com o miolo claro, ou 1 célula só; à noite, mais fortes e
+        com halo), desfocados e com a névoa; (BGRA pré-multiplicado, x, y). Cada brilho é um carimbo pronto
+        (``_carimbo``), somado: a luz de dois que se cruzam soma."""
+        if not brilhos:
+            return None
+        nq = round(max(0.0, min(1.0, noite)) * 4)
+        lado = self._carimbo(0, 0, nq).shape[0]
+        o = (lado - CEL) // 2
+        xs = [b[0] for b in brilhos]
+        ys = [b[1] for b in brilhos]
+        x0, y0 = min(xs) - o, min(ys) - o
+        a = np.zeros((max(ys) - y0 + o + CEL, max(xs) - x0 + o + CEL, 4), np.float32)
+        for bx, by, tipo, degrau in brilhos:
+            cy, cx = by - o - y0, bx - o - x0
+            a[cy:cy + lado, cx:cx + lado] += self._carimbo(tipo, degrau, nq)
+        out = a.clip(0, 255).round().astype(np.uint8)
+        if self.cor_ceu is not None:
+            out = nevoar(out, self.cor_ceu, self.k_nevoa)
+        return out, x0, y0
 
 
 class Passagens:
@@ -217,7 +393,8 @@ class Passagens:
         y = self.rnd.randint(*voo.altura) if y is None else y
         sentido = self.rnd.choice((-1, 1)) if sentido is None else sentido
         dur = self.rnd.uniform(*voo.travessia)
-        self.agora = Passagem(voo, folha, self.ceu, mono, y, sentido, dur, self.rnd.random())
+        self.agora = Passagem(voo, folha, self.ceu, mono, y, sentido, dur, self.rnd.random(),
+                              self.rnd.getrandbits(31))
         self._ultimo = voo.nome
         return self.agora
 
@@ -243,16 +420,24 @@ class Passagens:
             return True, mono + 1.0
         if self.agora is None and fase is None and mono >= self._prox:
             self.passar(mono)
-        if self.agora is not None and self.agora.acabou(mono):
+        if self.agora is not None and self.agora.acabou(mono) and not self.agora.brilhos(mono):
             self.agora = None
             self._prox = mono + self.rnd.uniform(*self.intervalo)
         if self.agora is None:
             caixa, visto = None, None
             prazo = min(self._prox, mono + 5.0)
         else:
-            x, y, q = self.agora.onde(mono)
-            caixa = QRect(x, y, self.agora.w, self.agora.h)
-            visto = (x, y, q, None if fase is None else round(fase * 16))
+            ag = self.agora
+            x, y, q = ag.onde(mono)
+            g = ag.giro(mono)
+            caixa = QRect(x, y, ag.w, ag.h)
+            bs = ag.brilhos(mono)
+            if bs:
+                r = max(1, math.ceil(2.5 * self.ceu.foco)) + 2 * CEL
+                xs, ys = [b[0] for b in bs], [b[1] for b in bs]
+                caixa = caixa.united(QRect(min(xs) - r, min(ys) - r, max(xs) - min(xs) + 2 * r + CEL,
+                                           max(ys) - min(ys) + 2 * r + CEL))
+            visto = (x, y, q, g, bs, None if fase is None else round(fase * 16))
             prazo = mono + 1 / FPS
         mudou = visto != self._visto
         if mudou:
@@ -267,22 +452,14 @@ class Passagens:
                 out.append(QRectF(sp.base(r.x()), sp.base(r.y()), sp.base(r.width()), sp.base(r.height())))
         return out
 
-    def nivel_luz(self, mono: float) -> float:
-        """Não tem luz própria (na GPU, vai na camada dela sem lâmpada)."""
-        return 0.0
-
-    def imagem(self, mono: float) -> tuple[QImage, int, int] | None:
-        """O quadro de agora já recortado pelo céu, e onde ele cola (px QHD); ``None``: nada no céu."""
-        if self.agora is None or self.removido:
-            return None
-        x, y, q = self.agora.onde(mono)
-        a = self.agora.quadros[q].copy()
+    def _no_ceu(self, a: np.ndarray, x: int, y: int, mono: float) -> QImage | None:
+        """``a`` (colado em x, y) recortado pelo céu, com o pontilhado se o tema está saindo."""
         h, w = a.shape[:2]
         ab = self.ceu.aberto
-        keep = np.zeros((h, w), np.float32)
         x0, y0, x1, y1 = max(0, x), max(0, y), min(ab.shape[1], x + w), min(ab.shape[0], y + h)
         if x1 <= x0 or y1 <= y0:
             return None
+        keep = np.zeros((h, w), np.float32)
         keep[y0 - y:y1 - y, x0 - x:x1 - x] = ab[y0:y1, x0:x1] / 255.0
         a = (a.astype(np.float32) * keep[..., None]).round().astype(np.uint8)
         if not a[..., 3].any():
@@ -291,10 +468,29 @@ class Passagens:
         fase = self._fase(mono)
         if fase is not None:
             img = Elemento._pontilhado(self, img, fase)
-        return img, x, y
+        return img
 
-    def paint(self, p: QPainter, mono: float, sky, com_luz: bool = True) -> None:
-        r = self.imagem(mono)
+    def imagem(self, mono: float) -> tuple[QImage, int, int] | None:
+        """O quadro de agora já recortado pelo céu, e onde ele cola (px QHD); ``None``: nada no céu."""
+        if self.agora is None or self.removido or self.agora.acabou(mono):
+            return None
+        x, y, a = self.agora.quadro(mono)
+        img = self._no_ceu(a.copy(), x, y, mono)
+        return None if img is None else (img, x, y)
+
+    def imagem_rastro(self, mono: float) -> tuple[QImage, int, int] | None:
+        """Os brilhos do rastro agora, recortados pelo céu (px QHD); ``None``: nenhum."""
+        if self.agora is None or self.removido:
+            return None
+        r = self.agora.rastro_img(self.agora.brilhos(mono), self.ceu.noite())
+        if r is None:
+            return None
+        a, x, y = r
+        img = self._no_ceu(a, x, y, mono)
+        return None if img is None else (img, x, y)
+
+    @staticmethod
+    def _colar(p: QPainter, r) -> None:
         if r is None:
             return
         img, x, y = r
@@ -303,6 +499,17 @@ class Passagens:
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.drawImage(QRect(x, y, img.width(), img.height()), img)
         p.restore()
+
+    def paint(self, p: QPainter, mono: float, sky, com_luz: bool = True, brilho: bool = True) -> None:
+        """O voo; com ``brilho``, também o rastro (a tela iluminada e a GPU o põem por cima da luz, à parte,
+        por ``paint_brilho``)."""
+        if brilho:
+            self._colar(p, self.imagem_rastro(mono))
+        self._colar(p, self.imagem(mono))
+
+    def paint_brilho(self, p: QPainter, mono: float) -> None:
+        """Só o rastro (tem luz própria: a noite não o apaga)."""
+        self._colar(p, self.imagem_rastro(mono))
 
     def __repr__(self) -> str:
         return f"<Passagens {self.grupo} {len(self.voos)} voos>"
