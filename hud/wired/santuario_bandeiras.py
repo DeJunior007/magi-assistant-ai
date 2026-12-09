@@ -99,6 +99,9 @@ ICONE_2X = Molde("icone-2x", 84, 124, 878, 102, QRect(2, 12, 80, 80), QRect(0, 9
 MOLDES = {m.nome: m for m in (ICONE, BATALHA, ICONE_2X)}
 MOLDE = ICONE  # o que a tela usa
 
+# o vão da viga do quarto onde as seis ficam (px QHD): a vaga ``varal`` de um cenário inteiro é medida dele
+VARAL_QUARTO = (870, Y0)
+
 # os nomes de antes (a de hoje)
 X0, PASSO_X, LARG, ALT = ICONE.x0, ICONE.passo_x, ICONE.larg, ICONE.alt
 DESENHO, NIVEL = ICONE.desenho, ICONE.nivel
@@ -457,6 +460,7 @@ class Bandeira:
     def __init__(self, i: int, vento: vivo_tecnica.Vento | None = None,
                  rng: random.Random | None = None, molde: Molde = ICONE) -> None:
         self.i, self.vento, self.rng, self.molde = i, vento, rng or random.Random(), molde
+        self.desloc = (0, 0)  # px QHD: a vaga ``varal`` de um cenário inteiro, em relação à viga do quarto
         self.alvo = None   # o que a equipe diz: None, VAZIA ou um Pokemon
         self.atual = None  # o que está pendurado
         self.passo = 0
@@ -595,8 +599,9 @@ class Bandeira:
     def rects(self) -> list[QRectF]:
         if self.alvo is None and self.atual is None and self.passo == 0 and self._prox_quadro is None:
             return []
-        m = self.molde
-        return [QRectF(sp.base(m.x0 + self.i * m.passo_x - MARGEM), sp.base(Y0), sp.base(m.larg + 2 * MARGEM),
+        m, (dx, dy) = self.molde, self.desloc
+        return [QRectF(sp.base(m.x0 + dx + self.i * m.passo_x - MARGEM), sp.base(Y0 + dy),
+                       sp.base(m.larg + 2 * MARGEM),
                        sp.base(m.alt + QUEDA * CEL))]
 
     def _estado_quadro(self) -> tuple:
@@ -887,11 +892,22 @@ class Bandeiras:
         self.molde = molde
         self.elementos = [Bandeira(i, vento, rng, molde) for i in range(N)]
 
-    def definir(self, equipe) -> None:
+    def definir(self, equipe, desloc: tuple[int, int] = (0, 0)) -> None:
+        """``desloc``: onde fica o varal (px QHD, em relação à viga do quarto). Só muda com elas enroladas;
+        com uma já à vista, a troca de lugar fica para a próxima vez que enrolarem."""
         vagas = equipe.vagas if equipe is not None else (None,) * N
         for b, v in zip(self.elementos, vagas, strict=True):
             b.alvo = None if equipe is None else VAZIA if v is None else v
+            if b.passo == 0:
+                b.desloc = desloc
+
+
+def desloc_do_varal(caixa_base: tuple[float, float, float, float]) -> tuple[int, int]:
+    """A vaga ``varal`` (base 1920, ``[[vaga]]`` do tema) → o deslocamento em px QHD das seis, na grade
+    ``CEL``, alinhando o canto da vaga ao vão da viga do quarto (``VARAL_QUARTO``)."""
+    x, y = (round(c / sp.BASE_K) for c in caixa_base[:2])
+    return (round((x - VARAL_QUARTO[0]) / CEL) * CEL, round((y - VARAL_QUARTO[1]) / CEL) * CEL)
 
 
 __all__ = ["BATALHA", "ICONE", "ICONE_2X", "MOLDES", "Bandeira", "Bandeiras", "Molde", "VAZIA",
-           "carregar_desenho", "imagem_numero", "pasta_desenhos", "pintar_pano"]
+           "carregar_desenho", "desloc_do_varal", "imagem_numero", "pasta_desenhos", "pintar_pano"]

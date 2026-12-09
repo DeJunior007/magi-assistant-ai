@@ -683,10 +683,20 @@ class TelaSantuario(MainScreen):
         return self.mudanca.pronta(mono)
 
     def _bandeiras_por_cenario(self) -> None:
-        """As bandeiras ficam na viga do quarto: num cenário inteiro elas enrolam (com a animação delas) e
-        voltam com ele."""
-        if self.bandeiras is not None:
-            self.bandeiras.definir(None if santuario.montagem().inteiro else self._equipe)
+        """As bandeiras ficam na viga do quarto. Num cenário inteiro, vão para a vaga ``varal`` do tema; sem
+        ela, enrolam (com a animação delas) e voltam com o quarto."""
+        if self.bandeiras is None:
+            return
+        m = santuario.montagem()
+        if not m.inteiro:
+            self.bandeiras.definir(self._equipe)
+            return
+        geo = getattr(m, "geometria", None)
+        varal = geo.vagas.get("varal") if geo is not None else None
+        if varal is None:
+            self.bandeiras.definir(None)
+        else:
+            self.bandeiras.definir(self._equipe, santuario_bandeiras.desloc_do_varal(varal))
 
     def _lider_por_cenario(self) -> None:
         """O líder da equipe na vaga ``lider`` do cenário de agora (``santuario_lider``): entra na primeira

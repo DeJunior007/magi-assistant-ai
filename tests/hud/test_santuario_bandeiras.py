@@ -418,3 +418,25 @@ def test_tema_com_luz_sem_gpu_o_clarao_vai_por_cima(monkeypatch):
             p.end()
             quadros[j == 79] = img.copy(sb.X0, sb.Y0 + 10, sb.LARG, sb.ALT - 20)
     assert set(quadros) == {False, True} and quadros[False] != quadros[True] and chamadas
+
+
+def test_varal_de_cenario_inteiro_desloca_as_seis():
+    """A vaga ``varal`` (base 1920) vira deslocamento na grade de 2 px, medido do vão da viga do quarto."""
+    k = sp.BASE_K
+    assert sb.desloc_do_varal((870 * k, 616 * k, 600 * k, 84 * k)) == (0, 0)
+    assert sb.desloc_do_varal((870 * k, 618 * k, 600 * k, 84 * k)) == (0, 2)
+    assert sb.desloc_do_varal((900 * k, 700 * k, 600 * k, 84 * k)) == (30, 84)
+
+
+def test_desloc_so_muda_enrolada_e_vai_para_os_rects():
+    bs = sb.Bandeiras(rng=random.Random(1))
+    bs.definir(equipe(poke()), (10, 20))
+    b = bs.elementos[0]
+    assert b.desloc == (10, 20)
+    r = b.rects()[0]
+    assert r.x() == pytest.approx(sp.base(sb.ICONE.x0 + 10 - sb.MARGEM))
+    assert r.y() == pytest.approx(sp.base(sb.Y0 + 20))
+    andar(bs, 0.0, 30)
+    assert b.passo > 0
+    bs.definir(equipe(poke()), (0, 0))  # à vista: fica onde está até enrolar
+    assert b.desloc == (10, 20)
