@@ -68,6 +68,19 @@ class Peca:
     mascara: tuple[QImage, QRect] | None = None   # (céu) onde o quarto é aberto: alfa 255
 
 
+def _halo(img: QImage, r: QRect) -> tuple[QImage, QRect]:
+    """O halo só soma: alfa zero (o ``mapa_luz`` vem opaco, de fundo preto). No quarto, em ``Screen``, dá na
+    mesma; na camada ``vivo`` da GPU (que vai por cima com ``cor·(1−a) + rgb``) o alfa cheio escurecia o
+    quadrado inteiro do halo."""
+    import numpy as np
+
+    img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+    a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4).copy()
+    a[..., 3] = 0
+    out = QImage(a.data, img.width(), img.height(), img.bytesPerLine(), QImage.Format.Format_ARGB32_Premultiplied)
+    return out.copy(), r
+
+
 def preparar(enf: sg.Enfeites, ambiente: QImage | None = None) -> list[Peca]:
     """As peças de ``enf`` prontas para o palco (só ``QImage``: serve fora da linha do desenho). Uma folha
     ruim só tira aquele enfeite. ``ambiente``: o ambiente do quarto em px QHD (o céu precisa: recorta pelas
@@ -99,7 +112,7 @@ def preparar(enf: sg.Enfeites, ambiente: QImage | None = None) -> list[Peca]:
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.warning("enfeites: %s/%s: brilho fora (%s)", enf.id, d.nome, e)
                 brilho = None
-        lz = luz.mapa_luz(d.luz.x, d.luz.y, d.luz.raio, d.luz.cor) if d.luz is not None else None
+        lz = _halo(*luz.mapa_luz(d.luz.x, d.luz.y, d.luz.raio, d.luz.cor)) if d.luz is not None else None
         mascara = None
         if d.ceu:
             if ambiente is None or ambiente.isNull():

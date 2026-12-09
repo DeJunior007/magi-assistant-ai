@@ -195,6 +195,12 @@ def _alfa(img: QImage, x: int, y: int) -> int:
     return img.pixelColor(x, y).alpha()
 
 
+def _bruto(img: QImage, x: int, y: int) -> tuple[int, int, int, int]:
+    """(b, g, r, a) como estão na memória (pré-multiplicados): o ``pixelColor`` zera a cor sem alfa."""
+    i = y * img.bytesPerLine() + 4 * x
+    return tuple(bytes(img.constBits())[i:i + 4])
+
+
 def _pintar(e, mono, brilho=True, so_brilho=False) -> QImage:
     img = QImage(QSize(2560, 1440), QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(Qt.GlobalColor.transparent)
@@ -318,7 +324,11 @@ def test_o_brilho_vai_a_parte_e_a_luz_tambem(raiz):
     assert not _claro(so_desenho.pixelColor(*miolo))
     assert _claro(brilho.pixelColor(*miolo))
     lx, ly = placa.d.luz.x + 60, placa.d.luz.y   # o halo passa da caixa
-    assert _alfa(brilho, lx, ly) > 0 and _alfa(so_desenho, lx, ly) == 0
+    assert sum(_bruto(brilho, lx, ly)[:3]) > 0 and _alfa(so_desenho, lx, ly) == 0
+    # o halo só soma luz: sem alfa, a camada ``vivo`` da GPU (cor·(1−a) + rgb) não escurece o quadrado dele
+    assert _bruto(brilho, lx, ly)[3] == 0
+    canto = placa.p.luz[1].topLeft()
+    assert _bruto(brilho, canto.x() + 1, canto.y() + 1) == (0, 0, 0, 0)
     tudo = _pintar(placa, 5.0)   # na CPU vai tudo junto
     assert _claro(tudo.pixelColor(*miolo))
 
