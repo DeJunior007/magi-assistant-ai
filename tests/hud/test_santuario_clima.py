@@ -511,3 +511,11 @@ def test_repositorio_sem_lugar_de_ninguem():
         texto = p.read_text(encoding="utf-8", errors="ignore")
         if "clima" in texto or "meteo" in texto:
             assert {(float(a), float(b)) for a, b in pares.findall(texto)} <= livres, p.name
+
+
+def test_chuva_forcada_pelo_ambiente(monkeypatch):
+    assert cl.chuva_forcada(None) is None and cl.chuva_forcada("x") is None
+    assert cl.chuva_forcada("0.7") == cl.Chuva(True, 0.7, False)
+    assert cl.chuva_forcada("2,trovoada") == cl.Chuva(True, 1.0, True)
+    monkeypatch.setenv(cl.ENV_CHUVA, "0.5")
+    assert cl.Clima(relogio=lambda: 0.0).agora() == cl.Chuva(True, 0.5, False)

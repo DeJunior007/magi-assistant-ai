@@ -19,6 +19,8 @@ nunca vai para o repositório nem para o log.
   ``RALA``: céu fechado e uma garoa quase sem gotas. O código 95 para cima é trovoada.
 - **Sem rede:** a última leitura boa vale ``VALIDADE_S``; depois, o sorteio, até uma leitura boa.
 - ``[hud] clima_clarao = false`` desliga o clarão da trovoada.
+- **Chuva à força** (para ver a chuva sem esperar): ``MAGI_CHUVA=0.7`` no ambiente do HUD faz chover com essa
+  força (0 a 1) o tempo todo; ``MAGI_CHUVA=0.7,trovoada`` troveja junto. Só no lançamento que a põe.
 - **Nuvens** (``cobertura()``, 0 a 1): o ``cloud_cover`` da última leitura boa, para as nuvens que passam no
   céu (``santuario_nuvens``). Sem lugar, sem leitura ou com ela vencida: 0 (céu limpo; a chuva do sorteio
   fecha o céu sozinha).
@@ -282,6 +284,22 @@ class Sorteio:
 # ---------------------------------------------------------------- quem a luz consulta
 
 
+ENV_CHUVA = "MAGI_CHUVA"
+
+
+def chuva_forcada(valor: str | None) -> Chuva | None:
+    """``"0.7"`` / ``"0.7,trovoada"`` → a chuva fixa; vazio ou ilegível → ``None`` (o clima de sempre)."""
+    if not valor:
+        return None
+    partes = [x.strip().lower() for x in valor.split(",")]
+    try:
+        f = float(partes[0])
+    except ValueError:
+        log.warning("%s ilegível (%r): fica o clima de sempre", ENV_CHUVA, valor)
+        return None
+    return Chuva(True, min(1.0, max(0.0, f)), "trovoada" in partes[1:])
+
+
 class Clima:
     """``fonte`` (lugar → ``Leitura``), ``relogio`` e ``sorteio`` são injetáveis (testes)."""
 
@@ -305,6 +323,7 @@ class Clima:
         self._falhou = False
         self._thread: threading.Thread | None = None
         self._parar = threading.Event()
+        self._forcada = chuva_forcada(os.environ.get(ENV_CHUVA))
 
     @property
     def tem_lugar(self) -> bool:
@@ -337,6 +356,8 @@ class Clima:
 
     def agora(self) -> Chuva:
         """Barato: pode ser chamado a cada quadro."""
+        if self._forcada is not None:
+            return self._forcada
         agora, ultimo = self._relogio(), self._ultimo
         if ultimo is not None and agora - ultimo[1] < VALIDADE_S:
             self._no_sorteio = False
