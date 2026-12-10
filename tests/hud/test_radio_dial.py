@@ -116,6 +116,27 @@ def test_pagina_do_dia_de_treino_mostra_o_proximo():
     assert feito[1][0] == "HOJE · FEITO" and feito[3][0] == "SEMANA 3 DE 8"
 
 
+def test_comida_de_hoje_no_lugar_da_semana_quando_nao_ha_treino_por_fazer():
+    comida = {"kcal": 1240, "proteina": 98, "metaKcal": 2200, "metaProteina": 160}
+    assert hoje({**DESCANSO, "comida": comida}).comida == G.Comida(1240, 98, 2200, 160)
+    assert RD.pagina_academia(hoje({**DESCANSO, "comida": comida}))[3] == ("1240/2200 KCAL", "mu")
+    sem_meta = {**comida, "metaKcal": None, "metaProteina": None}
+    assert RD.pagina_academia(hoje({**DESCANSO, "comida": sem_meta}))[3] == ("1240 KCAL", "mu")
+    # Com treino por fazer, o próximo exercício continua ganhando; feito o treino, volta a comida.
+    assert RD.pagina_academia(hoje({**TREINO, "comida": comida}))[3] == ("Supino reto com barra", "tx")
+    feito = hoje({**TREINO, "feito": True, "comida": comida})
+    assert RD.pagina_academia(feito)[3] == ("1240/2200 KCAL", "mu")
+    # null (o diário fora) ou ausente (um gym de antes): a semana, como sempre.
+    assert hoje({**DESCANSO, "comida": None}).comida is None
+    assert RD.pagina_academia(hoje())[3] == ("SEMANA 1 DE 8", "mu")
+
+
+def test_comida_em_formato_errado_e_recusada():
+    for ruim in ({"kcal": -1, "proteina": 0}, {"kcal": "1", "proteina": 0}, [1, 2]):
+        with pytest.raises(ValueError):
+            G.interpretar(json.dumps({**DESCANSO, "comida": ruim}).encode())
+
+
 def test_paginas_so_das_estacoes_no_ar():
     assert RD.paginas(None, []) == {}
     assert set(RD.paginas(hoje(), [("16:41", "Kernel 7.3")])) == {"academia", "noticias"}
