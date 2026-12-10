@@ -68,25 +68,31 @@ class Peca:
     mascara: tuple[QImage, QRect] | None = None   # (céu) onde o quarto é aberto: alfa 255
 
 
-def _halo(img: QImage, r: QRect) -> tuple[QImage, QRect]:
-    """O halo só soma: alfa zero (o ``mapa_luz`` vem opaco, de fundo preto). No quarto, em ``Screen``, dá na
-    mesma; na camada ``vivo`` da GPU (que vai por cima com ``cor·(1−a) + rgb``) o alfa cheio escurecia o
-    quadrado inteiro do halo."""
-    import numpy as np
+#: o halo da ``luz``: força no centro e a queda (``(1 − d)^QUEDA``, d = distância / raio)
+HALO_FORCA = 0.95
+HALO_QUEDA = 1.8
 
-    img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
-    a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4).copy()
-    a[..., 3] = 0
-    out = QImage(a.data, img.width(), img.height(), img.bytesPerLine(), QImage.Format.Format_ARGB32_Premultiplied)
-    return out.copy(), r
+
+def _halo(x: int, y: int, raio: int, cor: str) -> tuple[QImage, QRect]:
+    """O halo da ``luz``, liso (sem os anéis pontilhados do ``mapa_luz`` das lâmpadas dos temas, que de noite
+    viravam um disco de xadrez) e que só soma: alfa zero. No quarto, em ``Screen``, dá na mesma; na camada
+    ``vivo`` da GPU (que vai por cima com ``cor·(1−a) + rgb``) o alfa cheio escurecia o quadrado inteiro."""
+    rect = QRect(x - raio, y - raio, 2 * raio, 2 * raio)
+    gx, gy = np.meshgrid(rect.x() + np.arange(rect.width()) + 0.5, rect.y() + np.arange(rect.height()) + 0.5)
+    d = np.hypot(gx - x, gy - y) / raio
+    forca = HALO_FORCA * np.clip(1.0 - d, 0.0, 1.0) ** HALO_QUEDA
+    c = QColor(cor)
+    a = np.zeros((rect.height(), rect.width(), 4), np.uint8)   # BGRA na memória; o alfa fica 0
+    a[..., :3] = (forca[..., None] * np.array([c.blue(), c.green(), c.red()])).round().astype(np.uint8)
+    img = QImage(a.data, rect.width(), rect.height(), rect.width() * 4,
+                 QImage.Format.Format_ARGB32_Premultiplied).copy()
+    return img, rect
 
 
 def preparar(enf: sg.Enfeites, ambiente: QImage | None = None) -> list[Peca]:
     """As peças de ``enf`` prontas para o palco (só ``QImage``: serve fora da linha do desenho). Uma folha
     ruim só tira aquele enfeite. ``ambiente``: o ambiente do quarto em px QHD (o céu precisa: recorta pelas
     aberturas); sem ele, o enfeite do céu fica de fora."""
-    from . import santuario_luz as luz
-
     out = []
     for d in enf.defs:
         try:
@@ -112,7 +118,7 @@ def preparar(enf: sg.Enfeites, ambiente: QImage | None = None) -> list[Peca]:
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.warning("enfeites: %s/%s: brilho fora (%s)", enf.id, d.nome, e)
                 brilho = None
-        lz = _halo(*luz.mapa_luz(d.luz.x, d.luz.y, d.luz.raio, d.luz.cor)) if d.luz is not None else None
+        lz = _halo(d.luz.x, d.luz.y, d.luz.raio, d.luz.cor) if d.luz is not None else None
         mascara = None
         if d.ceu:
             if ambiente is None or ambiente.isNull():

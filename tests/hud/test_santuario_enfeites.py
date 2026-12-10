@@ -329,6 +329,11 @@ def test_o_brilho_vai_a_parte_e_a_luz_tambem(raiz):
     assert _bruto(brilho, lx, ly)[3] == 0
     canto = placa.p.luz[1].topLeft()
     assert _bruto(brilho, canto.x() + 1, canto.y() + 1) == (0, 0, 0, 0)
+    # e liso: sem os anéis pontilhados (dois vizinhos no mesmo raio dão quase a mesma luz)
+    cx, cy = placa.d.luz.x, placa.d.luz.y
+    for dx in (10, 30, 50):
+        a, b = _bruto(brilho, cx + dx, cy - 1), _bruto(brilho, cx + dx, cy + 1)
+        assert all(abs(u - v) <= 3 for u, v in zip(a, b, strict=True))
     tudo = _pintar(placa, 5.0)   # na CPU vai tudo junto
     assert _claro(tudo.pixelColor(*miolo))
 
