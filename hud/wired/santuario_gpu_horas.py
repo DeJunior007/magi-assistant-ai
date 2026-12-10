@@ -525,6 +525,28 @@ def do_tema(r: Receita, fundo, pesos: tuple[float, float, float], tempo: Tempo) 
         fecha=tempo.ceu,
         escuro=tempo.escuro,
         planos=planos_do_tema(fundo),
+        **(nitido(fundo) if getattr(fundo, "nitido", False) else {}),
+    )
+
+
+#: (2026-12-09, ``[fundo] nitido``) os planos de um tema em pixel art. ``cel``: o lado (px) da célula em que
+#: o longe e o perto são lidos (1 = nítido: cada pixel da arte inteiro, sem borrão); ``nevoa``: o quanto
+#: cada um some na cor do céu atrás (o longe mais, o perto quase nada), e o tanto a mais com o céu fechado;
+#: ``gota``: a força dos riscos da chuva (que agora se misturam ao fundo, em vez de somar luz)
+NITIDO = dict(cel=(2.0, 1.0), nevoa=(0.30, 0.06), chuva=(0.38, 0.16), gota=0.95)
+
+
+def nitido(fundo) -> Receita:
+    """O que a receita de um tema ``nitido`` leva para os shaders: onde começa cada plano (a profundidade do
+    shader, ``PERTO`` = 0,28), a célula e a névoa deles."""
+    lv, pv = fundo.longe.profundidade, fundo.perto.profundidade
+    n = NITIDO
+    return dict(
+        nitido=1.0,
+        nit_planos=(lv * 0.5, (lv + pv) * 0.5),
+        nit_cel=tuple(n["cel"]),
+        nit_nevoa=(n["nevoa"][0], n["nevoa"][1], n["chuva"][0], n["chuva"][1]),
+        nit_gota=n["gota"],
     )
 
 

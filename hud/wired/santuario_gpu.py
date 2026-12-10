@@ -85,6 +85,8 @@ SEM_NUVENS = (0.70, 0.0)  # ``nuvem_k`` sem as nuvens do céu de verdade (a pres
 #: as chaves da receita que a profundidade lê (``santuario_gpu_horas.PROFUNDIDADE``)
 Q_QUARTO = ("q_fundo", "q_teto", "q_canto", "q_viga", "q_jan", "q_lamp", "q_somb")
 Q_FUNDO = ("q_nevoa", "q_bruma", "q_meio", "q_perto")
+#: (2026-12-09) o que a receita de um tema ``nitido`` manda para o céu (``santuario_gpu_horas.NITIDO``)
+NITIDO_CHAVES = ("nit_planos", "nit_cel", "nit_nevoa")
 RGBA = QImage.Format.Format_RGBA8888
 
 _V, _I, _U, _P, _S = None, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ssize_t
@@ -253,16 +255,46 @@ def torres_no_ceu(ceus: dict[str, QImage], profundidade: float) -> dict[str, QIm
 #: (2026-12-09) as luzes do plano longe: onde a noite é mais clara que o dia em mais que ``LUZ_DE`` (num
 #: canal) começa a luz, inteira a partir de ``LUZ_ATE``
 LUZ_DE, LUZ_ATE = 12.0, 40.0
+#: (2026-12-09) e os frisos: o que, na própria noite, é mais claro (ou mais colorido) que o corpo em volta (o
+#: menor valor num quadrado de ``2 * FRISO_R + 1`` px do que muda entre a noite e o dia) em ``FRISO_DE`` a
+#: ``FRISO_ATE``, se for claro (o brilho de ``FRISO_CLARO`` em diante). Pela diferença com o dia, o friso que
+#: passa no lado da torre que o sol clareia (o direito, no Lumiose) quase não acendia
+FRISO_R, FRISO_DE, FRISO_ATE, FRISO_MUDA = 3, 24.0, 56.0, 8.0
+FRISO_CLARO = (120.0, 160.0)
+_L3 = np.array([0.299, 0.587, 0.114], np.float32)
+
+
+def _minimo(v: np.ndarray, onde: np.ndarray, r: int) -> np.ndarray:
+    """O menor ``v`` num quadrado de ``2r + 1`` px, só entre os pontos ``onde`` (fora deles, o próprio
+    ``v``)."""
+    m = np.pad(np.where(onde, v, np.inf), r, constant_values=np.inf)
+    h, w = v.shape
+    lin = m[:, r:r + w].copy()
+    for dx in range(-r, r + 1):
+        lin = np.minimum(lin, m[:, r + dx:r + dx + w])
+    out = lin[r:r + h].copy()
+    for dy in range(-r, r + 1):
+        out = np.minimum(out, lin[r + dy:r + dy + h])
+    return np.where(np.isinf(out), v, out)
 
 
 def luzes_do_longe(noite: QImage, dia: QImage, perto: QImage | None = None) -> QImage | None:
     """(2026-12-09) As luzes do plano longe (px QHD) no recorte ``TEX``, em RGBA pré-multiplicado: a cor é a
-    da noite e o alfa, o quanto ela acende sobre o dia (a torre do Lumiose), recortado pelo alfa do longe e
-    pelo ``perto`` na frente. ``None`` se nada acende. A arte é a do tema: aqui é só a diferença."""
+    da noite e o alfa, o quanto ela acende sobre o dia (a torre do Lumiose) ou sobre o corpo em volta dela na
+    própria noite (os frisos, dos dois lados por igual), recortado pelo alfa do longe e pelo ``perto`` na
+    frente. ``None`` se nada acende. A arte é a do tema: aqui é só a diferença."""
     n = _rgba(noite.copy(*TEX).convertToFormat(RGBA)).astype(np.float32)
     d = _rgba(dia.copy(*TEX).convertToFormat(RGBA)).astype(np.float32)
     sobe = (n[..., :3] - d[..., :3]).max(2)
-    a = np.clip((sobe - LUZ_DE) / (LUZ_ATE - LUZ_DE), 0.0, 1.0) * (n[..., 3] / 255.0)
+    a = np.clip((sobe - LUZ_DE) / (LUZ_ATE - LUZ_DE), 0.0, 1.0)
+    muda = (np.abs(n[..., :3] - d[..., :3]).max(2) > FRISO_MUDA) & (n[..., 3] > 127)
+    if muda.any():
+        lum, cor = n[..., :3] @ _L3, n[..., :3].max(2) - n[..., :3].min(2)
+        friso = np.maximum(lum - _minimo(lum, muda, FRISO_R), cor - _minimo(cor, muda, FRISO_R))
+        claro = np.clip((lum - FRISO_CLARO[0]) / (FRISO_CLARO[1] - FRISO_CLARO[0]), 0.0, 1.0)
+        friso = np.clip((friso - FRISO_DE) / (FRISO_ATE - FRISO_DE), 0.0, 1.0) * claro * muda
+        a = np.maximum(a, friso)
+    a *= n[..., 3] / 255.0
     if perto is not None:
         a *= 1.0 - _rgba(perto.copy(*TEX).convertToFormat(RGBA))[..., 3] / 255.0
     if not (a > 0.004).any():
@@ -270,6 +302,40 @@ def luzes_do_longe(noite: QImage, dia: QImage, perto: QImage | None = None) -> Q
     out = np.zeros(n.shape, np.uint8)
     out[..., :3] = np.clip(n[..., :3] * a[..., None] + 0.5, 0, 255).astype(np.uint8)
     out[..., 3] = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
+    out = np.ascontiguousarray(out)
+    return QImage(out.data, out.shape[1], out.shape[0], out.shape[1] * 4, RGBA).copy()
+
+
+#: (2026-12-09, ``[fundo] nitido``) o céu de uma linha: o que tem alfa abaixo disto (a profundidade 0) é ar;
+#: uma linha com menos de ``AR_MIN`` px de ar fica com a cor da linha de cima (abaixo do horizonte, o dele)
+AR_ALFA, AR_MIN = 18, 24
+
+
+def ar_por_linha(ceus: dict[str, QImage]) -> QImage:
+    """(2026-12-09) A cor do céu atrás de cada linha do recorte ``TEX``, em cada hora: a mediana do ar da
+    linha (sem a lua e as estrelas). Uma QImage ``len(CEUS_TEMA)`` × altura (x = a hora, na ordem de
+    ``CEUS_TEMA``; falta uma, vale a da noite). É a cor da névoa dos planos no modo ``nitido``: o longe some
+    no céu."""
+    cols = []
+    for n in CEUS_TEMA:
+        a = _rgba(ceus.get(n, ceus["noite"]).convertToFormat(RGBA)).astype(np.float32)
+        ar = a[..., 3] < AR_ALFA
+        with warnings.catch_warnings():  # linha sem ar: NaN, preenchida abaixo
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.nanmedian(np.where(ar[..., None], a[..., :3], np.nan), axis=1)
+        med[ar.sum(1) < AR_MIN] = np.nan
+        ok = np.flatnonzero(~np.isnan(med[:, 0]))
+        if not len(ok):
+            med[:] = 0.0
+        else:
+            idx = np.maximum.accumulate(np.where(~np.isnan(med[:, 0]), np.arange(len(med)), 0))
+            idx[: ok[0]] = ok[0]
+            med = med[idx]
+        cols.append(med)
+    out = np.zeros((cols[0].shape[0], len(cols), 4), np.uint8)
+    for i, c in enumerate(cols):
+        out[:, i, :3] = np.clip(c + 0.5, 0, 255).astype(np.uint8)
+    out[..., 3] = 255
     out = np.ascontiguousarray(out)
     return QImage(out.data, out.shape[1], out.shape[0], out.shape[1] * 4, RGBA).copy()
 
@@ -584,6 +650,11 @@ class Motor:
             temas[f"tema_{n}"] = next((x for x in (f"tema_{n}", "tema_noite") if x in self.tex), "ceu")
         tem_luz = com_tema and "tema_luz" in self.tex
         temas["tema_luz"] = "tema_luz" if tem_luz else "ceu"  # (2026-12-09) só é lida com ``luz_tempo`` > 0
+        nitido = com_tema and "tema_ar" in self.tex and h.get("nitido", 0.0) > 0.5
+        temas["tema_ar"] = "tema_ar" if nitido else "ceu"  # (2026-12-09) só é lida com ``nitido``
+        ceu["nitido"] = 1.0 if nitido else 0.0
+        if nitido:
+            ceu |= {k: h[k] for k in NITIDO_CHAVES}
         ceu["luz_tempo"] = float(h.get("luz_tempo", 0.0)) if tem_luz else 0.0
         astro = self.astros and "lua_em" in h  # a receita passou pelos astros (``LuzGpu._com_astros``)
         ceu["astro_on"] = float(astro)
@@ -618,6 +689,7 @@ class Motor:
             "espelho": h.get("espelho", ESPELHO_QUARTO),
             "nuvem_k": h.get("nuvem_k", SEM_NUVENS),  # as nuvens do céu (``santuario_nuvens.forma``)
             "cam": desl,  # elas andam com o céu
+            "nitido": ceu["nitido"],  # (2026-12-09) a névoa do céu na grade, mais rala
         }
         vals |= {
             k: h[k]
@@ -686,6 +758,8 @@ class Motor:
                 "chuva": h["chuva"],
                 "poeira": h["poeira"] * raios,
                 "cam": desl,
+                "nitido": ceu["nitido"],  # (2026-12-09) a chuva em riscos na grade
+                "nit_gota": float(h.get("nit_gota", 1.0)),
             },
         )
 

@@ -322,6 +322,8 @@ def ceus_do_tema(quer: tuple, torres: bool = False) -> dict[str, QImage] | None:
         return None
     if torres:
         out = gpu.torres_no_ceu(out, (fundo or pecas.Fundo()).longe.profundidade)
+    if fundo is not None and fundo.nitido:  # (2026-12-09) a cor do céu atrás de cada linha: a névoa
+        out["ar"] = gpu.ar_por_linha(out)
     try:  # (2026-12-09) as luzes do longe (a torre acesa da noite), para o céu fechado de dia
         noite, dia = m.plano("longe", 2), m.plano("longe", 0)
         if ceus and noite is not None and dia is not None and noite != dia:
@@ -335,6 +337,12 @@ def ceus_do_tema(quer: tuple, torres: bool = False) -> dict[str, QImage] | None:
 
 
 # ---------------------------------------------------------------- a luz
+
+
+#: (2026-12-09) o vidro aceso de uma lanterna do tema (``santuario_gpu_inteiro.e_vidro``) vai na camada vivo
+#: com ele mesmo em tela por cima, nesta força: clareia sem estourar (o vermelho fica acima do verde: nada de
+#: limão)
+VIDRO_BRILHO = 0.5
 
 
 class LuzGpu:
@@ -374,6 +382,7 @@ class LuzGpu:
         self.img: QImage | None = None  # o último quadro bom
         self._sujos = [QRect(0, 0, TEX.width(), TEX.height())]  # o que repintar nas camadas, px da textura
         self._camadas: dict[str, QImage] = {}
+        self._frente: QImage | None = None  # (2026-12-09) ``_painter_frente``
         self._tem_vivo = False
         self._ceu_visto = None
         self.sincrona = False  # abre os céus do tema na hora (testes e prévias)
@@ -875,11 +884,19 @@ class LuzGpu:
             a.cobertura = tela._clip_palco
         janela = ps["ela"].clipBoundingRect()
         sem_frente = _SemFrente(a)
+        luzes = santuario.montagem().luzes if self._cenario is not None else ()
+        frente: QPainter | None = None  # quem vem depois de um vidro aceso, para tampá-lo na camada vivo
+
+        def na_ela(pintar) -> None:
+            pintar(ps["ela"])
+            if frente is not None:
+                pintar(frente)
+
         try:
             for e in tela.ordem_do_palco():
                 if e is a:
                     if any(q.intersects(janela) for q in a.rects()):
-                        a.paint(ps["ela"], mono)
+                        na_ela(lambda p: a.paint(p, mono))
                     continue
                 if getattr(e, "plano", "ambiente") != "ambiente" or not any(
                     q.intersects(janela) for q in e.rects()
@@ -889,17 +906,50 @@ class LuzGpu:
                     self._braseiro(e, ps, mono)
                 elif tela._tem_luz_propria(e):
                     e.paint(ps["vivo"], mono, pc.sky)
+                elif hasattr(e, "nivel_luz") and gi.e_vidro(e, luzes):
+                    # (2026-12-09) o vidro de uma lanterna do tema tem luz própria: vai na camada que brilha.
+                    # Com a luz do quarto em cima (a de quem está perto das lâmpadas), o laranja estourava no
+                    # vermelho e sobrava verde: o vidro ficava verde-limão
+                    e.paint(ps["vivo"], mono, pc.sky, com_luz=False)
+                    ps["vivo"].save()  # mais claro que o latão que a lâmpada ilumina: ele mesmo, em tela
+                    ps["vivo"].setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
+                    ps["vivo"].setOpacity(VIDRO_BRILHO)
+                    e.paint(ps["vivo"], mono, pc.sky, com_luz=False)
+                    ps["vivo"].restore()
+                    if frente is None:
+                        frente = self._painter_frente(r, tela)
                 elif hasattr(e, "nivel_luz"):  # (I8) um elemento do tema: a luz dele é uma lâmpada do shader
-                    e.paint(ps["ela"], mono, pc.sky, com_luz=False)
+                    na_ela(lambda p, e=e: e.paint(p, mono, pc.sky, com_luz=False))
                 elif hasattr(e, "paint_brilho"):  # as bandeiras: o pano recebe a luz; o clarão, não
-                    e.paint(ps["ela"], mono, pc.sky, brilho=False)
+                    na_ela(lambda p, e=e: e.paint(p, mono, pc.sky, brilho=False))
                     e.paint_brilho(ps["vivo"], mono)
                 else:
-                    e.paint(ps["ela"], mono, pc.sky)
+                    na_ela(lambda p, e=e: e.paint(p, mono, pc.sky))
         finally:
             sem_frente.repor()
+            if frente is not None:
+                frente.end()
+                ps["vivo"].resetTransform()
+                ps["vivo"].setClipRect(r)
+                ps["vivo"].setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
+                ps["vivo"].drawImage(r.topLeft(), self._frente, r)
             for p in ps.values():
                 p.end()
+
+    def _painter_frente(self, r: QRect, tela) -> QPainter:
+        """Uma folha limpa em ``r``, no mesmo lugar das camadas: o que vem na frente de um vidro aceso é
+        pintado nela também, e no fim sai da camada vivo (quem passa na frente da lanterna a tampa)."""
+        if self._frente is None or self._frente.size() != TEX.size():
+            self._frente = QImage(TEX.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        p = QPainter(self._frente)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        p.fillRect(r, Qt.GlobalColor.transparent)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        p.setClipRect(r)
+        p.translate(-TEX.x(), -TEX.y())
+        p.scale(1 / sp.BASE_K, 1 / sp.BASE_K)
+        p.setClipPath(tela._clip_palco, Qt.ClipOperation.IntersectClip)
+        return p
 
     def _braseiro(self, e: cp.Braseiro, ps: dict[str, QPainter], mono: float) -> None:
         """A bacia recebe a luz do quarto; a chama vai na camada que brilha (a luz dela é a 7ª lanterna)."""

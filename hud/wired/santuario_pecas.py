@@ -412,6 +412,9 @@ class Fundo(NamedTuple):
     nevoa: bool = True  # a névoa rente ao horizonte
     sol: bool = False  # desenha o sol de dia e de tarde (a arte do tema não tem um)
     lua: bool = False  # desenha a lua do quarto de sempre, de noite
+    # (2026-12-09) os planos em pixel art, só na GPU: sem borrão (o longe em células da grade, o perto
+    # nítido), a névoa na cor do céu atrás (o contraste cai com a distância) e a chuva em riscos na grade
+    nitido: bool = False
     longe: Plano = Plano(0.10, 0.42, 2.2)
     perto: Plano = Plano(0.28, 0.10, 0.6)
     animados: tuple = ()  # ``[[fundo.animado]]``: hologramas, telão e veículos (``santuario_animados``)

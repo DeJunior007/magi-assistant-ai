@@ -142,12 +142,21 @@ def receita(r: dict) -> dict:
     return out
 
 
+def e_vidro(elemento, luzes) -> bool:
+    """(2026-12-09) O ``elemento`` do tema é o vidro de uma das ``luzes`` (``[[cenario.luz]]``): ela aponta
+    para ele (``elemento``) ou o ponto dela cai dentro da caixa dele (px QHD). Na GPU ele vai na camada que
+    brilha, sem a luz do quarto: aceso, ele é a lâmpada."""
+    nome = getattr(elemento, "nome", "")
+    x, y, w, h = elemento.d.caixa
+    return any((nome and v.elemento == nome) or (x <= v.x < x + w and y <= v.y < y + h) for v in luzes)
+
+
 def postes(luzes) -> list[float]:
     """Os x (px do recorte) das lâmpadas que puxam a sombra (a ``inclinacao``): as do tema."""
     return [v.x - gpu.REC[0] for v in luzes[:N]]
 
 
 __all__ = [
-    "DESLIGADA", "N", "espelhos", "exposto", "lampadas", "mapas", "molhavel", "pisos_qhd", "postes",
-    "receita",
+    "DESLIGADA", "N", "e_vidro", "espelhos", "exposto", "lampadas", "mapas", "molhavel", "pisos_qhd",
+    "postes", "receita",
 ]
