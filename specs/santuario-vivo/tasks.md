@@ -236,6 +236,25 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
       - os textos repintados a cada quadro.
 
       Tudo isso fica com o Pedro.
+    - **Cortes que o Pedro escolheu** (prévias em `condessa-pet/pixel-art/aprovacao/custo/`):
+
+      | Commit | Corte | Efeito |
+      |---|---|---|
+      | 0d83af5 | textos em camada por caixa | igual pixel a pixel; pintura inteira de 12,2 para 6,1 ms |
+      | 70719c1 | luz da GPU a 10 quadros/s | a Condessa e os pets no quarto também vão a 10 |
+      | 70719c1 | pétalas na metade (até 3, 5 na rajada) | 55 → 37 repinturas parciais/s |
+
+      O clarão da trovoada passou a subir em 1,0 s, para o degrau entre quadros seguir abaixo de 0,15.
+    - **CPU do HUD com chuva, 180 s cada:**
+
+      | Momento | CPU (% de um núcleo) |
+      |---|---|
+      | antes | 22,6 |
+      | depois dos textos | 21,6 |
+      | depois de tudo | 19,7 |
+
+      Continua longe dos 2%. A meta de repinturas (≤ 40/s à noite) não fecha só com as pétalas: os outros
+      elementos já somam uns 29/s.
 - [ ] **F1 (Pedro) — Monitor.** Olhar o HUD numa noite e num dia: o véu (D8), a câmera (D2), a amplitude
   do parallax e as lanternas.
 - [x] **D1 — Docs.** Uma seção "vivo" no `docs/design/santuario/README.md` (feito pela D1 do SDD
