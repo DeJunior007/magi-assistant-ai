@@ -702,6 +702,7 @@ class Motor:
         if nitido:
             ceu |= {k: h[k] for k in NITIDO_CHAVES}
         ceu["luz_tempo"] = float(h.get("luz_tempo", 0.0)) if tem_luz else 0.0
+        ceu["neon"] = float(h.get("neon", 0.0)) if com_tema else 0.0  # (2026-12-10) a cidade de neon
         astro = self.astros and "lua_em" in h  # a receita passou pelos astros (``LuzGpu._com_astros``)
         ceu["astro_on"] = float(astro)
         if astro:
@@ -737,6 +738,7 @@ class Motor:
             "nuvem_k": h.get("nuvem_k", SEM_NUVENS),  # as nuvens do céu (``santuario_nuvens.forma``)
             "cam": desl,  # elas andam com o céu
             "nitido": ceu["nitido"],  # (2026-12-09) a névoa do céu na grade, mais rala
+            "neon": ceu["neon"],
         }
         vals |= {
             k: h[k]
@@ -788,6 +790,7 @@ class Motor:
                     "t": t,
                     "raio_cor": h["sol"],
                     "limiar": h["limiar"],
+                    "neon": ceu["neon"],
                 },
             )
             for larg in (1.0, 2.0):

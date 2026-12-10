@@ -1284,3 +1284,31 @@ def test_os_passes_da_profundidade_no_glsl():
         assert u in glsl.QUARTO
     for u in gpu.Q_FUNDO:
         assert u in glsl.FUNDO
+
+
+def test_tema_neon_nevoa_escura_e_so_no_que_nao_brilha():
+    """(2026-12-10) ``[fundo] neon`` (o Night City): a névoa é um véu escuro na cor da cidade (na chuva, quase
+    preto), a bruma quase some e os planos são lidos pixel a pixel no ``nitido``. Sem ele, nada muda."""
+    from wired import santuario_pecas as pcs
+
+    noite = horas.alvo(santuario_luz.hora_em(datetime(2026, 12, 3, 22, 0)), "noite")
+    r = horas.misturar(noite)
+    sem = horas.do_tema(r, pcs.Fundo(nitido=True), (0.0, 0.0, 1.0), horas.SEM_CHUVA)
+    assert "neon" not in sem and sem["ncor"] == r["ncor"] and sem["nit_cel"] == horas.NITIDO["cel"]
+    fundo = pcs.Fundo(nitido=True, neon=True)
+    seco = horas.do_tema(r, fundo, (0.0, 0.0, 1.0), horas.SEM_CHUVA)
+    assert seco["neon"] == 1.0 and seco["ncor"] == horas.NEON["ncor"] and seco["nit_cel"] == (1.0, 1.0)
+    assert max(seco["ncor"]) < 0.5 * max(r["ncor"])   # bem mais escura que o lilás do quarto
+    assert seco["q_bruma"] == pytest.approx(r["q_bruma"] * horas.NEON["bruma"])
+    chuva = horas.do_tema(horas.misturar(noite, horas.cheio(0.9)), fundo, (0.0, 0.0, 1.0), horas.cheio(0.9))
+    assert chuva["ncor"] == pytest.approx(horas.NEON["ncor_chuva"])
+    assert pcs.ler_fundo({"neon": True, "nitido": True}).neon
+
+
+def test_neon_chega_aos_passes_e_os_shaders_conhecem():
+    """O ``neon`` vai nos passes que pintam o céu (a cena, o fundo, a luz e o brilho)."""
+    from wired import santuario_gpu_shaders as sh
+
+    assert "uniform float neon;" in sh.COMUM and "float propria(vec3 c)" in sh.COMUM
+    for passe in (sh.CENA, sh.FUNDO, sh.LUZ, sh.BRILHO):
+        assert "neon" in passe.split("void main")[-1] or "neon > 0.5" in passe

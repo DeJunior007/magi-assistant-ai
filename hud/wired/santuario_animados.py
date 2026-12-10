@@ -1361,6 +1361,9 @@ class NaGpu:
         janela = p.clipBoundingRect()   # base 1920
         poses = [(c, pose) for c, pose in self._poses()
                  if not janela.isValid() or janela.intersects(self._base(pose.caixa()))]
+        # de trás para a frente, como a ``Animados.pintar``: o longe, o perto, o vidro e o frente (o AV e o
+        # táxi passam na frente das colunas; a ordem do ``tema.toml`` não é a da profundidade)
+        poses.sort(key=lambda cp: PLANOS.index(cp[0].cfg.plano))
         if not poses:
             return False
         est, perto = self.frentes()

@@ -698,3 +698,27 @@ def test_na_gpu_os_animados_vao_na_camada_vivo_recortados(tema, monkeypatch):
     meio = caixa.y() + caixa.height() // 2
     assert not al[caixa.y():meio, caixa.x():caixa.x() + caixa.width()].any()   # tampado
     assert al.any()   # o resto aparece
+
+
+def test_na_gpu_a_ordem_e_a_da_profundidade(tema, monkeypatch):
+    """(2026-12-10) O longe por baixo do perto e do vidro, seja qual for a ordem do ``tema.toml``: o AV e o
+    táxi passam na frente das colunas."""
+    from PySide6.QtGui import QImage, QPainter
+
+    ordem = []
+
+    def cam(plano):
+        return SimpleNamespace(cfg=SimpleNamespace(plano=plano))
+
+    img = QImage(4, 4, sa.ARGB)
+    img.fill(0xFFFFFFFF)
+    poses = [(cam(pl), sa.Pose((pl,), [(img, 10 * i, 0, 1.0)])) for i, pl in enumerate(("vidro", "longe", "perto"))]
+    el = sa.NaGpu(lambda: None, lambda: True, lambda: (None, None))
+    monkeypatch.setattr(el, "_poses", lambda: poses)
+    monkeypatch.setattr(sa.NaGpu, "_recortada", staticmethod(
+        lambda c, pose, caixa, est, perto: (ordem.append(c.cfg.plano), img)[1]))
+    alvo = QImage(64, 16, sa.ARGB)
+    p = QPainter(alvo)
+    assert el.paint_gpu(p)
+    p.end()
+    assert ordem == ["longe", "perto", "vidro"]

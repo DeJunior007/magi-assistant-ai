@@ -415,6 +415,8 @@ class Fundo(NamedTuple):
     # (2026-12-09) os planos em pixel art, só na GPU: sem borrão (o longe em células da grade, o perto
     # nítido), a névoa na cor do céu atrás (o contraste cai com a distância) e a chuva em riscos na grade
     nitido: bool = False
+    # (2026-12-10) a cidade de neon de noite: a névoa escura, e a névoa, a noite e a chuva só no que não brilha
+    neon: bool = False
     longe: Plano = Plano(0.10, 0.42, 2.2)
     perto: Plano = Plano(0.28, 0.10, 0.6)
     animados: tuple = ()  # ``[[fundo.animado]]``: hologramas, telão e veículos (``santuario_animados``)

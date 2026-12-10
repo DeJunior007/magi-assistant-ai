@@ -51,6 +51,14 @@ float vnoise(vec2 p) {
     return mix(mix(ruido(i), ruido(i + vec2(1, 0)), f.x),
                mix(ruido(i + vec2(0, 1)), ruido(i + vec2(1, 1)), f.x), f.y);
 }
+// (2026-12-10, ``[fundo] neon``) a cidade de neon de noite: a névoa, a noite e a chuva só no que não brilha
+uniform float neon;
+// o quanto um ponto da cidade brilha por conta própria (a janela acesa, o letreiro, o neon): claro e de cor,
+// ou bem claro. O corpo escuro dos prédios e o céu dão 0
+float propria(vec3 c) {
+    float mx = max(c.r, max(c.g, c.b)), cr = mx - min(c.r, min(c.g, c.b));
+    return max(smoothstep(0.30, 0.58, mx) * smoothstep(0.20, 0.42, cr), smoothstep(0.62, 0.86, mx));
+}
 """
 
 #: o céu de hoje recolorido e o dos temas: a cena e o passe do fundo (§10) usam
@@ -172,6 +180,11 @@ vec3 fechado(vec3 c) {
     float l = dot(c, vec3(0.299, 0.587, 0.114)), ln = max(dot(ncor, vec3(0.299, 0.587, 0.114)), 0.01);
     float viva = smoothstep(0.35, 0.60, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) * pesos.z;
     vec3 f = mix(mix(c, ncor * l / ln, 0.72), ncor, 0.16 + 0.10 * escuro);
+    if (neon > 0.5) {  // a cidade de neon: nada de cinza. O que não brilha perde um pouco de cor, esfria e afunda
+        vec3 fria = mix(c, l * vec3(0.90, 0.97, 1.12), 0.30);
+        vec3 d = mix(c, fria * (1.0 - 0.32 - 0.16 * escuro), fecha);
+        return mix(d, c, propria(c));
+    }
     return mix(c, f * (1.0 - 0.10 - 0.30 * escuro), fecha * (1.0 - 0.75 * viva));
 }
 // ``nitido``: o plano lido na grade da arte (célula 1: o pixel inteiro; 2 ou mais: a média da célula,
@@ -188,6 +201,7 @@ vec3 tema_nitido(vec2 q, float d) {
     } else c = tema_px(floor(q) + 0.5);
     if (i == 0) return c;
     float k = i == 1 ? mix(nit_nevoa.x, nit_nevoa.z, fecha) : mix(nit_nevoa.y, nit_nevoa.w, fecha);
+    if (neon > 0.5) k *= 1.0 - 0.85 * propria(c);  // a janela acesa atravessa a distância
     return mix(c, ar_em(q.y), k);
 }
 vec3 tema_em(vec2 p) {
@@ -389,8 +403,9 @@ void main() {
         nv *= 0.65 + 0.35 * vnoise(c / vec2(170.0, 46.0) + vec2(t * 0.05, 0.0));
         // no ``nitido`` a distância já some na cor do céu (no passe da cena): aqui fica só um véu em degraus
         if (nitido > 0.5) nv = floor(nv * 0.5 * 8.0 + 0.5) / 8.0;
-        cor = mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8));
-        cor *= mix(ceu_k, 1.0, smoothstep(0.52, 0.80, lum(cor)));  // a lua não apaga
+        float viva = neon > 0.5 ? propria(cor) : 0.0;  // (neon) a janela acesa e o letreiro: nem névoa nem noite
+        cor = mix(cor, nevoa_cor, clamp(degrau(nv, 14.0), 0.0, 0.8) * (1.0 - viva));
+        cor *= mix(mix(ceu_k, 1.0, smoothstep(0.52, 0.80, lum(cor))), 1.0, viva);  // a lua não apaga
         float ar = 1.0 - clamp(d / NAO_AR, 0.0, 1.0);  // atrás de prédio, plano e torre não há nuvem
         if (nuvem_k.y > 0.0 && ar > 0.0) {  // as nuvens que passam, mais e maiores com a cobertura
             vec2 cn = c + cam * PIVO;  // no plano do céu
@@ -622,7 +637,7 @@ void main() {
     vec2 p = uv * tam;
     vec4 s = texture(cena, uv);
     float l = max(s.r, max(s.g, s.b));
-    vec3 c = s.rgb * smoothstep(limiar, limiar + 0.30, l) * (s.a < 0.2 ? 0.35 : 1.0);
+    vec3 c = s.rgb * smoothstep(limiar, limiar + 0.30, l) * (s.a < 0.2 ? (neon > 0.5 ? 0.7 : 0.35) : 1.0);
     float r = 0.0;
     vec2 passo = (sol - p) / 20.0, q = p;
     for (int i = 0; i < 20; i++) {  // a luz só atravessa o que é céu
@@ -741,12 +756,13 @@ void main() {
         c = (c * 4.0 + ceu_de(p + e) + ceu_de(p - e) + ceu_de(p + e.yx) + ceu_de(p - e.yx)) / 8.0;
     }
     float alto = i == 0 ? clamp((p.y - 270.0) / 260.0, 0.0, 1.0) : 1.0;  // a lua e o céu alto sem névoa
-    c = mix(c, nv_cor, clamp(pl[i].y * q_nevoa * nevoa_ceu * alto * (1.0 - nitido), 0.0, 0.85));
-    if (i == 2) c *= mix(vec3(1.0), MEIO, q_meio);
-    if (i == 3) c *= mix(vec3(1.0), FRENTE, q_perto);
+    float apaga = neon > 0.5 ? 1.0 - propria(c) : 1.0;  // (neon) o que brilha não some na névoa
+    c = mix(c, nv_cor, clamp(pl[i].y * q_nevoa * nevoa_ceu * alto * (1.0 - nitido), 0.0, 0.85) * apaga);
+    if (i == 2) c *= mix(vec3(1.0), MEIO, q_meio * apaga);
+    if (i == 3) c *= mix(vec3(1.0), FRENTE, q_perto * apaga);
     if (i < 3)  // a bruma que sobe do pé da cidade; o perto fica na frente dela
         c = mix(c, min(nv_cor * 1.15, vec3(1.0)),
-                clamp((uv.y - 0.62) / 0.3, 0.0, 1.0) * 0.28 * q_bruma * nevoa_ceu);
+                clamp((uv.y - 0.62) / 0.3, 0.0, 1.0) * 0.28 * q_bruma * nevoa_ceu * apaga);
     col = vec4(c, v);
 }"""
 )

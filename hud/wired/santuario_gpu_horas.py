@@ -525,8 +525,26 @@ def do_tema(r: Receita, fundo, pesos: tuple[float, float, float], tempo: Tempo) 
         fecha=tempo.ceu,
         escuro=tempo.escuro,
         planos=planos_do_tema(fundo),
-        **(nitido(fundo) if getattr(fundo, "nitido", False) else {}),
+        **({**(nitido(fundo) if getattr(fundo, "nitido", False) else {}),
+            **(neon(r, fundo, tempo) if getattr(fundo, "neon", False) else {})}),
     )
+
+
+#: (2026-12-10, ``[fundo] neon``) a cidade de neon de noite (o Night City; o Pedro: "mais preto e detalhado",
+#: não acinzentado). A névoa é um véu escuro na cor da cidade (magenta e índigo; na chuva, azul quase preto),
+#: não o lilás claro do quarto de sempre; a bruma do pé da cidade quase some. Nos shaders, a névoa, a noite e a
+#: chuva só pegam o que não brilha (``acesa``). ``cel``: os planos lidos pixel a pixel no ``nitido``
+NEON = dict(ncor=(0.13, 0.07, 0.20), ncor_chuva=(0.09, 0.10, 0.16), bruma=0.25, cel=(1.0, 1.0))
+
+
+def neon(r: Receita, fundo, tempo: Tempo) -> Receita:
+    n, f = NEON, max(0.0, min(1.0, tempo.ceu))
+    out = dict(neon=1.0, ncor=tuple(a + (b - a) * f for a, b in zip(n["ncor"], n["ncor_chuva"], strict=True)))
+    if "q_bruma" in r:
+        out["q_bruma"] = r["q_bruma"] * n["bruma"]
+    if getattr(fundo, "nitido", False):
+        out["nit_cel"] = tuple(n["cel"])
+    return out
 
 
 #: (2026-12-09, ``[fundo] nitido``) os planos de um tema em pixel art. ``cel``: o lado (px) da célula em que
