@@ -808,20 +808,23 @@ VENTO = """#version 330 core
 out vec4 col;
 uniform sampler2D src, masc;
 uniform float n;
-uniform vec4 vbox[12];  // x0, y0, x1, y1 (px do recorte, com a folga)
-uniform vec4 vpiv[12];  // pivô x, y; tipo (0 pêndulo, 1 pano, 2 planta); comprimento
-uniform vec4 vmov[12];  // inclinação e balanço (px na ponta), fase (rad)
+uniform vec4 vbox[16];  // x0, y0, x1, y1 (px do recorte, com a folga)
+uniform vec4 vpiv[16];  // pivô x, y; tipo (0 pêndulo, 1 pano, 2 planta); comprimento
+uniform vec4 vmov[16];  // inclinação e balanço (px na ponta), fase (rad)
 int dono(ivec2 q) { return int(texelFetch(masc, q, 0).r * 255.0 + 0.5); }
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     col = texelFetch(src, p, 0);
-    for (int k = 0; k < 12; k++) {
+    for (int k = 0; k < 16; k++) {
         if (float(k) >= n) break;
         vec4 b = vbox[k];
         if (float(p.x) < b.x || float(p.x) >= b.z || float(p.y) < b.y || float(p.y) >= b.w) continue;
         vec4 pv = vpiv[k], mv = vmov[k];
         float v;
-        if (pv.z > 1.5) {         // planta: presa embaixo; a copa balança com a ponta, cada folha um pouco
+        if (pv.z > 2.5) {         // galho: a copa anda mais quanto mais longe do pivô
+            float s = clamp(length(vec2(p) - pv.xy) / pv.w, 0.0, 1.0);
+            v = pow(s, 1.5) * (mv.x + mv.y * sin(mv.z + float(p.x) * 0.03 - 1.2 * s));
+        } else if (pv.z > 1.5) {  // planta: presa embaixo; a copa balança com a ponta, cada folha um pouco
             float s = clamp((pv.y - float(p.y)) / pv.w, 0.0, 1.0);
             v = pow(s, 1.6) * (mv.x + mv.y * sin(mv.z + float(p.x) * 0.045 - 1.5 * s));
         } else if (pv.z > 0.5) {  // pano: preso na barra; a onda desce até a ponta
@@ -832,7 +835,7 @@ void main() {
             v = s * (mv.x + mv.y * sin(mv.z));
         }
         int d = int(floor(v + 0.5));
-        if (d == 0) break;
+        if (d == 0) { if (dono(p) == k + 1) break; continue; }
         ivec2 s = p - ivec2(d, 0);
         if (dono(s) == k + 1) { col = texelFetch(src, s, 0); break; }
         if (dono(p) == k + 1) {   // a peça saiu daqui: o fundo do lado de onde ela veio
@@ -841,8 +844,9 @@ void main() {
                 ivec2 q = p - ivec2(sg * j, 0);
                 if (dono(q) != k + 1) { col = texelFetch(src, q, 0); break; }
             }
+            break;
         }
-        break;
+        // nem é dela nem chega a ela aqui: a caixa de outra peça pode cobrir este px (a copa e a haste)
     }
 }"""
 

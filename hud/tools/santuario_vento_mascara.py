@@ -58,6 +58,26 @@ def _peca(o: sv.Balanco, rgba: np.ndarray) -> np.ndarray:
         return _componente(opaco, (h // 2, w // 2))
     if o.tipo == "pendulo":
         return _lanterna_mascara(o, rgb, opaco)
+    if o.tipo == "galho":  # a copa rosa da sakura, fechada (o céu e a parede entre os cachos ficam)
+        rosa = opaco & (r > g + 45) & (b > g + 25) & (_lum(rgb) > 55)
+        rosa = ndimage.binary_opening(rosa, np.ones((2, 2), bool))
+        disco = np.hypot(*np.mgrid[-3:4, -3:4]) <= 3.2
+        m = ndimage.binary_closing(np.pad(rosa, 4), disco)[4:-4, 4:-4]
+        return (ndimage.binary_fill_holes(m) | ndimage.binary_dilation(rosa)) & opaco
+    if o.nome.startswith("canto-"):  # as flores (rosa, roxas) e as folhas vivas contra a parede apagada
+        mx, mn = rgb.max(-1), rgb.min(-1)
+        viva = opaco & (mx - mn > 85) & (mx > 125)
+        folha = opaco & (((g > b + 5) & (g > r * 0.72)) | ((g > r + 8) & (_lum(rgb) > 30)))
+        m0 = ndimage.binary_opening(viva | folha, np.ones((2, 2), bool))
+        rot, n = ndimage.label(m0, structure=np.ones((3, 3), bool))  # sem os pingos de musgo na parede
+        if n:
+            tam = np.bincount(rot.ravel())
+            m0 &= (tam >= 40)[rot]
+        disco = np.hypot(*np.mgrid[-3:4, -3:4]) <= 3.2
+        m = ndimage.binary_closing(np.pad(m0, 4), disco)[4:-4, 4:-4]
+        m = (ndimage.binary_fill_holes(m) | ndimage.binary_dilation(m0)) & opaco
+        m[-3:] = False
+        return m
     # planta: o verde das folhas (oliva, amarelado, e o lado da sombra, verde-azulado) dá a copa; a copa
     # inteira anda junta (o que aparece entre as folhas também), para a folha não rasgar em pedaços
     folha = opaco & (((g > b + 5) & (g > r * 0.72)) | ((g > r + 8) & (_lum(rgb) > 30)))
@@ -127,20 +147,33 @@ def mascara(amb: np.ndarray, objs: tuple[sv.Balanco, ...] | None = None) -> np.n
     return out
 
 
-def ambiente() -> np.ndarray:
-    """O ambiente no recorte ``TEX``, RGBA com o alfa pré-multiplicado (como a GPU o recebe)."""
-    x, y, w, h = sv.TEX
+def mascara_canto(amb: np.ndarray) -> np.ndarray:
+    """``amb``: o ambiente no recorte ``CANTO``. O mesmo que ``mascara``, para as flores do canto."""
+    out = np.zeros(amb.shape[:2], np.uint8)
+    for k, o in enumerate(sv.canto()):
+        x, y, w, h = o.caixa
+        x, y = x - sv.CANTO[0], y - sv.CANTO[1]
+        m = _peca(o, amb[y: y + h, x: x + w])
+        alvo = out[y: y + h, x: x + w]
+        alvo[m & (alvo == 0)] = k + 1
+    return out
+
+
+def ambiente(recorte: tuple[int, int, int, int] = sv.TEX) -> np.ndarray:
+    """O ambiente no ``recorte`` (padrão o ``TEX``), RGBA com o alfa pré-multiplicado (como a GPU o
+    recebe)."""
+    x, y, w, h = recorte
     a = np.asarray(Image.open(santuario.SANTUARIO_DIR / "ambiente.webp").convert("RGBA"), np.float32)
     a = a[y: y + h, x: x + w]
     a[..., :3] *= a[..., 3:4] / 255.0
     return np.round(a).astype(np.uint8)
 
 
-def previa(amb: np.ndarray, dono: np.ndarray, pasta: Path) -> None:
+def previa(amb: np.ndarray, dono: np.ndarray, pasta: Path, objs=None, recorte=sv.TEX) -> None:
     pasta.mkdir(parents=True, exist_ok=True)
-    for k, o in enumerate(sv.objetos()):
+    for k, o in enumerate(sv.objetos() if objs is None else objs):
         x, y, w, h = o.caixa
-        x, y = x - sv.TEX[0], y - sv.TEX[1]
+        x, y = x - recorte[0], y - recorte[1]
         c = amb[y: y + h, x: x + w].astype(np.float32)
         al = c[..., 3:4] / 255.0
         rgb = c[..., :3] + np.array([0, 90, 140], np.float32) * (1 - al)
@@ -160,8 +193,14 @@ def main() -> int:
     destino = santuario.SANTUARIO_DIR / sv.MAPA
     Image.fromarray(dono, "L").save(destino, optimize=True)
     print(destino, {o.nome: int((dono == k + 1).sum()) for k, o in enumerate(sv.objetos())})
+    amb_c = ambiente(sv.CANTO)
+    dono_c = mascara_canto(amb_c)
+    destino = santuario.SANTUARIO_DIR / sv.MAPA_CANTO
+    Image.fromarray(dono_c, "L").save(destino, optimize=True)
+    print(destino, {o.nome: int((dono_c == k + 1).sum()) for k, o in enumerate(sv.canto())})
     if args.previa:
         previa(amb, dono, args.previa)
+        previa(amb_c, dono_c, args.previa / "canto", sv.canto(), sv.CANTO)
     return 0
 
 

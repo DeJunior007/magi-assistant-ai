@@ -108,6 +108,7 @@ from . import (
     santuario_particulas,
     santuario_player,
     santuario_troca,
+    santuario_vento_canto,
     vivo_tecnica,
 )
 from . import learning_rodape as LR
@@ -306,6 +307,9 @@ class TelaSantuario(MainScreen):
         # o cenário novo (SDD santuario-vivo): as pétalas (P1); ela chega depois (``palco.ator``)
         self.palco = palco.Palco(elementos=santuario_particulas.criar(
             lambda: self.palco.ator, vento=self.vento, balao=self._balao_particulas))
+        # (2026-12-10) as flores do canto de baixo à direita, fora do palco: o palco só as faz repintar
+        self.vento_canto = santuario_vento_canto.Canto(self.vento)
+        self.palco.elementos.append(self.vento_canto)
         clip = QPainterPath()
         clip.addRect(QUARTO)
         self._clip_palco = clip
@@ -1530,6 +1534,8 @@ class TelaSantuario(MainScreen):
         pesos = horas.alvo(self._agora_luz).pesos if com_hora else (0.0, 0.0, 1.0)
         if not so_gpu:
             p.drawPixmap(dev, fundo, dev)
+            if self.troca is None:  # as flores do canto balançando (fora do palco e da GPU)
+                self.vento_canto.pintar(p, size.width() / santuario.REF[0], santuario.deslocamento())
             if self.troca is None and self.nuvens.visiveis:  # no céu: atrás dos animados, dela e da chuva
                 hora_n = horas.alvo(self._agora_luz).pesos if self._agora_luz is not None else (0.0, 0.0, 1.0)
                 self.nuvens.pintar(p, dev, santuario.tamanho_dispositivo(s), hora_n)

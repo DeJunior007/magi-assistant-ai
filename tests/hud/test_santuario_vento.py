@@ -18,6 +18,13 @@ pytestmark = pytest.mark.skipif(not santuario.camadas_ok(), reason="sem as camad
 
 
 @pytest.fixture(scope="module")
+def _app():
+    from PySide6.QtGui import QGuiApplication
+
+    return QGuiApplication.instance() or QGuiApplication([])
+
+
+@pytest.fixture(scope="module")
 def dono():
     m = sv.ler_mascara(santuario.SANTUARIO_DIR / sv.MAPA)
     assert m is not None, "rode hud/tools/santuario_vento_mascara.py"
@@ -33,6 +40,8 @@ def test_a_mascara_e_a_da_arte_de_hoje(dono):
     import santuario_vento_mascara as ferramenta
 
     assert (ferramenta.mascara(ferramenta.ambiente()) == dono).all()
+    canto = sv.ler_mascara(santuario.SANTUARIO_DIR / sv.MAPA_CANTO, sv.CANTO[2:])
+    assert (ferramenta.mascara_canto(ferramenta.ambiente(sv.CANTO)) == canto).all()
 
 
 def test_sem_a_mascara_o_vento_so_nao_liga(tmp_path):
@@ -117,3 +126,46 @@ def test_o_vento_desliga_pelo_config(tmp_path):
 def test_mascara_sem_px_de_outra_peca(dono):
     ids = np.unique(dono)
     assert set(ids.tolist()) == set(range(len(sv.objetos()) + 1))
+
+
+# ---------------------------------------------------------------- o canto (CPU) e a sakura
+
+
+class _Rajada:
+    def forca(self, _t):
+        return 2.0
+
+
+def test_a_sakura_balanca_na_ponta_e_nao_no_pivo():
+    sak = next(o for o in sv.objetos() if o.tipo == "galho")
+    mov = (sak.amp, 0.0, 0.0, 0.0)  # só deitada pela rajada
+    assert sv.deslocamento(sak, mov, *sak.pivo) == 0
+    x, y, w, h = sak.caixa
+    assert sv.deslocamento(sak, mov, x + w - 1, y + h - 1) != 0
+
+
+def test_o_canto_so_repinta_quando_um_px_muda_e_cola_as_flores_deslocadas(_app):
+    from wired import santuario_vento_canto as svc
+
+    c = svc.Canto(_Rajada())
+    assert c.ativo and c.dono is not None
+    mudou, prazo = c.tick(100.0, None)
+    assert mudou and prazo == pytest.approx(100.0 + 1 / svc.PASSOS_S)
+    assert c.tick(100.01, None)[0] is False  # o mesmo degrau
+    q = c.quadro()
+    assert q is not None and (q != c.arte).any()
+    perto = c.dono > 0
+    for k in range(1, sv.FOLGA + 2):  # a até FOLGA + 1 px de uma peça, dos dois lados
+        perto[:, k:] |= c.dono[:, :-k] > 0
+        perto[:, :-k] |= c.dono[:, k:] > 0
+    longe = ~perto
+    assert (q[longe] == c.arte[longe]).all()  # a parede não anda
+
+
+def test_o_canto_parado_em_calma_sem_vento(_app):
+    from wired import santuario_vento_canto as svc
+
+    c = svc.Canto(None)
+    for t in np.arange(0, 3, 0.125):
+        c.tick(float(t), None)
+    assert c.ativo

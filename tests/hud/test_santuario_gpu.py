@@ -383,6 +383,7 @@ def test_falha_volta_a_pintura_de_sempre_pixel_a_pixel():
     t._static = t._static_desl = None
     for x in (t, base):  # o mesmo quadro dela e da gata, sem as pétalas (cada tela sorteia as suas)
         x.palco.elementos = [e for e in x.palco.elementos if type(e).__module__ == "wired.condessa_pontos"]
+        x.vento_canto._visto = None  # as flores do canto paradas (cada tela tem o seu vento)
         x.palco.ator.player.tocar("idle", 0.0, loop=True)
         gata = next(e for e in x.palco.elementos if type(e).__name__ == "Gata")
         gata.player.tocar("gato:sentado", 0.0, loop=True)

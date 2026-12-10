@@ -33,15 +33,21 @@ from . import santuario_pontos as sp
 TEX = (690 - 48, 150 - 48, 1420 + 2 * 48, 870 + 2 * 48)
 PASSOS_S = 12.0  # degraus por segundo (os da luz no estilo pixel)
 FOLGA = 10  # px: quanto a caixa de cada peça cresce dos lados (o máximo que a ponta anda)
-TIPOS = {"pendulo": 0.0, "pano": 1.0, "planta": 2.0}
-N_MAX = 12  # o tamanho dos vetores no shader
+TIPOS = {"pendulo": 0.0, "pano": 1.0, "planta": 2.0, "galho": 3.0}
+N_MAX = 16  # o tamanho dos vetores no shader
 MAPA = "mapa-vento.png"  # na pasta dos mapas do quarto
+#: (2026-12-10) as flores do canto de baixo à direita, fora do recorte da GPU: a tela as pinta na CPU
+#: (``santuario_vento_canto``), com a máscara própria, deste tamanho e neste lugar (px QHD)
+CANTO = (2360, 990, 200, 410)
+MAPA_CANTO = "mapa-vento-canto.png"
 
 
 @dataclass(frozen=True)
 class Balanco:
     nome: str
-    tipo: str  # ``pendulo`` (preso em cima), ``pano`` (preso em cima, com onda) ou ``planta`` (preso embaixo)
+    #: ``pendulo`` (preso em cima), ``pano`` (preso em cima, com onda), ``planta`` (preso embaixo) ou
+    #: ``galho`` (a copa da sakura: anda mais quanto mais longe do pivô, para qualquer lado)
+    tipo: str
     pivo: tuple[int, int]  # px QHD: o gancho, a barra ou a boca do vaso
     caixa: tuple[int, int, int, int]  # px QHD (x, y, w, h): onde estão os px que se mexem
     comp: float  # px: do pivô até a ponta
@@ -80,16 +86,31 @@ def objetos() -> tuple[Balanco, ...]:
     ex, ey, ew, eh = sp.ESTANDARTE_CAIXA
     # a ponta do pano passa uns px da caixa medida: sem eles, ela ficaria para trás numa linha
     pano = Balanco("estandarte", "pano", (ex + ew // 2, ey), (ex, ey, ew, eh + 16), float(eh), 6.0, 2.9, 0.4)
+    # a sakura: os galhos saem do canto de cima à esquerda (sob a moldura) e a copa rosa balança
+    cx, cy, cw, ch = sp.SAKURA_COPA
+    caixa = (cx - 2, cy - 4, cw + 8, ch + 10)
+    sakura = Balanco("sakura", "galho", (cx + 4, cy + 4), caixa, 235.0, 3.0, 3.3, 2.0)
     out = (pano, *(_lanterna(n, i) for i, n in enumerate(sp.LANTERNAS)),
-           *(_vaso(n, i) for i, n in enumerate(sp.VASOS)))
+           *(_vaso(n, i) for i, n in enumerate(sp.VASOS)), sakura)
     assert len(out) <= N_MAX
     return out
+
+
+@lru_cache(maxsize=1)
+def canto() -> tuple[Balanco, ...]:
+    """As flores do canto de baixo à direita (fora da GPU): a planta florida com o cacho roxo, presa na
+    beirada, e as flores rosa grandes de baixo. Mesmo vento, mesma conta, sem o ``x`` na fase (a CPU
+    guarda o quadro de cada estado)."""
+    return (
+        Balanco("canto-planta", "planta", (2515, 1186), (2452, 995, 108, 191), 190.0, 2.6, 2.7, 0.7),
+        Balanco("canto-flores", "planta", (2470, 1398), (2372, 1262, 188, 136), 136.0, 2.4, 3.1, 2.6),
+    )
 
 
 # ---------------------------------------------------------------- a máscara
 
 
-def ler_mascara(caminho: Path) -> np.ndarray | None:
+def ler_mascara(caminho: Path, tamanho: tuple[int, int] = TEX[2:]) -> np.ndarray | None:
     """O ``mapa-vento.png`` (cinza, no recorte ``TEX``: o índice + 1 da peça dona de cada px, 0 = parado),
     feito por ``hud/tools/santuario_vento_mascara.py``. ``None`` se faltar ou não for do tamanho."""
     try:
@@ -97,7 +118,7 @@ def ler_mascara(caminho: Path) -> np.ndarray | None:
     except ImportError:  # pragma: no cover - o HUD sempre tem o Qt
         return None
     img = QImage(str(caminho)).convertToFormat(QImage.Format.Format_Grayscale8)
-    if img.isNull() or (img.width(), img.height()) != TEX[2:]:
+    if img.isNull() or (img.width(), img.height()) != tuple(tamanho):
         return None
     linhas = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine())
     return linhas[:, : img.width()].copy()
@@ -146,7 +167,10 @@ def deslocamento(o: Balanco, mov: tuple[float, float, float, float], x: float, y
     """O mesmo cálculo do shader (para testes e prévias): px que o ponto (x, y) QHD anda para a direita."""
     inclina, balanca, fase, _ = mov
     px, py = o.pivo
-    if o.tipo == "planta":
+    if o.tipo == "galho":
+        s = min(1.0, max(0.0, math.hypot(x - px, y - py) / o.comp))
+        v = s ** 1.5 * (inclina + balanca * math.sin(fase + (x - TEX[0]) * 0.03 - 1.2 * s))
+    elif o.tipo == "planta":
         s = min(1.0, max(0.0, (py - y) / o.comp))
         v = s ** 1.6 * (inclina + balanca * math.sin(fase + (x - TEX[0]) * 0.045 - 1.5 * s))
     elif o.tipo == "pano":
