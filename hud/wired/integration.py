@@ -32,6 +32,7 @@ from . import (
     pokemon_vigia,
     santuario_generos,
     santuario_jogo,
+    santuario_telas,
     sons_bichos,
     tela_santuario,
 )
@@ -235,6 +236,22 @@ def _liberadas(ui) -> frozenset[str]:
     return frozenset(fila_jogo.ETAPAS) if v is None else v
 
 
+def _pedir_telas(ui, jogos, mono: float) -> None:
+    """(telas dos PCs, 2026-12-10) O jogo aberto vai para as telas do santuário (as capturas dele e o tom do
+    gênero) na vez das ``bandeiras`` da fila, junto com os enfeites; sem a vez, as telas voltam ao de
+    sempre."""
+    tj = getattr(ui, "telas_jogo", None)
+    pedir = getattr(getattr(ui, "main", None), "pedir_telas", None)
+    if tj is None or pedir is None:
+        return
+    try:
+        jogo = tj.atualizar(jogos, mono)
+        pedir(*(jogo if jogo is not None and "bandeiras" in _liberadas(ui) else (None, None)))
+    except Exception:  # noqa: BLE001 - tela quebrada não derruba o HUD
+        import logging
+        logging.getLogger(__name__).exception("santuário: falharam as telas do jogo")
+
+
 def _pedir_enfeites(ui, jogos, mono: float) -> None:
     """(enfeites por gênero) O id dos enfeites do jogo vai para a tela na vez das ``bandeiras`` da fila
     (depois da roupa, com o tcham dela): nada troca junto. Sem a vez (outro jogo abrindo), os de antes
@@ -352,6 +369,8 @@ class WiredUI:
         # (gêneros e tags) dos acessórios (sem eles, só os jogos sem loja: Minecraft, emulador)
         loja = self.acessorios.seletor.loja if self.acessorios is not None else None
         self.enfeites_jogo = santuario_generos.EnfeitesDoJogo(loja) if santo else None
+        # (telas dos PCs, 2026-12-10) jogo aberto → as capturas dele e o tom do gênero nas telas do santuário
+        self.telas_jogo = santuario_telas.JogoDasTelas(loja) if santo else None
         self.pikachu_rotina = PikachuRotina()
         self._pk_elemento = None  # o Pikachu do palco (False = não há)
         self._pk_chegou_em: float | None = None
@@ -458,6 +477,7 @@ class WiredUI:
         if tema_jogo is not None:
             self._pedir_tema_jogo(pedido)
         _pedir_enfeites(self, jogos, mono)
+        _pedir_telas(self, jogos, mono)
         if "roupa" not in _liberadas(self):
             steam, emulacao = None, None  # roupa de sempre até a vez dela
         if self.acessorios is None:

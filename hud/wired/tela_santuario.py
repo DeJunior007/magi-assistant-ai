@@ -108,6 +108,7 @@ from . import (
     santuario_nuvens,
     santuario_particulas,
     santuario_player,
+    santuario_telas,
     santuario_troca,
     santuario_vento_canto,
     vivo_tecnica,
@@ -314,6 +315,9 @@ class TelaSantuario(MainScreen):
         # (2026-12-10) as flores do canto de baixo à direita, fora do palco: o palco só as faz repintar
         self.vento_canto = santuario_vento_canto.Canto(self.vento)
         self.palco.elementos.append(self.vento_canto)
+        # (2026-12-10) as telas dos computadores: o jogo aberto (``pedir_telas``) e a rotina do PC dela
+        self.telas = santuario_telas.Telas(lambda: self.palco.ator, lambda: not self.player.animado)
+        self.palco.elementos.append(self.telas)
         clip = QPainterPath()
         clip.addRect(QUARTO)
         self._clip_palco = clip
@@ -596,6 +600,11 @@ class TelaSantuario(MainScreen):
     def pedir_enfeites(self, id_: str | None) -> None:
         """(enfeites por gênero) O id dos enfeites do jogo aberto (``santuario_generos``); None = fechou."""
         self.enfeites.pedir(id_)
+
+    def pedir_telas(self, appid: str | None, genero: str | None = None) -> None:
+        """(telas dos PCs) O jogo aberto: o ``appid`` da Steam (as capturas) e o gênero (o tom); None =
+        fechou."""
+        self.telas.pedir_jogo(appid, genero)
 
     def _enfeites_tick(self, mono: float) -> float:
         """Os enfeites só no quarto padrão: nem num cenário inteiro nem com o tema de um jogo. Durante a magia
@@ -1453,7 +1462,8 @@ class TelaSantuario(MainScreen):
         from . import condessa_pontos as cp
 
         return (isinstance(e, cp.Fogueira | cp.LuzNela)
-                or type(e).__module__.endswith((".santuario_particulas", ".santuario_luz")))
+                or type(e).__module__.endswith(
+                    (".santuario_particulas", ".santuario_luz", ".santuario_telas")))
 
     def _pintar_iluminado(self, p: QPainter, mono: float, s: float, toca, no, t0: QTransform) -> None:
         """A cena num tema com luz: quem não brilha (ela, os pets, os itens) vai numa camada, que recebe o
