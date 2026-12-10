@@ -184,3 +184,38 @@ def test_regiao_pinta_igual_a_tela_inteira():
         for x in range(0, 2560, 640):
             _pintar(t2, snap, agora, region=QRect(x, y, 640, 480), img=img)
     assert img == inteira
+
+
+# ---------------------------------------------------------------- (F0) as caixas de texto em camada
+
+
+def _arr(img):
+    import numpy as np
+
+    img = img.convertToFormat(QImage.Format.Format_RGB32)
+    return np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine()).copy()
+
+
+def test_as_caixas_em_camada_pintam_igual_ao_texto_direto(monkeypatch):
+    t, _ = _tela()
+    snap, agora = _snap()
+    t._camada_caixa.clear()
+    refeita = _arr(_pintar(t, snap, agora))
+    assert t._camada_caixa  # as caixas ficaram guardadas
+    guardada = _arr(_pintar(t, snap, agora))
+    monkeypatch.setattr(ts.TelaSantuario, "_desenhar_caixas",
+                        lambda self, p, s, dados, caixas, sn, now: st.desenhar(p, s, dados, caixas))
+    direto = _arr(_pintar(t, snap, agora))
+    assert (refeita == direto).all() and (guardada == direto).all()
+
+
+def test_a_camada_da_caixa_refaz_quando_o_valor_muda():
+    t, _ = _tela()
+    snap, agora = _snap(cpu=12.0)
+    _pintar(t, snap, agora)
+    antes = {n: c[1] for n, c in t._camada_caixa.items()}
+    snap2, _ = _snap(cpu=97.0)
+    _pintar(t, snap2, agora)
+    mudaram = {n for n, c in t._camada_caixa.items() if c[1] is not antes[n]}
+    assert "melchior" in mudaram  # a unidade da CPU
+    assert "rede" not in mudaram and "spec" not in mudaram  # as outras ficam as mesmas

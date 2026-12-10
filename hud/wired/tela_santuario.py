@@ -328,6 +328,8 @@ class TelaSantuario(MainScreen):
         clip.addRect(QUARTO)
         self._clip_palco = clip
         self._larg = 2560  # largura da tela na última pintura (a quebra da fala usa)
+        # (F0) as caixas de texto já pintadas, numa camada por caixa: nome → (chave, QImage)
+        self._camada_caixa: dict[str, tuple[tuple, QImage]] = {}
         self.balao = santuario_balao.Balao()
         self.fala_inteira = ""  # a fala toda, quando já se sabe (o HUD põe por ``por_fala``)
         self._lida: str | None = None  # a legenda que o balão já recolheu (o núcleo não a limpa)
@@ -1716,7 +1718,7 @@ class TelaSantuario(MainScreen):
                 self._texto_player(p, s, dados, dev)
                 caixas.remove("player")
             if caixas:
-                ST.desenhar(p, s, dados, caixas)
+                self._desenhar_caixas(p, s, dados, caixas, snap, now)
             if "clima" in caixas:
                 t = p.worldTransform()
                 p.save()
@@ -1745,6 +1747,54 @@ class TelaSantuario(MainScreen):
             if toca[nome] and all(dev.contains(dev_rect(r, s).intersected(full)) for r in rs):
                 self._keys[nome] = self.group_key(nome, snap, now)
         p.restore()
+
+    # caixas que não vão para a camada: a do clima não tem texto (o ícone é pintado à parte)
+    SEM_CAMADA = frozenset({"clima"})
+
+    def _chave_camada(self, nome: str, s: float, dados: dict, snap: Snapshot, now: datetime) -> tuple:
+        """Tudo o que muda a tinta da caixa: os valores (os do ``group_key``), as cores das barras, a cor do
+        LEARNING no rodapé, as cores do tema e a escala."""
+        barras = tuple((ST.cor_barra(b.chave, snap), ST.quente_barra(b.chave, snap, dados))
+                       for b in L.BARRAS if b.caixa == nome)
+        return (self._chave_caixa(nome, snap, dados, now), barras, dados.get("learning_cor"),
+                L.cores_agora(), s)
+
+    def _desenhar_caixas(self, p: QPainter, s: float, dados: dict, caixas: list[str], snap: Snapshot,
+                         now: datetime) -> None:
+        """(F0) Os textos, barras e gráficos das ``caixas``: cada uma vem de uma camada transparente
+        refeita só quando a chave dela muda (``_chave_camada``). O que passa por cima (pétalas, chuva, a
+        luz da GPU) repinta o fundo e cola a camada, sem desenhar o texto de novo. Na troca de tema,
+        direto."""
+        if self.troca is not None:
+            ST.desenhar(p, s, dados, caixas)
+            return
+        t = p.worldTransform()
+        ox, oy = round(t.dx()), round(t.dy())
+        direto = [n for n in caixas if n in self.SEM_CAMADA]
+        if direto:
+            ST.desenhar(p, s, dados, direto)
+        for nome in caixas:
+            if nome in self.SEM_CAMADA:
+                continue
+            chave = self._chave_camada(nome, s, dados, snap, now)
+            d = dev_rect(CAIXAS_RECT[nome], s)
+            velho = self._camada_caixa.get(nome)
+            if velho is not None and velho[0] == chave:
+                img = velho[1]
+            else:
+                img = QImage(d.size(), QImage.Format.Format_ARGB32_Premultiplied)
+                img.fill(Qt.GlobalColor.transparent)
+                q = QPainter(img)
+                q.setRenderHints(p.renderHints())
+                q.translate(-d.x(), -d.y())
+                q.scale(s, s)
+                ST.desenhar(q, s, dados, [nome])
+                q.end()
+                self._camada_caixa[nome] = (chave, img)
+            p.save()
+            p.resetTransform()
+            p.drawImage(d.x() + ox, d.y() + oy, img)
+            p.restore()
 
     def _player(self, p: QPainter, dev: QRect, caixa: bool) -> None:
         """A capa viva e o chanfro dela por cima das molduras e, no tubo, o visor do aparelho."""
