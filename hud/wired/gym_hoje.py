@@ -57,6 +57,16 @@ class Hoje(NamedTuple):
     ciclo_semana: int
     ultimo_pr: tuple[str, str] | None = None  # (exercício, "AAAA-MM-DD")
     articulacao: tuple[str, str] | None = None  # (junta, "ok" | "incomodo" | "dor")
+    comida: Comida | None = None  # a comida de hoje (AL12 do gym); ``None`` com o diário fora
+
+
+class Comida(NamedTuple):
+    """O ``comida`` do ``/ayanami/hoje``: kcal e proteína de hoje contra a meta (``None`` sem meta)."""
+
+    kcal: int
+    proteina: int
+    meta_kcal: int | None
+    meta_proteina: int | None
 
 
 class Item(NamedTuple):
@@ -153,6 +163,24 @@ def _par(v, a: str, b: str, nome: str) -> tuple[str, str] | None:
     return _texto(v.get(a), nome), _texto(v.get(b), nome, 12)
 
 
+def _opcional(v, nome: str) -> int | None:
+    return None if v is None else _inteiro(v, nome)
+
+
+def _comida(v) -> Comida | None:
+    """O ``comida`` (AL12). Ausente (um gym de antes) ou ``null``: sem a linha da comida."""
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        raise ValueError("comida")
+    return Comida(
+        _inteiro(v.get("kcal"), "comida.kcal"),
+        _inteiro(v.get("proteina"), "comida.proteina"),
+        _opcional(v.get("metaKcal"), "comida.metaKcal"),
+        _opcional(v.get("metaProteina"), "comida.metaProteina"),
+    )
+
+
 def _hoje(d) -> Hoje:
     if not isinstance(d, dict):
         raise ValueError("corpo")
@@ -174,6 +202,7 @@ def _hoje(d) -> Hoje:
         ciclo_semana=_inteiro(d.get("cicloSemana"), "cicloSemana"),
         ultimo_pr=_par(d.get("ultimoPr"), "exercicio", "quando", "ultimoPr"),
         articulacao=_par(d.get("articulacao"), "nome", "ultimo", "articulacao"),
+        comida=_comida(d.get("comida")),
     )
 
 
