@@ -89,6 +89,7 @@ from . import (
     gym_hoje,
     palco,
     radio_dial,
+    radio_visao,
     santuario,
     santuario_animados,
     santuario_balao,
@@ -213,6 +214,9 @@ def _uniao(*rs: QRectF) -> QRectF:
 
 
 CAIXAS_RECT = {nome: _caixa_mq(nome) for nome in L.CAIXAS}
+
+#: (2026-12-10) a visão geral da academia: o retângulo do painel do MELCHIOR (``integration.DETAIL_RECT``)
+VISAO_RECT = ms.SCENE.adjusted(1, 1, -1, -1)
 
 #: o ícone do clima com o brilho do tcham (base 1920): o que as gotas caindo repintam
 _ix, _iy, _iw, _ih = santuario_clima_topo.area(2560, 1440)
@@ -374,6 +378,11 @@ class TelaSantuario(MainScreen):
         self.gym: gym_hoje.Gym | None = None  # o /ayanami/hoje do gym (``ligar_luz``; só com [gym] token)
         self._radio_pags: dict[str, tuple] = {}
         self._radio_vis = radio_dial.parado(())
+        # (2026-12-10) a visão geral da academia (o clique na rádio), no lugar do painel do MELCHIOR
+        self._visao_aberta = self._visao_tinha = False
+        self._visao_t0 = -math.inf
+        self._visao_versao = self._visao_passo = -1
+        self.visao_suja = False  # o gamerhud repinta o painel (o scene_tick não repinta por baixo dele)
         self.chuva = santuario_chuva_cpu.ChuvaCpu()  # a chuva do quarto sem a GPU (a rampa é a mesma)
         self.nuvens = santuario_nuvens.NuvensCpu()  # as nuvens do céu sem a GPU (a rampa é a mesma)
         # (enfeites por gênero, 2026-12-08) o jogo aberto enfeita o quarto padrão (``santuario_enfeites``)
@@ -1041,8 +1050,10 @@ class TelaSantuario(MainScreen):
     def scene_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[list[QRect], float]:
         mono = time.monotonic() if mono is None else mono
         prazo_enfeites = self._enfeites_tick(mono)  # antes do palco andar: quem entra já anda neste passo
+        # os animados antes do palco: o ``NaGpu`` (no palco) já vê o quadro deste passo
+        anim, prazo_anim = self._animados_tick(mono, size or QSize(round(W), round(H)))
         rects, nxt = super().scene_tick(mono, size)
-        nxt = min(nxt, prazo_enfeites)
+        nxt = min(nxt, prazo_enfeites, prazo_anim, self._visao_tick(mono))  # a visão geral (o gamerhud pinta)
         size = size or QSize(round(W), round(H))
         learn = list(self._learning_sujos)  # o LEARNING do rodapé (o super andou): fica fora do corte da GPU
         s = self.scale(size)
@@ -1116,11 +1127,56 @@ class TelaSantuario(MainScreen):
         self.dial.roda(passos, mono, quieto)
         return True
 
-    def radio_link(self) -> str | None:
-        """O endereço que o clique na rádio abre: o da estação à vista (a academia abre o app do gym)."""
-        if self.dial.atual == "academia" and self.gym is not None:
-            return self.gym.cfg.app
-        return None
+    def radio_clicavel(self) -> bool:
+        """A rádio é botão quando a estação à vista tem visão geral (por ora, só a academia)."""
+        return self.dial.atual == "academia" and self.gym is not None
+
+    def abrir_visao(self, mono: float) -> bool:
+        """O clique na rádio: a visão geral da academia abre (com a última lida) e a leitura nova sai numa
+        thread. False se a estação à vista não tem visão geral."""
+        if not self.radio_clicavel():
+            return False
+        self._visao_aberta, self._visao_t0, self._visao_passo = True, mono, -1
+        self._visao_versao = self.gym.visao_versao
+        self._visao_tinha = self.gym.visao() is not None
+        self.gym.pedir_visao()
+        self.visao_suja = True
+        return True
+
+    def fechar_visao(self) -> None:
+        self._visao_aberta = False
+        self.visao_suja = False
+
+    def _visao_tick(self, mono: float) -> float:
+        """A animação da visão geral aberta: marca ``visao_suja`` a cada quadro dela e devolve o prazo."""
+        if not self._visao_aberta or self.gym is None:
+            return math.inf
+        if self.gym.visao_versao != self._visao_versao:  # chegou a leitura nova
+            self._visao_versao = self.gym.visao_versao
+            if not self._visao_tinha and self.gym.visao() is not None:  # a primeira: anima agora, com dados
+                self._visao_t0, self._visao_tinha, self._visao_passo = mono, True, -1
+            self.visao_suja = True
+        t = mono - self._visao_t0
+        if radio_visao.animando(t):
+            self.visao_suja = True
+            return mono + 1 / 30
+        passo = int(t / radio_visao.PULSO_S)  # depois, o pulso da anilha de hoje (e o "sintonizando…")
+        if passo != self._visao_passo:
+            self._visao_passo = passo
+            self.visao_suja = True
+        return self._visao_t0 + (passo + 1) * radio_visao.PULSO_S
+
+    def pintar_visao(self, p: QPainter, size: QSize, region: QRect) -> None:
+        """O painel da visão geral (o ``WiredUI.paint_detail`` com ``kind="academia"`` chama aqui)."""
+        r = dev_rect(VISAO_RECT, size.width() / W)
+        if not region.intersects(r):
+            return
+        p.save()
+        p.setClipRect(region.intersected(r))
+        v = self.gym.visao() if self.gym is not None else None
+        falhou = self.gym is not None and self.gym.visao_falhou and v is None
+        radio_visao.pintar(p, r, v, time.monotonic() - self._visao_t0, size.width(), falhou)
+        p.restore()
 
     def _fita_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
         """(§12.7) A fita de LED: (os retângulos dela, se o nível mudou; o próximo prazo). Sem fita no tema,
@@ -1643,7 +1699,7 @@ class TelaSantuario(MainScreen):
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
         # o LEARNING saiu do topo (o clima não é botão) e foi para o rodapé (2026-12-06)
         out = {"led": LED_BTN, **BTNS, LR.ALVO: self.learning_rect()}
-        if self.radio_link() is not None:  # a rádio só é botão quando a estação à vista tem para onde ir
+        if self.radio_clicavel():  # a rádio só é botão quando a estação à vista tem visão geral
             out["radio"] = CAIXAS_RECT["radio"]
         for alvo, (nome, valor) in UNIDADES.items():
             out[alvo] = _uniao(CAIXAS_RECT[nome], CAIXAS_RECT[valor])

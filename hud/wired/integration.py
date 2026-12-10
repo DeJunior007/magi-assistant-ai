@@ -960,7 +960,13 @@ class WiredUI:
         return dev_rect(DETAIL_RECT, size.width() / 1920.0)
 
     def paint_detail(self, p: QPainter, size: QSize, region: QRect, kind: str, rows) -> None:
-        """Painel de detalhes (`ProcStats.poll`) sobre o "cam 01" do painel completo."""
+        """Painel de detalhes (`ProcStats.poll`) sobre o "cam 01" do painel completo. ``kind="academia"``: a
+        visão geral da academia, pintada pela tela do santuário (``TelaSantuario.pintar_visao``)."""
+        if kind == "academia":
+            pintar = getattr(self.main, "pintar_visao", None)
+            if pintar is not None:
+                pintar(p, size, region)
+            return
         dev = self.detail_rect(size)
         if not region.intersects(dev):
             return

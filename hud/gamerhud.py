@@ -24,9 +24,9 @@ import sys
 import time
 from collections import deque
 
-from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QUrl
+from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QRegion, QTransform)
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
@@ -1272,6 +1272,9 @@ class HUD(QWidget):
             rects, scene_deadline = screen.scene_tick(now, self.size())  # cenário animado
             if self.detail and self.view not in ("idle", "learning"):
                 rects = []  # o painel de detalhes cobre o "cam 01": não redesenha por baixo
+                if self.detail == "academia" and getattr(screen, "visao_suja", False):
+                    screen.visao_suja = False   # um quadro da visão geral da academia (a animação dela)
+                    rects = [self.wired.detail_rect(self.size())]
             if not self.trans and self.isVisible():
                 for r in ([rect] if rect is not None else []) + rects:
                     self.update(r)
@@ -1543,11 +1546,13 @@ class HUD(QWidget):
             self.emulacao = emulacao_atual()
         if self.detail:
             if time.monotonic() > self.detail_until:
+                if self.detail == "academia":
+                    self._visao_fechou()
                 self.detail = None    # fecha sozinho e volta pro FPS
                 if self.detail_return:
                     self.detail_closed()
                     return
-            elif self.wired or self.sample_count % 2 == 0:
+            elif self.detail != "academia" and (self.wired or self.sample_count % 2 == 0):
                 self.detail_rows = self.procs.poll(self.detail) or self.detail_rows
         d = self.sensors.data
         self.hist["fps"].append(self.fpsrc.fps or 0.0)
@@ -1667,13 +1672,24 @@ class HUD(QWidget):
 
     DETAIL_KINDS = ("cpu", "gpu", "mem")
 
+    def _visao_fechou(self):
+        """A visão geral da academia saiu (fechou, venceu ou outro painel entrou): a tela para de animar."""
+        scr = self.wired.screen(self.view) if self.wired else None
+        if scr is not None and hasattr(scr, "fechar_visao"):
+            scr.fechar_visao()
+
     def open_detail(self, kind):
+        if self.detail == "academia":
+            self._visao_fechou()
         if self.detail == kind:
             self.detail = None
         else:
             self.detail = kind
-            self.procs.reset()
-            self.detail_rows = self.procs.poll(kind)   # cpu/gpu precisam de 2 leituras
+            if kind == "academia":
+                self.detail_rows = None   # a academia lê o gym (radio_visao), não os processos
+            else:
+                self.procs.reset()
+                self.detail_rows = self.procs.poll(kind)   # cpu/gpu precisam de 2 leituras
         self.detail_until = time.monotonic() + 45
         if self.detail is None and self.detail_return:
             self.detail_closed()
@@ -2052,11 +2068,13 @@ class HUD(QWidget):
         self.face_tick()
         if target in ("learning", LEARNING_RODAPE):
             self.bridge.send_lm("lm_mode", {"on": self.view != "learning"})
-        elif target == "radio":   # a rádio (2026-12-09): abre a estação à vista (a academia abre o app do gym)
+        elif target == "radio":   # a rádio (2026-12-10): a academia abre a visão geral no lugar do MELCHIOR
             scr = self.wired.screen(self.view)
-            link = scr.radio_link() if hasattr(scr, "radio_link") else None
-            if link:
-                QDesktopServices.openUrl(QUrl(link))
+            if self.detail == "academia":
+                self.open_detail("academia")   # de novo = fecha
+            elif hasattr(scr, "abrir_visao") and scr.abrir_visao(time.monotonic()):
+                self.open_detail("academia")
+            self.face_tick()
         elif target == "pairing":   # clique no cartão do código de pareamento fecha (Y6.6c)
             self.wired.pairing_close()
             self.wired_refresh()
