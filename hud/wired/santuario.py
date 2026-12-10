@@ -46,6 +46,7 @@ import json
 import logging
 import math
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -363,15 +364,26 @@ def camadas_ok() -> bool:
     return all(_original(p) is not None for p in caminhos().values())
 
 
+PAPEL_VISTA_S = 1.0  # o ``stat`` do papel vale por 1 s: as molduras pedem a chave a cada pintura
+_PAPEL_VISTO: list = [None, -1e9, None]  # [pasta, quando (mono), chave]
+
+
 def _papel_chave() -> tuple | None:
-    """Chave do papel de fora (caminho e mtimes) ou ``None`` se ele não existe. Só ``stat``: a
-    imagem é lida só quando a chave muda."""
+    """Chave do papel de fora (caminho e mtimes) ou ``None`` se ele não existe. Só ``stat``, e com
+    o papel lá no máximo um por ``PAPEL_VISTA_S`` para a mesma pasta (sem papel, olha sempre: o
+    papel novo aparece na hora). A imagem é lida só quando a chave muda."""
     pasta = papel_dir()
+    agora = time.monotonic()
+    if _PAPEL_VISTO[0] == pasta and agora - _PAPEL_VISTO[1] < PAPEL_VISTA_S:
+        return _PAPEL_VISTO[2]
     png, js = pasta / "papel.png", pasta / "papel.json"
     try:
-        return (str(png), png.stat().st_mtime_ns, js.stat().st_mtime_ns)
+        chave = (str(png), png.stat().st_mtime_ns, js.stat().st_mtime_ns)
     except OSError:
+        _PAPEL_VISTO[0] = None
         return None
+    _PAPEL_VISTO[:] = [pasta, agora, chave]
+    return chave
 
 
 def _papel(chave: tuple) -> tuple[QImage, QRect] | None:

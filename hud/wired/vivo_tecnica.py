@@ -56,9 +56,24 @@ def _chaves() -> dict:
     return {"noite": _sky.NIGHT, "amanhecer": _sky.DAWN, "dia": _sky.DAY, "entardecer": _sky.DUSK}
 
 
+_PESOS_ULTIMO: list = [None, None]  # [sky, pesos]: o céu muda devagar e vários elementos perguntam por tick
+
+
 def pesos(sky) -> dict[str, float]:
     """Pesos dos looks para o ``sky`` (somam 1): o segmento de ``sky.KEYS`` mais perto e o ponto nele.
-    Nas passagens noite → amanhecer e pôr do sol → noite o meio é a hora azul (Bézier quadrática)."""
+    Nas passagens noite → amanhecer e pôr do sol → noite o meio é a hora azul (Bézier quadrática).
+    O último céu fica guardado (o ``Sky`` é congelado); cada chamada recebe uma cópia."""
+    params = getattr(type(sky), "__dataclass_params__", None)
+    if params is None or not params.frozen:   # só o céu congelado é guardado: um mutável muda por dentro
+        return _pesos(sky)
+    if sky == _PESOS_ULTIMO[0]:
+        return dict(_PESOS_ULTIMO[1])
+    w = _pesos(sky)
+    _PESOS_ULTIMO[:] = [sky, w]
+    return dict(w)
+
+
+def _pesos(sky) -> dict[str, float]:
     chaves = _chaves()
     if sky is None or sky == chaves["noite"]:
         return {"noite": 1.0}
