@@ -1258,6 +1258,10 @@ def criar(ator, geo: Geometria | None = None) -> list:
             fogueira = Fogueira(ator, itens)
         if fogueira is not None:
             out.append(fogueira)
+        if isinstance(fogueira, Braseiro):  # (L3) a fumaça e as fagulhas, pintadas depois dele
+            from . import santuario_brasas
+
+            out += santuario_brasas.criar(fogueira)
     if itens is not None and "terreno:chegar" in ator.folha.tags:
         for nome in ("parapeito_tampo", "parapeito_pilar"):
             if nome in itens.meta and nome in geo.itens:

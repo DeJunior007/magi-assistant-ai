@@ -128,9 +128,15 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
 - [ ] **L2 — Tela do quiosque (I7).** Gato piscando, scanline, o "digitando" na rotina `pc`, brilho por
   hora.
   - **Depende de:** M0.
-- [ ] **L3 — Braseiro vivo (I11).** Fagulhas e fumaça no `Braseiro` da C3; a luz dele lida depois do véu.
+- [x] **L3 — Braseiro vivo (I11).** Fagulhas e fumaça no `Braseiro` da C3; a luz dele lida depois do véu.
   - **Prévia:** `l3/noite.png`, lado a lado com a de hoje (`scratch/santuario-c3/noite_1.png`).
   - **Depende de:** C1 (e A5, se houver).
+  - *Feito (2026-12-10):* `santuario_brasas`, criado logo depois do `Braseiro` (`condessa_pontos`), na mesma
+    camada: as **fagulhas** (até 5, a cada 0,7–2,6 s, às vezes duas; sobem freando, zigue-zague, esfriam em 3
+    degraus; luz própria, na camada que brilha da GPU) e a **fumaça** (3 fiapos, um tufo a cada ~0,35 s que
+    sobe, cresce e some em 4 degraus de opacidade; recebe a luz do quarto). Partículas em px QHD como as
+    pétalas, sem arte nova; o vento da tela (V6) as deita. Só com o fogo aceso; apagado, nada repinta.
+    Prévia em `condessa-pet/pixel-art/aprovacao/braseiro/01-fagulhas-e-fumaca-noite.mp4`.
 
 ## Fase 5 — vento e partículas
 

@@ -1080,6 +1080,9 @@ class TelaSantuario(MainScreen):
         prazo_enfeites = self._enfeites_tick(mono)  # antes do palco andar: quem entra já anda neste passo
         # os animados antes do palco: o ``NaGpu`` (no palco) já vê o quadro deste passo
         anim, prazo_anim = self._animados_tick(mono, size or QSize(round(W), round(H)))
+        for e in self.palco.elementos:  # (V6) um vento só: quem chega sem ele (as brasas) ganha o da tela
+            if getattr(e, "quer_vento", False):
+                e.vento = self.vento
         rects, nxt = super().scene_tick(mono, size)
         nxt = min(nxt, prazo_enfeites, prazo_anim, self._visao_tick(mono))  # a visão geral (o gamerhud pinta)
         size = size or QSize(round(W), round(H))
@@ -1489,7 +1492,7 @@ class TelaSantuario(MainScreen):
     def _tem_luz_propria(e) -> bool:
         from . import condessa_pontos as cp
 
-        return (isinstance(e, cp.Fogueira | cp.LuzNela)
+        return (isinstance(e, cp.Fogueira | cp.LuzNela) or getattr(e, "luz_propria", False)
                 or type(e).__module__.endswith(
                     (".santuario_particulas", ".santuario_luz", ".santuario_telas")))
 
