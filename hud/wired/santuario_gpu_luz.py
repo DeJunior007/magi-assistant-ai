@@ -89,6 +89,7 @@ SOLTA = (
     4  # px: até aqui a sola mais alta que o ponto do chão é só o desenho (andar = 3); acima, o pé está no ar
 )
 ALCANCE = 160.0  # px: até onde uma lanterna de poste puxa a sombra
+FOGO_PESO = 2.0  # o braseiro aceso puxa a sombra o dobro de um poste à mesma distância
 
 
 # ---------------------------------------------------------------- configuração
@@ -217,15 +218,22 @@ def _alfa(img: QImage) -> np.ndarray:
     return a[:, 3 : 4 * img.width() : 4]
 
 
-def inclinacao(x: float, sol_x: float, forca: float, postes: list[float] | None = None) -> float:
+def inclinacao(
+    x: float, sol_x: float, forca: float, postes: list[float] | None = None, fogo: float | None = None
+) -> float:
     """Para que lado a sombra cai: longe das lanternas de poste (a mais perto pesa mais, sem troca
     brusca quando quem anda passa do meio) ou, com elas apagadas, longe do sol. ``x`` em px do
-    recorte. ``postes``: os x das lâmpadas (``None`` = os postes do quarto)."""
+    recorte. ``postes``: os x das lâmpadas (``None`` = os postes do quarto). ``fogo``: o x do braseiro
+    aceso, que entra como mais uma lâmpada e pesa ``FOGO_PESO`` vezes (rente ao chão, ao lado dela)."""
     if postes is None:
         postes = [v["chama"][0] - gpu.REC[0] for k, v in sp.LANTERNAS.items() if k.startswith("poste")]
+    if fogo is not None:
+        postes = [*postes, fogo]
     if not postes:
         return max(-2.0, min(2.0, (x - sol_x) / 45))
     pesos = [math.exp(-(((x - lx) / ALCANCE) ** 2)) + 1e-6 for lx in postes]
+    if fogo is not None:
+        pesos[-1] *= FOGO_PESO
     lanterna = sum(p * max(-2.0, min(2.0, (x - lx) / 45)) for p, lx in zip(pesos, postes, strict=True)) / sum(
         pesos
     )
@@ -782,9 +790,11 @@ class LuzGpu:
 
         if "sombra_sol" in receita:  # com os astros o shader faz as duas: aqui só a das lanternas
             forca = 10.0
+        fogo = self._fogo(0.0)  # sentada ao lado do braseiro aceso, a sombra dela foge do fogo
+        fogo_x = fogo[0] if fogo[3] > 0 else None
 
         def incl(x: float) -> float:
-            return inclinacao(x, receita["sol_em"][0], forca, postes)
+            return inclinacao(x, receita["sol_em"][0], forca, postes, fogo_x)
 
         out = []
         fora = self.cfg.profundidade and geo is None  # §10: quem está na escada ou lá em cima faz sombra

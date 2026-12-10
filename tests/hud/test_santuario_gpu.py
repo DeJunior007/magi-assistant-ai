@@ -26,6 +26,7 @@ from wired import santuario_clima as clima
 from wired import santuario_gpu as gpu
 from wired import santuario_gpu_horas as horas
 from wired import santuario_gpu_luz as gl
+from wired import santuario_gpu_shaders as sh
 from wired import santuario_gpu_vigia as vg
 from wired import santuario_pontos as sp
 from wired import santuario_textos as st
@@ -717,6 +718,31 @@ def test_inclinacao_muda_devagar_de_uma_lanterna_para_a_outra():
     poste = sp.LANTERNAS["poste-meio"]["chama"][0] - gpu.REC[0]
     assert gl.inclinacao(poste - 60, 786, 2.1) < -0.5 and gl.inclinacao(poste + 60, 786, 2.1) > 0.5
     assert gl.inclinacao(786.0 + 45, 786.0, 0.0) == pytest.approx(1.0)  # de dia, o sol
+
+
+def test_sombra_foge_do_braseiro_aceso():
+    """(2026-12-10) sentada à direita do fogo, a sombra dela ia para o fogo (só os postes contavam)."""
+    fogo = sp.BRASEIRO_CHAMA[0] - gpu.REC[0]
+    ela = sp.LANTERNAS["poste-meio"]["chama"][0] - gpu.REC[0] - 200  # entre o fogo e o poste do meio
+    assert gl.inclinacao(ela, 786.0, 2.1) < 0  # sem o fogo: longe do poste
+    assert gl.inclinacao(ela, 786.0, 2.1, fogo=fogo) > 0.5  # com ele aceso: longe do fogo
+    longe = fogo - 600
+    sem = gl.inclinacao(longe, 786.0, 2.1)
+    assert gl.inclinacao(longe, 786.0, 2.1, fogo=fogo) == pytest.approx(sem, abs=0.01)  # longe, nada muda
+
+
+def test_sombra_dos_objetos_cai_como_a_dela():
+    """A sombra das lanternas nos objetos parados segue a mesma regra da dela no meio de cada um (o vaso da
+    esquerda fica à direita do poste dele: a sombra vai para a direita)."""
+    for (x0, _y0, x1, _y1), _pe, _faixa, incl in gpu.OBJETOS:
+        assert incl == pytest.approx(gl.inclinacao((x0 + x1) / 2 - gpu.REC[0], 0.0, 10.0), abs=0.01)
+    assert "obj_i[j].w, k_lamp" in sh.QUARTO
+
+
+def test_contato_la_em_cima_nao_pinta_o_que_tampa_ela():
+    """No andar de cima os pés ficam atrás do guarda-corpo: o contato não pinta o guarda-corpo (a regra da
+    cena: ela só aparece onde a profundidade é < 0,79 ou é piso)."""
+    assert "if (d >= 0.79 && !piso) continue;" in sh.LUZ
 
 
 def _sombra(t, tag: str, pos: int = 0):

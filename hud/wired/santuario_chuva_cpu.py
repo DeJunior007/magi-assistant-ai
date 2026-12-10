@@ -253,17 +253,20 @@ def mascaras(tam: QSize) -> Mascaras | None:
         # o reflexo: o fundo parado (céu + ambiente) espelhado na linha do piso de cada linha
         lin = np.arange(y0, y1)
         sobe = np.array([max([v for v in linhas if v <= y + 0.5], default=linhas[0]) for y in lin])
-        src = np.clip(np.round(2 * sobe - lin - 2).astype(np.int64), 0, alfa.shape[0] - 1)
+        # espelha no pé do que está logo acima (o PC, um vaso), não na linha do piso (o ``pe_acima`` da GPU)
+        pe = _pe_acima(molha[y0:y1, x0:x1] > 0.01, sobe - y0) + y0
+        src = np.clip(np.round(2 * pe - lin[:, None] - 2).astype(np.int64), 0, alfa.shape[0] - 1)
         s0, s1 = int(src.min()), int(src.max()) + 1  # só as linhas que a poça espelha
         fundo = ra[s0:s1, x0:x1, :3].astype(np.float32)
         if ceu is not None and ceu.size() == amb.size():
             rc = _rgba(ceu.copy(x0, s0, x1 - x0, s1 - s0)).astype(np.float32)
             fundo += rc[..., :3] * (1 - ra[s0:s1, x0:x1, 3:4] / 255.0)
-        r = fundo[src - s0] * np.array(REFLEXO_TOM, np.float32) * 0.9
+        r = fundo[src - s0, np.arange(x1 - x0)[None, :]] * np.array(REFLEXO_TOM, np.float32) * 0.9
         poca = _vnoise(np.arange(x0, x1) / 85.0 + 3.0, lin / 20.0 + 3.0)
         poca = np.clip((poca - 0.40) / 0.16, 0, 1)
         poca = poca * poca * (3 - 2 * poca)
-        pa = f * (poca * 0.72 + 0.10)
+        longe = np.clip((lin[:, None] - pe - 8.0) / 48.0, 0, 1)  # forte no pé, esmaece longe dele
+        pa = f * (poca * 0.72 + 0.10) * (1 - 0.55 * longe * longe * (3 - 2 * longe))
         p4 = np.zeros(f.shape + (4,), np.float32)
         p4[..., :3] = r * pa[..., None]
         p4[..., 3] = pa * 255
@@ -279,6 +282,18 @@ def _macio(f: np.ndarray) -> np.ndarray:
     pad = np.pad(f, ((k // 2, k // 2), (0, 0)))
     soma = np.concatenate((np.zeros((1, f.shape[1]), np.float32), np.cumsum(pad, axis=0)))
     return np.minimum(f, (soma[k:] - soma[:-k]) / k).astype(np.float32)
+
+
+def _pe_acima(chao: np.ndarray, linha: np.ndarray) -> np.ndarray:
+    """Em cada px do piso ``chao`` (bool, linhas × colunas), a linha onde a poça espelha: o topo do trecho de
+    piso dele na coluna (o pé de quem está em pé logo acima), nunca acima de ``linha`` (a do piso, por linha)."""
+    pe = np.empty(chao.shape, np.float32)
+    topo = np.zeros(chao.shape[1], np.float32)
+    for y in range(chao.shape[0]):
+        segue = chao[y] & chao[y - 1] if y else np.zeros(chao.shape[1], bool)
+        topo = np.where(segue, topo, float(y))
+        pe[y] = np.maximum(topo, linha[y])
+    return pe
 
 
 def _premul(u: np.ndarray) -> np.ndarray:

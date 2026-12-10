@@ -335,6 +335,25 @@ float linha_piso(float y) {
     for (int i = 0; i < 4; i++) if (espelho[i] > l && espelho[i] <= y + 0.5) l = espelho[i];
     return l < -1.0e3 ? espelho.x : l;
 }
+bool no_piso(vec2 q) { return texture(prof, (q + M) / (tam + 2.0 * M)).b > 0.9; }
+// a linha onde a poça espelha em ``q``: o pé de quem está em pé logo acima (o PC, um vaso, a coluna), achado
+// subindo a coluna até sair do piso (passos de 6 px e 3 de refino); sem ninguém, a linha do piso ``lp``
+float pe_acima(vec2 q, float lp) {
+    float lo = 0.0, ate = q.y - lp;
+    for (int k = 1; k <= 14; k++) {
+        float hi = float(k) * 6.0;
+        if (hi > ate) break;
+        if (!no_piso(q - vec2(0.0, hi))) {
+            for (int j = 0; j < 3; j++) {
+                float m = (lo + hi) * 0.5;
+                if (no_piso(q - vec2(0.0, m))) lo = m; else hi = m;
+            }
+            return floor(q.y - lo + 0.5);
+        }
+        lo = hi;
+    }
+    return lp;
+}
 // a sombra deitada no piso de quem está em ``i``: nasce na sola mais alta do quadro de agora e clareia e
 // amolece com a distância. Com o pé no ar o chão não sobe junto: a silhueta é que começa mais alta, e a
 // sombra se solta do pé. ``incl``: para que lado ela cai; ``achata``: px de silhueta por px de piso (4,6: a
@@ -510,6 +529,8 @@ void main() {
                 continue;
             }
             if (c.y < ator[i].y - 260.0 || c.y > ator[i].y + 14.0) continue;
+            // o que tampa ela (o guarda-corpo da frente, a moldura) não recebe a sombra dela: a regra da cena
+            if (d >= 0.79 && !piso) continue;
             for (int k = 0; k < 4; k++) for (int x = -1; x <= 1; x++) {
                 vec2 o = c + vec2(float(x) * (1.0 + float(k) * 1.4), -1.0 - float(k) * 1.6);
                 if (o.y > pes[i].x - 6.0 && abs(o.x - ator[i].x) < ator[i].z)
@@ -549,16 +570,22 @@ void main() {
     if (molha > 0.0) {  // o piso espelha o que está em pé nele e as lanternas
         float lp = linha_piso(p.y);
         float o = floor(sin(floor(p.y / 4.0) * 1.1 + t * 2.0) * 1.4 + 0.5) * 2.0;
-        vec4 e = texture(cena, vec2(p.x + o, 2.0 * lp - p.y - 2.0) / tam);
+        // espelha no pé do que está logo acima, e não na linha do guarda-corpo: senão a base do PC e dos
+        // vasos vira o meio deles de cabeça para baixo (o teclado embaixo do pé) ou o que está atrás deles
+        float pe = pe_acima(vec2(p.x + o, p.y), lp), dz = p.y - pe;  // dz: o quanto longe do pé
+        float ry = 2.0 * pe - p.y - 2.0;
+        vec4 e = texture(cena, vec2(p.x + o, ry) / tam);
         if (abs(e.a - DELA) < 0.002)  // ela tem o reflexo dela, mais embaixo: aqui vai o fundo do lado
-            e = texture(cena, vec2(p.x - 135.0, 2.0 * lp - p.y - 2.0) / tam);
+            e = texture(cena, vec2(p.x - 135.0, ry) / tam);
         // a água quase não pega a cor do quarto (de dia ela puxaria para o verde)
         vec3 r = e.rgb * (mix(amb_cor, vec3(lum(amb_cor)), 0.8) * 0.7 + 0.35);
         for (int i = 0; i < 6; i++) {
             vec2 q = vec2(p.x + o, 2.0 * pes[i].x - p.y);
             if (ator[i].z > 0.0 && p.y > pes[i].x && abs(q.x - ator[i].x) < ator[i].z && ela_em(q) >
-            0.85)
+            0.85) {
                 r = texture(cena, q / tam).rgb * 0.9;
+                dz = p.y - pes[i].x;
+            }
         }
         for (int i = 2; i < 6; i++)
             r += lamp_cor * lamp[i].w * 0.9 * exp(-abs(c.x + o * 2.0 - lamp[i].x) / 15.0) * (1.0 - 0.5
@@ -569,7 +596,9 @@ void main() {
         vec2 rr = (fract(c / vec2(64.0, 16.0)) - 0.5) * vec2(4.0, 1.0) * vec2(1.0, 2.6);
         float an = fract(t * 0.9 + ruido(cz));
         float anel = smoothstep(0.16, 0.0, abs(length(rr) - an * 1.3)) * (1.0 - an) * step(0.55, h);
-        cor = mix(cor, r, degrau(poca * 0.72 + 0.10, 8.0) * molha) + anel * poca * molha * 0.16;
+        // o reflexo é forte colado no pé e esmaece longe dele (a ponta de cima do que espelha)
+        float longe = 1.0 - 0.55 * smoothstep(8.0, 56.0, dz);
+        cor = mix(cor, r, degrau((poca * 0.72 + 0.10) * longe, 8.0) * molha) + anel * poca * molha * 0.16;
     }
     // a névoa por distância dentro do quarto
     float nv = nevoa * pow(clamp(1.0 - d, 0.0, 1.0), 1.8) * (0.75 + 0.5 * vnoise(c / vec2(150.0,
@@ -733,7 +762,8 @@ uniform vec4 lamp[6];  // x, y, raio da poça, força (sem tremer)
 uniform vec3 sol_cor, lamp_cor;
 uniform float qual, q_fundo, q_teto, q_canto, q_viga, q_jan, q_lamp, q_somb;
 // sol e lua: a sombra dos objetos parados sai daqui, com o sol de agora, no lugar da assada (o G do mapa).
-// ``obj``: caixa (px QHD); ``obj_i``: y do pé (QHD), a faixa de profundidade e o lado da lanterna mais perto
+// ``obj``: caixa (px QHD); ``obj_i``: y do pé (QHD), a faixa de profundidade e a inclinação da sombra das
+// lanternas (px de lado por px de piso, a mesma regra da dela)
 uniform vec4 obj[4], obj_i[4], sombra_sol;
 uniform float k_lamp, astro_on;
 float objeto(int j, vec2 h) {  // h em px QHD: 1 se ali é o objeto ``j``
@@ -746,7 +776,7 @@ float sombras_paradas(vec2 h) {
     float s = 0.0;
     for (int j = 0; j < 4; j++) {
         float pe = obj_i[j].x, dy = h.y - pe, alto = pe - obj[j].y;
-        float incl = mix(sombra_sol.x, 2.0 * obj_i[j].w, k_lamp), ach = mix(sombra_sol.y, 5.0, k_lamp);
+        float incl = mix(sombra_sol.x, obj_i[j].w, k_lamp), ach = mix(sombra_sol.y, 5.0, k_lamp);
         float forca = mix(sombra_sol.z, 1.0, k_lamp);
         if (dy > -1.0 && dy * ach < alto) {  // deitada: para a frente e para o lado, sumindo
             float t = dy * ach / alto, a = 0.0, l = (1.2 + dy * ach * 0.02) * sombra_sol.w;

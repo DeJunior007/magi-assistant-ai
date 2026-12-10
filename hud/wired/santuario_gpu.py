@@ -73,12 +73,15 @@ POCAS = ((130.0, 0.25), (130.0, 0.25), (170.0, 0.42), (190.0, 0.50), (130.0, 0.3
 LAMPADAS = tuple((x - REC[0], y - 20.0 - REC[1]) for x, y in (v["chama"] for v in sp.LANTERNAS.values()))
 FORCA_CHEIA = 2.1  # a força de uma lanterna acesa inteira à noite (``santuario_gpu_horas``)
 #: (sol e lua) os objetos parados do quarto que fazem sombra (os do ``santuario_assar_luz``): caixa QHD, pé,
-#: faixa de profundidade e o lado da lanterna mais perto (+1: a sombra das lanternas cai para a direita)
+#: faixa de profundidade e a inclinação da sombra das lanternas (px de lado por px de piso; + = para a
+#: direita): a ``santuario_gpu_luz.inclinacao`` no meio da caixa, a mesma da dela ali. O quiosque e o vaso
+#: da direita ficam quase embaixo do poste da direita (a sombra vem quase reta); o vaso da esquerda fica à
+#: direita do poste dele (antes ela caía para o lado da lanterna)
 OBJETOS = (
-    ((1630, 815, 1750, 986), 984, (0.72, 0.80), 1.0),
-    ((1755, 815, 1845, 962), 960, (0.58, 0.68), 1.0),
-    ((855, 800, 975, 934), 932, (0.42, 0.60), -1.0),
-    ((1840, 600, 2045, 986), 984, (0.74, 0.84), 1.0),
+    ((1630, 815, 1750, 986), 984, (0.72, 0.80), -0.5),
+    ((1755, 815, 1845, 962), 960, (0.58, 0.68), -0.61),
+    ((855, 800, 975, 934), 932, (0.42, 0.60), 2.0),
+    ((1840, 600, 2045, 986), 984, (0.74, 0.84), 2.0),
 )
 SOMBRA_LANTERNA = (0.0, 4.6, 0.0, 1.0)  # ``sombra_sol`` sem astros
 SEM_NUVENS = (0.70, 0.0)  # ``nuvem_k`` sem as nuvens do céu de verdade (a presença 0 pula a conta)
@@ -832,9 +835,9 @@ class Motor:
         if do_ceu["astro_on"]:  # a sombra dos objetos com o sol de agora
             texs["amb"] = "amb"
             vals |= {"astro_on": 1.0, "sombra_sol": h["sombra_sol"], "k_lamp": h["k_lamp"]}
-            for n, ((x0, y0, x1, y1), pe, (a0, a1), lado) in enumerate(OBJETOS):
+            for n, ((x0, y0, x1, y1), pe, (a0, a1), incl) in enumerate(OBJETOS):
                 vals[f"obj[{n}]"] = (float(x0), float(y0), float(x1), float(y1))
-                vals[f"obj_i[{n}]"] = (float(pe), a0, a1, lado)
+                vals[f"obj_i[{n}]"] = (float(pe), a0, a1, incl)
         for n, ((x, y), (raio, forca), aceso) in enumerate(zip(LAMPADAS, POCAS, h["lanternas"], strict=True)):
             vals[f"lamp[{n}]"] = (x, y, raio, forca * min(1.0, aceso / FORCA_CHEIA))
         k = chave(vals)
