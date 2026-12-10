@@ -24,9 +24,9 @@ import sys
 import time
 from collections import deque
 
-from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QUrl
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QRegion, QTransform)
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
@@ -2052,6 +2052,11 @@ class HUD(QWidget):
         self.face_tick()
         if target in ("learning", LEARNING_RODAPE):
             self.bridge.send_lm("lm_mode", {"on": self.view != "learning"})
+        elif target == "radio":   # a rádio (2026-12-09): abre a estação à vista (a academia abre o app do gym)
+            scr = self.wired.screen(self.view)
+            link = scr.radio_link() if hasattr(scr, "radio_link") else None
+            if link:
+                QDesktopServices.openUrl(QUrl(link))
         elif target == "pairing":   # clique no cartão do código de pareamento fecha (Y6.6c)
             self.wired.pairing_close()
             self.wired_refresh()
@@ -2213,6 +2218,12 @@ class HUD(QWidget):
             e.accept()
             return
         main = self.wired.main if self.wired else None
+        if main is not None and self.view not in ("idle", "learning") and hasattr(main, "radio_roda"):
+            passos = e.angleDelta().y() / 120 or e.pixelDelta().y() / 27
+            if passos and main.radio_roda(e.position(), self.size(), passos):   # o dial da rádio
+                self.face_tick()   # agenda os quadros da troca
+                e.accept()
+                return
         if main is None or self.view in ("idle", "learning") or not main.caption_hit(e.position(), self.size()):
             e.ignore()
             return

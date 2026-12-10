@@ -569,6 +569,8 @@ class Reactor:
                 self._fila_disp.append((Disparo("pulo", "next", fmt={
                     "tocou_s": tocou, "causa": f"pulo:{self._track}"}), {}))
             self._click("player", now)
+        elif target == "radio":  # (2026-12-09) a rádio abre a estação à vista: ela olha para lá
+            self._click("radio", now)
         elif target.startswith("card:"):
             card = target[5:]
             self._click(card if card in LOOK_DIRS["main"] else "magi", now)

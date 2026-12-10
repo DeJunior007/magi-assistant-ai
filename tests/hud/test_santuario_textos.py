@@ -66,7 +66,7 @@ def test_pinta_em_px_de_tela_com_fonte_nitida():
     textos = [r.texto for r in regs if r.tipo == "texto"]
     assert "23:59" in textos and "土曜日" in textos and "SÁB 26 DEZ 2026" in textos
     assert any(t.endswith("…") for t in textos)  # as manchetes, a música, os eventos
-    assert {r.tipo for r in regs} == {"texto", "barra", "grafico", "linha"}
+    assert {r.tipo for r in regs} == {"texto", "barra", "grafico", "linha", "ponteiro"}  # o ponteiro do dial
 
 
 def test_caixas_limita_a_pintura():

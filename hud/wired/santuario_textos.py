@@ -30,6 +30,7 @@ from . import energia as EN
 from . import fonts
 from . import learning_rodape as LR
 from . import main_screen as ms
+from . import radio_dial as RD
 from . import santuario_clima_topo as CT
 from . import santuario_estado as SE
 from . import santuario_layout as L
@@ -616,19 +617,176 @@ class _Tela:
                         self.p.fillRect(QRect(x, y, 1, min(cel, r.bottom() + 1 - y)), cor)
             i = j
 
-    def radio(self, news: list[tuple[str, str]]) -> None:
-        if not news:
+    # ------------------------------------------------------------ RÁDIO AYANAMI (o dial de sintonia)
+
+    def _rx(self, x: float) -> int:
+        return L.grade_x(L.qx(x), self.w)
+
+    def _ry(self, y: float) -> int:
+        return round(L.tela_y(L.qy(y), self.h))
+
+    def radio(self, vis: RD.Visual, pags: dict[str, tuple]) -> None:
+        """A página da estação no ar (e a que sai, na troca), a estática, o tcham, o ❚❚ e a escala."""
+        p = self.p
+        if vis.pausado:
+            self._radio_pausa()
+        if vis.atual is None:
             for it in L.RADIO_VAZIO:
                 self.texto(it, it.fixo, None)
+        else:
+            if vis.sai is not None and vis.alfa_sai > 0 and vis.sai in pags:
+                p.save()
+                p.setOpacity(vis.alfa_sai)
+                self._radio_pagina(pags[vis.sai], vis.desvio, 0.0)
+                p.restore()
+            titulo = None
+            if vis.alfa_entra > 0 and vis.atual in pags:
+                p.save()
+                p.setOpacity(vis.alfa_entra)
+                titulo = self._radio_pagina(pags[vis.atual], vis.desvio, vis.clarao)
+                p.restore()
+            if vis.estatica > 0:
+                self._radio_estatica(vis.estatica, vis.semente)
+            if vis.faiscas is not None and titulo is not None:
+                self._radio_faiscas(vis.faiscas, titulo)
+        self._radio_escala(vis)
+
+    def _radio_pagina(self, linhas: tuple, dx: int, clarao: float) -> QRect | None:
+        """A primeira linha é o título da página: no tcham ela acende (clarão branco, depois rosado).
+        Devolve a tinta do título (as faíscas ficam em volta dela)."""
+        x, ate = L.RADIO_COL
+        ys = L.RADIO_LINHAS
+        titulo = None
+        for i, (s, cor) in enumerate(linhas):
+            if s == "@bloco":  # o texto da manchete nas linhas que sobram
+                self.bloco("radio", x + dx, ys[i:], ate, cor, "tx")
+                break
+            if s == "@anilhas":
+                self._radio_anilhas(x + dx, ys[i], *cor)
+                continue
+            if clarao > 0 and i == 0:
+                cor = "#ffffff" if clarao > 0.5 else "#ffd8f0"
+            antes = len(self.regs)
+            self.texto(L._t("radio", x + dx, ys[i], 2, cor=cor, ate=ate), s, None)
+            if i == 0 and len(self.regs) > antes:
+                titulo = QRect(self.regs[-1].rect)
+        return titulo
+
+    def _radio_anilhas(self, x: float, y: float, feitos: int, total: int) -> None:
+        """Os treinos da semana como anilhas: cheias as feitas. Até 7; o número ao lado."""
+        p, k = self.p, L.fator(self.w)
+        cx_ = L.CAIXAS["radio"]
+        anel, miolo = QColor(L.cor("tx", cx_)), QColor(L.cor("mu", cx_))
+        cheia = QColor(L.cor("pk", cx_))
+        n = max(0, min(total, 7))
+        r, passo = max(3, round(7 * k)), max(8, round(20 * k))
+        x0, yc = self._rx(x) + r + 1, self._ry(y)
+        for i in range(n):
+            cx = x0 + i * passo
+            if i < feitos:
+                p.setBrush(cheia)
+            else:
+                p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(anel, max(1, round(2 * k))))
+            p.drawEllipse(QPoint(cx, yc), r, r)
+            m = max(1, round(1.5 * k))
+            p.fillRect(QRect(cx - m, yc - m, 2 * m, 2 * m), miolo)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        xq = x + n * 20 * 1.0 + 4
+        self.texto(L._t("radio", xq, y, 2, ate=L.RADIO_COL[1]), f"{feitos}/{total}", None)
+        self.regs.append(Registro("radio", QRect(x0 - r, yc - r, n * passo, 2 * r + 1), "", "anilhas"))
+
+    def _radio_estatica(self, forca: float, semente: int) -> None:
+        """O chiado da sintonia: células da arte em tons da madeira e do texto, e faixas que correm."""
+        import random
+
+        rnd = random.Random(semente)
+        cx_ = L.CAIXAS["radio"]
+        cores = [QColor(L.cor("tx", cx_)), QColor(L.cor("mu", cx_)), QColor("#5a3448"), QColor("#3b2236"),
+                 QColor("#8a5a6a")]
+        x0, y0, x1, y1 = L.RADIO_ESTATICA
+        X0, Y0, X1, Y1 = self._rx(x0), self._ry(y0), self._rx(x1), self._ry(y1)
+        cel = max(2, round(self.w / L.GRADE_W))
+        for y in range(Y0, Y1, cel):
+            if rnd.random() < 0.18 * forca:
+                c = QColor(rnd.choice(cores))
+                c.setAlpha(round(140 * forca))
+                self.p.fillRect(QRect(X0, y, X1 - X0, cel), c)
+            for x in range(X0, X1, cel):
+                if rnd.random() < 0.35 * forca:
+                    c = QColor(rnd.choice(cores))
+                    c.setAlpha(round(200 * forca))
+                    self.p.fillRect(QRect(x, y, cel, cel), c)
+
+    def _radio_faiscas(self, t: float, titulo: QRect) -> None:
+        """O tcham: quatro cruzinhas nos cantos do título da página (fora das letras), abrindo e sumindo."""
+        k = L.fator(self.w)
+        c = QColor("#ffffff")
+        c.setAlpha(round(255 * (1 - t)))
+        x0 = self.caixa("radio")[0]
+        m = round(8 * k)  # o raio maior: as de dentro da caixa nunca saem dela
+        cantos = ((titulo.left() + 2 * m, titulo.top() - m), (titulo.right() + m, titulo.top() - m // 2),
+                  (titulo.right() + m, titulo.bottom() + m), (titulo.left() + m, titulo.bottom() + m))
+        for X, Y in cantos:
+            X = max(X, x0 + m)
+            r, g = round((3 + 5 * t) * k), max(1, round(2 * k))
+            self.p.fillRect(QRect(X - r, Y, 2 * r + 1, g), c)
+            self.p.fillRect(QRect(X, Y - r, g, 2 * r + 1), c)
+
+    def _radio_pausa(self) -> None:
+        x0, y0, x1, y1 = L.RADIO_PAUSA
+        X0, Y0, X1, Y1 = self._rx(x0), self._ry(y0), self._rx(x1) + 1, self._ry(y1)
+        larg = max(2, (X1 - X0) * 2 // 7)
+        c = QColor(L.cor("pk", L.CAIXAS["radio"]))
+        self.p.fillRect(QRect(X0, Y0, larg, Y1 - Y0), c)
+        self.p.fillRect(QRect(X1 - larg, Y0, larg, Y1 - Y0), c)
+        self.regs.append(Registro("radio", QRect(X0, Y0, X1 - X0, Y1 - Y0), "", "pausa"))
+
+    def _radio_escala(self, vis: RD.Visual) -> None:
+        """A escala com os riscos, os nomes das estações (a do ar acesa, as fora do ar apagadas) e o
+        ponteiro."""
+        p, k = self.p, L.fator(self.w)
+        cx_ = L.CAIXAS["radio"]
+        x0, x1, y = L.RADIO_ESCALA
+        X0, X1, Y = self._rx(x0), self._rx(x1), self._ry(y)
+        linha = QColor("#c49a86")
+        risco = QColor("#a87e72")
+        g = max(1, round(2 * k))
+        p.fillRect(QRect(X0, Y, X1 - X0, g), linha)
+        passo = 8
+        for i, x in enumerate(range(x0, x1 + 1, passo)):
+            alto = round((5 if i % 5 == 0 else 2) * k) or 1
+            X = self._rx(x)
+            p.fillRect(QRect(X, Y - alto, g, alto), risco)
+        for est, (x, alinha, _) in zip(RD.ESTACOES, L.RADIO_ESTACOES, strict=True):
+            no_ar = est in vis.no_ar
+            p.save()
+            if est == vis.atual:
+                cor = "tx"
+            else:
+                cor = "mu"
+                p.setOpacity(0.6 if no_ar else 0.28)
+            self.texto(L._t("radio", x, L.RADIO_ROTULO_Y, 2, cor=cor, alinha=alinha), RD.ROTULOS[est], None)
+            p.restore()
+        if vis.atual is None:
             return
-        x, y = L.RADIO_HORA
-        hhmm, ttl = news[0]
-        self.texto(L._t("radio", x, y, 2), hhmm, None)
-        x, ate, ys = L.RADIO_NOVA
-        self.bloco("radio", x, ys, ate, ttl, "tx")
-        if len(news) > 1:
-            x, ate, ys = L.RADIO_SEGUNDA
-            self.bloco("radio", x, ys, ate, " ".join(news[1]), "mu")
+        xs = [c for _, _, c in L.RADIO_ESTACOES]
+        i = max(0.0, min(len(xs) - 1.0, vis.agulha))
+        j = min(int(i), len(xs) - 2)
+        xa = xs[j] + (xs[j + 1] - xs[j]) * (i - j)
+        X = round(L.tela_x(L.qx(xa), self.w))
+        pk = QColor(L.cor("pk", cx_))
+        brilho = QColor(pk)
+        brilho.setAlpha(60)
+        topo, base = self._ry(y - 13), self._ry(y + 8)
+        larg = max(1, round(1.5 * k))
+        p.fillRect(QRect(X - 2 * larg, topo + 2, 4 * larg + 1, base - topo - 2), brilho)
+        p.fillRect(QRect(X - larg, topo, 2 * larg + 1, base - topo), pk)
+        t = max(2, round(5 * k))
+        for d in range(t):  # o triângulo no topo
+            p.fillRect(QRect(X - t + d, topo - t + d, 2 * (t - d) + 1, 1), pk)
+        tinta = QRect(X - t, topo - t, 2 * t + 1, base - topo + t)
+        self.regs.append(Registro("radio", tinta, "", "ponteiro"))
 
 
 def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
@@ -673,7 +831,11 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
         if so is None or g.caixa in so:
             tela.grafico(g, [(serie(k, snap, dados), c) for k, c in g.series])
     if so is None or "radio" in so:
-        tela.radio(list(snap.news))
+        pags = dados.get("radio_paginas")
+        if pags is None:
+            pags = RD.paginas(dados.get("gym"), list(snap.news))
+        vis = dados.get("radio_vis") or RD.parado(tuple(pags))
+        tela.radio(vis, pags)
     if so is None or "player" in so:
         tela.player(snap.track)
     p.restore()

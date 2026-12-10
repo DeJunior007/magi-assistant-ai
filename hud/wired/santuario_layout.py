@@ -385,17 +385,18 @@ PLAYER = dict(x=2268, ate=2496, titulo=(296, 324), artista=(330, 354), barra=380
 # ====================================================================
 
 _C += [_cx("radio", 2122, 608, 2520, 896, True)]
-_T += [
-    _t("radio", 2134, 637, 2, "RÁDIO AYANAMI", cor="ti"),
-    _t("radio", 2508, 637, 2, chave="live", cor="pk", alinha="r"),
-]
-# (px QHD) a manchete nova na coluna à esquerda do papel (a hora e 5 linhas); a segunda em 2 linhas por baixo
-# dele, na largura toda. ``x``, ``ate`` e o ``y`` de cada linha
-RADIO_HORA = (2134, 676)
-RADIO_NOVA = (2134, 2290, (706, 734, 762, 790, 818))
-RADIO_SEGUNDA = (2134, 2508, (853, 879))
-RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "NOTÍCIA"),
-               _t("radio", 2134, 762, 2, "AINDA"), _t("radio", 2134, 864, 2, 'DIGA "NOVIDADES"', cor="mu"))
+_T += [_t("radio", 2134, 637, 2, "RÁDIO AYANAMI", cor="ti")]
+# (px QHD, 2026-12-09) o dial de sintonia (``radio_dial``; prévia S1 aprovada): a página na coluna à esquerda do
+# papel (6 linhas) e a escala com as estações embaixo, na largura toda. O ❚❚ (mouse em cima) ao lado do título.
+RADIO_COL = (2134, 2290)  # x e ``ate`` da coluna da página
+RADIO_LINHAS = (676, 706, 734, 762, 790, 818)
+RADIO_ESTATICA = (2126, 662, 2298, 832)  # x0, y0, x1, y1 do chiado
+RADIO_ESCALA = (2134, 2494, 851)  # x0, x1 e y da linha da escala
+RADIO_ROTULO_Y = 876
+RADIO_ESTACOES = ((2134, "l", 2176), (2321, "c", 2321), (2494, "r", 2450))  # x do rótulo, alinhamento, x do ponteiro
+RADIO_PAUSA = (2494, 628, 2507, 646)
+RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "ESTAÇÃO"),
+               _t("radio", 2134, 762, 2, "NO AR"))
 
 
 # ====================================================================

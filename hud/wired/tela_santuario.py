@@ -85,10 +85,10 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
 
 from . import energia as EN
-from . import learning_rodape as LR
-from . import main_screen as ms
 from . import (
+    gym_hoje,
     palco,
+    radio_dial,
     santuario,
     santuario_animados,
     santuario_balao,
@@ -110,6 +110,8 @@ from . import (
     santuario_troca,
     vivo_tecnica,
 )
+from . import learning_rodape as LR
+from . import main_screen as ms
 from . import santuario_camera as camera
 from . import santuario_gpu_horas as horas
 from . import santuario_layout as L
@@ -363,6 +365,11 @@ class TelaSantuario(MainScreen):
         self.topo = santuario_clima_topo.Topo()  # o clima no topo, na tela
         self._clima_vis: santuario_clima_topo.Visual | None = None
         self._clima_olhado = -math.inf
+        # (2026-12-09) a RÁDIO AYANAMI com o dial de sintonia: estudos, academia e notícias
+        self.dial = radio_dial.Dial()
+        self.gym: gym_hoje.Gym | None = None  # o /ayanami/hoje do gym (``ligar_luz``; só com [gym] token)
+        self._radio_pags: dict[str, tuple] = {}
+        self._radio_vis = radio_dial.parado(())
         self.chuva = santuario_chuva_cpu.ChuvaCpu()  # a chuva do quarto sem a GPU (a rampa é a mesma)
         self.nuvens = santuario_nuvens.NuvensCpu()  # as nuvens do céu sem a GPU (a rampa é a mesma)
         # (enfeites por gênero, 2026-12-08) o jogo aberto enfeita o quarto padrão (``santuario_enfeites``)
@@ -390,6 +397,10 @@ class TelaSantuario(MainScreen):
         self.camera_k = camera.ler_fator(caminho)
         if self.clima is None:  # o topo e a chuva do quarto leem o mesmo (uma thread só)
             self.clima = santuario_clima.criar(caminho)
+        if self.gym is None:  # a ACADEMIA da rádio: sem token no config, nem thread nem rede
+            self.gym = gym_hoje.criar(caminho)
+            if self.gym is not None:
+                self.gym.iniciar()
         cfg = santuario_gpu_luz.ler_config(caminho)
         if cfg.luz == "gpu" and self.luz is None:
             self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
@@ -411,6 +422,8 @@ class TelaSantuario(MainScreen):
             self.luz.fechar()
         if self.clima is not None:
             self.clima.fechar()
+        if self.gym is not None:
+            self.gym.fechar()
 
     def geometria(self):
         """(cenário inteiro) A geometria do cenário de agora: a do tema, ou a do quarto."""
@@ -835,6 +848,8 @@ class TelaSantuario(MainScreen):
         if self.letreiros[0].visto:
             d["estados"] = [(x.antes, x.atual, x.andamento(), x.mostra()[2]) for x in self.letreiros]
         d["clima"] = self.topo.mostra() if self.topo.visto else santuario_clima_topo.VAZIO
+        d["radio_paginas"] = self._radio_pags
+        d["radio_vis"] = self._radio_vis
         cx = L.CAIXAS["rodape"]
         d["learning_cor"] = self.learning.cor(L.cor("mu", cx), L.cor("tx", cx), L.cor("pk", cx),
                                               self.learning.ultimo)
@@ -850,7 +865,7 @@ class TelaSantuario(MainScreen):
             else:
                 out.append(tuple(ST.serie(chave, snap, dados)))
         if nome == "radio":
-            out.append(tuple(snap.news[:2]))
+            out += [dados["radio_vis"], tuple(sorted(dados["radio_paginas"].items()))]
         if nome == "historico":
             out.append(tuple(snap.history_axis))
         if nome == "clima":  # o ícone (a troca, a aparição, as gotas e o brilho)
@@ -1007,7 +1022,8 @@ class TelaSantuario(MainScreen):
         return None  # sem o medidor de humor no santuário (por enquanto)
 
     def hover_rects(self) -> dict[str, QRectF]:
-        return {LR.ALVO: self.learning_rect()}  # só o LEARNING do rodapé (sem o medidor de humor)
+        # o LEARNING do rodapé (sem o medidor de humor) e a rádio (o mouse em cima pausa o dial)
+        return {LR.ALVO: self.learning_rect(), "radio": CAIXAS_RECT["radio"]}
 
     def learning_rect(self) -> QRectF:
         """(2026-12-06) O LEARNING do rodapé, antes do META+M (base 1920): a conta do ``santuario_textos``."""
@@ -1048,6 +1064,8 @@ class TelaSantuario(MainScreen):
             tema, nxt = tema + chuva, min(nxt, prazo)
             nuvens, prazo = self._nuvens_tick(mono, size, quieto)
             tema, nxt = tema + nuvens, min(nxt, prazo)
+            sujo, prazo = self._radio_tick(self._snap, mono, quieto)
+            tema, nxt = tema + ([dev_rect(CAIXAS_RECT["radio"], s)] if sujo else []), min(nxt, prazo)
         anim, prazo = self._animados_tick(mono, size)
         tema, nxt = tema + anim, min(nxt, prazo)
         so_gpu = False
@@ -1074,6 +1092,31 @@ class TelaSantuario(MainScreen):
             self._balao_deve = False
             rects = rects + self._balao_sujos(s)
         return rects + tema, min(nxt, mono + self.balao.prazo(agora) - agora)
+
+    def _radio_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[bool, float]:
+        """(2026-12-09) O dial da rádio: as estações no ar, a troca sozinha e o ❚❚ com o mouse em cima."""
+        self._radio_pags = radio_dial.paginas(self.gym.hoje() if self.gym is not None else None,
+                                              list(snap.news))
+        sujo, prazo = self.dial.tick(tuple(self._radio_pags), mono, self.hover == "radio", quieto)
+        self._radio_vis = self.dial.mostra(mono)
+        return sujo, prazo
+
+    def radio_roda(self, pos: QPoint | QPointF, size: QSize, passos: float,
+                   mono: float | None = None) -> bool:
+        """A roda do mouse em cima da rádio passa de página. True se o evento era dela (mesmo sem trocar)."""
+        s = self.scale(size)
+        if not CAIXAS_RECT["radio"].contains(QPointF(pos.x() / s, pos.y() / s)):
+            return False
+        mono = time.monotonic() if mono is None else mono
+        quieto = self._snap is not None and (not self.player.animado or self._snap.gaming)
+        self.dial.roda(passos, mono, quieto)
+        return True
+
+    def radio_link(self) -> str | None:
+        """O endereço que o clique na rádio abre: o da estação à vista (a academia abre o app do gym)."""
+        if self.dial.atual == "academia" and self.gym is not None:
+            return self.gym.cfg.app
+        return None
 
     def _fita_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
         """(§12.7) A fita de LED: (os retângulos dela, se o nível mudou; o próximo prazo). Sem fita no tema,
@@ -1591,6 +1634,8 @@ class TelaSantuario(MainScreen):
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
         # o LEARNING saiu do topo (o clima não é botão) e foi para o rodapé (2026-12-06)
         out = {"led": LED_BTN, **BTNS, LR.ALVO: self.learning_rect()}
+        if self.radio_link() is not None:  # a rádio só é botão quando a estação à vista tem para onde ir
+            out["radio"] = CAIXAS_RECT["radio"]
         for alvo, (nome, valor) in UNIDADES.items():
             out[alvo] = _uniao(CAIXAS_RECT[nome], CAIXAS_RECT[valor])
         return out
