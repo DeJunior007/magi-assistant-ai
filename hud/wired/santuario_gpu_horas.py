@@ -526,7 +526,8 @@ def do_tema(r: Receita, fundo, pesos: tuple[float, float, float], tempo: Tempo) 
         escuro=tempo.escuro,
         planos=planos_do_tema(fundo),
         **({**(nitido(fundo) if getattr(fundo, "nitido", False) else {}),
-            **(neon(r, fundo, tempo) if getattr(fundo, "neon", False) else {})}),
+            **(neon(r, fundo, tempo) if getattr(fundo, "neon", False) else {}),
+            **({"vmolhado": 1.0} if getattr(fundo, "vidro_molhado", False) else {})}),
     )
 
 

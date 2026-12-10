@@ -671,6 +671,10 @@ uniform sampler2D cena, brilho, amb;
 flat in vec4 po[9];
 uniform float pixel, forca, t, chuva, poeira;
 uniform float nitido, nit_gota;  // (2026-12-09) ``[fundo] nitido``: os riscos na grade, misturados ao fundo
+// (2026-12-10, ``[fundo] vidro_molhado``) as gotas no vidro das janelas quando chove: grudadas (aparecem,
+// ficam uns segundos e somem) e escorrendo aos trancos, deixando rastro. Na grade de 2 px; o vidro é o da
+// estrutura, que não anda com a câmera
+uniform float vmolhado;
 uniform vec2 cam;
 uniform vec3 tom;
 // ``chuva`` 0,85 é a chuva aprovada; mais rala, menos riscos e mais curtos. Nada muda a fase: não há salto
@@ -694,6 +698,48 @@ float riscos(vec2 p, float larg, float alt, float vel) {
     return smoothstep(corte, corte + 0.04, k) * step(mod(p.x, larg), 2.0) * step(f, 1.0)
         * (floor(f * 3.0) + 1.0) / 3.0;
 }
+// o que uma gota mostra (``d``: -1 a 1 dentro dela; ``raio`` 1 = a gota de 2 px): a cidade de cima,
+// invertida e juntando a luz (o neon perto acende a gota), o reflexo claro no alto e a sombra embaixo
+vec3 lente(vec2 centro, vec2 d, float raio) {
+    vec2 fonte = clamp(centro - d * raio * 3.0 + vec2(0.0, -10.0), vec2(1.0), tam - 1.0);
+    vec3 c = texture(cena, fonte / tam).rgb * 0.95 + texture(brilho, centro / tam).rgb * 1.4 + 0.035;
+    if (raio < 1.5) return mix(c, vec3(0.70, 0.78, 0.95), 0.28);   // a de 2 px: um ponto de luz
+    if (d.y < -0.1 && d.x < 0.1) c = mix(c, vec3(0.82, 0.88, 1.0), 0.55);
+    else if (d.y > 0.1 && d.x > 0.1) c *= 0.55;
+    return c;
+}
+// as gotas grudadas: no máximo uma por célula de 14 × 12 px, de 2 ou 4 px, que vive uns segundos
+// (``mascara``, ``centro``, ``lado``)
+vec4 conta(vec2 q) {
+    vec2 L = vec2(14.0, 12.0), cel = floor(q / L);
+    float vida = 3.0 + 6.0 * ruido(cel + 3.1);
+    float ep = floor(t / vida + ruido(cel + 7.7));
+    if (ruido(cel + ep * 13.1) < mix(0.95, 0.72, chuva)) return vec4(0.0);
+    vec2 o = floor(vec2(ruido(cel + ep + 1.3), ruido(cel + ep + 5.9)) * (L - 4.0) / 2.0) * 2.0;
+    float r = ruido(cel + ep + 9.4) > 0.72 ? 4.0 : 2.0;
+    vec2 d = q - (cel * L + o);
+    if (min(d.x, d.y) < 0.0 || max(d.x, d.y) >= r) return vec4(0.0);
+    return vec4(1.0, cel * L + o + r * 0.5, r);
+}
+// as que escorrem: uma por coluna de 22 px de vez em quando, descendo aos trancos (a velocidade oscila) e
+// deixando gotinhas atrás, que somem com a idade. (``cabeça``, ``rastro``)
+vec2 escorre(vec2 q, out vec2 cab) {
+    float L = 22.0, col = floor(q.x / L);
+    float per = 6.0 + 9.0 * ruido(vec2(col, 2.2));
+    float f = t / per + ruido(vec2(col, 4.4)), n = floor(f), u = fract(f);
+    cab = vec2(0.0);
+    if (ruido(vec2(col, n * 3.3)) > mix(0.20, 0.75, chuva)) return vec2(0.0);
+    float x = col * L + floor(ruido(vec2(col, n + 0.7)) * (L - 4.0) / 2.0) * 2.0;
+    float y0 = floor(ruido(vec2(col, n + 8.8)) * tam.y * 0.6 / 2.0) * 2.0;
+    float y = y0 + floor(520.0 * (u - 0.0048 * sin(75.4 * u)) / 2.0) * 2.0;
+    cab = vec2(x + 1.0, y + 2.0);
+    if (q.x < x || q.x >= x + 2.0 || q.y < y0) return vec2(0.0);
+    if (q.y < y + 4.0 && q.y >= y) return vec2(1.0, 0.0);   // a cabeça: 2 × 4 px
+    float idade = (y - q.y) / 160.0;
+    if (q.y > y || idade > 1.0) return vec2(0.0);
+    float fica = step(0.55, ruido(vec2(col * 7.0 + n, floor(q.y / 2.0))));   // o rastro em gotinhas
+    return vec2(0.0, fica * (1.0 - idade));
+}
 void main() {
     vec2 p = uv * tam;
     vec2 b = pixel > 0.5 ? (floor(p / 2.0) + 0.5) * 2.0 / tam : uv;
@@ -713,6 +759,19 @@ void main() {
         float g1 = gotas(q + cam * 0.5, 6.0, 110.0, 5.0) * 0.16;
         float g2 = gotas(q + cam * 0.3, 14.0, 190.0, 6.5) * 0.30;
         c += vec3(0.55, 0.62, 0.85) * (g1 + g2) * min(chuva * 1.6, 0.25 + 0.88 * chuva);
+    }
+    if (vmolhado > 0.0 && chuva > 0.0 && s.a < 0.2) {  // as gotas no vidro: na frente da chuva de fora
+        vec2 q = (floor(p / 2.0) + 0.5) * 2.0;
+        vec2 cab;
+        vec2 e = escorre(q, cab);
+        vec4 g4 = conta(q);
+        float forca = vmolhado * min(1.0, 0.45 + chuva);
+        if (e.x > 0.0) c = mix(c, lente(cab, (q - cab) / vec2(1.0, 2.0), 2.0) + 0.06, forca);
+        else if (g4.x > 0.0) c = mix(c, lente(g4.yz, (q - g4.yz) / (g4.w * 0.5), g4.w * 0.5), forca);
+        else if (e.y > 0.0) {  // o rastro: o vidro limpo, a cidade um pouco deslocada e mais clara
+            vec3 r = texture(cena, clamp(q + vec2(2.0, -2.0), vec2(1.0), tam - 1.0) / tam).rgb * 1.3 + 0.07;
+            c = mix(c, r, min(1.0, e.y * 1.4) * forca * 0.85);
+        }
     }
     if (poeira > 0.0) for (int i = 0; i < 18; i++) {  // poeira nos raios, três distâncias
         float z = float(i % 3);

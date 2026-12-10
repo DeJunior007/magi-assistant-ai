@@ -826,6 +826,7 @@ class Motor:
                 "cam": desl,
                 "nitido": ceu["nitido"],  # (2026-12-09) a chuva em riscos na grade
                 "nit_gota": float(h.get("nit_gota", 1.0)),
+                "vmolhado": float(h.get("vmolhado", 0.0)) if com_tema else 0.0,  # (2026-12-10) o vidro
             },
         )
 

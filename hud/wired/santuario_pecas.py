@@ -449,6 +449,8 @@ class Fundo(NamedTuple):
     nitido: bool = False
     # (2026-12-10) a cidade de neon de noite: a névoa escura, e a névoa, a noite e a chuva só no que não brilha
     neon: bool = False
+    # (2026-12-10) quando chove, gotas grudam no vidro das janelas e escorrem (só na GPU, no passe do fim)
+    vidro_molhado: bool = False
     longe: Plano = Plano(0.10, 0.42, 2.2)
     perto: Plano = Plano(0.28, 0.10, 0.6)
     falha: Falha | None = None  # ``[fundo.falha]``: o neon da arte falhando (sem a tabela, não falha)

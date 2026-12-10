@@ -1327,3 +1327,20 @@ def test_neon_chega_aos_passes_e_os_shaders_conhecem():
     assert "uniform float neon;" in sh.COMUM and "float propria(vec3 c)" in sh.COMUM
     for passe in (sh.CENA, sh.FUNDO, sh.LUZ, sh.BRILHO):
         assert "neon" in passe.split("void main")[-1] or "neon > 0.5" in passe
+
+
+def test_vidro_molhado_so_no_tema_que_pede_e_no_passe_do_fim():
+    """(2026-12-10) ``[fundo] vidro_molhado`` (o Night City): a receita leva ``vmolhado`` e o passe do fim
+    pinta as gotas no vidro, só do lado de fora e só com chuva; sem a chave, nada."""
+    from wired import santuario_gpu_shaders as sh
+    from wired import santuario_pecas as pcs
+
+    noite = horas.alvo(santuario_luz.hora_em(datetime(2026, 12, 3, 22, 0)), "noite")
+    r = horas.misturar(noite, horas.cheio(0.9))
+    assert "vmolhado" not in horas.do_tema(r, pcs.Fundo(), (0.0, 0.0, 1.0), horas.cheio(0.9))
+    com = horas.do_tema(r, pcs.Fundo(vidro_molhado=True), (0.0, 0.0, 1.0), horas.cheio(0.9))
+    assert com["vmolhado"] == 1.0
+    assert pcs.ler_fundo({"vidro_molhado": True}).vidro_molhado
+    corpo = sh.FIM.split("void main")[-1]
+    assert "uniform float vmolhado;" in sh.FIM
+    assert "vmolhado > 0.0 && chuva > 0.0 && s.a < 0.2" in corpo
