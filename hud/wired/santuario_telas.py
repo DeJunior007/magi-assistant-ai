@@ -102,6 +102,9 @@ TONS: dict[str, str] = {
 GATO_FOLHA = "quiosque-gato.png"
 GATO = (1665, 776, 43, 40)
 GATO_PISCA_S = (4.0, 9.0)
+#: os olhos do gato (px dentro de ``GATO``): o brilho do traço passa longe deles, senão acende o olho
+#: aberto da arte no meio da piscada
+GATO_OLHOS = ((6, 19, 18, 27), (25, 19, 37, 27))
 #: (2026-12-10) o quiosque na rotina do PC anima a própria arte (o Pedro achou as colunas de traços
 #: malfeitas):
 #: um brilho corre pelo traço do gato (``GATO_VOLTA`` passos por volta), o vidro respira e a varredura desce
@@ -481,6 +484,10 @@ class Tela:
         fundo = float(np.median(lum[self.mascara]))
         self._traco = self.mascara & (lum > fundo + 0.12)
         g = self.d.gato
+        if g:
+            for x0, y0, x1, y1 in GATO_OLHOS:
+                ox, oy = g[0] - self.caixa.x(), g[1] - self.caixa.y()
+                self._traco[max(0, oy + y0):oy + y1, max(0, ox + x0):ox + x1] = False
         cx, cy = ((g[0] + g[2] / 2, g[1] + g[3] / 2) if g else
                   (self.caixa.x() + self.w / 2, self.caixa.y() + self.h / 2))
         yy, xx = np.mgrid[0:self.h, 0:self.w].astype(np.float32)
@@ -702,10 +709,10 @@ class Tela:
         p.save()
         p.scale(sp.BASE_K, sp.BASE_K)  # px QHD
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        if q and self.d.gato is not None and q < len(self.gato):  # a piscada por baixo do brilho
+            p.drawImage(self.d.gato[0], self.d.gato[1], self.gato[q])
         if img is not None:
             p.drawImage(self.caixa.topLeft(), img)
-        if q and self.d.gato is not None and q < len(self.gato):
-            p.drawImage(self.d.gato[0], self.d.gato[1], self.gato[q])
         p.restore()
         return True
 
