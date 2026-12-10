@@ -716,9 +716,66 @@ def test_na_gpu_a_ordem_e_a_da_profundidade(tema, monkeypatch):
     el = sa.NaGpu(lambda: None, lambda: True, lambda: (None, None))
     monkeypatch.setattr(el, "_poses", lambda: poses)
     monkeypatch.setattr(sa.NaGpu, "_recortada", staticmethod(
-        lambda c, pose, caixa, est, perto: (ordem.append(c.cfg.plano), img)[1]))
+        lambda c, pose, caixa, est, perto, *_: (ordem.append(c.cfg.plano), img)[1]))
     alvo = QImage(64, 16, sa.ARGB)
     p = QPainter(alvo)
     assert el.paint_gpu(p)
     p.end()
     assert ordem == ["longe", "perto", "vidro"]
+
+
+def test_na_gpu_anda_com_a_camera_de_cada_plano(monkeypatch):
+    """(2026-12-10) Na GPU o céu de cada plano anda com a câmera na profundidade dele: o holograma do longe
+    anda junto (mais que o do perto) e o plano perto, que o tampa, anda o dele; mudar a câmera repinta."""
+    from PySide6.QtGui import QImage, QPainter
+
+    from hud.wired import santuario_gpu as gpu
+
+    def camada(plano):
+        return SimpleNamespace(cfg=SimpleNamespace(plano=plano))
+
+    img = QImage(8, 8, sa.ARGB)
+    img.fill(0xFFFFFFFF)
+    c = camada("longe")
+    poses = [(c, sa.Pose(("x",), [(img, 100, 100, 1.0)]))]
+    perto = QImage(300, 300, sa.ARGB)
+    perto.fill(0)
+    q = QPainter(perto)
+    q.fillRect(97, 98, 8, 4, 0xFF000000)   # andando (−9, −4), tampa a metade de cima dele
+    q.end()
+    desl = {"v": (0.0, 0.0)}
+
+    def camera(mono):
+        d = desl["v"]
+        return {} if d == (0.0, 0.0) else {"longe": gpu.no_plano(d, 0.10), "perto": gpu.no_plano(d, 0.28)}
+
+    el = sa.NaGpu(lambda: None, lambda: True, lambda: (None, perto), camera)
+    monkeypatch.setattr(el, "_poses", lambda: poses)
+    assert el.tick(0.0, None)[0]
+    assert not el.tick(0.1, None)[0]
+    desl["v"] = (20.0, 10.0)
+    assert el.tick(0.2, None)[0]   # a câmera andou: repinta
+    s = camera(0)
+    assert s["longe"] == (-12, -6) and s["perto"] == (-9, -4)   # o longe anda mais
+    assert el._caixas[0].topLeft().toTuple() == (88, 94)
+    alvo = QImage(300, 300, sa.ARGB)
+    alvo.fill(0)
+    p = QPainter(alvo)
+    p.scale(1 / sp.BASE_K, 1 / sp.BASE_K)
+    assert el.paint_gpu(p)
+    p.end()
+    al = sa._np(alvo)[..., 3]
+    assert not al[94:98, 88:96].any()   # o perto (andando o dele) tampa a metade de cima
+    assert al[98:102, 88:96].all()
+    assert not al[100:108, 100:108][4:, 8:].any()   # nada no lugar parado
+
+
+def test_no_plano_e_o_mesmo_sinal_do_shader():
+    """O shader lê ``p + cam·(PIVO − d)``: o que está no céu aparece do outro lado; no pivô, parado."""
+    from hud.wired import santuario_gpu as gpu
+
+    assert gpu.no_plano((10.0, 4.0), gpu.PIVO) == (0, 0)
+    dx, dy = gpu.no_plano((10.0, 4.0), 0.0)
+    assert dx < 0 and dy < 0
+    assert gpu.desl_da_camera((1.0, -1.0)) == (-34.0, 10.0)
+    assert gpu.desl_da_camera((0.5, 0.15), pixel=True) == (-16.0, -2.0)   # de 2 em 2 px

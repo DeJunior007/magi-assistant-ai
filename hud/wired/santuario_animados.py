@@ -1301,20 +1301,23 @@ class NaGpu:
     apaga) e quem vem depois dele no palco (ela, os pets, a lareira) tampa.
 
     Cada camada vai recortada pela estrutura (o que é opaco nela fica na frente); as do ``longe``, também
-    pelo plano perto; as do ``frente``, sem recorte. Fica em px QHD, sem o parallax (com a GPU na tela, o
-    deslocamento da câmera na CPU é zero), como os voos.
+    pelo plano perto; as do ``frente``, sem recorte. Fica em px QHD; a câmera da GPU anda com cada plano na
+    profundidade dele (o céu do shader anda assim) e a estrutura fica parada.
 
     ``animados()``: as ``Animados`` da tela agora (o relógio anda lá); ``ligada()``: a luz na GPU existe;
-    ``frentes()``: (estrutura, plano perto) em px QHD, ``None`` o que falta. Na pintura de sempre (CPU) não
+    ``frentes()``: (estrutura, plano perto) em px QHD, ``None`` o que falta; ``camera(mono)``: o deslocamento
+    de cada plano agora (px QHD, ``{plano: (dx, dy)}``; sem a chave, parado). Na pintura de sempre (CPU) não
     pinta nada: lá é a ``Animados.pintar`` quem pinta."""
 
     plano = "ambiente"
     camada = "fundo"
     holograma = True
 
-    def __init__(self, animados, ligada, frentes) -> None:
+    def __init__(self, animados, ligada, frentes, camera=None) -> None:
         self.nome = "animados:gpu"
         self.animados, self.ligada, self.frentes = animados, ligada, frentes
+        self.camera = camera or (lambda mono: {})
+        self._s: dict[str, tuple[int, int]] = {}   # o deslocamento de cada plano neste quadro
         self.palco = None
         self.removido = False
         self._visto: tuple | None = None
@@ -1332,12 +1335,17 @@ class NaGpu:
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
         poses = self._poses()
-        visto = tuple((id(c), p.chave) for c, p in poses)
+        self._s = self.camera(mono) if poses else {}
+        visto = (tuple((id(c), p.chave) for c, p in poses), tuple(sorted(self._s.items())))
         mudou = visto != self._visto
         if mudou:
             self._visto = visto
-            self._antes, self._caixas = self._caixas, [p.caixa() for _, p in poses]
+            self._antes, self._caixas = self._caixas, [self._caixa(c, p) for c, p in poses]
         return mudou, mono + 1.0   # o prazo é o das ``Animados`` (a tela)
+
+    def _caixa(self, c: Camada, pose: Pose) -> QRect:
+        """A caixa da pose onde a câmera a põe agora (px QHD)."""
+        return pose.caixa().translated(*self._s.get(c.cfg.plano, (0, 0)))
 
     def rects(self) -> list:
         return [self._base(r) for r in self._caixas + self._antes if not r.isEmpty()]
@@ -1360,7 +1368,7 @@ class NaGpu:
 
         janela = p.clipBoundingRect()   # base 1920
         poses = [(c, pose) for c, pose in self._poses()
-                 if not janela.isValid() or janela.intersects(self._base(pose.caixa()))]
+                 if not janela.isValid() or janela.intersects(self._base(self._caixa(c, pose)))]
         # de trás para a frente, como a ``Animados.pintar``: o longe, o perto, o vidro e o frente (o AV e o
         # táxi passam na frente das colunas; a ordem do ``tema.toml`` não é a da profundidade)
         poses.sort(key=lambda cp: PLANOS.index(cp[0].cfg.plano))
@@ -1376,12 +1384,14 @@ class NaGpu:
                 caixa = pose.caixa()
                 if caixa.isEmpty():
                     continue
-                chave = (id(c), pose.chave, id(est), id(perto))
+                s = self._s.get(c.cfg.plano, (0, 0))
+                sp_ = self._s.get("perto", (0, 0))
+                chave = (id(c), pose.chave, id(est), id(perto), s, sp_)
                 img = self._prontas.get(chave)
                 if img is None:
-                    img = self._recortada(c, pose, caixa, est, perto)
+                    img = self._recortada(c, pose, caixa, est, perto, s, sp_)
                 prontas[chave] = img
-                p.drawImage(caixa.topLeft(), img)
+                p.drawImage(caixa.topLeft() + QPoint(*s), img)
             self._prontas.update(prontas)
             if len(self._prontas) > 4 * len(poses):   # só as do quadro de agora ficam
                 self._prontas = prontas
@@ -1390,7 +1400,10 @@ class NaGpu:
         return True
 
     @staticmethod
-    def _recortada(c: Camada, pose: Pose, caixa: QRect, est: QImage | None, perto: QImage | None) -> QImage:
+    def _recortada(c: Camada, pose: Pose, caixa: QRect, est: QImage | None, perto: QImage | None,
+                   s: tuple[int, int] = (0, 0), sp_: tuple[int, int] = (0, 0)) -> QImage:
+        """A pose na caixa dela, sem o que a estrutura (parada) e o plano perto (andando ``sp_``) tampam: ela
+        anda ``s``, então a estrutura cai em ``−(caixa + s)`` e o perto em ``sp_ − (caixa + s)``."""
         img = QImage(caixa.size(), ARGB)
         img.fill(0)
         q = QPainter(img)
@@ -1400,9 +1413,10 @@ class NaGpu:
         q.setOpacity(1.0)
         if c.cfg.plano in ATRAS:
             q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
-            for fr in (est, perto if c.cfg.plano == "longe" else None):
+            o = caixa.topLeft() + QPoint(*s)
+            for fr, d in ((est, QPoint(0, 0)), (perto if c.cfg.plano == "longe" else None, QPoint(*sp_))):
                 if fr is not None and not fr.isNull():
-                    q.drawImage(QPoint(0, 0), fr, caixa)
+                    q.drawImage(d - o, fr)
         q.end()
         return img
 

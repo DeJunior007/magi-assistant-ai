@@ -679,7 +679,7 @@ class LuzGpu:
         self.motor.desenhar(
             r,
             t,
-            tuple(v * getattr(self.tela, "camera_k", 1.0) for v in self.tela.camera_normal(mono)),
+            self._camera(mono),
             self.atores(r),
             self._fogo(t),
             lanternas,
@@ -689,6 +689,15 @@ class LuzGpu:
             tem_vivo=self._tem_vivo,
             **extra,
         )
+
+    def _camera(self, mono: float) -> tuple[float, float]:
+        """A câmera que o motor recebe neste quadro (−1 a 1 por eixo, já com o ``[hud] camera``)."""
+        return tuple(v * getattr(self.tela, "camera_k", 1.0) for v in self.tela.camera_normal(mono))
+
+    def desl(self, mono: float) -> tuple[float, float]:
+        """(2026-12-10) O deslocamento da câmera no shader neste quadro (px QHD, o ``cam``): quem pinta na
+        camada vivo algo do céu (os animados do tema) anda com ele (``gpu.no_plano``)."""
+        return gpu.desl_da_camera(self._camera(mono), self.cfg.estilo == "pixel")
 
     def _arco_do(self, amb: QImage) -> astros.Arco | None:
         """O arco "janela" pelos vãos de um cenário inteiro (``amb``: a estrutura, px QHD): onde ela é

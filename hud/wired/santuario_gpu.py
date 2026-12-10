@@ -59,6 +59,23 @@ ESPELHO_QUARTO = (775.0, -1.0e4, -1.0e4, -1.0e4)
 TEX = (REC[0] - MARGEM, REC[1] - MARGEM, REC[2] + 2 * MARGEM, REC[3] + 2 * MARGEM)
 W, H = REC[2], REC[3]
 CAM = (34.0, 10.0)  # S2: px entre o céu e a frente, nos extremos da câmera
+PIVO = 23 / 32  # a profundidade que não anda com a câmera (o ``PIVO`` dos shaders): o quarto, a estrutura
+
+
+def desl_da_camera(cam: tuple[float, float], pixel: bool = False) -> tuple[float, float]:
+    """O ``cam`` dos shaders (px QHD) para a câmera em ``cam`` (−1 a 1 por eixo). O céu anda para o lado de
+    ``cam``; a frente, para o outro. No estilo pixel, de 2 em 2 px."""
+    desl = (round(-cam[0] * CAM[0], 2), round(-cam[1] * CAM[1], 2))
+    if pixel:
+        desl = (round(desl[0] / 2) * 2.0, round(desl[1] / 2) * 2.0)
+    return desl
+
+
+def no_plano(desl: tuple[float, float], profundidade: float) -> tuple[int, int]:
+    """Onde a câmera põe o que está na ``profundidade`` (0 = o céu, ``PIVO`` = parado), px QHD inteiros: o
+    shader lê o ponto ``p + desl·(PIVO − d)``, então o que está lá aparece deslocado do contrário."""
+    k = PIVO - profundidade
+    return round(-desl[0] * k), round(-desl[1] * k)
 N_LANTERNAS, N_ATORES = 7, 6
 CAMADAS = ("ela", "vivo")
 CEUS_TEMA = ("dia", "tarde", "noite")  # a ordem dos pesos da hora
@@ -673,9 +690,8 @@ class Motor:
         self._corrente()
         h, px = receita, 1.0 if pixel else 0.0
         # o mesmo sinal do HUD de hoje: o céu anda para o lado de ``cam``; a frente, para o outro
-        desl = (round(-cam[0] * CAM[0], 2), round(-cam[1] * CAM[1], 2))
+        desl = desl_da_camera(cam, pixel)
         if pixel:
-            desl = (round(desl[0] / 2) * 2.0, round(desl[1] / 2) * 2.0)
             t = round(t * 12) / 12  # a luz anda em 12 degraus por segundo
         self.vao.bind()
         self.gl.glDisable(0x0BE2)

@@ -404,6 +404,38 @@ class Plano(NamedTuple):
     foco: float
 
 
+class Falha(NamedTuple):
+    """(2026-12-10) ``[fundo.falha]``: o neon da própria arte falha de vez em quando (só na GPU,
+    ``santuario_neon``). ``cidade`` e ``casa``: segundos entre uma falha e outra (o menor e o maior;
+    ``[0, 0]`` desliga), nos tubos achados nos planos longe e perto e nos do apartamento. ``tubos``: onde
+    ficam os do apartamento (``[x, y, w, h]`` px QHD, um circuito por caixa: o que brilha nela falha
+    junto)."""
+
+    cidade: tuple[float, float] = (8.0, 22.0)
+    casa: tuple[float, float] = (70.0, 180.0)
+    tubos: tuple[tuple[int, int, int, int], ...] = ()
+
+
+def _ler_falha(bruto: dict, tema: str) -> Falha:
+    out = Falha()._asdict()
+
+    def num(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    for k, v in bruto.items():
+        if k in ("cidade", "casa") and isinstance(v, list) and len(v) == 2 and all(num(x) for x in v) \
+                and 0 <= v[0] <= v[1]:
+            out[k] = (float(v[0]), float(v[1]))
+        elif k == "tubos" and isinstance(v, list) and all(
+                isinstance(t, list) and len(t) == 4 and all(isinstance(x, int) and x >= 0 for x in t)
+                and t[2] > 0 and t[3] > 0 for t in v):
+            out[k] = tuple(tuple(t) for t in v)
+        else:
+            log.warning("tema %s: [fundo.falha] %s = %r ignorado (cidade e casa: [menor, maior] em segundos; "
+                        "tubos: [[x, y, w, h], ...])", tema, k, v)
+    return Falha(**out)
+
+
 class Fundo(NamedTuple):
     """``[fundo]`` do ``tema.toml``: o que a luz em shader põe no céu do tema. Sem a chave, o padrão daqui."""
 
@@ -419,6 +451,7 @@ class Fundo(NamedTuple):
     neon: bool = False
     longe: Plano = Plano(0.10, 0.42, 2.2)
     perto: Plano = Plano(0.28, 0.10, 0.6)
+    falha: Falha | None = None  # ``[fundo.falha]``: o neon da arte falhando (sem a tabela, não falha)
     animados: tuple = ()  # ``[[fundo.animado]]``: hologramas, telão e veículos (``santuario_animados``)
 
 
@@ -446,7 +479,9 @@ def ler_fundo(bruto: object, tema: str = "") -> Fundo:
             out["animados"] = santuario_animados.ler(bruto, tema)
         elif k in ("longe", "perto") and isinstance(v, dict):
             out[k] = _ler_plano(v, Fundo._field_defaults[k], tema, k)
-        elif k in Fundo._fields and k not in ("longe", "perto", "animados") and isinstance(v, bool):
+        elif k == "falha" and isinstance(v, dict):
+            out[k] = _ler_falha(v, tema)
+        elif k in Fundo._fields and k not in ("longe", "perto", "animados", "falha") and isinstance(v, bool):
             out[k] = v
         else:
             log.warning("tema %s: [fundo] %s = %r ignorado (as chaves são %s, true ou false)", tema, k, v,

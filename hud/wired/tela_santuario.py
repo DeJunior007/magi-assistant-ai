@@ -99,12 +99,14 @@ from . import (
     santuario_clima_topo,
     santuario_enfeites,
     santuario_estado,
+    santuario_gpu,
     santuario_gpu_luz,
     santuario_jogo,
     santuario_letreiro,
     santuario_lider,
     santuario_luz,
     santuario_molduras,
+    santuario_neon,
     santuario_nuvens,
     santuario_particulas,
     santuario_player,
@@ -377,8 +379,15 @@ class TelaSantuario(MainScreen):
         self._holo_frentes_de: tuple | None = None
         self._animados_prox = -math.inf   # o próximo passo deles (``FPS_TETO``)
         self._holo_frentes: tuple[QImage | None, QImage | None] = (None, None)
+        # (2026-12-10) o neon da arte falhando (``[fundo.falha]``): a cidade atrás dos hologramas, a casa na
+        # camada dela
+        for grupo in ("cidade", "casa"):
+            self.palco.elementos.append(santuario_neon.Neon(
+                grupo, santuario.montagem, lambda: self.luz is not None, lambda: self.player.animado,
+                self._camera_dos_planos, self._frentes_dos_animados))
         self.palco.elementos.append(santuario_animados.NaGpu(
-            lambda: self.animados, lambda: self.luz is not None, self._frentes_dos_animados))
+            lambda: self.animados, lambda: self.luz is not None, self._frentes_dos_animados,
+            self._camera_dos_planos))
         self.clima: santuario_clima.Clima | None = None  # o tempo de fora (``ligar_luz``): o topo e a chuva
         self.topo = santuario_clima_topo.Topo()  # o clima no topo, na tela
         self._clima_vis: santuario_clima_topo.Visual | None = None
@@ -1292,6 +1301,21 @@ class TelaSantuario(MainScreen):
 
             self._holo_frentes = (abrir(chave[0]), abrir(chave[1]))
         return self._holo_frentes
+
+    def _camera_dos_planos(self, mono: float) -> dict[str, tuple[int, int]]:
+        """(NaGpu e o neon) Onde a câmera da GPU põe cada plano do céu agora (px QHD): o longe e o perto na
+        profundidade do ``[fundo]``, o vidro (o AV que passa rente à janela) no meio do caminho até a estrutura,
+        que fica parada."""
+        luz = self.luz
+        if luz is None or not hasattr(luz, "desl"):
+            return {}
+        desl = luz.desl(mono)
+        if desl == (0.0, 0.0):
+            return {}
+        f = santuario.montagem().fundo or PC.Fundo()
+        longe, perto = f.longe.profundidade, f.perto.profundidade
+        prof = {"longe": longe, "perto": perto, "vidro": (perto + santuario_gpu.PIVO) / 2}
+        return {pl: santuario_gpu.no_plano(desl, d) for pl, d in prof.items()}
 
     def _energia_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[bool, float]:
         """A energia (a rolagem e a aparição) e a fase do pedaço da direita (kWh, DESDE e, com tarifa, o custo, que
