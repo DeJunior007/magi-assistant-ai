@@ -435,12 +435,12 @@ def test_as_regioes_cobrem_tudo_o_que_se_ve_do_quarto():
     assert not (visto & ~coberto).any()
 
 
-def test_ritmo_de_15_quadros_e_so_com_a_tela_a_vista():
+def test_ritmo_de_10_quadros_e_so_com_a_tela_a_vista():
     t = _tela()
     mono = _ate(t, 0.0, 2.0)
     n = len(t.falso.desenhos)
     mono = _ate(t, mono, mono + 4.0)
-    assert 57 <= len(t.falso.desenhos) - n <= 62
+    assert 38 <= len(t.falso.desenhos) - n <= 42
     n, t.a_vista = len(t.falso.desenhos), False
     mono = _ate(t, mono, mono + 3.0)
     assert len(t.falso.desenhos) == n
@@ -528,7 +528,7 @@ def test_com_jogo_o_padrao_mantem_os_quadros(tmp_path, monkeypatch):
     assert t.luz.escada.i == 0 and not t.luz.morta and t.luz.k == 1.0
     n = len(t.falso.desenhos)
     mono = _ate(t, mono, mono + 3.0)
-    assert 44 <= len(t.falso.desenhos) - n <= 47
+    assert 29 <= len(t.falso.desenhos) - n <= 32
     t.luz.jogo_aberto = lambda: False  # o jogo fechou: os tetos voltam a valer, com a conta do zero
     mono = _ate(t, mono, mono + 4.8)
     assert t.luz.escada.i == 0

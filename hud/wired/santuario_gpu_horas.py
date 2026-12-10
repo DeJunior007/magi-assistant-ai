@@ -473,7 +473,8 @@ class Clarao:
     """O clarão da trovoada, feito para não fazer mal a quem é fotossensível: um só por vez, que cresce em
     ``SOBE_S`` e some em ``DESCE_S``, com pelo menos ``ESPERA_S[0]`` de descanso. Nunca pisca duas vezes."""
 
-    SOBE_S, DESCE_S = 0.9, 2.6
+    # (F0) a subida era 0,9 s: a 10 quadros/s o degrau entre quadros passava de 0,15; com 1,0 s, ≤ 0,143
+    SOBE_S, DESCE_S = 1.0, 2.6
     ESPERA_S = (30.0, 100.0)
 
     def __init__(self, rng: random.Random | None = None) -> None:

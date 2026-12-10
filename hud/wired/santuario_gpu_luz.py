@@ -11,7 +11,7 @@ e cartões continuam pintados por cima, sem a luz.
 - **camadas**: ``ela`` (a Condessa, os pets, o assento, o braseiro sem fogo: recebem a luz) e
   ``vivo`` (o fogo, os vagalumes e as pétalas, que vão por cima). São pintadas pelos mesmos
   ``paint`` do palco, só no retângulo que mudou;
-- **ritmo**: até 15 quadros por segundo (a ``Escada`` baixa), só com a tela à vista. O que se mexe
+- **ritmo**: até 10 quadros por segundo (F0; eram 15), só com a tela à vista. O que se mexe
   no palco aparece no próximo quadro da luz, não antes;
 - **mistura**: entrar, sair e falhar levam ``MISTURA_S`` (a pintura de sempre por baixo, o último
   quadro bom por cima);

@@ -3,7 +3,7 @@ relógio injetado.
 
 - ``processo()``: quanto de GPU e de VRAM **este processo** usou (``/proc/self/fdinfo``, amdgpu).
 - ``Vigia``: a cada ``CADA_S`` junta GPU, VRAM e o p95 do tempo do quadro na thread da interface.
-- ``Escada``: 15 quadros → 10 → sem raios e brilho → sem sombra em relevo → CPU. Desce depois de
+- ``Escada``: 10 quadros → sem raios e brilho → sem sombra em relevo → CPU. Desce depois de
   ``RUINS`` medidas ruins seguidas; sobe um degrau depois de ``HISTERESE_S`` com folga (o dobro a
   cada vez que a subida não se sustenta). No último degrau ela não volta: a luz fica na CPU até o
   HUD reabrir. A mudança de cada efeito leva ``RAMPA_S``.
@@ -43,7 +43,9 @@ class Degrau(NamedTuple):
     relevo: float = 1.0
 
 
-DEGRAUS = (Degrau(15), Degrau(10), Degrau(10, 0.0), Degrau(10, 0.0, 0.0), Degrau(0, 0.0, 0.0))
+# (F0, 2026-12-10) o topo era 15 quadros: o Pedro escolheu 10 (prévia aprovacao/custo/01), e o degrau dos
+# 10 deixou de existir à parte
+DEGRAUS = (Degrau(10), Degrau(10, 0.0), Degrau(10, 0.0, 0.0), Degrau(0, 0.0, 0.0))
 CPU = len(DEGRAUS) - 1
 
 

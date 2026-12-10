@@ -56,9 +56,11 @@ AQUECER_S = 18.0  # na 1ª vez simula esse tanto: a tela já começa com pétala
 K = SP.BASE_K  # base 1920 por px QHD
 
 PX = {False: 3, True: 2}  # o "pixel" da pétala em px QHD: grande, pequena
-MAX_PETALAS = 9
-CALMO = (6, 2.5, 5.0)  # (máximo vivas, intervalo mínimo e máximo entre nascimentos em s)
-RAJADA = (9, 0.5, 1.0)
+# (F0, 2026-12-10) metade das pétalas (o Pedro escolheu, prévia aprovacao/custo/02): eram até 6 (9 na
+# rajada), a cada 2,5–5 s; 55 → 37 repinturas parciais/s
+MAX_PETALAS = 5
+CALMO = (3, 4.0, 8.0)  # (máximo vivas, intervalo mínimo e máximo entre nascimentos em s)
+RAJADA = (5, 1.0, 2.0)
 LIMIAR_RAJADA = 0.25  # ``Vento.forca − 1`` acima disso é rajada (e ao entrar nela nascem 2)
 
 # H brilho, L claro, M médio, D escuro: medianas dos rosas da copa (``ambiente.webp`` em SAKURA_COPA,
