@@ -61,6 +61,7 @@ import santuario_inteiro_check as ic  # noqa: E402
 import santuario_pecas_check as ck  # noqa: E402
 from wired import geometria_tema as gt  # noqa: E402
 from wired import santuario_layout as lay  # noqa: E402
+from wired import santuario_molduras as sm  # noqa: E402
 from wired import santuario_pecas as pc  # noqa: E402
 
 POR_CIMA = "por-cima-"
@@ -243,6 +244,25 @@ def conferir_molduras(alfa: np.ndarray, ref: np.ndarray, fita: np.ndarray | None
         ms = _manchas(m)
         if ms:
             out.append(f"{len(ms)} {nome}(s): a maior com {ms[0][0]} px em x {ms[0][1]}, y {ms[0][2]}")
+    return out
+
+
+def conferir_canais_vivos(nome: str, alfa: np.ndarray, fita: np.ndarray | None) -> list[str]:
+    """(§12.7, o detalhe vivo) Nos canais da cara e dos bracinhos, a piscada repinta pelo caminho curto (só a
+    moldura e a luz, por cima do que já estava): ali a moldura não pode ser meio transparente, e a luz só pode
+    ficar em cima de moldura opaca; senão a luz se acumularia a cada degrau."""
+    v = sm.vivo(nome)
+    if v is None:
+        return []
+    out = []
+    for x0, y0, x1, y1 in v.canais:
+        a = alfa[y0:y1, x0:x1]
+        meio = int(((a > 0) & (a < 255)).sum())
+        solta = int(((fita[y0:y1, x0:x1] > 0) & (a < 255)).sum()) if fita is not None else 0
+        if meio:
+            out.append(f"canal vivo em x {x0}, y {y0}: {meio} px de moldura meio transparente")
+        if solta:
+            out.append(f"canal vivo em x {x0}, y {y0}: {solta} px de luz fora da moldura opaca")
     return out
 
 
@@ -589,6 +609,7 @@ def conferir_conjunto(nome: str, raizes: list[Path], prontas: dict, res: dict,
     if pc.MOLDURAS in prontas:
         fita = prontas[pc.LED][..., 3] if pc.LED in prontas else None
         erros = conferir_molduras(prontas[pc.MOLDURAS][..., 3], mold, fita)
+        erros += conferir_canais_vivos(nome, prontas[pc.MOLDURAS][..., 3], fita)
         if erros:
             res[pc.MOLDURAS].falha("as molduras tampam o cenário ou deixam texto descoberto")
             if pc.LED in res:

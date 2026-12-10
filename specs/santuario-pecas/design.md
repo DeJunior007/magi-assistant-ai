@@ -434,3 +434,29 @@ que monta alguma coisa; ao fechar, volta à escolha. Nada é gravado na escolha.
 - **Custo:** nenhum fora da troca (a tabela é resolvida uma vez; a pintura pede um dicionário). Na troca, 7
   repinturas das caixas. Medido com as molduras v2 (mesma máquina, com outros testes rodando): fita 0,9 ms/s, 10
   repinturas/s, como na §12.7.
+
+### 12.9 O celular de capa laranja: barras de vida e a cara viva (2026-12-09, tema `capa-laranja`)
+
+- **Onde entra:** um tema só de gráficos (`temas/capa-laranja/`, com `molduras-inteira` e `molduras-led`), pedido
+  pela camada `graficos` do `santuario.toml` do jogo (`tema = "lumiose"`, `graficos = "capa-laranja"`): o cenário
+  continua o do jogo. O nome da pasta é neutro (é a chave das tabelas do repo).
+- **Geometria:** `CAPA_LARANJA`, as caixas do `NIGHT_CITY` sem a fita no topo: capa de 10 px no lugar do metal e o
+  celular de 8 px no player e na rádio.
+- **Cores (§12.8, `CORES["capa-laranja"]`):** título e nome das unidades `#ff8a40`, rótulo `#c98a64`, valor
+  `#8ae4ff`, segundos/LIVE/upload `#ffd84a`. As barras são as de vida dos jogos: toda barra verde `#60d868` sobre
+  `#22303e`; a da leitura quente fica amarela `#f8c030` no 80°+/88%+ e vermelha `#f85838` no 90°+/95%+ (o papel
+  `barra` troca `alerta` por `perigo`; o texto do estado fica amarelo). Linhas: CPU `#6fd6ff`, GPU `#ffd84a`, RAM e
+  ↓ `#f0503c`. Sem a troca da madeira.
+- **Detalhe vivo (`Vivo`, `VIVOS`):** canais próprios do tema, no lugar do pulso: a cara (2266..2362 × 196..242, no
+  topo do NOW PLAYING) e os dois bracinhos (2068..2092 e 2530..2544 × 350..410). A luz traz a cara de olhos abertos;
+  a moldura, por baixo, de olhos fechados. A **piscada** (o canal a 0 por 0,12 s; às vezes dupla) vem a cada 5–9 s;
+  o **raio** (o canal acima de 1, o clarão do "tcham") a cada 40–90 s. A agenda é sorteada e só anda para a frente.
+  `com_jogo`: anda também com jogo aberto (Pedro); com `graficos_animados = false`, para no cheio.
+- **Entrada:** a mesma da fita (§12.7): no fim da troca, ou ao abrir o HUD com o tema, "o celular liga": os olhos
+  fechados, o engasgo, os olhos abertos e o clarão. A saída apaga piscando.
+- **T1:** nos canais vivos, a moldura não pode ser meio transparente e a luz só fica em cima de moldura opaca
+  (`conferir_canais_vivos`): a piscada repinta pelo caminho curto, por cima do que já estava.
+- **Custo** (QHD, por software, a Condessa parada em casa, sem os elementos do palco, 120 s depois do "tcham", o
+  menor de 5 rodadas; a máquina estava com carga ~22, então os ms são ruidosos): a cara repinta 1,3 vezes por
+  segundo (três canais pequenos por evento), 0,15 ms/s (≈ 0,015% de um núcleo); com jogo aberto, 1,45 repinturas/s e
+  0,17 ms/s. O pulso da NC: 10 repinturas/s e 0,9 ms/s.

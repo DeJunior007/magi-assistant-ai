@@ -360,7 +360,7 @@ class TelaSantuario(MainScreen):
         self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
         self.fita = santuario_molduras.Fita()  # (§12.7) a fita de LED das molduras do tema
         self._fita_ligar = False  # liga no próximo ``scene_tick`` (abrir o HUD já com o tema)
-        self._fita_quieto = False  # jogo aberto ou ``graficos_animados = false``: sem pulso
+        self._fita_quieto = False  # jogo aberto (sem detalhe vivo) ou ``graficos_animados = false``: parada
         self._canais_de: tuple[tuple, list[QRect]] | None = None
         self._cores: tuple | None = None  # (§12.8) na troca: (as de antes, as do tema novo, o último passo)
         self.animados = santuario_animados.Animados([])  # hologramas e veículos do tema de fundo
@@ -1132,7 +1132,10 @@ class TelaSantuario(MainScreen):
             self._fita_ligar = False
             self.fita.ligar(mono)
         snap = self._snap
-        self._fita_quieto = not self.player.animado or (snap is not None and snap.gaming)
+        vivo = santuario_molduras.vivo(santuario_molduras.tema_das_molduras(santuario.montagem()))
+        self.fita.definir_vivo(vivo)  # a piscada e o raio da cara, no lugar do pulso
+        jogo = snap is not None and snap.gaming and not (vivo is not None and vivo.com_jogo)
+        self._fita_quieto = not self.player.animado or jogo
         sujo, prazo = self.fita.tick(mono, self._fita_quieto)
         if sujo == "tudo":
             return list(led[1]), prazo
