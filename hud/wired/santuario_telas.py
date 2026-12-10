@@ -5,11 +5,13 @@ Cada computador do cenário de agora tem uma tela viva (``Tela``); todas andam n
 (``APROVACAO-2026-12-10.md``):
 
 - **D1, com jogo aberto**: as capturas da Steam daquele jogo (``santuario_animados.pasta_capturas``) se
-  revezam, uma a cada ``TROCA_S`` (cada tela na sua hora e nunca a mesma nas duas), reduzidas na grade da
-  tela (células de ``CEL`` px, vizinho mais próximo), em poucos degraus de cor e com o tom do monitor, com as
-  linhas de varredura e a scanline descendo devagar. A troca é um esmaecer em degraus (Bayer 4×4) que termina
+  revezam, uma a cada ``TROCA_S`` (cada tela na sua hora e nunca a mesma nas duas), no px da tela (reduzidas
+  com média e realçadas: contraste, as escuras clareadas, cor e nitidez; ``realcar``), tingidas de leve, com
+  as linhas de varredura e a faixa clara descendo devagar. Nos jogos de emulador, as capturas do emulador
+  (``capturas_emulador``). A troca é um esmaecer em degraus (Bayer 4×4) que termina
   num clarão curto ("tcham"). As capturas são achadas, lidas e reduzidas numa thread (``Capturas``), com um
-  cache pequeno; nenhum caminho, appid ou conta vai para o log. Sem captura do jogo: a tela "ativa" no tom do
+  cache pequeno; nenhum caminho, appid ou conta vai para o log. Sem captura do jogo: num cenário inteiro (que
+  é o do próprio jogo: o Night City, o Lumiose) a tela fica no jeito dela; no quarto, a tela "ativa" no tom do
   gênero (``tom_do``) ou, quando a arte do AI Studio chegar, a folha ``telas/<gênero>.png``
   (``folha_genero``);
 - **D2, sem jogo**: fora da rotina do PC, quase apagadas (um brilho fraco e a scanline, ``APAGADA_FPS``); na
@@ -17,8 +19,9 @@ Cada computador do cenário de agora tem uma tela viva (``Tela``); todas andam n
   voltam: as duas trocas em degraus, nunca secas;
 - **D3**: o abstrato sai daqui, em pixel art: linhas de "código" subindo como quem digita e o cursor piscando
   (``Linhas``), o gráfico pulsando no 2º monitor do Night City (mais rápido com ela plugada), o terminal
-  âmbar da Lumiose; no quiosque as linhas ficam nas colunas do vidro roxo, sem cobrir o gato da arte. O gato
-  piscando é arte (fase 2: ``GATO_FOLHA``; sem ela, nada muda).
+  âmbar da Lumiose; no quiosque é a própria arte que anima (modo ``arte``: o vidro respira, a varredura desce,
+  um brilho corre pelo traço do gato e o cursor pisca), sem desenho por cima. O gato piscando é arte
+  (fase 2: ``GATO_FOLHA``; sem ela, nada muda).
 
 As telas (``DefTela``) foram medidas na arte (px QHD, o vidro sem a moldura; em 3/4 o vidro é um quadrilátero
 inclinado e o conteúdo vai recortado por ele): o quiosque do quarto de sempre (``QUARTO``, só com o
@@ -63,8 +66,14 @@ TROCA_S = 10.0  # uma captura a cada tanto (D1: ~8–12 s)
 DEFASAGEM_S = 4.0
 MAX_CAPTURAS = 24  # as mais novas
 CACHE = 8  # capturas reduzidas guardadas (cada uma tem ~2 KB)
-NIVEIS_COR = 6  # degraus por canal das capturas
-MISTURA_TOM = 0.22  # quanto do tom do monitor entra nas capturas
+#: (2026-12-10, o Pedro: "ficaram bem baixa qualidade") as capturas vão no px da tela, sem degraus de cor: o
+#: contraste esticado (``CONTRASTE``: os percentis que viram o preto e o branco), as escuras clareadas, um
+#: pouco mais de cor e de nitidez; o tom do monitor só tinge de leve
+CONTRASTE = (2.0, 98.5)
+SATURACAO = 1.18
+NITIDEZ = 0.6
+MISTURA_TOM = 0.06
+VARREDURA = 0.9  # as linhas de varredura (uma linha de px a cada duas)
 
 TRANS_FPS = 8.0  # o esmaecer e o clarão
 ESMAECER_PASSOS = 5
@@ -93,6 +102,17 @@ TONS: dict[str, str] = {
 GATO_FOLHA = "quiosque-gato.png"
 GATO = (1665, 776, 43, 40)
 GATO_PISCA_S = (4.0, 9.0)
+#: (2026-12-10) o quiosque na rotina do PC anima a própria arte (o Pedro achou as colunas de traços
+#: malfeitas):
+#: um brilho corre pelo traço do gato (``GATO_VOLTA`` passos por volta), o vidro respira e a varredura desce
+GATO_VOLTA = 24
+GATO_LARGURA = 0.75  # rad: a largura do brilho no traço
+#: as capturas dos emuladores (o Lumiose só existe com o Pokémon aberto, no emulador): ``MAGI_EMU_CAPTURAS``
+#: por cima (pastas separadas por ``:``)
+EMU_CAPTURAS = (".var/app/dev.eden_emu.eden/data/eden/screenshots", ".local/share/eden/screenshots",
+                ".local/share/yuzu/screenshots", ".local/share/citron/screenshots", "Imagens/Ryujinx",
+                "Pictures/Ryujinx")
+EMULADOR = "emulador"  # o "appid" das telas para um jogo de emulador
 
 
 # ---------------------------------------------------------------- as telas (medidas na arte)
@@ -102,7 +122,8 @@ GATO_PISCA_S = (4.0, 9.0)
 class DefTela:
     """Uma tela: ``vidro`` = o polígono do vidro (px QHD, nas bordas dos px; medido na arte), ``tom`` = a cor
     das linhas e do brilho, ``fundo`` = a cor com que o vidro acende (vazio: as linhas vão direto sobre a
-    arte), ``modo`` = ``codigo`` | ``grafico`` | ``terminal``, ``paineis`` = onde as linhas vão (px QHD;
+    arte), ``modo`` = ``codigo`` | ``grafico`` | ``terminal`` | ``arte`` (a arte do vidro anima: o quiosque),
+    ``paineis`` = onde as linhas vão (px QHD;
     vazio = a tela toda), ``gato`` = a caixa do gato da arte (o gancho da fase 2)."""
 
     nome: str
@@ -121,8 +142,7 @@ QUARTO: tuple[DefTela, ...] = (
     DefTela("quiosque",
             ((1663, 771), (1696, 769), (1724, 769), (1724, 780), (1716, 816), (1705, 822), (1657, 822),
              (1650, 819), (1650, 812), (1659, 776)),
-            tom="#e4b4ff", modo="codigo", paineis=((1652, 772, 13, 48), (1708, 772, 14, 44)), gato=GATO,
-            semente=3),
+            tom="#e4b4ff", modo="arte", gato=GATO, semente=3),
 )
 
 #: os cenários inteiros, pelo nome da pasta do tema (a arte é a ``estrutura-inteira.png``)
@@ -206,7 +226,8 @@ def estado_pc(ator) -> str | None:
 
 class JogoDasTelas:
     """Os jogos abertos → ``(appid, gênero)`` do mais recente (``atualizar`` a cada ciclo do chip), com o
-    mesmo debounce do acessório. ``appid`` só nos da Steam (as capturas); o gênero é o 1º id do acessório que
+    mesmo debounce do acessório. ``appid`` só nos da Steam (as capturas); nos de emulador, ``EMULADOR`` (as
+    capturas do emulador: o Lumiose é do Pokémon); o gênero é o 1º id do acessório que
     existir (correção → específico → gênero), para o tom."""
 
     OLHAR_DE_NOVO_S = 10.0
@@ -238,7 +259,8 @@ class JogoDasTelas:
             de_novo = antes is not None and mono - antes[1] >= self.OLHAR_DE_NOVO_S
             if antes is None or (antes[0] is None and atual.appid and de_novo):  # a loja pode estar buscando
                 self._generos[atual.chave] = (self._genero(atual), mono)
-            cru = (atual.appid if atual.fonte == "steam" else None, self._generos[atual.chave][0])
+            fonte = atual.appid if atual.fonte == "steam" else EMULADOR if atual.fonte == "emulador" else None
+            cru = (fonte, self._generos[atual.chave][0])
         return self.debounce.passo(cru, mono)
 
 
@@ -274,24 +296,52 @@ def poligono(pts, x0: int, y0: int, w: int, h: int) -> np.ndarray:
     return dentro
 
 
-def reduzir(caminho: Path, gw: int, gh: int) -> np.ndarray | None:
-    """Uma captura já pequena: o JPEG reduz na leitura, cobrindo ``gw × gh`` células (o que sobra sai pelos
-    lados, no meio). ``(gh, gw, 3)`` RGB uint8, ou ``None`` se não abre. Roda na thread das capturas."""
+def reduzir(caminho: Path, w: int, h: int) -> np.ndarray | None:
+    """Uma captura no px da tela: lida já pequena (no máximo 4× o tamanho), reduzida com média (sem
+    serrilhar), cobrindo ``w × h`` (o que sobra sai pelos lados, no meio) e realçada (``realcar``). ``(h, w,
+    3)`` RGB uint8, ou ``None`` se não abre. Roda na thread das capturas."""
     r = QImageReader(str(caminho))
     tam = r.size()
     if not tam.isValid() or tam.width() <= 0 or tam.height() <= 0:
         return None
-    k = max(gw / tam.width(), gh / tam.height())
-    sw, sh = max(gw, round(tam.width() * k)), max(gh, round(tam.height() * k))
-    r.setScaledSize(QSize(sw, sh))
+    k = max(w / tam.width(), h / tam.height())
+    sw, sh = max(w, round(tam.width() * k)), max(h, round(tam.height() * k))
+    if tam.width() > 4 * sw:
+        r.setScaledSize(QSize(4 * sw, round(tam.height() * 4 * sw / tam.width())))
     img = r.read()
     if img.isNull():
         return None
+    while img.width() >= 2 * sw:  # metade por vez: cada px final é a média dos de baixo
+        img = img.scaled(img.width() // 2, img.height() // 2, Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.SmoothTransformation)
+    img = img.scaled(sw, sh, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     img = img.convertToFormat(QImage.Format.Format_RGB888)
     a = np.frombuffer(img.constBits(), np.uint8).reshape(sh, img.bytesPerLine())
     a = a[:, :3 * sw].reshape(sh, sw, 3)
-    x0, y0 = (sw - gw) // 2, (sh - gh) // 2
-    return a[y0:y0 + gh, x0:x0 + gw].copy()
+    x0, y0 = (sw - w) // 2, (sh - h) // 2
+    return realcar(a[y0:y0 + h, x0:x0 + w])
+
+
+def realcar(a: np.ndarray) -> np.ndarray:
+    """O contraste esticado (os percentis ``CONTRASTE`` da luminância viram o preto e o branco), a captura
+    escura clareada (gama), um pouco mais de cor (``SATURACAO``) e de nitidez (``NITIDEZ``): numa tela de
+    70 px, uma captura de jogo à noite (o RDR2) virava uma mancha."""
+    c = a.astype(np.float32) / 255
+    lum = c @ np.array([0.299, 0.587, 0.114], np.float32)
+    lo, hi = np.percentile(lum, CONTRASTE)
+    if hi - lo > 0.02:
+        c = (c - lo) / (hi - lo)
+    c = np.clip(c, 0, 1)
+    media = float((c @ np.array([0.299, 0.587, 0.114], np.float32)).mean())
+    if media < 0.42:  # escura: o gama abre as sombras sem estourar o claro
+        c = c ** max(0.6, math.log(0.42) / math.log(max(media, 0.05)))
+    cinza = (c @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
+    c = cinza + (c - cinza) * SATURACAO
+    if NITIDEZ and min(c.shape[:2]) >= 3:
+        pad = np.pad(c, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        borr = sum(pad[y:y + c.shape[0], x:x + c.shape[1]] for y in range(3) for x in range(3)) / 9
+        c = c + (c - borr) * NITIDEZ
+    return (np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
 def ler_folha(caminho: Path, gw: int, gh: int) -> list[np.ndarray]:
@@ -382,17 +432,23 @@ class Tela:
     ``tick`` só guarda o quadro da vez (a chave e quem o desenha); ``pintar`` monta a imagem quando a chave
     muda."""
 
-    def __init__(self, d: DefTela, j: int = 0, gato: list[QImage] | None = None) -> None:
+    def __init__(self, d: DefTela, j: int = 0, gato: list[QImage] | None = None,
+                 arte: np.ndarray | None = None) -> None:
         self.d, self.j = d, j
         xs, ys = [x for x, _ in d.vidro], [y for _, y in d.vidro]
         self.caixa = QRect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
         w, h = self.caixa.width(), self.caixa.height()
+        self.w, self.h = w, h
         self.mascara = poligono(list(d.vidro), self.caixa.x(), self.caixa.y(), w, h)
         self.gw, self.gh = math.ceil(w / CEL), math.ceil(h / CEL)
         self.tom = _rgb(d.tom)
         self.fundo = _rgb(d.fundo) if d.fundo else None
         b = np.tile(BAYER4, (self.gh // 4 + 1, self.gw // 4 + 1))[:self.gh, :self.gw]
         self._bayer = (b.astype(np.float32) + 0.5) / 16
+        self._bayer_px = np.repeat(np.repeat(self._bayer, CEL, 0), CEL, 1)[:h, :w]  # degrau em blocos
+        self._traco: np.ndarray | None = None
+        if d.modo == "arte" and arte is not None and arte.shape[:2] == (h, w):
+            self._preparar_arte(arte)
         cx, cy = self.caixa.x(), self.caixa.y()
         paineis = d.paineis or ((cx, cy, w, h),)
         self.linhas = []
@@ -418,6 +474,58 @@ class Tela:
 
     # ---- o que desenha cada cena
 
+    def _preparar_arte(self, arte: np.ndarray) -> None:
+        """(modo ``arte``) O traço claro do desenho no vidro (o gato do quiosque) e o ângulo de cada px em
+        volta do centro dele (``gato``, senão o meio do vidro)."""
+        lum = arte @ np.array([0.299, 0.587, 0.114], np.float32)
+        fundo = float(np.median(lum[self.mascara]))
+        self._traco = self.mascara & (lum > fundo + 0.12)
+        g = self.d.gato
+        cx, cy = ((g[0] + g[2] / 2, g[1] + g[3] / 2) if g else
+                  (self.caixa.x() + self.w / 2, self.caixa.y() + self.h / 2))
+        yy, xx = np.mgrid[0:self.h, 0:self.w].astype(np.float32)
+        self._ang = np.arctan2(yy + 0.5 + self.caixa.y() - cy, xx + 0.5 + self.caixa.x() - cx)
+        self._vidro = self.mascara & ~self._traco
+        # o cursor: um bloco de CEL no canto de baixo à esquerda do vidro, dentro dele
+        ys, xs = np.nonzero(self.mascara[:, :self.w // 4])
+        fundo_y = int(ys.max()) - 2 * CEL if len(ys) else self.h - 3 * CEL
+        linha = np.nonzero(self.mascara[fundo_y])[0]
+        self._cursor = (fundo_y, int(linha.min()) + 2 * CEL if len(linha) else CEL)
+
+    @staticmethod
+    def _sobre(arr: np.ndarray, cor: np.ndarray, a: np.ndarray) -> None:
+        """``cor`` com o alfa ``a`` (um por px) por cima de ``arr`` (premultiplicado)."""
+        a = a[..., None].astype(np.float32)
+        arr[..., :3] = cor * a + arr[..., :3] * (1 - a)
+        arr[..., 3:] = a + arr[..., 3:] * (1 - a)
+
+    def _arte(self, tom: np.ndarray, k: int, cursor: bool) -> np.ndarray:
+        """A própria arte acesa (px): o vidro respira, a varredura desce e um brilho corre pelo traço do gato,
+        em degraus (pixel art: 4 níveis), no passo da digitação; o cursor pisca no canto."""
+        arr = np.zeros((self.h, self.w, 4), np.float32)
+        respira = 0.05 + 0.035 * round(math.sin(2 * math.pi * k / 16) * 2) / 2
+        self._sobre(arr, tom, self._vidro * respira)
+        r = k % (self.h + 10)
+        faixa = np.zeros((self.h, self.w), np.float32)
+        faixa[r:r + 2] = 0.10
+        self._sobre(arr, tom, faixa * self._vidro)
+        fase = 2 * math.pi * (k % GATO_VOLTA) / GATO_VOLTA - math.pi
+        d = np.abs((self._ang - fase + math.pi) % (2 * math.pi) - math.pi)
+        g = np.floor(np.exp(-((d / GATO_LARGURA) ** 2)) * 4) / 4
+        self._sobre(arr, tom + (1 - tom) * 0.9, self._traco * g)
+        if cursor:
+            y, x = self._cursor
+            bloco = np.zeros((self.h, self.w), np.float32)
+            bloco[y:y + CEL, x:x + CEL] = 0.95
+            self._sobre(arr, tom + (1 - tom) * 0.5, bloco * self.mascara)
+        return arr
+
+    def _px(self, a: np.ndarray) -> np.ndarray:
+        """Um quadro em células (``gh × gw``) levado ao px da tela; o que já está em px passa reto."""
+        if a.shape[:2] == (self.h, self.w):
+            return a
+        return np.repeat(np.repeat(a, CEL, 0), CEL, 1)[:self.h, :self.w]
+
     def _apagada(self, s: int) -> np.ndarray:
         arr = np.zeros((self.gh, self.gw, 4), np.float32)
         _por(arr, (slice(None), slice(None)), self.tom, APAGADA_BRILHO)
@@ -427,6 +535,8 @@ class Tela:
         return arr
 
     def _ativa(self, tom: np.ndarray, k: int, cursor: bool) -> np.ndarray:
+        if self._traco is not None:
+            return self._arte(tom, k, cursor)
         arr = np.zeros((self.gh, self.gw, 4), np.float32)
         if self.fundo is not None:
             _por(arr, (slice(None), slice(None)), self.fundo, 0.9)
@@ -464,13 +574,15 @@ class Tela:
             _por(arr, (base - hx + 1, slice(x, x + 1)), destaque if f == 1 else tom, 1.0)
 
     def _captura(self, img: np.ndarray, s: int) -> np.ndarray:
+        """A captura no px da tela (já realçada na thread), tingida de leve, com as linhas de varredura e a
+        faixa clara descendo."""
         c = img.astype(np.float32) / 255
-        c = np.round(c * (NIVEIS_COR - 1)) / (NIVEIS_COR - 1)
         c = c * (1 - MISTURA_TOM) + self.tom * MISTURA_TOM
-        arr = np.concatenate([c, np.ones((self.gh, self.gw, 1), np.float32)], -1)
-        r = s % (self.gh + SCAN_PAUSA)
-        if r < self.gh:
-            arr[r, :, :3] += (1 - arr[r, :, :3]) * 0.25
+        c[1::2] *= VARREDURA
+        arr = np.concatenate([c, np.ones((self.h, self.w, 1), np.float32)], -1)
+        r = (s * CEL) % (self.h + SCAN_PAUSA * CEL)
+        if r < self.h:
+            arr[r:r + CEL, :, :3] += (1 - arr[r:r + CEL, :, :3]) * 0.12
         return arr
 
     # ---- o estado de agora
@@ -494,7 +606,7 @@ class Tela:
             if img is None:
                 return ("vazia",), mono + 1.0, lambda: np.zeros((self.gh, self.gw, 4), np.float32)
             s = 0 if quieto else int(mono * CAPTURAS_FPS)
-            return ("captura", cena[1], s % (self.gh + SCAN_PAUSA)), (s + 1) / CAPTURAS_FPS, \
+            return ("captura", cena[1], (s * CEL) % (self.h + SCAN_PAUSA * CEL)), (s + 1) / CAPTURAS_FPS, \
                 lambda: self._captura(img, s)
         if tipo == "folha":
             qs = self.folhas(cena[1])
@@ -546,7 +658,7 @@ class Tela:
                     f = (n + 1) / (ESMAECER_PASSOS + 1)
 
                     def fazer(fa=fa, fb=fb, f=f):
-                        return np.where((self._bayer < f)[..., None], fb(), fa())
+                        return np.where((self._bayer_px < f)[..., None], self._px(fb()), self._px(fa()))
                 else:
                     k = CLARAO[n - ESMAECER_PASSOS]
 
@@ -574,12 +686,8 @@ class Tela:
         return self._img
 
     def _montar(self, cel: np.ndarray) -> QImage:
-        w, h = self.caixa.width(), self.caixa.height()
-        px = np.repeat(np.repeat(cel, CEL, 0), CEL, 1)[:h, :w]
-        if self.chave[0] == "captura" or (self.chave[0] == "trans" and self.chave[2][0] == "captura"):
-            px = px.copy()
-            px[CEL - 1::CEL, :, :3] *= 0.82  # as linhas de varredura (a de baixo de cada célula)
-        px = px * self.mascara[..., None]
+        w, h = self.w, self.h
+        px = self._px(cel) * self.mascara[..., None]
         out = np.empty((h, w, 4), np.uint8)
         v = np.clip(px * 255 + 0.5, 0, 255).astype(np.uint8)
         out[..., 0], out[..., 1], out[..., 2], out[..., 3] = v[..., 2], v[..., 1], v[..., 0], v[..., 3]
@@ -607,6 +715,32 @@ class Tela:
 
 
 # ---------------------------------------------------------------- as capturas do jogo (numa thread)
+
+
+def capturas_emulador(quantas: int, pastas: list[Path] | None = None) -> list[Path]:
+    """As ``quantas`` capturas mais novas dos emuladores (Eden, Yuzu, Citron, Ryujinx; ``MAGI_EMU_CAPTURAS``
+    por cima), que abrem. Nenhum caminho vai para o log."""
+    import os
+
+    if pastas is None:
+        env = os.environ.get("MAGI_EMU_CAPTURAS")
+        pastas = ([Path(x).expanduser() for x in env.split(":") if x] if env is not None
+                  else [Path.home() / r for r in EMU_CAPTURAS])
+    arqs = []
+    for pasta in pastas:
+        try:
+            arqs += [(f.stat().st_mtime, f) for f in pasta.iterdir()
+                     if f.suffix.lower() in (".png", ".jpg", ".jpeg") and f.is_file()]
+        except OSError:
+            continue
+    out = []
+    for _, f in sorted(arqs, reverse=True):
+        if len(out) >= quantas:
+            break
+        tam = QImageReader(str(f)).size()
+        if tam.isValid() and tam.width() > 0 and tam.height() > 0:
+            out.append(f)
+    return out
 
 
 class Capturas:
@@ -646,6 +780,8 @@ class Capturas:
         gen = self._gen
 
         def procurar():
+            if appid == EMULADOR:
+                return capturas_emulador(MAX_CAPTURAS)
             pasta = sa.pasta_capturas(int(appid))
             return sa.listar_capturas(pasta, MAX_CAPTURAS) if pasta is not None else []
 
@@ -672,7 +808,7 @@ class Capturas:
             return a
 
     def pedir(self, i: int, gw: int, gh: int) -> None:
-        """Reduz a captura ``i`` para ``gw × gh`` (uma vez só, na thread)."""
+        """Reduz a captura ``i`` para ``gw × gh`` px (uma vez só, na thread)."""
         chave = (i, gw, gh)
         with self._lock:
             arqs = self.arquivos
@@ -788,11 +924,29 @@ class Telas:
         self._de = chave
         self._saiu = [t.rect_base() for t in self.telas]
         gato = self._gato() if any(d.gato for d in defs) else []
-        self.telas = [Tela(d, j, gato if d.gato else None) for j, d in enumerate(defs)]
+        self.telas = [Tela(d, j, gato if d.gato else None, self._arte(d) if d.modo == "arte" else None)
+                      for j, d in enumerate(defs)]
         for t in self.telas:
-            t.capturas = lambda i, t=t: self.capturas.pronta(i, t.gw, t.gh)
+            t.capturas = lambda i, t=t: self.capturas.pronta(i, t.w, t.h)
             t.folhas = lambda id_, t=t: self.capturas.folha(id_, t.gw, t.gh)
         return True
+
+    @staticmethod
+    def _arte(d: DefTela) -> np.ndarray | None:
+        """(modo ``arte``) O recorte do ``ambiente`` no vidro de ``d``: ``(h, w, 3)`` float 0–1."""
+        xs, ys = [x for x, _ in d.vidro], [y for _, y in d.vidro]
+        caixa = QRect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+        try:
+            r = QImageReader(str(santuario.caminhos()["ambiente"]))
+            r.setClipRect(caixa)
+            img = r.read()
+        except (OSError, KeyError):
+            return None
+        if img.isNull() or img.size() != caixa.size():
+            return None
+        img = img.convertToFormat(QImage.Format.Format_RGB888)
+        a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine())
+        return a[:, :3 * img.width()].reshape(img.height(), img.width(), 3).astype(np.float32) / 255
 
     @staticmethod
     def _gato() -> list[QImage]:
@@ -816,6 +970,10 @@ class Telas:
                 return t.trans[1] if t.trans is not None else t.cena
             if arqs:
                 return self._captura_da_vez(t, mono, len(arqs))
+            if self._de is not None and self._de[0] == "inteiro":
+                # o cenário inteiro é o do próprio jogo (o Night City do Cyberpunk, o Lumiose do Pokémon): sem
+                # captura, a tela fica no jeito dela, nunca no tom de um gênero (o Pedro, 2026-12-10)
+                return ("ativa", "")
             return ("folha", genero) if self._tem_folha else ("ativa", tom_do(genero) or "")
         if pc is not None:
             return ("ativa", "")
@@ -830,9 +988,9 @@ class Telas:
         boas = [i for i in range(n) if i not in ruins] or [0]
         i = boas[(q * nt + t.j) % len(boas)]
         prox = boas[((q + 1) * nt + t.j) % len(boas)]
-        self.capturas.pedir(i, t.gw, t.gh)
-        self.capturas.pedir(prox, t.gw, t.gh)
-        if self.capturas.pronta(i, t.gw, t.gh) is not None:
+        self.capturas.pedir(i, t.w, t.h)
+        self.capturas.pedir(prox, t.w, t.h)
+        if self.capturas.pronta(i, t.w, t.h) is not None:
             return ("captura", i)
         atual = t.trans[1] if t.trans is not None else t.cena
         return atual if atual[0] == "captura" else ("apagada",) if atual[0] == "nada" else atual
@@ -881,6 +1039,7 @@ class Telas:
 
 __all__ = [
     "CEL", "DefTela", "GATO", "GATO_FOLHA", "JogoDasTelas", "Linhas", "QUARTO", "TEMAS", "TONS", "TROCA_S",
-    "Capturas", "Tela", "Telas", "defs_do_cenario", "estado_pc", "folha_genero", "ler_folha", "pasta_telas",
+    "Capturas", "Tela", "Telas", "capturas_emulador", "realcar",
+    "defs_do_cenario", "estado_pc", "folha_genero", "ler_folha", "pasta_telas",
     "poligono", "reduzir", "tom_do",
 ]

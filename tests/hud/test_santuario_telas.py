@@ -245,16 +245,51 @@ def test_capturas_do_jogo_se_revezam_sem_repetir_nas_duas_telas(tmp_path):
     assert any(c[0][0] == "trans" for c in chaves) and e.telas[0].cena == ("apagada",)
 
 
-def test_sem_captura_o_tom_do_genero_e_nada_do_jogo_fica_depois(tmp_path):
-    e = st.Telas(lambda: None, montagem=lambda: LUMIOSE)
+@pytest.mark.parametrize(("cenario", "cena"), [(QUARTO, ("ativa", st.TONS["fps"])), (LUMIOSE, ("ativa", ""))])
+def test_sem_captura_o_tom_do_genero_so_no_quarto_e_nada_do_jogo_fica_depois(tmp_path, cenario, cena):
+    """O cenário inteiro é o do próprio jogo (o Lumiose só existe com o Pokémon): sem captura, a tela fica no
+    jeito dela, nunca no tom de um gênero (o Pedro, 2026-12-10)."""
+    e = st.Telas(lambda: None, montagem=lambda: cenario)
     mono, _ = _andar(e, 0.0, 1.0)
     e.pedir_jogo("777", "fps", mono=mono)
     mono = _esperar(e, mono, lambda: e.capturas.arquivos is not None)
     mono, _ = _andar(e, mono, mono + 2.0)
-    assert e.telas[0].cena == ("ativa", st.TONS["fps"])
+    assert e.telas[0].cena == cena
     e.pedir_jogo(None, None, mono=mono)
     _andar(e, mono, mono + 2.0)
     assert e.telas[0].cena == ("apagada",)
+
+
+def test_jogo_de_emulador_usa_as_capturas_do_emulador(tmp_path, monkeypatch):
+    pasta = tmp_path / "eden"
+    pasta.mkdir()
+    for i, cor in enumerate(["#ff0000", "#00ff00"]):
+        img = QImage(320, 180, QImage.Format.Format_RGB32)
+        img.fill(QColor(cor))
+        assert img.save(str(pasta / f"0100f43008c44000_2026-12-0{i + 1}.png"))
+    (pasta / "nota.txt").write_text("x")
+    monkeypatch.setenv("MAGI_EMU_CAPTURAS", str(pasta))
+    assert [f.suffix for f in st.capturas_emulador(5)] == [".png", ".png"]
+    assert st.JogoDasTelas(None, entrar=0, sair=0).atualizar(
+        [Jogo("emulador", None, "eden", pokemon=True)], 0.0)[0] == st.EMULADOR
+    e = st.Telas(lambda: None, montagem=lambda: LUMIOSE)
+    mono, _ = _andar(e, 0.0, 1.0)
+    e.pedir_jogo(st.EMULADOR, "jrpg", mono=mono)
+    _esperar(e, mono, lambda: e.telas[0].cena[0] == "captura")
+
+
+def test_a_captura_vai_no_px_da_tela_e_a_escura_e_realcada(tmp_path):
+    pasta = _capturas(tmp_path, 5151, ["#141018"])  # uma captura escura (o RDR2 à noite)
+    arq = next(pasta.glob("*.jpg"))
+    a = st.reduzir(arq, 60, 40)
+    assert a.shape == (40, 60, 3)
+    lum = a.astype(float).mean(2)
+    assert lum.max() - lum.min() > 200  # o contraste esticado: o escuro vai ao preto, o canto claro ao branco
+    t = st.Tela(st.TEMAS["night-city"][0])
+    img = st.reduzir(arq, t.w, t.h)
+    px = t._captura(img, 0)
+    assert px.shape[:2] == (t.h, t.w)  # no px, sem os blocos de CEL
+    assert not np.array_equal(px[0, :, :3], px[1, :, :3])  # as linhas de varredura
 
 
 def test_a_folha_do_genero_entra_quando_existe(tmp_path):
@@ -269,6 +304,24 @@ def test_a_folha_do_genero_entra_quando_existe(tmp_path):
     mono, _ = _andar(e, 0.0, 1.0)
     e.pedir_jogo(None, "rpg", mono=mono)
     mono = _esperar(e, mono, lambda: e.telas[0].chave[0] == "folha")
+
+
+def test_o_quiosque_anima_a_propria_arte():
+    """Na rotina do PC o quiosque não ganha traços por cima: um brilho corre pelo traço do gato da arte, o
+    vidro respira e o cursor pisca; fora do traço e do vidro, nada."""
+    ator = _ator("pc", lugar="teclado", atividade="teclando")
+    e = st.Telas(lambda: ator, montagem=lambda: QUARTO)
+    mono, _ = _andar(e, 0.0, 2.0)
+    t = e.telas[0]
+    assert t._traco is not None and 150 < t._traco.sum() < 0.5 * t.mascara.sum()
+    a = t._arte(t.tom, 0, False)
+    b = t._arte(t.tom, st.GATO_VOLTA // 2, False)
+    brilho_a, brilho_b = a[..., 3] * t._traco, b[..., 3] * t._traco
+    assert brilho_a.max() > 0.5 and not np.array_equal(brilho_a, brilho_b)  # o brilho andou pelo traço
+    assert not a[~t.mascara].any()
+    assert len(np.unique(np.round(brilho_a[t._traco], 3))) <= 6  # em degraus (pixel art)
+    _andar(e, mono, mono + 2.0)
+    assert t.cena[0] == "ativa" and t.imagem() is not None
 
 
 def test_o_gato_do_quiosque_pisca_so_com_a_folha(tmp_path):
