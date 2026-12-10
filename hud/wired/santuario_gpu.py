@@ -362,12 +362,18 @@ class Motor:
     """``ceu`` e ``ambiente``: as camadas inteiras, em px QHD. ``mapas``: a pasta com os PNG, ou já as duas
     imagens (``mapa-profundidade``, ``mapa-atras``) no recorte ``TEX`` (um cenário inteiro, I8). Com
     ``profundidade`` (§10) há mais um mapa (``mapa-quarto.png``) e os dois passes parados. Com ``astros`` (sol
-    e lua) a lua sai do céu da arte e anda; sem, tudo como antes."""
+    e lua) a lua sai do céu da arte e anda; sem, tudo como antes. Com ``vento`` (só no quarto de sempre) o
+    estandarte, as lanternas e as folhas dos vasos balançam (``santuario_vento``): o passe ``vento`` refaz o
+    ambiente e o mapa de profundidade deslocados, e a cena, a luz e o fim leem esses."""
 
     def __init__(self, ceu: QImage, ambiente: QImage, mapas: Path | tuple[QImage, QImage],
-                 profundidade: bool = False, astros: bool = False) -> None:
+                 profundidade: bool = False, astros: bool = False, vento: bool = False) -> None:
         self.profundidade = profundidade
         self.astros = astros
+        self.vento = vento
+        self._vento_objs: tuple = ()
+        self._vento_fixos: dict = {}
+        self._vento_chave: tuple | None = None  # o estado do vento do último passe (None: nenhum ainda)
         self.refeitos = {"fundo": 0, "quarto": 0}  # quantas vezes cada passe parado foi refeito
         self._parados: dict[str, tuple] = {}  # passe parado → a chave com que foi feito
         self._fundo_n = 0
@@ -401,6 +407,7 @@ class Motor:
         if isinstance(mapas, tuple):   # (I8) os mapas feitos na hora de um cenário inteiro: sem o do quarto
             prof, atras = (m.convertToFormat(RGBA) for m in mapas)
             self.profundidade = False
+            self.vento = False  # as medidas do vento são as do quarto
             quarto = prof
         else:
             prof = QImage(str(mapas / "mapa-profundidade.png")).convertToFormat(RGBA)
@@ -438,7 +445,7 @@ class Motor:
             self.progs = {
                 n: self._prog(fs, glsl.VS_FIM if n == "fim" else glsl.VS)
                 for n, fs in glsl.PASSES.items()
-                if self.profundidade or n not in PASSES_PROFUNDIDADE
+                if (self.profundidade or n not in PASSES_PROFUNDIDADE) and (self.vento or n != "vento")
             }
             amb = ambiente.copy(*TEX).convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
             # a luz pintada na arte: ela mesma em 1/24, bem borrada
@@ -473,6 +480,8 @@ class Motor:
                 self.fbo["fundo"] = self._fbo(*TEX[2:], 0x8058)
                 for n in ("quarto_m", "quarto_a"):
                     self.fbo[n] = self._fbo(TEX[2] // 2, TEX[3] // 2, 0x881A)
+            if self.vento:  # uns 18 MB a mais na placa
+                self._abrir_vento(mapas)
             self.f["glGenBuffers"](2, ctypes.byref(self._pbos))
             for b in self._pbos:
                 self.f["glBindBuffer"](PBO, b)
@@ -481,6 +490,34 @@ class Motor:
             self._conferir()
         finally:
             self.ctx.doneCurrent()
+
+    def _abrir_vento(self, mapas: Path) -> None:
+        from . import santuario_vento as sv
+
+        dono = sv.ler_mascara(mapas / sv.MAPA)
+        if dono is None:  # sem a máscara o quarto só não balança: a luz continua
+            log.warning("luz na GPU: sem %s em %s, sem vento", sv.MAPA, mapas)
+            self.vento = False
+            return
+        self._vento_objs = sv.objetos()
+        m = np.zeros((*dono.shape, 4), np.uint8)
+        m[..., 0], m[..., 3] = dono, 255
+        img = QImage(m.data, m.shape[1], m.shape[0], 4 * m.shape[1], RGBA).copy()
+        self.tex["vento_m"] = self._tex(img)
+        for n in ("amb_v", "prof_v"):
+            self.fbo[n] = self._fbo(*TEX[2:], 0x8058, 0x2600)
+        self._vento_fixos = sv.uniformes(self._vento_objs)
+
+    def _ventar(self, estado: tuple) -> None:
+        """Refaz o ambiente e a profundidade deslocados quando o estado do vento muda de degrau."""
+        if estado == self._vento_chave:
+            return
+        self._vento_chave = estado
+        vals = dict(self._vento_fixos)
+        for k, v in enumerate(estado):
+            vals[f"vmov[{k}]"] = v
+        for src, alvo in (("amb", "amb_v"), ("prof", "prof_v")):
+            self._passe("vento", alvo, {"src": src, "masc": "vento_m"}, vals)
 
     def _corrente(self) -> None:
         if self.ctx is None or not self.ctx.isValid() or not self.ctx.makeCurrent(self.surf):
@@ -625,9 +662,11 @@ class Motor:
         raios: float = 1.0,
         relevo: float = 1.0,
         tem_vivo: bool = False,
+        vento: tuple | None = None,
     ) -> None:
         """Um quadro. ``cam``: −1 a 1 por eixo. ``atores``: pares (``ator``, ``pes``) dos shaders, px
-        do recorte. ``raios`` e ``relevo``: a força dos efeitos que a escada de proteção tira."""
+        do recorte. ``raios`` e ``relevo``: a força dos efeitos que a escada de proteção tira. ``vento``: o
+        ``santuario_vento.estado`` do quadro (só com o motor aberto com ``vento``)."""
         self._corrente()
         h, px = receita, 1.0 if pixel else 0.0
         # o mesmo sinal do HUD de hoje: o céu anda para o lado de ``cam``; a frente, para o outro
@@ -637,6 +676,10 @@ class Motor:
             t = round(t * 12) / 12  # a luz anda em 12 degraus por segundo
         self.vao.bind()
         self.gl.glDisable(0x0BE2)
+        if self.vento and vento is not None:
+            self._ventar(vento)
+        ventou = self._vento_chave is not None
+        amb_t, prof_t = ("amb_v", "prof_v") if ventou else ("amb", "prof")
         ceu = {
             k: h[k]
             for k in ("mistura", "topo", "horizonte", "predio", "disco", "janela", "raio_sol", "sol_k")
@@ -664,10 +707,11 @@ class Motor:
         if self.profundidade:
             self._parar(h, do_ceu, temas)
         ar_ate = float(h.get("planos", PLANOS_HOJE)[1][0])  # as nuvens: abaixo do plano de longe é ar
-        chave = (px, desl, self._versao, self._fundo_n, ar_ate, *ceu.values())
+        chave = (px, desl, self._versao, self._fundo_n, ar_ate, self._vento_chave, *ceu.values())
         if chave != self._cena:  # com a câmera parada e ela no mesmo quadro, a cena é a do quadro anterior
             self._cena = chave
             texs = {k: k for k in ("ceu", "amb", "prof", "atras", "ela", "lua_tex")}
+            texs |= {"amb": amb_t, "prof": prof_t}
             texs |= temas
             texs["fundo"] = "fundo" if self.profundidade else "ceu"
             vals = {"cam": desl, "prof3d": float(self.profundidade), "ar_ate": ar_ate, **do_ceu}
@@ -715,7 +759,7 @@ class Motor:
             vals[f"ator[{n}]"], vals[f"pes[{n}]"] = a[0], a[1]
             if self.profundidade:
                 vals[f"modo[{n}]"] = a[2] if len(a) > 2 else nada[2]
-        texs = {"cena": "cena", "ela": "ela", "pintada": "pintada", "prof": "prof", "vivo": "vivo"}
+        texs = {"cena": "cena", "ela": "ela", "pintada": "pintada", "prof": prof_t, "vivo": "vivo"}
         texs |= {n: n if self.profundidade else "prof" for n in ("quarto_m", "quarto_a")}
         if self.profundidade:
             vals |= {"prof3d": 1.0, "cam": desl, "q_somb": h["q_somb"], "q_jan": h["q_jan"], "frestas": 0.0}
@@ -749,7 +793,7 @@ class Motor:
         self._passe(
             "fim",
             "fim",
-            {"cena": "luz", "brilho": "b1", "amb": "amb"},
+            {"cena": "luz", "brilho": "b1", "amb": amb_t},
             {
                 "pixel": px,
                 "forca": h["brilho"] * raios,

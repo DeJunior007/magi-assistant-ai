@@ -134,10 +134,17 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
 
 ## Fase 5 — vento e partículas
 
-- [ ] **W1 — Estandarte e vasos (I8).** `santuario_vento` com as peças da A4, no plano do ambiente.
+- [x] **W1 — Estandarte e vasos (I8).** `santuario_vento` com as peças da A4, no plano do ambiente.
   - **Prévia:** `w1/rajada.gif`.
   - **Teste:** parado entre níveis, não repinta; as peças nunca se separam mais de 1 nível.
   - **Depende de:** A4, K1.
+  - *Feito (2026-12-10, pedido do Pedro: "ta ventando forte e não mexe"), sem a A4:* na GPU, o passe `vento`
+    desloca só os px de cada peça (`hud/images/santuario/mapa-vento.png`, feito da arte por
+    `hud/tools/santuario_vento_mascara.py`) e tapa o buraco com o fundo do lado de onde ela saiu (1 a 4 px).
+    Entram também as **6 lanternas** (pêndulo: a haste entorta, o corpo anda inteiro). O vento é o da tela
+    (V6), 12 degraus/s; a chuva forte sopra mais. Custo: +0,17 ms por quadro na GPU. `[hud] luz_vento =
+    false` desliga. Na pintura de CPU (`luz = "cpu"`) nada balança. Prévias em
+    `condessa-pet/pixel-art/aprovacao/vento-santuario/`.
 - [ ] **W2 — Flores e musgo (I13).** O mesmo vento, no plano das molduras (fora do parallax).
   - **Depende de:** W1.
 - [x] **P1 — Pétalas (I9).** Nascem na copa da sakura, pousam fora das vagas ocupadas (VAGAS.md) e somem

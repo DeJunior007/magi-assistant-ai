@@ -465,7 +465,7 @@ def test_qualquer_erro_desliga_com_o_ultimo_quadro_esmaecendo(erro):
 
 
 def test_motor_que_nem_abre_deixa_a_tela_de_sempre():
-    def quebra(*_):
+    def quebra(*_, **__):
         raise OSError("sem driver")
 
     t = _tela()
@@ -1243,7 +1243,7 @@ def test_a_luz_pede_o_motor_com_a_profundidade_so_quando_ligada():
         pedidos, criar = [], t.luz._criar
         t.luz._criar = lambda *a, _c=criar, _p=pedidos, **k: (_p.append(k), _c(*a, **k))[1]
         _ate(t, 0.0, 0.5)
-        assert pedidos == [{"profundidade": True} if liga else {}]
+        assert pedidos == [{"profundidade": True, "vento": True} if liga else {"vento": True}]
         assert t.falso.desenhos[-1][0]["q_jan"] > 0
         t.fechar_luz()
 

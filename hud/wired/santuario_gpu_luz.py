@@ -71,6 +71,7 @@ from . import santuario_gpu_vigia as vg
 from . import santuario_nuvens as nv
 from . import santuario_pecas as pecas
 from . import santuario_pontos as sp
+from . import santuario_vento as sv
 
 log = logging.getLogger(__name__)
 
@@ -107,6 +108,8 @@ class Config:
     sombra: str = "suave"
     sombra_ela: bool = True
     chuva_sol: str = "intensidade"
+    #: (2026-12-10) o estandarte, as lanternas e as folhas dos vasos balançam (``santuario_vento``)
+    vento: bool = True
 
 
 _VALORES = {
@@ -119,12 +122,13 @@ _VALORES = {
     "sombra": tuple(astros.PENUMBRA),
     "chuva_sol": astros.CHUVAS,
 }
-_SIM_NAO = ("profundidade", "astros", "sombra_ela")
+_SIM_NAO = ("profundidade", "astros", "sombra_ela", "vento")
 
 
 def ler_config(caminho: Path) -> Config:
     """``[hud] luz``, ``luz_estilo``, ``luz_jogo``, ``luz_ceu``, ``luz_profundidade`` e os do sol e da lua
-    (``luz_astros``, ``luz_arco``, ``luz_lua``, ``luz_sombra``, ``luz_sombra_ela``, ``luz_chuva_sol``); valor
+    (``luz_astros``, ``luz_arco``, ``luz_lua``, ``luz_sombra``, ``luz_sombra_ela``, ``luz_chuva_sol``) e
+    ``luz_vento``; valor
     desconhecido = o padrão, com aviso."""
     try:
         hud = tomllib.loads(caminho.read_text(encoding="utf-8")).get("hud")
@@ -511,6 +515,8 @@ class LuzGpu:
         extra = {"profundidade": True} if self.cfg.profundidade and chave is None else {}
         if self.astros_op is not None:
             extra["astros"] = True
+        if self.cfg.vento and chave is None:  # as medidas do vento são as do quarto de sempre
+            extra["vento"] = True
         mapas = santuario.SANTUARIO_DIR if chave is None else gi.mapas(amb, gi.pisos_qhd(m.geometria))
         self.motor = self._criar(ceu, amb, mapas, **extra)
         self._cenario = chave
@@ -655,6 +661,10 @@ class LuzGpu:
             treme = 1 + 0.06 * math.sin(t * 7.3 + n * 2.1) + 0.04 * math.sin(t * 12.7 + n)
             lanternas.append((x - gpu.REC[0], y - gpu.REC[1], 320.0, forca * treme))
         raios, relevo = self.escada.forcas(mono)
+        extra = {}
+        if getattr(self.motor, "vento", False):
+            vento = getattr(self.tela, "vento", None)  # o da tela: o mesmo das pétalas e das bandeiras
+            extra["vento"] = sv.estado(sv.objetos(), vento, mono, r.get("chuva", 0.0))
         self.motor.desenhar(
             r,
             t,
@@ -666,6 +676,7 @@ class LuzGpu:
             raios=raios,
             relevo=relevo,
             tem_vivo=self._tem_vivo,
+            **extra,
         )
 
     def _arco_do(self, amb: QImage) -> astros.Arco | None:
