@@ -208,7 +208,34 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
       - Ainda assim passa muito da meta de 2%.
     - **Ordem de corte proposta no §9:** primeiro as chamas independentes das lanternas, depois a taxa das
       pétalas.
-    - **Pendente:** o Pedro escolher os cortes e medir com um perfilador para separar o santuário do resto.
+    - **Perfil (o Pedro pediu "medir antes", 2026-12-10).** Amostrador só de stdlib na thread principal, a
+      cada 5 ms por 180 s, com `MAGI_CHUVA=0.7`. O processo gastou 22,6% de um núcleo.
+      - **≈ 82% das amostras** estão no laço do Qt (`app.exec`). Esse tempo é a espera mais a parte C++ fora
+        do Python, umas 4 a 5 pontos de CPU.
+      - **≈ 18% estão em código Python**, e o santuário é ≈ 17 deles:
+
+        | Onde | % |
+        |---|---|
+        | `scene_tick` | 8,8 |
+        | ↳ luz da GPU: `santuario_gpu_luz.tick` (`_quadro`, `_pintar_camadas`) | 5,2 |
+        | ↳ `palco.tick` | 2,9 |
+        | `paint` | 7,8 |
+        | ↳ textos e gráficos do HUD (`santuario_textos.desenhar`) | 2,6 |
+        | ↳ geradores de rects (`no_plano`, `groups`) | ≈ 2 |
+        | ↳ `santuario_gpu.receber` | 1,4 |
+        | ↳ `stat` do papel | 1,1 |
+    - **Corte sem mudar a tela (411be92):**
+      - o `vivo_tecnica.pesos` guarda o último `Sky` congelado; o lobo perguntava por tick, 2,2%;
+      - o `stat` do papel vale 1 s.
+
+      Os dois somem do perfil e o `palco.tick` cai de 2,9 para 1,5. O total, porém, ficou em 22,7%: a variação
+      de uma rodada para outra (a Condessa, a chuva) engole o ganho.
+    - **O que falta pesa de verdade e muda a tela:**
+      - o quadro da luz da GPU (≈ 5%, depende do fps do degrau);
+      - as pétalas;
+      - os textos repintados a cada quadro.
+
+      Tudo isso fica com o Pedro.
 - [ ] **F1 (Pedro) — Monitor.** Olhar o HUD numa noite e num dia: o véu (D8), a câmera (D2), a amplitude
   do parallax e as lanternas.
 - [x] **D1 — Docs.** Uma seção "vivo" no `docs/design/santuario/README.md` (feito pela D1 do SDD
