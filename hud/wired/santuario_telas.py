@@ -348,8 +348,9 @@ def realcar(a: np.ndarray) -> np.ndarray:
 
 
 def ler_folha(caminho: Path, gw: int, gh: int) -> list[np.ndarray]:
-    """(fase 2) A folha de um gênero: quadros na horizontal, cada um ``altura × 4/3`` de largura, levados à
-    grade da tela pelo vizinho mais próximo. Quadros ``(gh, gw, 4)`` float premultiplicados."""
+    """(fase 2) A folha de um gênero: quadros na horizontal, cada um ``altura × 4/3`` de largura, levados ao
+    px da tela (``gw × gh``: a folha já vem no tamanho da tela, a escala só acerta o resto). Quadros ``(gh, gw,
+    4)`` float premultiplicados."""
     img = QImage(str(caminho))
     if img.isNull() or img.height() <= 0:
         return []
@@ -358,7 +359,7 @@ def ler_folha(caminho: Path, gw: int, gh: int) -> list[np.ndarray]:
     out = []
     for i in range(max(1, img.width() // fw)):
         q = img.copy(i * fw, 0, fw, img.height()).scaled(gw, gh, Qt.AspectRatioMode.IgnoreAspectRatio,
-                                                          Qt.TransformationMode.FastTransformation)
+                                                          Qt.TransformationMode.SmoothTransformation)
         b = sa._np(q).astype(np.float32) / 255  # BGRA
         out.append(np.ascontiguousarray(b[..., [2, 1, 0, 3]]))
     return out
@@ -935,7 +936,7 @@ class Telas:
                       for j, d in enumerate(defs)]
         for t in self.telas:
             t.capturas = lambda i, t=t: self.capturas.pronta(i, t.w, t.h)
-            t.folhas = lambda id_, t=t: self.capturas.folha(id_, t.gw, t.gh)
+            t.folhas = lambda id_, t=t: self.capturas.folha(id_, t.w, t.h)
         return True
 
     @staticmethod
