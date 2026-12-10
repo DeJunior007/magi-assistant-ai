@@ -30,14 +30,17 @@ TX, TY, TW, TH = REC[0] - MG, REC[1] - MG, REC[2] + 2 * MG, REC[3] + 2 * MG
 FUGA = (1331 - TX, 734 - TY)  # px QHD do ponto de fuga do piso, no recorte
 PISO0, PISO1 = 925 - TY, 1005 - TY  # o pé do guarda-corpo de baixo e a borda da frente
 LINHAS_VAO = (892, 780)  # as linhas da arte de onde saem os vãos: a grade e, mais alto, os postes
-X_LANTERNA = 1508  # o poste do meio: à direita dele a sombra cai para a direita
-#: objetos parados no piso: caixa (x0, y0, x1, y1), linha do pé e a faixa de profundidade dele no mapa
+#: objetos parados no piso: caixa (x0, y0, x1, y1), linha do pé, a faixa de profundidade dele no mapa e a
+#: inclinação da sombra das lanternas (px de lado por px de piso; + = para a direita): a mesma do
+#: ``santuario_gpu.OBJETOS`` (com sol e lua), a ``santuario_gpu_luz.inclinacao`` no meio da caixa. Até
+#: 2026-12-10 era ±2 pelo lado do poste do meio, e o vaso da esquerda jogava a sombra na lanterna dele
 OBJETOS = {
-    "terminal": ((1630, 815, 1750, 986), 984, (0.72, 0.80)),
-    "vaso-d": ((1755, 815, 1845, 962), 960, (0.58, 0.68)),
-    "vaso-e": ((855, 800, 975, 934), 932, (0.42, 0.60)),
-    "escada": ((1840, 600, 2045, 986), 984, (0.74, 0.84)),
+    "terminal": ((1630, 815, 1750, 986), 984, (0.72, 0.80), -0.5),
+    "vaso-d": ((1755, 815, 1845, 962), 960, (0.58, 0.68), -0.61),
+    "vaso-e": ((855, 800, 975, 934), 932, (0.42, 0.60), 2.0),
+    "escada": ((1840, 600, 2045, 986), 984, (0.74, 0.84), 2.0),
 }
+ACHATA = 0.20  # px de piso por px de silhueta (a ``ach`` 5 do shader, ao contrário)
 
 
 def _rgba(p: Path) -> np.ndarray:
@@ -94,14 +97,14 @@ def contato(m: np.ndarray, pe: int) -> np.ndarray:
 
 def sombras(al: np.ndarray, prof: np.ndarray, piso: np.ndarray) -> np.ndarray:
     s = np.zeros((TH, TW), np.float32)
-    for (x0, y0, x1, y1), pe, (a0, a1) in OBJETOS.values():
+    for (x0, y0, x1, y1), pe, (a0, a1), incl in OBJETOS.values():
         m = np.zeros((TH, TW), np.float32)
         z = (slice(y0 - TY, y1 - TY), slice(x0 - TX, x1 - TX))
         m[z] = ((prof[z] > a0) & (prof[z] < a1) & (al[z] > 0.5)).astype(np.float32)
         if not m.any():
             continue
-        lado = 1 if (x0 + x1) / 2 > X_LANTERNA else -1
-        s = np.maximum(s, 0.62 * deitada(m, pe - TY, 0.20, lado * 0.40, 0.75))
+        # ``deitada`` anda ``inclina`` px por px de silhueta; o shader, ``incl`` por px de piso
+        s = np.maximum(s, 0.62 * deitada(m, pe - TY, ACHATA, incl * ACHATA, 0.75))
         s = np.maximum(s, 0.75 * contato(m, pe - TY))
     frente = ((np.arange(TH) + TY > 985) & (np.arange(TH) + TY < 1030))[:, None]
     return s * (piso | frente)

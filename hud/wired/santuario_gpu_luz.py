@@ -88,6 +88,9 @@ OPACO = 216  # o mesmo corte de alfa dos shaders (0,85)
 SOLTA = (
     4  # px: até aqui a sola mais alta que o ponto do chão é só o desenho (andar = 3); acima, o pé está no ar
 )
+#: px: no pé da escada, com a sola mais baixa até aqui acima do piso, ela ainda faz a sombra no chão
+#: (2026-12-10: virando para subir ela ficava só com a de contato)
+PE_NO_CHAO = 2 * SOLTA
 ALCANCE = 160.0  # px: até onde uma lanterna de poste puxa a sombra
 FOGO_PESO = 2.0  # o braseiro aceso puxa a sombra o dobro de um poste à mesma distância
 
@@ -772,6 +775,14 @@ class LuzGpu:
             self._solas[chave] = solas(_alfa(dono.quadros.imagem(i)))
         return self._solas[chave]
 
+    def _pe_no_chao(self, dono, dst: QRect, chao: float) -> bool:
+        """A sola mais baixa do quadro de agora está no piso (até ``PE_NO_CHAO`` px acima da linha dele)."""
+        so = self._solas_de(dono, dono.player.indice)
+        if so is None:
+            return False
+        k = max(1, dst.width() // max(1, dono.folha.quadros[dono.player.indice].w))
+        return dst.y() + so.baixa * k >= chao - PE_NO_CHAO
+
     def atores(self, receita: dict) -> list[tuple[tuple[float, ...], tuple[float, ...]]]:
         """Quem faz sombra no piso de baixo, pelo quadro de agora: ela, o assento e os pets. Num cenário
         inteiro (I8), quem está em qualquer piso da geometria do tema faz sombra no chão dele."""
@@ -816,6 +827,8 @@ class LuzGpu:
                 por(a, a.rect_dispositivo(s, o), chao_y=ch)
         elif a is not None and hasattr(a, "rect_dispositivo"):
             solto = a.posicao[1] != "baixo" or a.na_escada
+            if solto and a.posicao[1] == "baixo" and self._pe_no_chao(a, a.rect_dispositivo(s, o), chao):
+                solto = False  # no pé da escada (virando para subir, ou chegando): os pés ainda no piso
             if not solto or fora:
                 por(a, a.rect_dispositivo(s, o), solto)
         cadeira = getattr(a, "assento", None)

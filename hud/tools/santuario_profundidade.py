@@ -262,6 +262,9 @@ def gerar() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     esc |= caixa & lados & (ys < 984) & (r > 60)
     for a, z in DEGRAUS:
         esc |= (ys >= a) & (ys < z) & (xs >= 1866) & (xs < 1956 + (ys - 585) * 0.03)
+    # embaixo, o banzo da esquerda é só o poste (da borda escura em x 1858 para a direita): o piso rosa na
+    # frente dele era tomado por degrau, e a sombra do vaso da direita acabava num corte reto (2026-12-10)
+    esc &= ~((ys >= 950) & (xs < 1857))
     esc = ndi.binary_opening(ndi.binary_closing(esc, iterations=2), iterations=2)
     esc = ndi.binary_dilation(esc, iterations=2) & caixa & cheio
     d[esc], material[esc] = degrau(piso(984)), 0

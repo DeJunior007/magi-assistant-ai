@@ -754,6 +754,21 @@ def _sombra(t, tag: str, pos: int = 0):
         a.player = player
 
 
+def test_no_pe_da_escada_com_os_pes_no_piso_a_sombra_fica_no_chao(monkeypatch):
+    """(2026-12-10) Virando para subir, ``na_escada`` já liga com os pés no piso: a sombra deitada no chão fica
+    (antes ia para o modo solto, só com a de contato); com a sola no alto, solta."""
+    t = _tela()
+    _ate(t, 0.0, 0.3)
+    a = t.palco.ator
+    piso = sp.PISO_BAIXO - gpu.REC[1]
+    assert _sombra(t, "idle")[0][1] == piso
+    monkeypatch.setattr(type(a), "na_escada", property(lambda self: True))
+    ela = _sombra(t, "idle")
+    assert len(ela) == 2 and ela[0][1] == piso  # a deitada no piso, sem o modo solto
+    monkeypatch.setattr(t.luz, "_pe_no_chao", lambda *_: False)
+    assert _sombra(t, "idle") != ela  # no ar: não é mais a do piso
+
+
 def test_sombra_dela_por_quadro():
     t = _tela()
     _ate(t, 0.0, 0.3)
