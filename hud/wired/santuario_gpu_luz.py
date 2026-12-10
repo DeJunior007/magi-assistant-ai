@@ -925,6 +925,11 @@ class LuzGpu:
                     continue
                 if isinstance(e, cp.Braseiro):
                     self._braseiro(e, ps, mono)
+                elif getattr(e, "holograma", False):
+                    # (2026-12-10) os animados do tema (hologramas, veículos): luz própria, na camada que
+                    # brilha; quem vem depois (ela, os pets, a lareira) os tampa, como o vidro das lanternas
+                    if e.paint_gpu(ps["vivo"]) and frente is None:
+                        frente = self._painter_frente(r, tela)
                 elif tela._tem_luz_propria(e):
                     e.paint(ps["vivo"], mono, pc.sky)
                 elif hasattr(e, "nivel_luz") and gi.e_vidro(e, luzes):

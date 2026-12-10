@@ -29,8 +29,13 @@ Planos (``plano``): ``longe`` (atrás do plano perto: o plano perto é repintado
 do apartamento; nem o montante nem o pilar tampam). Os três primeiros andam com o céu (parallax); o
 ``frente`` anda com o quarto.
 
-Custo: só repinta a caixa de quem mudou de quadro, no ritmo de cada um (``fps``); parado (jogo aberto ou
-``graficos_animados = false``) o relógio das camadas para e nada repinta.
+Custo: só repinta a caixa de quem mudou de quadro, no ritmo de cada um (``fps``), no máximo ``FPS_TETO``
+quadros por segundo; parado (``graficos_animados = false``) o relógio das camadas para e nada repinta.
+
+Com jogo aberto, eles seguem animando (Pedro, 2026-12-10: o Night City só aparece com o Cyberpunk aberto,
+então parar com o jogo era nunca animar). Com a luz na GPU, quem os pinta é ``NaGpu``: um elemento do palco
+que a luz põe na camada ``vivo`` (têm luz própria), recortado pela estrutura (e, no ``longe``, pelo plano
+perto), como os voos do Lumiose.
 """
 
 from __future__ import annotations
@@ -60,6 +65,8 @@ MAX_BYTES = 64 * 1024 * 1024
 ENTRADA_S = 1.2  # a materialização: varre de cima para baixo e acaba no clarão
 CLARAO_S = 0.18
 ARGB = QImage.Format.Format_ARGB32_Premultiplied
+#: o teto do ritmo (Pedro, 2026-12-10: "pode animar até 10 fps"): um quadro novo a cada 1/10 s, no máximo
+FPS_TETO = 10.0
 
 
 # ---------------------------------------------------------------- a configuração
@@ -1283,3 +1290,118 @@ class Animados:
         camadas_do("frente", dx, dy)  # dentro do apartamento: por cima do quarto, andando com ele
         p.restore()
         return True
+
+
+# ---------------------------------------------------------------- na GPU (2026-12-10)
+
+
+class NaGpu:
+    """Os animados dentro da luz na GPU: o shader pinta o céu parado, então eles entram como um elemento do
+    palco (``palco.Elemento``), que a luz põe na camada ``vivo`` (``paint_gpu``: luz própria, a noite não os
+    apaga) e quem vem depois dele no palco (ela, os pets, a lareira) tampa.
+
+    Cada camada vai recortada pela estrutura (o que é opaco nela fica na frente); as do ``longe``, também
+    pelo plano perto; as do ``frente``, sem recorte. Fica em px QHD, sem o parallax (com a GPU na tela, o
+    deslocamento da câmera na CPU é zero), como os voos.
+
+    ``animados()``: as ``Animados`` da tela agora (o relógio anda lá); ``ligada()``: a luz na GPU existe;
+    ``frentes()``: (estrutura, plano perto) em px QHD, ``None`` o que falta. Na pintura de sempre (CPU) não
+    pinta nada: lá é a ``Animados.pintar`` quem pinta."""
+
+    plano = "ambiente"
+    camada = "fundo"
+    holograma = True
+
+    def __init__(self, animados, ligada, frentes) -> None:
+        self.nome = "animados:gpu"
+        self.animados, self.ligada, self.frentes = animados, ligada, frentes
+        self.palco = None
+        self.removido = False
+        self._visto: tuple | None = None
+        self._caixas: list[QRect] = []
+        self._antes: list[QRect] = []
+        self._prontas: dict[tuple, QImage] = {}   # o recorte de cada pose (uma vez por quadro, não por região)
+
+    def _poses(self) -> list[tuple[Camada, Pose]]:
+        a = self.animados()
+        if not a or not self.ligada():
+            return []
+        return [(c, p) for c, p in zip(a.camadas, a.poses, strict=False) if p.desenhos]
+
+    # ---- palco.Elemento
+
+    def tick(self, mono: float, sky) -> tuple[bool, float]:
+        poses = self._poses()
+        visto = tuple((id(c), p.chave) for c, p in poses)
+        mudou = visto != self._visto
+        if mudou:
+            self._visto = visto
+            self._antes, self._caixas = self._caixas, [p.caixa() for _, p in poses]
+        return mudou, mono + 1.0   # o prazo é o das ``Animados`` (a tela)
+
+    def rects(self) -> list:
+        return [self._base(r) for r in self._caixas + self._antes if not r.isEmpty()]
+
+    @staticmethod
+    def _base(r: QRect):
+        from PySide6.QtCore import QRectF
+
+        from . import santuario_pontos as sp
+
+        return QRectF(sp.base(r.x()), sp.base(r.y()), sp.base(r.width()), sp.base(r.height()))
+
+    def paint(self, p: QPainter, mono: float, sky, **_) -> None:
+        """Na pintura de sempre, nada (a tela pinta as ``Animados`` entre o céu e o quarto)."""
+
+    def paint_gpu(self, p: QPainter) -> bool:
+        """Na camada ``vivo`` da luz (painter na base 1920): cada camada no quadro de agora, recortada. False:
+        nada aqui (o recorte do painter não toca nenhuma)."""
+        from . import santuario_pontos as sp
+
+        janela = p.clipBoundingRect()   # base 1920
+        poses = [(c, pose) for c, pose in self._poses()
+                 if not janela.isValid() or janela.intersects(self._base(pose.caixa()))]
+        if not poses:
+            return False
+        est, perto = self.frentes()
+        p.save()
+        p.scale(sp.BASE_K, sp.BASE_K)   # px QHD
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        try:
+            prontas = {}
+            for c, pose in poses:
+                caixa = pose.caixa()
+                if caixa.isEmpty():
+                    continue
+                chave = (id(c), pose.chave, id(est), id(perto))
+                img = self._prontas.get(chave)
+                if img is None:
+                    img = self._recortada(c, pose, caixa, est, perto)
+                prontas[chave] = img
+                p.drawImage(caixa.topLeft(), img)
+            self._prontas.update(prontas)
+            if len(self._prontas) > 4 * len(poses):   # só as do quadro de agora ficam
+                self._prontas = prontas
+        finally:
+            p.restore()
+        return True
+
+    @staticmethod
+    def _recortada(c: Camada, pose: Pose, caixa: QRect, est: QImage | None, perto: QImage | None) -> QImage:
+        img = QImage(caixa.size(), ARGB)
+        img.fill(0)
+        q = QPainter(img)
+        for im, x, y, op in pose.desenhos:
+            q.setOpacity(op)
+            q.drawImage(QPoint(x - caixa.x(), y - caixa.y()), im)
+        q.setOpacity(1.0)
+        if c.cfg.plano in ATRAS:
+            q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
+            for fr in (est, perto if c.cfg.plano == "longe" else None):
+                if fr is not None and not fr.isNull():
+                    q.drawImage(QPoint(0, 0), fr, caixa)
+        q.end()
+        return img
+
+    def __repr__(self) -> str:
+        return "<NaGpu animados>"

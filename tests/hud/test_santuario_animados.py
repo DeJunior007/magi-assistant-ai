@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import tomllib
 from types import SimpleNamespace
 
@@ -16,6 +17,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPixmap
 from wired import santuario
 from wired import santuario_animados as sa
 from wired import santuario_pecas as pc
+from wired import santuario_pontos as sp
 
 C = 3
 
@@ -376,8 +378,9 @@ def test_tela_carrega_os_do_tema_e_pinta(tema, monkeypatch):
     tam = QSize(2560, 1440)
     rects, prazo = t._animados_tick(0.0, tam)
     assert len(t.animados.camadas) == 3 and rects and prazo < 1.0
-    t._snap = SimpleNamespace(gaming=True)  # jogo aberto: param, como o resto da cena
-    assert t._animados_tick(0.5, tam) == ([], float("inf"))
+    t._snap = SimpleNamespace(gaming=True)  # jogo aberto: seguem (2026-12-10), até 10 quadros por segundo
+    rects, prazo = t._animados_tick(0.5, tam)
+    assert prazo >= 0.5 + 1 / sa.FPS_TETO - 1e-9 and prazo < math.inf
     t._snap = SimpleNamespace(gaming=False)
     t.player.animado = False  # graficos_animados = false: param
     assert t._animados_tick(0.6, tam) == ([], float("inf"))
@@ -653,3 +656,45 @@ def test_t1_regravar_o_tema_guarda_os_animados(tmp_path):
     t1.gravar(pasta, "x", {}, {}, pc.BASE, "", "e a conferência")  # a dos animados fica
     pecas = json.loads((pasta / "conferencia.json").read_text())["pecas"]
     assert pecas["animados/ad-a"]["resultado"] == "ok" and "animados/ad-b" in pecas
+
+
+def test_na_gpu_os_animados_vao_na_camada_vivo_recortados(tema, monkeypatch):
+    """(2026-12-10) Com a luz na GPU, a tela não pinta os animados (o shader pinta o céu): o ``NaGpu`` do
+    palco os pinta na camada vivo, recortados pela estrutura; sem a luz, não pinta nada."""
+    from PySide6.QtGui import QImage, QPainter
+
+    from wired import tela_santuario as ts
+
+    sa.gravar_conferencia(tema, _lidos(tema))
+    fundo = pc.ler_fundo(tomllib.loads((tema / "tema.toml").read_text())["fundo"], "cidade")
+    m = pc.Montagem(fundo=fundo, pasta_fundo=tema)
+    monkeypatch.setattr(santuario, "_montagem", m)
+    t = ts.TelaSantuario()
+    t._snap = SimpleNamespace(gaming=True)
+    tam = QSize(2560, 1440)
+    t._animados_tick(0.0, tam)
+    el = next(e for e in t.palco.elementos if isinstance(e, sa.NaGpu))
+    el.tick(0.0, None)
+    assert not el.rects()   # sem a luz: nada
+    t.luz = SimpleNamespace(manda=True)
+    assert t._animados_tick(0.4, tam)[0] == []   # os retângulos da tela ficam de fora
+    mudou, _ = el.tick(0.4, None)
+    assert mudou and el.rects()
+    caixa = t.animados.poses[0].caixa()
+    est = QImage(2560, 1440, QImage.Format.Format_ARGB32_Premultiplied)
+    est.fill(0)
+    q = QPainter(est)   # a estrutura tampa a metade de cima da primeira camada
+    q.fillRect(caixa.x(), caixa.y(), caixa.width(), caixa.height() // 2, 0xFF000000)
+    q.end()
+    monkeypatch.setattr(t, "_frentes_dos_animados", lambda: (est, None))
+    el.frentes = t._frentes_dos_animados
+    img = QImage(2560, 1440, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(0)
+    p = QPainter(img)
+    p.scale(1 / sp.BASE_K, 1 / sp.BASE_K)   # como a luz: base 1920 → px QHD
+    assert el.paint_gpu(p)
+    p.end()
+    al = sa._np(img)[..., 3]
+    meio = caixa.y() + caixa.height() // 2
+    assert not al[caixa.y():meio, caixa.x():caixa.x() + caixa.width()].any()   # tampado
+    assert al.any()   # o resto aparece

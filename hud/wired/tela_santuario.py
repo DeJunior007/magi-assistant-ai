@@ -364,11 +364,17 @@ class TelaSantuario(MainScreen):
         self._postas: set[str] = set()  # os recortes do tema que estão no cache do ``condessa_pontos``
         self.fita = santuario_molduras.Fita()  # (§12.7) a fita de LED das molduras do tema
         self._fita_ligar = False  # liga no próximo ``scene_tick`` (abrir o HUD já com o tema)
-        self._fita_quieto = False  # jogo aberto (sem detalhe vivo) ou ``graficos_animados = false``: parada
+        self._fita_quieto = False  # jogo aberto (sem detalhe vivo, fora do tema do jogo) ou ``graficos_animados = false``
         self._canais_de: tuple[tuple, list[QRect]] | None = None
         self._cores: tuple | None = None  # (§12.8) na troca: (as de antes, as do tema novo, o último passo)
         self.animados = santuario_animados.Animados([])  # hologramas e veículos do tema de fundo
         self._animados_de: tuple | None = None  # (a config deles, a pasta) com que foram carregados
+        # (2026-12-10) com a luz na GPU, os animados entram na camada vivo por um elemento do palco
+        self._holo_frentes_de: tuple | None = None
+        self._animados_prox = -math.inf   # o próximo passo deles (``FPS_TETO``)
+        self._holo_frentes: tuple[QImage | None, QImage | None] = (None, None)
+        self.palco.elementos.append(santuario_animados.NaGpu(
+            lambda: self.animados, lambda: self.luz is not None, self._frentes_dos_animados))
         self.clima: santuario_clima.Clima | None = None  # o tempo de fora (``ligar_luz``): o topo e a chuva
         self.topo = santuario_clima_topo.Topo()  # o clima no topo, na tela
         self._clima_vis: santuario_clima_topo.Visual | None = None
@@ -1081,8 +1087,7 @@ class TelaSantuario(MainScreen):
             tema, nxt = tema + nuvens, min(nxt, prazo)
             sujo, prazo = self._radio_tick(self._snap, mono, quieto)
             tema, nxt = tema + ([dev_rect(CAIXAS_RECT["radio"], s)] if sujo else []), min(nxt, prazo)
-        anim, prazo = self._animados_tick(mono, size)
-        tema, nxt = tema + anim, min(nxt, prazo)
+        tema = tema + anim
         so_gpu = False
         if self.luz is not None:
             da_luz, prazo, por_baixo = self.luz.tick(mono, size, self.palco.sujos())
@@ -1190,7 +1195,10 @@ class TelaSantuario(MainScreen):
         snap = self._snap
         vivo = santuario_molduras.vivo(santuario_molduras.tema_das_molduras(santuario.montagem()))
         self.fita.definir_vivo(vivo)  # a piscada e o raio da cara, no lugar do pulso
-        jogo = snap is not None and snap.gaming and not (vivo is not None and vivo.com_jogo)
+        # com jogo aberto, para; a não ser que a fita ande com o jogo (``com_jogo``) ou o tema seja o do próprio
+        # jogo (o Night City só existe com o Cyberpunk aberto: Pedro, 2026-12-10)
+        jogo = (snap is not None and snap.gaming and not (vivo is not None and vivo.com_jogo)
+                and not self._jogo)
         self._fita_quieto = not self.player.animado or jogo
         sujo, prazo = self.fita.tick(mono, self._fita_quieto)
         if sujo == "tudo":
@@ -1225,8 +1233,10 @@ class TelaSantuario(MainScreen):
 
     def _animados_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
         """As camadas animadas do tema de fundo (``santuario_animados``): carrega quando o tema muda (só
-        depois da magia da troca: elas entram se materializando) e avança. Paradas com jogo aberto (como o
-        resto da cena), com ``graficos_animados = false`` e com a luz na GPU (o shader pinta o céu)."""
+        depois da magia da troca: elas entram se materializando) e avança, até ``FPS_TETO`` quadros por
+        segundo. Paradas só com ``graficos_animados = false``: com jogo aberto seguem (Pedro, 2026-12-10: o
+        Night City só aparece com o Cyberpunk aberto). Com a luz na GPU na tela, quem as pinta é o ``NaGpu``
+        (no palco, na camada vivo): os retângulos daqui ficam de fora."""
         if self.troca is not None:
             return [], float("inf")
         m = santuario.montagem()
@@ -1247,9 +1257,32 @@ class TelaSantuario(MainScreen):
             if velhas:
                 return velhas, mono
         self.animados.k = size.width() / santuario.REF[0]
-        gpu = self.luz is not None and self.luz.manda
-        quieto = gpu or self._snap is None or not self.player.animado or self._snap.gaming
-        return self.animados.tick(mono, quieto)
+        quieto = self._snap is None or not self.player.animado
+        if not quieto and mono < self._animados_prox:   # o teto: outro tick (ela, o palco) não os adianta
+            return [], self._animados_prox
+        rects, prazo = self.animados.tick(mono, quieto)
+        if prazo < math.inf:
+            self._animados_prox = mono + 1 / santuario_animados.FPS_TETO
+            prazo = max(prazo, self._animados_prox)
+        if self.luz is not None and self.luz.manda:
+            rects = []   # o NaGpu sujou a camada da luz
+        return rects, prazo
+
+    def _frentes_dos_animados(self) -> tuple[QImage | None, QImage | None]:
+        """(NaGpu) A estrutura e o plano perto do tema de agora, px QHD (o que tampa os animados na GPU)."""
+        m = santuario.montagem()
+        est = m.pilha[0].caminho if (m.inteiro and m.pilha) else santuario.caminhos()["ambiente"]
+        perto = m.plano("perto", 2) if m.planos else None
+        chave = (str(est), str(perto.caminho) if perto is not None else None)
+        if chave != self._holo_frentes_de:
+            self._holo_frentes_de = chave
+
+            def abrir(c):
+                img = QImage(c) if c else QImage()
+                return None if img.isNull() else img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+
+            self._holo_frentes = (abrir(chave[0]), abrir(chave[1]))
+        return self._holo_frentes
 
     def _energia_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[bool, float]:
         """A energia (a rolagem e a aparição) e a fase do pedaço da direita (kWh, DESDE e, com tarifa, o custo, que

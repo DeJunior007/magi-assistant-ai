@@ -323,6 +323,19 @@ def test_pulso_repinta_so_os_canais_e_o_jogo_para(temas):
     assert t._fita_tick(6.0 + 1e-6, QHD) == ([], float("inf"))
 
 
+def test_no_tema_do_proprio_jogo_o_pulso_segue_com_ele(temas):
+    """(2026-12-10) O Night City só existe com o Cyberpunk aberto: no tema que o jogo pediu, a fita pulsa."""
+    t = _tela(pc.resolver(pc.ConfigPecas(graficos=TEMA), [temas]))
+    t._jogo = {"graficos": TEMA}
+    t._snap = _snap(gaming=True)[0]
+    t._fita_tick(0.0, QHD)
+    t._fita_tick(3.0, QHD)  # o fim do ligar
+    canais = [QRect(*c) for c in sm.canais(TEMA)]
+    for n in (4, 5, 6):
+        rects, prazo = t._fita_tick(n + 1e-6, QHD)
+        assert rects == canais and prazo == pytest.approx(n + 1.0)
+
+
 def test_o_caminho_curto_do_pulso_pinta_igual_ao_inteiro(temas):
     t = _tela(pc.resolver(pc.ConfigPecas(graficos=TEMA), [temas]))
     sn, agora = _snap()
