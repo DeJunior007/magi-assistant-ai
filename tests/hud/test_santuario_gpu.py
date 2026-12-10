@@ -385,6 +385,8 @@ def test_falha_volta_a_pintura_de_sempre_pixel_a_pixel():
     for x in (t, base):  # o mesmo quadro dela e da gata, sem as pétalas (cada tela sorteia as suas)
         x.palco.elementos = [e for e in x.palco.elementos if type(e).__module__ == "wired.condessa_pontos"]
         x.vento_canto._visto = None  # as flores do canto paradas (cada tela tem o seu vento)
+        for tf in x.vento_musgo.tufos:  # e o musgo das molduras também
+            tf.visto = None
         x.palco.ator.player.tocar("idle", 0.0, loop=True)
         gata = next(e for e in x.palco.elementos if type(e).__name__ == "Gata")
         gata.player.tocar("gato:sentado", 0.0, loop=True)
@@ -1344,3 +1346,23 @@ def test_vidro_molhado_so_no_tema_que_pede_e_no_passe_do_fim():
     corpo = sh.FIM.split("void main")[-1]
     assert "uniform float vmolhado;" in sh.FIM
     assert "vmolhado > 0.0 && chuva > 0.0 && s.a < 0.2" in corpo
+
+
+def test_com_a_gpu_no_quarto_o_que_muda_fora_dela_ainda_repinta():
+    """(2026-12-10) Com a GPU cobrindo o quarto, os sujos do palco viram o quadro dela; os de fora (o musgo
+    das molduras, as flores do canto) continuam pedindo a repintura deles."""
+
+    class Rajada:
+        def forca(self, _t):
+            return 2.0
+
+    t = _tela()
+    _ate(t, 0.0, 1.5)
+    assert t.luz.cobre(gl.RECT)
+    t.vento_musgo.vento = Rajada()
+    rects, _ = t.scene_tick(1.5, QHD)
+    s = t.scale(QHD)
+    musgo = [ts.dev_rect(r, s) for r in t.vento_musgo.rects()]
+    assert musgo
+    for m in musgo:
+        assert any(r.contains(m.adjusted(1, 1, -1, -1)) for r in rects), m

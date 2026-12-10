@@ -8,8 +8,11 @@ sistema não tem o scipy)::
 - **lanternas**: as de cima, contra o céu, pelo alfa (a haste numa faixa estreita); as de baixo, contra a
   coluna roxa, pela silhueta simétrica (em cada linha, do meio para os lados até a cor da coluna; vale o
   lado mais curto, alisado na vertical);
+- **fios** (W2): os da viga do piso de cima, tudo o que é opaco na caixa;
 - **vasos**: o verde das folhas dá a copa, fechada (o que aparece entre as folhas anda junto, para a folha não
   rasgar); a boca do vaso fica.
+
+Também o ``mapa-vento-musgo.png`` (W2): o musgo pendurado nas molduras, tufo a tufo.
 
 Com ``--previa`` grava, por peça, o recorte e a máscara por cima em verde.
 """
@@ -53,6 +56,10 @@ def _peca(o: sv.Balanco, rgba: np.ndarray) -> np.ndarray:
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     opaco = a > 40
     h, w = a.shape
+    if o.nome.startswith("fio-"):
+        # os fios da viga, contra a abertura: tudo o que é opaco na caixa (as pontinhas soltas também; a caixa
+        # já fica abaixo da viga e longe da mão-francesa)
+        return opaco
     if o.tipo == "pano":
         # o pano e a barra estão contra o céu: tudo o que é opaco, ligado ao meio do pano
         return _componente(opaco, (h // 2, w // 2))
@@ -159,6 +166,29 @@ def mascara_canto(amb: np.ndarray) -> np.ndarray:
     return out
 
 
+def mascara_musgo(mold: np.ndarray) -> np.ndarray:
+    """``mold``: as molduras inteiras (h, w, 4, RGBA reto). O musgo de cada tufo de ``musgo()``: o verde (o
+    claro e o escuro dos fiapos) sobre a moldura opaca, sem a linha de cima (presa) e só onde a moldura em
+    volta é opaca (o buraco vira a moldura)."""
+    out = np.zeros(mold.shape[:2], np.uint8)
+    for k, o in enumerate(sv.musgo()):
+        x, y, w, h = o.caixa
+        c = mold[y: y + h, x: x + w].astype(np.float32)
+        r, g, b, a = c[..., 0], c[..., 1], c[..., 2], c[..., 3]
+        opaco = a > 250
+        verde = opaco & (g > r + 4) & (g > b - 6) & (_lum(c[..., :3]) > 22)
+        verde = ndimage.binary_opening(verde, np.ones((2, 2), bool))
+        m = ndimage.binary_closing(np.pad(verde, 2), np.ones((3, 3), bool))[2:-2, 2:-2] & opaco
+        m[:2] = False
+        # a moldura em volta (a folga dos lados) precisa ser opaca para tapar o buraco
+        x0, x1 = max(0, x - sv.FOLGA), min(mold.shape[1], x + w + sv.FOLGA)
+        if (mold[y: y + h, x0:x1, 3] <= 250).any():
+            m &= ndimage.binary_erosion(mold[y: y + h, x: x + w, 3] > 250, iterations=sv.FOLGA)
+        alvo = out[y: y + h, x: x + w]
+        alvo[m & (alvo == 0)] = k + 1
+    return out
+
+
 def ambiente(recorte: tuple[int, int, int, int] = sv.TEX) -> np.ndarray:
     """O ambiente no ``recorte`` (padrão o ``TEX``), RGBA com o alfa pré-multiplicado (como a GPU o
     recebe)."""
@@ -198,7 +228,15 @@ def main() -> int:
     destino = santuario.SANTUARIO_DIR / sv.MAPA_CANTO
     Image.fromarray(dono_c, "L").save(destino, optimize=True)
     print(destino, {o.nome: int((dono_c == k + 1).sum()) for k, o in enumerate(sv.canto())})
+    mold = np.asarray(Image.open(santuario.SANTUARIO_DIR / "molduras.webp").convert("RGBA"))
+    dono_m = mascara_musgo(mold)
+    destino = santuario.SANTUARIO_DIR / sv.MAPA_MUSGO
+    Image.fromarray(dono_m, "L").save(destino, optimize=True)
+    print(destino, {o.nome: int((dono_m == k + 1).sum()) for k, o in enumerate(sv.musgo())})
     if args.previa:
+        pre = mold.astype(np.float32)
+        pre[..., :3] *= pre[..., 3:4] / 255.0
+        previa(np.round(pre).astype(np.uint8), dono_m, args.previa / "musgo", sv.musgo(), (0, 0, *sv.REF))
         previa(amb, dono, args.previa)
         previa(amb_c, dono_c, args.previa / "canto", sv.canto(), sv.CANTO)
     return 0

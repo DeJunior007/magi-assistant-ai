@@ -2,7 +2,8 @@
 estandarte do gato, as folhagens e os lampiões não se mexem com o vento"). Sem Qt.
 
 Quem balança: o **estandarte** do gato (um pano preso na barra de cima: a onda desce até a ponta), as **6
-lanternas** (pêndulos presos no gancho) e as folhas dos **5 vasos** (presas na boca do vaso; o vaso fica).
+lanternas** (pêndulos presos no gancho), as folhas dos **5 vasos** (presas na boca do vaso; o vaso fica), a
+copa da **sakura** e os **3 fios** que pendem da viga do piso de cima (W2).
 Nada de arte nova: o passe ``vento`` da GPU (``santuario_gpu_shaders.VENTO``) desloca, linha a linha e em px
 inteiros, só os px da peça (o ``mapa-vento.png``, ``MAPA``, feito uma vez da própria arte por
 ``hud/tools/santuario_vento_mascara.py``), e o buraco que ela deixa ao andar é tapado com o fundo do lado de
@@ -56,6 +57,16 @@ class Balanco:
     fase: float  # rad
 
 
+#: (W2, I13) os fios que pendem da viga do piso de cima contra a abertura de baixo: a trepadeira perto da
+#: mão-francesa da esquerda (a caixa começa depois da ponta dela), a trepadeira fina e o cacho de glicínia.
+#: Presos na viga (y 655), balançam como o pano (a onda desce até a ponta); o buraco é o céu, como nas
+#: lanternas de cima. Medidos pelo alfa do ``ambiente``
+FIOS = (
+    Balanco("fio-esquerda", "pano", (931, 659), (922, 660, 24, 46), 46.0, 1.8, 3.4, 0.5),
+    Balanco("fio-trepadeira", "pano", (1061, 655), (1050, 656, 20, 52), 52.0, 2.0, 3.0, 1.7),
+    Balanco("fio-glicinia", "pano", (1121, 655), (1108, 656, 27, 47), 46.0, 1.8, 3.7, 2.6),
+)
+
 CALMA = 0.4  # o balanço em calma, em fração da ``amp``
 INCLINA = 0.7  # com a rajada cheia, o quanto a peça fica deitada (em fração da ``amp``)
 
@@ -91,7 +102,7 @@ def objetos() -> tuple[Balanco, ...]:
     caixa = (cx - 2, cy - 4, cw + 8, ch + 10)
     sakura = Balanco("sakura", "galho", (cx + 4, cy + 4), caixa, 235.0, 3.0, 3.3, 2.0)
     out = (pano, *(_lanterna(n, i) for i, n in enumerate(sp.LANTERNAS)),
-           *(_vaso(n, i) for i, n in enumerate(sp.VASOS)), sakura)
+           *(_vaso(n, i) for i, n in enumerate(sp.VASOS)), sakura, *FIOS)
     assert len(out) <= N_MAX
     return out
 
@@ -105,6 +116,32 @@ def canto() -> tuple[Balanco, ...]:
         Balanco("canto-planta", "planta", (2515, 1186), (2452, 995, 108, 191), 190.0, 2.6, 2.7, 0.7),
         Balanco("canto-flores", "planta", (2470, 1398), (2372, 1262, 188, 136), 136.0, 2.4, 3.1, 2.6),
     )
+
+
+#: (W2, I13) os tufos de musgo pendurados nas molduras (fora do parallax, fora da GPU): (nome, caixa px QHD).
+#: Cada um preso na linha de cima, a ponta dos fiapos anda 1–2 px. Só tufos com moldura opaca em volta (a
+#: ``FOLGA`` dos lados também): o buraco é tapado com a própria moldura. A máscara é o
+#: ``mapa-vento-musgo.png`` (a tela inteira, 0 = parado)
+MUSGO_CAIXAS = (
+    ("musgo-esq-topo", (2, 154, 109, 26)),
+    ("musgo-topo-a", (637, 2, 37, 16)),
+    ("musgo-topo-b", (696, 2, 144, 31)),
+    ("musgo-topo-dir", (2031, 2, 75, 20)),
+    ("musgo-esq-meio", (347, 235, 51, 26)),  # depois do brilho da borda da moldura de baixo (x < 347)
+    ("musgo-esq-baixo", (513, 756, 27, 17)),
+    ("musgo-baixo-a", (54, 986, 86, 17)),
+    ("musgo-baixo-b", (49, 1295, 46, 18)),
+    ("musgo-baixo-c", (279, 1303, 40, 20)),
+)
+MAPA_MUSGO = "mapa-vento-musgo.png"
+REF = (2560, 1440)  # a tela QHD (``santuario.REF``; repetido para não carregar o Qt)
+
+
+@lru_cache(maxsize=1)
+def musgo() -> tuple[Balanco, ...]:
+    """Os tufos de musgo das molduras: pendurados (o tipo ``pano``, a onda desce até a ponta), de leve."""
+    return tuple(Balanco(nome, "pano", (x + w // 2, y), (x, y, w, h), float(h), 1.2, 2.8 + 0.25 * (i % 4),
+                         0.7 * i) for i, (nome, (x, y, w, h)) in enumerate(MUSGO_CAIXAS))
 
 
 # ---------------------------------------------------------------- a máscara

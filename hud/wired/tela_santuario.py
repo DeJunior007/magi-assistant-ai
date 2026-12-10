@@ -113,6 +113,7 @@ from . import (
     santuario_telas,
     santuario_troca,
     santuario_vento_canto,
+    santuario_vento_musgo,
     vivo_tecnica,
 )
 from . import learning_rodape as LR
@@ -317,6 +318,9 @@ class TelaSantuario(MainScreen):
         # (2026-12-10) as flores do canto de baixo à direita, fora do palco: o palco só as faz repintar
         self.vento_canto = santuario_vento_canto.Canto(self.vento)
         self.palco.elementos.append(self.vento_canto)
+        # (W2) o musgo pendurado nas molduras: pintado logo depois delas
+        self.vento_musgo = santuario_vento_musgo.Musgo(self.vento)
+        self.palco.elementos.append(self.vento_musgo)
         # (2026-12-10) as telas dos computadores: o jogo aberto (``pedir_telas``) e a rotina do PC dela
         self.telas = santuario_telas.Telas(lambda: self.palco.ator, lambda: not self.player.animado)
         self.palco.elementos.append(self.telas)
@@ -1123,8 +1127,8 @@ class TelaSantuario(MainScreen):
             full = QRect(0, 0, size.width(), size.height())
             rects = [dev_rect(self.no_plano(r, pl, s), s).intersected(full)
                      for r in self.palco.sujos() for pl in planos]
-        if so_gpu:  # o que se mexeu no quarto chega no quadro da luz
-            rects = []
+        if so_gpu:  # o que se mexeu no quarto chega no quadro da luz; fora dela (o canto, o musgo), repinta
+            rects = [r for r in rects if not r.intersects(santuario_gpu_luz.RECT)]
         agora = self.clock()
         if self._balao_tick(self._snap, agora) or self._balao_deve:  # a cabeça andou, ou ele se mexeu
             self._balao_deve = False
@@ -1643,6 +1647,8 @@ class TelaSantuario(MainScreen):
                 p.save()
                 p.setClipRect(dev)
                 p.drawPixmap(dev, mold, dev)
+                if self.troca is None:
+                    self.vento_musgo.pintar(p, size.width() / santuario.REF[0])
                 self._pintar_fita(p, dev, s, mono)
                 p.restore()
                 return
@@ -1693,6 +1699,8 @@ class TelaSantuario(MainScreen):
             p.save()
             p.resetTransform()
             p.drawPixmap(dev, mold, dev)
+            if self.troca is None:  # o musgo das molduras balançando (W2)
+                self.vento_musgo.pintar(p, size.width() / santuario.REF[0])
             self._pintar_fita(p, dev, s, mono)
             if self.troca is not None:
                 self.troca.brilho(p, ("graficos",), dev)

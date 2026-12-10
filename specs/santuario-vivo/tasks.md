@@ -145,8 +145,17 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
     (V6), 12 degraus/s; a chuva forte sopra mais. Custo: +0,17 ms por quadro na GPU. `[hud] luz_vento =
     false` desliga. Na pintura de CPU (`luz = "cpu"`) nada balança. Prévias em
     `condessa-pet/pixel-art/aprovacao/vento-santuario/`.
-- [ ] **W2 — Flores e musgo (I13).** O mesmo vento, no plano das molduras (fora do parallax).
+- [x] **W2 — Flores e musgo (I13).** O mesmo vento, no plano das molduras (fora do parallax).
   - **Depende de:** W1.
+  - *Feito (2026-12-10):* a sakura (GPU) e as flores do canto (CPU, `santuario_vento_canto`) vieram antes
+    (be7dc2b). Agora: os **3 fios** que pendem da viga do piso de cima (trepadeira da esquerda, trepadeira
+    fina, glicínia) entram como peças `pano` da GPU (16 de 16 vetores) e **9 tufos de musgo** das molduras
+    balançam na CPU (`santuario_vento_musgo`, pintado logo depois das molduras, máscara
+    `mapa-vento-musgo.png`). O musgo fica parado em calma e anda 1–2 px nas rajadas (custo ~5 ms por degrau
+    durante a rajada, nada em calma). Corrigido: com a GPU cobrindo o quarto, os sujos de fora dela (o canto,
+    o musgo) eram descartados e as flores do canto só andavam quando a câmera repintava a tela; agora
+    repintam, com um cache de blocos por peça (~1,2% de um núcleo em calma). Prévia em
+    `condessa-pet/pixel-art/aprovacao/vento-santuario/05-fios-da-viga-e-musgo-das-molduras.mp4`.
 - [x] **P1 — Pétalas (I9).** Nascem na copa da sakura, pousam fora das vagas ocupadas (VAGAS.md) e somem
   atrás dos painéis e do balão.
   - **Teste:** nenhuma célula sobre as molduras.

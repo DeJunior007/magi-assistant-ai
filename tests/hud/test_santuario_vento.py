@@ -169,3 +169,70 @@ def test_o_canto_parado_em_calma_sem_vento(_app):
     for t in np.arange(0, 3, 0.125):
         c.tick(float(t), None)
     assert c.ativo
+
+
+def test_os_fios_da_viga_balancam_na_ponta_e_ficam_presos_na_viga(dono):
+    """(W2) Os 3 fios que pendem da viga do piso de cima: cada um tem px na máscara, cabem nos vetores do
+    shader e, com o vento cheio, a ponta anda e a linha da viga não."""
+    assert len(sv.objetos()) <= sv.N_MAX
+    fios = [(k, o) for k, o in enumerate(sv.objetos()) if o.nome.startswith("fio-")]
+    assert len(fios) == 3
+    for k, o in fios:
+        assert (dono == k + 1).sum() > 300, o.nome
+        x, y, w, h = o.caixa
+        mov = (o.amp * sv.INCLINA, o.amp, math.pi / 2, 0.0)
+        assert sv.deslocamento(o, mov, o.pivo[0], o.pivo[1]) == 0
+        assert abs(sv.deslocamento(o, mov, o.pivo[0], y + h - 1)) >= 1
+
+
+def test_o_musgo_balanca_por_cima_das_molduras_so_o_tufo_que_mudou(_app):
+    """(W2) O musgo das molduras: numa rajada os fiapos andam e só os tufos que mudaram pedem repintura; a
+    linha de cima (presa) e a moldura longe do tufo não andam; com o tufo no lugar, nada é colado."""
+    from wired import santuario_vento_musgo as svm
+
+    m = svm.Musgo(_Rajada())
+    assert m.ativo and len(m.tufos) == len(sv.musgo())
+    mudou, _ = m.tick(100.0, None)
+    assert mudou and 0 < len(m.rects()) <= len(m.tufos)
+    assert m.tick(100.01, None)[0] is False and m.rects() == []  # o mesmo degrau
+    tf = next(tf for tf in m.tufos if tf.visto is not None)
+    assert tf.visto[0] == 0  # presa na linha de cima
+    q = m.quadro(tf)
+    assert q is not None and (q != tf.arte).any()
+    perto = tf.dono > 0
+    for k in range(1, sv.FOLGA + 2):
+        perto[:, k:] |= tf.dono[:, :-k] > 0
+        perto[:, :-k] |= tf.dono[:, k:] > 0
+    assert (q[~perto] == tf.arte[~perto]).all()
+
+
+def test_o_musgo_fica_fora_da_gpu_e_em_moldura_opaca():
+    """Os tufos ficam fora do quarto da GPU (lá os sujos do palco viram o quadro da luz) e com a moldura
+    opaca em volta (o buraco do fiapo é tapado com ela)."""
+    from PIL import Image
+
+    mold = np.asarray(Image.open(santuario.SANTUARIO_DIR / "molduras.webp").convert("RGBA"))
+    rx, ry, rw, rh = gpu.REC
+    for o in sv.musgo():
+        x, y, w, h = o.caixa
+        assert x + w + sv.FOLGA <= rx or x - sv.FOLGA >= rx + rw or y + h <= ry or y >= ry + rh, o.nome
+        assert (mold[y: y + h, max(0, x - 2): x + w + 2, 3] > 250).mean() > 0.97, o.nome
+
+
+def test_o_canto_do_cache_e_igual_ao_refeito(_app):
+    """Os blocos guardados por peça dão o mesmo quadro que refazer o deslocamento do zero."""
+    import random
+
+    from wired import santuario_vento_canto as svc
+
+    c = svc.Canto(vivo_tecnica.Vento(random.Random(5), primeira=(1.0, 1.0)))
+    vistos = 0
+    for i in range(160):
+        if not c.tick(i / svc.PASSOS_S, None)[0] or c._visto is None:
+            continue
+        q = c.quadro()
+        cache, c._cache = c._cache, {}
+        assert (c.quadro() == q).all()
+        c._cache = cache
+        vistos += 1
+    assert vistos > 20 and len(c._cache) <= svc.CACHE * len(c.objs)

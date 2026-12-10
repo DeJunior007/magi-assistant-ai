@@ -32,6 +32,37 @@ log = logging.getLogger(__name__)
 
 PASSOS_S = 8.0  # degraus por segundo (a CPU: menos que os 12 da GPU)
 PREENCHE = 12  # px: até onde se procura o fundo do lado de onde a peça saiu
+#: blocos deslocados guardados por peça (o balanço repete: em calma ~55 estados por peça; ~100 KB cada)
+CACHE = 64  # ~13 MB nas duas peças; menos que o ciclo da calma e o LRU erra sempre
+
+
+def deslocar(out: np.ndarray, arte: np.ndarray, dono: np.ndarray, id_: int, caixa: tuple[int, int, int, int],
+             desl) -> None:
+    """Em ``out`` (uma cópia de ``arte``), os px da peça ``id_`` (``dono``) da ``caixa`` (px de ``arte``)
+    andam ``desl[linha]`` px para a direita; o buraco que ela deixa vira o fundo do lado de onde saiu (até
+    ``PREENCHE`` px). Também o musgo das molduras (``santuario_vento_musgo``)."""
+    bx, by, bw, bh = caixa
+    d = np.asarray(desl, int)[:, None]
+    if not d.any():
+        return
+    hh, ww = dono.shape
+    xa, xb = max(0, bx - sv.FOLGA), min(ww, bx + bw + sv.FOLGA)
+    xs = np.arange(xa, xb)[None, :]
+    ys = np.arange(by, by + bh)[:, None]
+    src = np.clip(xs - d, 0, ww - 1)
+    dela_src = dono[ys, src] == id_
+    dela_aqui = dono[ys, xs] == id_
+    bloco = out[by:by + bh, xa:xb]
+    bloco[dela_src] = arte[np.broadcast_to(ys, src.shape)[dela_src], src[dela_src]]
+    falta = dela_aqui & ~dela_src & (d != 0)
+    sg = np.sign(d)
+    for j in range(1, PREENCHE + 1):
+        if not falta.any():
+            break
+        q = np.clip(xs - sg * j, 0, ww - 1)
+        ok = falta & (dono[np.broadcast_to(ys, q.shape), q] != id_)
+        bloco[ok] = arte[np.broadcast_to(ys, q.shape)[ok], q[ok]]
+        falta &= ~ok
 
 
 def _de_sempre() -> bool:
@@ -62,6 +93,8 @@ class Canto:
         self._visto: tuple | None = None  # o deslocamento por linha de cada peça (None = parado/desligado)
         self._img: QImage | None = None
         self._buf: np.ndarray | None = None
+        #: (peça, deslocamento por linha) → o bloco da peça deslocada (o mais usado por último no fim)
+        self._cache: dict[tuple, np.ndarray] = {}
 
     # ------------------------------------------------------------ o palco
 
@@ -107,33 +140,25 @@ class Canto:
         """A caixa com as peças deslocadas (BGRA pré-multiplicado), ou ``None`` com tudo no lugar."""
         if self._visto is None or self.arte is None:
             return None
-        arte, dono = self.arte, self.dono
-        out = arte.copy()
+        out = self.arte.copy()
         x0, y0 = sv.CANTO[:2]
-        hh, ww = dono.shape
+        ww = self.arte.shape[1]
         for k, (o, desl) in enumerate(zip(self.objs, self._visto, strict=True)):
+            if not any(desl):
+                continue
             bx, by, bw, bh = o.caixa
             bx, by = bx - x0, by - y0
-            d = np.asarray(desl, int)[:, None]
-            if not d.any():
-                continue
             xa, xb = max(0, bx - sv.FOLGA), min(ww, bx + bw + sv.FOLGA)
-            xs = np.arange(xa, xb)[None, :]
-            ys = np.arange(by, by + bh)[:, None]
-            src = np.clip(xs - d, 0, ww - 1)
-            dela_src = dono[ys, src] == k + 1
-            dela_aqui = dono[ys, xs] == k + 1
-            bloco = out[by:by + bh, xa:xb]
-            bloco[dela_src] = arte[np.broadcast_to(ys, src.shape)[dela_src], src[dela_src]]
-            falta = dela_aqui & ~dela_src & (d != 0)
-            sg = np.sign(d)
-            for j in range(1, PREENCHE + 1):
-                if not falta.any():
-                    break
-                q = np.clip(xs - sg * j, 0, ww - 1)
-                ok = falta & (dono[np.broadcast_to(ys, q.shape), q] != k + 1)
-                bloco[ok] = arte[np.broadcast_to(ys, q.shape)[ok], q[ok]]
-                falta &= ~ok
+            # os blocos das peças não se tocam (uma em cima da outra): cada um vem do cache sozinho
+            bloco = self._cache.pop((k, desl), None)
+            if bloco is None:
+                deslocar(out, self.arte, self.dono, k + 1, (bx, by, bw, bh), desl)
+                bloco = out[by:by + bh, xa:xb].copy()
+            else:
+                out[by:by + bh, xa:xb] = bloco
+            self._cache[(k, desl)] = bloco
+            while len(self._cache) > CACHE * len(self.objs):
+                self._cache.pop(next(iter(self._cache)))
         return out
 
     def pintar(self, p: QPainter, k: float, desl: tuple[int, int]) -> None:
