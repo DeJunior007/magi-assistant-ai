@@ -185,10 +185,37 @@ As artes podem ser feitas todas numa sessão de Chrome; cada uma desbloqueia uma
   - medir a CPU do HUD parado por 5 min;
   - meta: ≤ 2% parado (design §9). Se passar, cortar conforme o §9.
   - **Depende de:** tudo acima.
+  - **Medida de 2026-12-10, antes de qualquer corte** (o F0 só fecha depois de cortar):
+    - **Fora da tela** (`santuario_tela_check.py`, pintura na CPU, quarto parado):
+      - QHD: 102,7 repinturas/s, 0,55 ms cada (≈ 5,6% de um núcleo).
+      - 1080: 86,2 repinturas/s, 0,48 ms cada.
+    - **Repinturas por segundo, por elemento:**
+
+      | Elemento | Repinturas/s |
+      |---|---|
+      | pétalas (Vaga) | 70 |
+      | Canto | 7,6 |
+      | gata | 7,2 |
+      | Condessa | 6,2 |
+      | musgo | 2,4 (0 na calma) |
+      | telas | 2,2 |
+
+      As pétalas, sozinhas, passam do teto de 15/s de dia e de 40/s à noite.
+    - **Canto:** depois do cache de 64 estados por peça (W2), as flores custam ≈ 1,2% de um núcleo.
+    - **HUD de verdade, sem chuva forçada:** 23,5% de um núcleo em 5 min. Com `MAGI_CHUVA=0.7` foram 27% em 30 s.
+      - Quase tudo roda na thread principal, a do Qt. Essa conta inclui o resto do HUD (painéis, gráficos,
+        envio da GPU), então não é só o santuário.
+      - Ainda assim passa muito da meta de 2%.
+    - **Ordem de corte proposta no §9:** primeiro as chamas independentes das lanternas, depois a taxa das
+      pétalas.
+    - **Pendente:** o Pedro escolher os cortes e medir com um perfilador para separar o santuário do resto.
 - [ ] **F1 (Pedro) — Monitor.** Olhar o HUD numa noite e num dia: o véu (D8), a câmera (D2), a amplitude
   do parallax e as lanternas.
-- [ ] **D1 — Docs.** Uma seção "vivo" no `docs/design/santuario/README.md` (feito pela D1 do SDD
+- [x] **D1 — Docs.** Uma seção "vivo" no `docs/design/santuario/README.md` (feito pela D1 do SDD
   santuário), mais o README das imagens novas, com a origem R-ARTE de cada uma.
+  - *Feito (2026-12-10):* `docs/design/santuario/README.md` (camadas e planos, GPU e CPU, a tabela do que é
+    vivo, as ferramentas por arte que muda, o custo) e `hud/images/santuario/README.md` (origem de cada
+    imagem e mapa). Cobre também a D1 do SDD `santuario`.
 
 ## Ordem sugerida e paralelismo
 

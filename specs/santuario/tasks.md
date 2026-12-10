@@ -118,6 +118,8 @@ A3 braseiro ─────────────────┼────�
   - **Depende de:** T3, C3, C4, C5.
 - **F1 (Pedro):** ver no monitor e apontar o que ajustar nos pontos.
 - **D1 — Docs:** `docs/design/santuario/README.md` (como o `PIXEL.md`), mais o README das imagens e da fonte.
+  - *Feito (2026-12-10)* junto com a D1 do `santuario-vivo`; a fonte MAGI Pixel continua documentada no
+    `condessa-pet/pixel-art/fonte_magi_pixel.py`.
 
 ## Sobras
 
