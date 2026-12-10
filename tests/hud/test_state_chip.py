@@ -88,6 +88,8 @@ def test_gamerhud_chip_segue_a_fase(make_hud, monkeypatch):  # noqa: F811 - fixt
     clock = [100.0]
     monkeypatch.setattr(gamerhud.time, "monotonic", lambda: clock[0])
     w = make_hud()
+    w.steam_game = None  # sem jogo: um jogo aberto de verdade na máquina viraria "Active" no fim
+    w.fpsrc.name = None
     w.on_face_state("listening")
     assert chip_label(w.wired.snap)[0].startswith("Listening")
     clock[0] = 102.0
