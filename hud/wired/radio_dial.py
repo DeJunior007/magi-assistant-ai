@@ -172,16 +172,29 @@ class Dial:
 # ``mu`` vira ``dr``).
 
 
+def linha_comida(c) -> str:
+    """``1240/2200 KCAL`` (ou ``1240 KCAL`` sem meta): cabe na coluna como o ``SEMANA 3 DE 8``."""
+    return f"{c.kcal}/{c.meta_kcal} KCAL" if c.meta_kcal else f"{c.kcal} KCAL"
+
+
 def pagina_academia(h) -> tuple:
-    """A ACADEMIA a partir do ``gym_hoje.Hoje``. Sem peso, medidas nem PAR-Q (a API nem manda)."""
+    """A ACADEMIA a partir do ``gym_hoje.Hoje``. Sem peso, medidas nem PAR-Q (a API nem manda).
+
+    A terceira linha é o próximo exercício enquanto há treino por fazer; depois (ou no descanso), a comida
+    de hoje contra a meta quando o gym manda (AL12), senão a semana do ciclo."""
     descanso = h.dia == "R"
     hoje = "HOJE · FEITO" if h.feito and not descanso else "HOJE"
     if descanso:
         dia = "DESCANSO"
     else:
         dia = f"TREINO {h.dia}" + (f" · {h.titulo}" if h.titulo else "")
-    terceira = (h.proximo, "tx") if h.proximo and not h.feito and not descanso else \
-        (f"SEMANA {h.ciclo_semana} DE 8", "mu")
+    comida = getattr(h, "comida", None)
+    if h.proximo and not h.feito and not descanso:
+        terceira = (h.proximo, "tx")
+    elif comida is not None:
+        terceira = (linha_comida(comida), "mu")
+    else:
+        terceira = (f"SEMANA {h.ciclo_semana} DE 8", "mu")
     return (("ACADEMIA", "tx"), (hoje, "mu"), (dia, "tx"), terceira,
             ("@anilhas", (h.feitos, h.planejados)), (f"SEQUÊNCIA {h.sequencia}", "mu"))
 
