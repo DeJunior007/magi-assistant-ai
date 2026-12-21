@@ -13,7 +13,7 @@ from wired.acessorio_loja import DESLIGAR, Loja, ler_correcoes, ler_correcoes_no
 from wired.acessorio_regra import AVULSO, Jogo, Seletor, compacto, consultar, jogos_do_estado
 from wired.emulador import Emulacao
 
-MANGO = "SILVERPALACECLIENT WIN64 SHIPPING"   # o nome que o MangoHud dá ao SilverPalaceClient-Win64-Shipping.exe
+MANGO = "SILVERPALACECLIENT WIN64 SHIPPING"   # o MangoHud do SilverPalaceClient-Win64-Shipping.exe
 SILVER = Jogo(AVULSO, None, MANGO)
 
 

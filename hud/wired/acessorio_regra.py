@@ -3,7 +3,8 @@
 Design em specs/condessa-acessorios/design.md §3; decisões D1–D12 em APROVACAO-2026-11-29.md.
 
 - `Jogo` é o que está aberto (Steam por appid, Minecraft, emulador Nintendo, ou avulso: fora da Steam,
-  pelo nome do MangoHud, com o gênero só pela correção local por nome; specs/condessa-acessorios/jogo-avulso.md).
+  pelo nome do MangoHud, com o gênero só pela correção local por nome;
+  specs/condessa-acessorios/jogo-avulso.md).
 - `escolher(jogo, info, tem_arte, correcao)` desce os níveis: correção local → específico (appid,
   nome como plano B) → LEGO → gênero (tags do SteamSpy antes dos gêneros da loja) → fixos sem loja
   (D3). Sem a arte de um nível, cai no próximo (D12).
@@ -129,7 +130,7 @@ def normalizar(nome: str) -> str:
 
 
 def compacto(nome: str) -> str:
-    """``normalizar`` só com letras e dígitos: ``SILVERPALACECLIENT WIN64 SHIPPING`` → ``silverpalaceclientwin64shipping``."""
+    """``normalizar`` só com letras e dígitos (``SILVER PALACE WIN64`` → ``silverpalacewin64``)."""
     return "".join(c for c in normalizar(nome) if c.isalnum())
 
 
@@ -219,7 +220,8 @@ class Debounce:
         return self.atual
 
 
-def jogos_do_estado(steam: tuple[str | None, str] | None, emulacao=None, avulso: str | None = None) -> list[Jogo]:
+def jogos_do_estado(steam: tuple[str | None, str] | None, emulacao=None,
+                    avulso: str | None = None) -> list[Jogo]:
     """Monta os `Jogo` a partir de `gamerhud.steam_app()` e `emulador.emulacao_atual()`; `avulso` é o nome do
     MangoHud, que só vira jogo sem Steam e sem emulador (o nome de um emulador no MangoHud é o dele)."""
     jogos = []

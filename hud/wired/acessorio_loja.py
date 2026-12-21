@@ -111,7 +111,7 @@ def _data(s) -> dt.date | None:
 
 
 def ler_correcoes_nome(caminho: Path) -> dict[str, str]:
-    """A tabela ``[nome]``: prefixo compacto → id do acessório (ou DESLIGAR). Arquivo ausente ou inválido → {}."""
+    """A tabela ``[nome]``: prefixo compacto → id do acessório (ou DESLIGAR). Ausente ou inválido → {}."""
     out: dict[str, str] = {}
     for nome, id_ in (_ler_toml(caminho).get("nome") or {}).items():
         chave = compacto(str(nome))
