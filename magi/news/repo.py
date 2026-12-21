@@ -106,17 +106,19 @@ class PgNewsRepo:
         row = await cur.fetchone()
         return int(row[0]) if row else None
 
-    async def ungrouped_raw(self, limit: int = 200) -> list[NewsRaw]:
-        """Cruas ainda sem item (fora de ``news_item_sources``), mais antigas primeiro."""
+    async def ungrouped_raw(self, limit: int = 200, since: datetime | None = None) -> list[NewsRaw]:
+        """Cruas ainda sem item (fora de ``news_item_sources``), mais antigas primeiro; com ``since``, só as
+        buscadas desde então (o backlog velho não vira novidade)."""
         cur = await self.conn.execute(
             """
             SELECT r.id, r.source_id, r.url, r.title, r.body, r.published_at, r.fetched_at
             FROM news_raw r
             WHERE NOT EXISTS (SELECT 1 FROM news_item_sources s WHERE s.raw_id = r.id)
+              AND (%s::timestamptz IS NULL OR r.fetched_at >= %s::timestamptz)
             ORDER BY r.fetched_at, r.id
             LIMIT %s
             """,
-            [limit],
+            [since, since, limit],
         )
         return [
             NewsRaw(source_id=s, url=u, title=t or "", body=b or "", published_at=p, fetched_at=f, id=i)

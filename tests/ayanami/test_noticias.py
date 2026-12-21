@@ -58,6 +58,18 @@ def test_montar_config_fontes_timeout_e_embedder():
     assert cfg.task("news").model == "emb-1"
 
 
+def test_montar_config_embedding_model_e_dimensoes_vao_para_a_tarefa():
+    n = Noticias(dim=768, embedder={"provider": "gemini", "model": "chat-1", "embedding_model": "emb-1",
+                                    "free_tier": True, "keys": ["GEMINI_API_KEY"]})
+    cfg = noticias.montar_config(n)
+    t = cfg.task("news")
+    assert (t.model, t.options) == ("chat-1", {"embedding_model": "emb-1", "dimensions": 768})
+    p = cfg.provider_for("news")
+    assert p.keys == ("GEMINI_API_KEY",) and "embedding_model" not in p.options
+    n2 = Noticias(dim=768, embedder={"provider": "gemini", "model": "c", "dimensions": 256})
+    assert noticias.montar_config(n2).task("news").options == {"dimensions": 256}
+
+
 def test_montar_config_sem_nada_usa_padroes():
     cfg = noticias.montar_config(Noticias())
     assert cfg.tasks == {} and cfg.raw == {"news": {}}

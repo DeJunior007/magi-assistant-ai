@@ -67,9 +67,10 @@ async def cluster_pending(
     max_raw: int = MAX_RAW,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> ClusterReport:
-    """Agrupa até ``max_raw`` cruas pendentes. Cotas esgotadas não levantam erro."""
+    """Agrupa até ``max_raw`` cruas pendentes da ``window`` (as mais velhas nunca agrupam: viraram
+    passado). Cotas esgotadas não levantam erro."""
     report = ClusterReport()
-    pending = await repo.ungrouped_raw(limit=max_raw)
+    pending = await repo.ungrouped_raw(limit=max_raw, since=now() - window)
     for start in range(0, len(pending), batch_size):
         batch = pending[start : start + batch_size]
         try:

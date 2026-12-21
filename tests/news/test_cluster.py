@@ -176,6 +176,19 @@ async def test_cota_esgotada_deixa_pendente(repo):
 
 
 @pytest.mark.db
+async def test_crua_mais_velha_que_a_janela_nao_agrupa(repo):
+    s = await _sources(repo)
+    velha = await repo.add_raw(NewsRaw(source_id=s[0], url="https://velha.example/1", title="Notícia velha",
+                                       body="", fetched_at=datetime.now(UTC) - timedelta(days=30)))
+    nova = await _raw(repo, s[1], 1, "Notícia nova")
+    rep = await cluster_pending(repo, FakeEmbedder())
+    assert rep.embedded == 1
+    assert [r.id for r in await repo.ungrouped_raw()] == [velha]
+    assert await repo.ungrouped_raw(since=datetime.now(UTC) - timedelta(days=1)) == []
+    assert nova not in [r.id for r in await repo.ungrouped_raw()]
+
+
+@pytest.mark.db
 async def test_magi_news_agrupa_depois_da_coleta(schema, monkeypatch):
     async def collect(repo, sources, http, **kw):
         sid = (await _sources(repo, (2,)))[0]

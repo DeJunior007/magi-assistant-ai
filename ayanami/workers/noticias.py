@@ -74,8 +74,11 @@ def montar_config(n: Noticias) -> Config:
         prov, modelo = emb.pop("provider", None), emb.pop("model", None)
         if not prov or not modelo:
             raise ConfigError("[noticias.embedder] precisa de provider e model")
+        # o modelo de embeddings e as dimensões são da tarefa (o registry lê de ``tasks.news``)
+        tarefa = {k: emb.pop(k) for k in ("embedding_model", "dimensions") if k in emb}
+        tarefa.setdefault("dimensions", int(n.dim))
         dados["providers"] = {str(prov): emb}
-        dados["tasks"] = {"news": {"provider": str(prov), "model": str(modelo)}}
+        dados["tasks"] = {"news": {"provider": str(prov), "model": str(modelo), **tarefa}}
     return parse_config(dados)
 
 

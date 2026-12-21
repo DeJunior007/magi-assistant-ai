@@ -2,10 +2,15 @@
 
 O config só cita nomes (ex.: ``openai-1``); o valor fica no keyring sob o serviço
 ``magi-assistant``. Nada aqui grava segredos em arquivo.
+
+Nome todo em MAIÚSCULAS (ex.: ``GEMINI_API_KEY``) é variável de ambiente, não keyring: é como os
+contêineres da Ayanami recebem as chaves (``env_file``), e lá não há keyring
+(specs/ayanami-central/noticias-conserto.md).
 """
 
 from __future__ import annotations
 
+import os
 import re
 
 import keyring
@@ -13,6 +18,7 @@ from keyring.errors import PasswordDeleteError
 
 SERVICE = "magi-assistant"
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_ENV_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
 class SecretError(RuntimeError):
@@ -33,6 +39,8 @@ def set_secret(name: str, value: str) -> None:
 
 
 def get_secret(name: str) -> str | None:
+    if _ENV_RE.match(name or ""):
+        return os.environ.get(name, "").strip() or None
     return keyring.get_password(SERVICE, _check(name))
 
 

@@ -32,6 +32,14 @@ contexto_turnos = 20      # 0..50
 ligado = true
 dim = 768                 # tem de ser igual ao NEWS_DIM do PC (magi/memory/migrate.py, padrão 768)
 # demais chaves = as de [news] do config.toml do PC (fontes, timeout_s, embedder)
+# fontes = ["Anime News Network", "Gematsu"]   # só estas das padrão; o Reddit bloqueia IP de VPS sem login
+
+[noticias.embedder]       # sem ele, nada agrupa nem classifica (o PC recebe 0 itens)
+provider = "gemini"
+model = "gemini-3.5-flash-lite"            # classificação (chat)
+embedding_model = "gemini-embedding-001"   # agrupamento; dimensions = dim (768)
+free_tier = true
+keys = ["GEMINI_API_KEY"]  # MAIÚSCULAS = variável de ambiente (.env), não keyring
 
 [backup]
 ligado = true
