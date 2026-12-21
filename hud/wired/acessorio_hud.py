@@ -104,11 +104,12 @@ class Acessorios:
         v = self.visuais.get(id_)
         return bool(v and v[0]())
 
-    def atualizar(self, steam, emulacao, mono: float) -> Escolha | None:
-        """``steam``: ``gamerhud.steam_app()``; ``emulacao``: ``emulador.emulacao_atual()``."""
+    def atualizar(self, steam, emulacao, mono: float, avulso: str | None = None) -> Escolha | None:
+        """``steam``: ``gamerhud.steam_app()``; ``emulacao``: ``emulador.emulacao_atual()``; ``avulso``: o
+        nome do MangoHud (jogo fora da Steam)."""
         if self.desligado:
             return None
-        self.escolha = self.seletor.atualizar(jogos_do_estado(steam, emulacao), mono)
+        self.escolha = self.seletor.atualizar(jogos_do_estado(steam, emulacao, avulso), mono)
         self._aplicar(self.forcado or (self.escolha.acessorio if self.escolha else None), mono)
         return self.escolha
 

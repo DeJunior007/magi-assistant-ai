@@ -78,7 +78,7 @@ def test_integracao_roupa_e_pikachu_esperam_a_fila():
 
             self.seletor = S()
 
-        def atualizar(self, steam, emulacao, mono):
+        def atualizar(self, steam, emulacao, mono, avulso=None):
             self.visto.append((steam, emulacao))
 
     class Emu:

@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import santuario_pecas as pc
-from .acessorio_regra import ACESSORIOS, GENEROS, SAIR_S, Debounce, Info, Jogo, Seletor, _niveis
+from .acessorio_regra import ACESSORIOS, GENEROS, SAIR_S, Debounce, Info, Jogo, Seletor, _niveis, consultar
 
 log = logging.getLogger(__name__)
 
@@ -339,11 +339,10 @@ class EnfeitesDoJogo:
         if not self._algum():
             return None
         info = correcao = None
-        if jogo.appid and self.loja is not None:
-            try:
-                correcao, info = self.loja.correcao(jogo.appid), self.loja.info(jogo.appid)
-            except Exception:  # noqa: BLE001 - loja quebrada: sem gênero
-                log.exception("enfeites: a loja falhou para %s", jogo.appid)
+        try:
+            correcao, info = consultar(self.loja, jogo)
+        except Exception:  # noqa: BLE001 - loja quebrada: sem gênero
+            log.exception("enfeites: a loja falhou para %s", jogo.appid or jogo.nome)
         return escolher(jogo, info, correcao, self._tem)
 
     def atualizar(self, jogos: Iterable[Jogo], mono: float) -> str | None:

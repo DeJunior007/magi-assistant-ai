@@ -2,7 +2,8 @@
 
 Design em specs/condessa-acessorios/design.md §3; decisões D1–D12 em APROVACAO-2026-11-29.md.
 
-- `Jogo` é o que está aberto (Steam por appid, Minecraft, emulador Nintendo).
+- `Jogo` é o que está aberto (Steam por appid, Minecraft, emulador Nintendo, ou avulso: fora da Steam,
+  pelo nome do MangoHud, com o gênero só pela correção local por nome; specs/condessa-acessorios/jogo-avulso.md).
 - `escolher(jogo, info, tem_arte, correcao)` desce os níveis: correção local → específico (appid,
   nome como plano B) → LEGO → gênero (tags do SteamSpy antes dos gêneros da loja) → fixos sem loja
   (D3). Sem a arte de um nível, cai no próximo (D12).
@@ -26,6 +27,7 @@ from typing import Callable, Iterable, NamedTuple, Protocol
 log = logging.getLogger(__name__)
 
 MINECRAFT = "MINECRAFT"  # o mesmo nome que o gamerhud usa no chip
+AVULSO = "avulso"        # jogo fora da Steam (umu, Proton avulso): só o nome do MangoHud
 DESLIGAR = "desligar"    # correção local: este appid nunca ganha acessório
 HUMOR = "humor"          # cor da magia que segue `cor_humor` (narrativa)
 
@@ -35,7 +37,7 @@ _DOURADO, _BRANCO_QUENTE = "#ffd36b", "#fff8e0"
 
 @dataclass(frozen=True)
 class Jogo:
-    fonte: str              # "steam" | "minecraft" | "emulador"
+    fonte: str              # "steam" | "minecraft" | "emulador" | "avulso"
     appid: str | None = None
     nome: str = ""
     pokemon: bool = False   # só no emulador
@@ -126,6 +128,11 @@ def normalizar(nome: str) -> str:
     return " ".join(s.split())
 
 
+def compacto(nome: str) -> str:
+    """``normalizar`` só com letras e dígitos: ``SILVERPALACECLIENT WIN64 SHIPPING`` → ``silverpalaceclientwin64shipping``."""
+    return "".join(c for c in normalizar(nome) if c.isalnum())
+
+
 def _niveis(jogo: Jogo, info: Info | None, correcao: str | None) -> Iterable[str]:
     """Os candidatos em ordem de prioridade (sem olhar a arte)."""
     if correcao and correcao != DESLIGAR:
@@ -212,9 +219,12 @@ class Debounce:
         return self.atual
 
 
-def jogos_do_estado(steam: tuple[str | None, str] | None, emulacao=None) -> list[Jogo]:
-    """Monta os `Jogo` a partir de `gamerhud.steam_app()` e `emulador.emulacao_atual()`."""
+def jogos_do_estado(steam: tuple[str | None, str] | None, emulacao=None, avulso: str | None = None) -> list[Jogo]:
+    """Monta os `Jogo` a partir de `gamerhud.steam_app()` e `emulador.emulacao_atual()`; `avulso` é o nome do
+    MangoHud, que só vira jogo sem Steam e sem emulador (o nome de um emulador no MangoHud é o dele)."""
     jogos = []
+    if not steam and emulacao is None and avulso and avulso.strip():
+        return [Jogo(AVULSO, None, avulso.strip())]
     if steam:
         appid, nome = steam
         if appid is None and nome == MINECRAFT:
@@ -229,6 +239,20 @@ def jogos_do_estado(steam: tuple[str | None, str] | None, emulacao=None) -> list
 class _Loja(Protocol):
     def info(self, appid: str) -> Info | None: ...
     def correcao(self, appid: str) -> str | None: ...
+    def correcao_nome(self, nome: str) -> str | None: ...
+
+
+def consultar(loja, jogo: Jogo | None) -> tuple[str | None, Info | None]:
+    """`(correcao, info)` do jogo na loja: pelo appid (Steam) ou, no avulso, só a correção por nome.
+    Sem loja ou sem como consultar, `(None, None)`. Pode levantar (quem chama segura)."""
+    if loja is None or jogo is None:
+        return None, None
+    if jogo.appid:
+        return loja.correcao(jogo.appid), loja.info(jogo.appid)
+    if jogo.fonte == AVULSO:
+        por_nome = getattr(loja, "correcao_nome", None)
+        return (por_nome(jogo.nome) if por_nome else None), None
+    return None, None
 
 
 class Seletor:
@@ -256,10 +280,7 @@ class Seletor:
         return max(jogos, key=lambda j: self._desde[j.chave], default=None)
 
     def escolha_crua(self, jogo: Jogo | None) -> str | None:
-        info = correcao = None
-        if jogo is not None and jogo.appid and self.loja is not None:
-            correcao = self.loja.correcao(jogo.appid)
-            info = self.loja.info(jogo.appid)
+        correcao, info = consultar(self.loja, jogo)
         return escolher(jogo, info, self.tem_arte, correcao)
 
     def atualizar(self, jogos: Iterable[Jogo], mono: float) -> Escolha | None:

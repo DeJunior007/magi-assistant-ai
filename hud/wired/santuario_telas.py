@@ -53,7 +53,7 @@ from PySide6.QtGui import QImage, QImageReader, QPainter
 from . import santuario
 from . import santuario_animados as sa
 from . import santuario_pontos as sp
-from .acessorio_regra import ACESSORIOS, SAIR_S, Debounce, Info, Jogo, Seletor, _niveis
+from .acessorio_regra import ACESSORIOS, SAIR_S, Debounce, Info, Jogo, Seletor, _niveis, consultar
 from .folhas import BAYER4
 
 log = logging.getLogger(__name__)
@@ -244,11 +244,10 @@ class JogoDasTelas:
     def _genero(self, jogo: Jogo) -> str | None:
         info: Info | None = None
         correcao = None
-        if jogo.appid and self.loja is not None:
-            try:
-                correcao, info = self.loja.correcao(jogo.appid), self.loja.info(jogo.appid)
-            except Exception:  # noqa: BLE001 - loja quebrada: sem gênero
-                log.exception("telas: a loja falhou")
+        try:
+            correcao, info = consultar(self.loja, jogo)
+        except Exception:  # noqa: BLE001 - loja quebrada: sem gênero
+            log.exception("telas: a loja falhou")
         return next((i for i in _niveis(jogo, info, correcao) if i in ACESSORIOS), None)
 
     def atualizar(self, jogos: Iterable[Jogo], mono: float) -> tuple[str | None, str | None] | None:

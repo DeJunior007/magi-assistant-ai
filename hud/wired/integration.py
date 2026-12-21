@@ -459,7 +459,9 @@ class WiredUI:
         """(I1) ``steam``: ``gamerhud.steam_app()`` (``(appid, nome)``, ``(None, MINECRAFT)`` ou None);
         ``emulacao``: a do ``set_emulacao``. Passa pelo seletor (debounce) e aplica no ator; a ``Escolha``."""
         mono = time.monotonic() if mono is None else mono
-        jogos = acessorio_regra.jogos_do_estado(steam, emulacao)
+        # jogo fora da Steam: o nome que o ``poll`` recebeu (``steam_game or fpsrc.name``) é o do MangoHud
+        avulso = getattr(self, "_game", None) if not steam else None
+        jogos = acessorio_regra.jogos_do_estado(steam, emulacao, avulso)
         self._jogo_debounce.passo("jogo" if jogos else None, mono)
         tema_jogo = getattr(self, "tema_jogo", None)  # (os testes chamam com um objeto parcial)
         pedido = None
@@ -479,11 +481,11 @@ class WiredUI:
         _pedir_enfeites(self, jogos, mono)
         _pedir_telas(self, jogos, mono)
         if "roupa" not in _liberadas(self):
-            steam, emulacao = None, None  # roupa de sempre até a vez dela
+            steam, emulacao, avulso = None, None, None  # roupa de sempre até a vez dela
         if self.acessorios is None:
             return None
         try:
-            return self.acessorios.atualizar(steam, emulacao, mono)
+            return self.acessorios.atualizar(steam, emulacao, mono, avulso)
         except Exception:  # noqa: BLE001 - acessório quebrado não derruba o HUD
             import logging
             logging.getLogger(__name__).exception("acessorios: falhou ao atualizar")

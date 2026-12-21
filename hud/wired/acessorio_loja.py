@@ -11,6 +11,8 @@
     desligar = ["730"]          # nunca acessório
     [appid]
     "413150" = "fazenda"        # forçar
+    [nome]                      # jogo fora da Steam (avulso), pelo nome do MangoHud
+    silverpalace = "jrpg"       # prefixo do nome compacto (minúsculas, só letras e dígitos)
 - `MAGI_NO_STEAM_LOJA=1`: só cache e correções, sem rede.
 """
 from __future__ import annotations
@@ -26,7 +28,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from wired.acessorio_regra import ACESSORIOS, DESLIGAR, Info
+from wired.acessorio_regra import ACESSORIOS, DESLIGAR, Info, compacto
 
 log = logging.getLogger(__name__)
 
@@ -54,15 +56,19 @@ def _appid_ok(appid) -> str | None:
     return s if s.isascii() and s.isdigit() and len(s) <= 10 else None
 
 
-def ler_correcoes(caminho: Path) -> dict[str, str]:
-    """appid → id do acessório (ou DESLIGAR). Arquivo ausente ou inválido → {}."""
+def _ler_toml(caminho: Path) -> dict:
     try:
-        dados = tomllib.loads(caminho.read_text(encoding="utf-8"))
+        return tomllib.loads(caminho.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except (OSError, tomllib.TOMLDecodeError) as e:
         log.warning("acessorios: correções ilegíveis em %s: %s", caminho, e)
         return {}
+
+
+def ler_correcoes(caminho: Path) -> dict[str, str]:
+    """appid → id do acessório (ou DESLIGAR). Arquivo ausente ou inválido → {}."""
+    dados = _ler_toml(caminho)
     out: dict[str, str] = {}
     for appid, id_ in (dados.get("appid") or {}).items():
         a = _appid_ok(appid)
@@ -104,6 +110,18 @@ def _data(s) -> dt.date | None:
         return None
 
 
+def ler_correcoes_nome(caminho: Path) -> dict[str, str]:
+    """A tabela ``[nome]``: prefixo compacto → id do acessório (ou DESLIGAR). Arquivo ausente ou inválido → {}."""
+    out: dict[str, str] = {}
+    for nome, id_ in (_ler_toml(caminho).get("nome") or {}).items():
+        chave = compacto(str(nome))
+        if chave and isinstance(id_, str) and (id_ in ACESSORIOS or id_ == DESLIGAR):
+            out[chave] = id_
+        else:
+            log.warning("acessorios: correção por nome ignorada %r = %r", nome, id_)
+    return out
+
+
 class Loja:
     """`info(appid)` e `correcao(appid)` para o `acessorio_regra.Seletor`; nunca bloqueia."""
 
@@ -114,7 +132,10 @@ class Loja:
         self.urlopen = urlopen
         self.hoje = hoje
         self.rede = os.environ.get("MAGI_NO_STEAM_LOJA") != "1" if rede is None else rede
-        self._correcoes = ler_correcoes(Path(correcoes) if correcoes else caminho_correcoes())
+        arquivo = Path(correcoes) if correcoes else caminho_correcoes()
+        self._correcoes = ler_correcoes(arquivo)
+        # o mais longo primeiro: ``silverpalaceonline`` vence ``silverpalace``
+        self._nomes = sorted(ler_correcoes_nome(arquivo).items(), key=lambda kv: -len(kv[0]))
         self._cache: dict[str, dict] = self._ler_cache()     # da thread da interface
         self._disco: dict[str, dict] = dict(self._cache)     # da thread de busca (o que vai ao arquivo)
         self._pedidos: queue.Queue[str] = queue.Queue()
@@ -127,6 +148,11 @@ class Loja:
     def correcao(self, appid) -> str | None:
         a = _appid_ok(appid)
         return self._correcoes.get(a) if a else None
+
+    def correcao_nome(self, nome) -> str | None:
+        """A correção do jogo avulso: a chave mais longa que é prefixo do nome compacto."""
+        c = compacto(str(nome or ""))
+        return next((id_ for chave, id_ in self._nomes if c.startswith(chave)), None) if c else None
 
     def info(self, appid) -> Info | None:
         """O que já se sabe do appid (pode estar vencido); pede a busca se faltar ou vencer."""
