@@ -12,9 +12,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import br.com.dekasis.condessa.voz.logica.Gatilho
@@ -83,6 +85,7 @@ class ControleSessao(private val relogio: () -> Long) {
  * ativos com o app aberto e até 10 min depois da última fala. O áudio continua no `Tocador`; o
  * [PlayerSessao] só mostra ao sistema que a sessão está tocando. dono: A3.3.
  */
+@OptIn(UnstableApi::class)
 class SessaoMidia : MediaSessionService() {
     private val principal = Handler(Looper.getMainLooper())
     private val rever = Runnable { reverPrazo() }

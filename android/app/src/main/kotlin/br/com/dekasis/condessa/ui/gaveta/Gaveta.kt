@@ -1,6 +1,7 @@
 package br.com.dekasis.condessa.ui.gaveta
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -104,7 +104,7 @@ fun OuvirDestinos(grafo: Grafo, telas: TelasGaveta, nav: NavHostController) {
             }
         }
     }
-    val atividade = LocalContext.current as? ComponentActivity ?: return
+    val atividade = LocalActivity.current as? ComponentActivity ?: return
     DisposableEffect(atividade) {
         fun tratar(i: Intent?) {
             val url = i?.getStringExtra(Push.EXTRA_URL) ?: return

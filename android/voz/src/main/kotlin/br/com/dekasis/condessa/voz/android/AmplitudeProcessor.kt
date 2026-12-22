@@ -1,8 +1,10 @@
 package br.com.dekasis.condessa.voz.android
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.log10
@@ -16,6 +18,7 @@ import kotlin.math.sqrt
  * [Tocador] pergunta pela posição do player, que o ExoPlayer já corrige com `AudioTrack.getTimestamp`
  * (no BT A2DP ≈ 150–250 ms) — a boca anda com o som que sai do fone. dono: A3.2.
  */
+@OptIn(UnstableApi::class)
 class AmplitudeProcessor(
     private val pisoDbfs: Double = PISO_DBFS,
     private val janelaPicoMs: Int = JANELA_PICO_MS,

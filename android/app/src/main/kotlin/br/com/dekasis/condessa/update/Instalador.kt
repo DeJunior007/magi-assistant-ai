@@ -21,9 +21,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * `PackageInstaller.Session` `MODE_FULL_INSTALL` (spec §7); API 31+ sem ação do usuário, API 34+ pede
- * a posse da atualização. `STATUS_PENDING_USER_ACTION` → notificação "Atualização pronta — toque para
- * instalar" (canal `update`) com o `Intent` de confirmação. dono: A5.1.
+ * `PackageInstaller.Session` `MODE_FULL_INSTALL` (spec §7); API 31+ sem ação do usuário. Sem
+ * `setRequestUpdateOwnership`: só vale na 1ª instalação (em atualização o Android ignora) e pede uma permissão
+ * a mais. `STATUS_PENDING_USER_ACTION` → notificação "Atualização pronta — toque para instalar" (canal
+ * `update`) com o `Intent` de confirmação. dono: A5.1.
  */
 class Instalador(context: Context) : PortaInstalacao {
     private val app = context.applicationContext
@@ -36,7 +37,6 @@ class Instalador(context: Context) : PortaInstalacao {
             setAppPackageName(app.packageName)
             setSize(apk.length())
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            if (Build.VERSION.SDK_INT >= 34) setRequestUpdateOwnership(true)
         }
         val id = pi.createSession(params)
         try {
