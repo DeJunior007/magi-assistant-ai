@@ -346,12 +346,14 @@ def test_folha_sem_giro_ou_sem_avanco_fica_no_passeio_de_antes(tmp_path):
     assert pv.ler_marcha(js, "lb") is None
 
 
-def test_gata_de_8_fases_no_repo():
-    """A folha da gata: o giro no meio do corpo, as patas no chão e o caminho de uma licença, sem dissolve
-    nenhum."""
+def test_gata_do_rig_no_repo():
+    """A folha da gata (andar de 16 quadros do rig): o giro no meio do corpo, as patas no chão e o caminho de
+    uma licença, sem dissolve nenhum."""
     g = cp.Gata(Ator(), rng=random.Random(1), geo=SANT)
     pesos = json.loads(cp.GATO_JSON.read_text(encoding="utf-8"))["meta"]["magi"]["avanco"]
-    assert g.marcha is not None and len(pesos["gato-andar"]) == 8
+    assert g.marcha is not None and len(pesos["gato-andar"]) == 16
+    andar = [g.folha.quadros[i].dur for i in g.folha.tags["gato:andar"].sequencia()]
+    assert sum(andar) == 720 and sum(pesos["gato-andar"]) == 40  # a mesma velocidade da folha de 8 quadros
     tags = g.folha.tags
     for t in ("partir", "andar", "chegar", "virar", "em-pe"):
         for d in ("", "-d"):
@@ -507,17 +509,28 @@ def test_vida_acende_os_olhos_do_lobo_a_noite(tmp_path, monkeypatch):
 
 
 def test_folha_da_gata_traz_a_vida_em_todos_os_quadros():
-    """A do repositório: rabo e orelhas andando, piscada em todo quadro de lado com os olhos abertos."""
+    """A do repositório: piscada em todo quadro de lado de olhos abertos; no andar do rig a cabeça e o rabo
+    já se mexem no desenho (nenhuma peça por cima, senão dobra); em pé, partindo e parando, a vida os mexe."""
     g = cp.Gata(Ator(), rng=random.Random(1), geo=SANT)
     v = g.vida
     de = {i: n for n, t in g.folha.tags.items() if n.startswith("gato:") for i in t.sequencia()}
+    celula = {(g.folha.quadros[i].x, g.folha.quadros[i].y) for i in g.folha.tags["gato:andar"].sequencia()}
     for tag in ("gato:andar", "gato:andar-d", "gato:partir", "gato:chegar", "gato:em-pe"):
         for i in g.folha.tags[tag].sequencia():
-            assert {"rabo", "orelha", "cabeca", "passo"} <= {p["canal"] for p in v.pecas[i]}, de[i]
+            q = g.folha.quadros[i]
+            if (q.x, q.y) in celula:
+                assert v.pecas[i] == [], de[i]
+            else:
+                assert {"rabo", "orelha", "cabeca", "passo"} <= {p["canal"] for p in v.pecas[i]}, de[i]
             assert v.olhos[i] not in ("", "fechado", "auto")
+    qs = pv.pixels([g.folha.quadros[i] for i in g.folha.tags["gato:andar"].sequencia()])
+    ponta = [np.nonzero(a[10:30, 66:, 3])[1].mean() for a in qs]  # o rabo assado varre
+    assert max(ponta) - min(ponta) > 5
+    olhos = {v.olhos[i] for i in g.folha.tags["gato:andar"].sequencia()}
+    assert len(olhos) >= 5  # e a pálpebra segue a cabeça
     for i in g.folha.tags["gato:sentado"].sequencia():
         assert "rabo" in {p["canal"] for p in v.pecas[i]}
-    i = g.folha.tags["gato:andar"].sequencia()[3]
+    i = g.folha.tags["gato:em-pe"].sequencia()[0]
     a = pv._qimage_np(g.quadros.imagem(i))
     fechada = v.colar_palpebra(a, i)
     assert 30 < (a != fechada).any(-1).sum() < 120

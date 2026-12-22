@@ -31,11 +31,11 @@ FOLHA = Path(__file__).resolve().parents[1] / "images" / "condessa" / "gato" / "
 GATA_SAI_MAX = 1.0
 #: na entrada ela começa a andar quando a Condessa já surgiu (s desde o começo da entrada)
 GATA_ENTRA_T0 = 1.0
-ANDAR_ENTRA_S = 0.085  # s por quadro do andar na entrada (a folha anda a 0,09)
+ANDAR_ENTRA_S = 0.68  # s por volta do andar na entrada (a folha anda a 0,72)
 #: na saída, o teto de cada quadro por fase (o erguer da folha segura 0,54 s no último quadro)
 TETO_SAI = {"gato-acordar": 0.05, "gato-erguer": 0.1, "gato-levantar": 0.1, "gato-partir": 0.07,
-            "gato-andar": 0.07, "gato-parar": 0.06}
-PASSOS_SAI = 4  # quadros do andar na saída (meio passo de gata até a Condessa)
+            "gato-parar": 0.06}
+ANDAR_SAI_S = 0.56  # na saída, o teto de uma volta do andar
 #: pose do cartão → como ela levanta (saída) e como se acomoda (entrada)
 LEVANTA = {"gato-deitado": ("gato-erguer",), "gato-sentado": ("gato-levantar",),
            "gato-dormindo": ("gato-acordar", "gato-erguer")}
@@ -166,14 +166,15 @@ def _dx(f: FolhaGato, nome: str, j: int) -> float:
 
 
 def da_saida(f: FolhaGato, pose: str | None, apoio: QPoint, kx: float, ky: float) -> GataAndando | None:
-    """Levanta, anda ``PASSOS_SAI`` quadros para a esquerda (até a Condessa) e para, em até
-    ``GATA_SAI_MAX``."""
+    """Levanta, anda meia volta do ciclo para a esquerda (até a Condessa) e para, em até ``GATA_SAI_MAX``."""
     if pose not in LEVANTA:
         return None
-    andar = f.tags.get("gato-andar", [])[:PASSOS_SAI]
+    volta = f.tags.get("gato-andar", [])
+    andar = volta[:len(volta) // 2]
+    teto = {**TETO_SAI, "gato-andar": ANDAR_SAI_S / max(1, len(volta))}
     seq = _tags(f, LEVANTA[pose]) + _tags(f, ("gato-partir",)) + [("gato-andar", i) for i in andar] \
         + _tags(f, ("gato-parar",))
-    durs = [min(f.duracao(i), TETO_SAI.get(n, 0.1)) for n, i in seq]
+    durs = [min(f.duracao(i), teto.get(n, 0.1)) for n, i in seq]
     k = min(1.0, GATA_SAI_MAX / max(1e-6, sum(durs)))
     passos, t, x = [], 0.0, float(apoio.x())
     contagem: dict[str, int] = {}
@@ -218,7 +219,7 @@ def da_entrada(f: FolhaGato, pose: str | None, apoio: QPoint, kx: float, ky: flo
         jn = contagem.get(n, 0)
         contagem[n] = jn + 1
         x -= _dx(f, n, jn % max(1, len(f.tags.get(n, [1])))) * kx * escala
-        d = ANDAR_ENTRA_S if n == "gato-andar" else f.duracao(i)
+        d = ANDAR_ENTRA_S / len(andar) if n == "gato-andar" else f.duracao(i)
         passos.append(Passo(i, t, d, round(x)))
         t += d
     passos[-1].x = apoio.x()
