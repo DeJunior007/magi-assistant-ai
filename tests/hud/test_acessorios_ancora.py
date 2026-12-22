@@ -7,6 +7,7 @@ silhueta; vizinhos do mesmo loop não pulam; a vista combina com a tag.
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 
@@ -32,12 +33,13 @@ LOOPS = {
 VISTA_DA_TAG = {
     "costas": {"costas"}, "digitando": {"costas"}, "subir-escada-ciclo": {"costas"},
     "descer-escada-ciclo": {"costas"},
-    "sentada": {"sentada"}, "cochilar": {"sentada"}, "dormindo-sentada": {"sentada"}, "tomar-cha": {"sentada"},
+    "sentada": {"sentada"}, "cochilar": {"sentada"}, "dormindo-sentada": {"sentada"},
+    "tomar-cha": {"sentada"},
     "cha-segurar": {"sentada"}, "dormindo-deitada": {"deitada"},
     "idle": {"frente"}, "idle-virada": {"virada"}, "dormindo": {"frente"},
 }
-# a Condessa sentada no PC está de costas (a ``sentada`` de cima é a da fogueira, de frente); só o giro de entrar e
-# de sair, que é o da ``costas2``, passa pela frente e pela virada
+# a Condessa sentada no PC está de costas (a ``sentada`` de cima é a da fogueira, de frente); só o giro de
+# entrar e de sair, que é o da ``costas2``, passa pela frente e pela virada
 VISTA_DO_TEMA = {"pcsentada": {t: {"costas"} for t in ("em-pe", "sentar", "sentada", "levantar", "teclar",
                                                        "espreguicar")}}
 
@@ -50,7 +52,8 @@ def ancora() -> dict:
 def _folha(rel: str):
     dados = json.loads((PASTA / rel).read_text())
     img = np.asarray(Image.open((PASTA / rel).parent / dados["meta"]["image"]).convert("RGBA"))
-    quadros = [img[f["frame"]["y"]:f["frame"]["y"] + f["frame"]["h"], f["frame"]["x"]:f["frame"]["x"] + f["frame"]["w"]]
+    quadros = [img[f["frame"]["y"]:f["frame"]["y"] + f["frame"]["h"],
+                   f["frame"]["x"]:f["frame"]["x"] + f["frame"]["w"]]
                for f in dados["frames"]]
     return quadros, dados["meta"]["frameTags"]
 
@@ -122,7 +125,7 @@ def test_vizinhos_do_loop_nao_pulam(ancora):
     por_nome = {n: qs for n, _, qs in _todas(ancora)}
     for nome, tags in LOOPS.items():
         qs = por_nome[nome]
-        for a, b in zip(qs, qs[1:]):
+        for a, b in itertools.pairwise(qs):
             if a["tag"] != b["tag"] or a["tag"] not in tags or None in (a["vista"], b["vista"]):
                 continue
             if a["vista"] != b["vista"]:
@@ -144,7 +147,7 @@ def test_vista_coerente_com_a_tag(ancora):
 
 def test_roteiro_bate_com_a_condessa_cabeca(ancora):
     cab = json.loads((PASTA / "condessa-cabeca.json").read_text())["quadros"]
-    for a, c in zip(ancora["quadros"], cab):
+    for a, c in zip(ancora["quadros"], cab, strict=False):
         if c["cabeca"] in ("frente", "virada"):
             assert a["vista"] == c["cabeca"] and a["fonte"] == "roteiro"
     e = ancora["meta"]["erro_px"]
@@ -163,12 +166,17 @@ INCLINA_DO_MOLDE = {"deitada": -45}
 # as duas presilhas juntas têm uns 14 × 11 px: até 6 px (meia presilha) uma peça do tamanho da de brinquedo
 # (22 × 20 px) ainda as cobre e o boné ainda assenta; os erros que o Pedro viu passavam disso (8 a 60 px)
 PRESILHA_MAX = 6.0
-# quadros em que o detector não as acha, com o meio delas lido a olho no quadro ampliado 5× (o limite vale igual)
+# quadros em que o detector não as acha, com o meio delas lido a olho no quadro ampliado 5× (o limite vale
+# igual)
 PRESILHA_A_OLHO = {
-    **{("costas2", i): (79.5, 67.0) for i in (6, 49)},                       # giro para as costas: o cinza é pouco
-    **{("pcsentada", i): (157 - 79.5, 67.0) for i in (7, 58)},               # os mesmos dois, espelhados (158 px)
-    **{("escada", i): (112.5, 113.0) for i in (17, 18, 19, 36, 37, 38)},     # topo da escada: só uma, meio apagada
-    **{("expr2", i): (92.5, 59.7) for i in (4, 5, 6)},                       # surpresa: a gota de suor ao lado
+    # giro para as costas: o cinza é pouco
+    **{("costas2", i): (79.5, 67.0) for i in (6, 49)},
+    # os mesmos dois, espelhados (158 px)
+    **{("pcsentada", i): (157 - 79.5, 67.0) for i in (7, 58)},
+    # topo da escada: só uma, meio apagada
+    **{("escada", i): (112.5, 113.0) for i in (17, 18, 19, 36, 37, 38)},
+    # surpresa: a gota de suor ao lado
+    **{("expr2", i): (92.5, 59.7) for i in (4, 5, 6)},
     # (g8) o andar da IA: as presilhas são dois traços cinza finos (483c3f) na franja; o meio dos px deles,
     # contado no quadro ampliado (no 0 o detector não as acha; no 15 ele acha a mão)
     ("andar3", 0): (77.2, 59.7), ("andar3", 15): (78.4, 61.3),

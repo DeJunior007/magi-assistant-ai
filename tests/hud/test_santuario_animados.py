@@ -662,7 +662,6 @@ def test_na_gpu_os_animados_vao_na_camada_vivo_recortados(tema, monkeypatch):
     """(2026-12-10) Com a luz na GPU, a tela não pinta os animados (o shader pinta o céu): o ``NaGpu`` do
     palco os pinta na camada vivo, recortados pela estrutura; sem a luz, não pinta nada."""
     from PySide6.QtGui import QImage, QPainter
-
     from wired import tela_santuario as ts
 
     sa.gravar_conferencia(tema, _lidos(tema))
@@ -712,7 +711,8 @@ def test_na_gpu_a_ordem_e_a_da_profundidade(tema, monkeypatch):
 
     img = QImage(4, 4, sa.ARGB)
     img.fill(0xFFFFFFFF)
-    poses = [(cam(pl), sa.Pose((pl,), [(img, 10 * i, 0, 1.0)])) for i, pl in enumerate(("vidro", "longe", "perto"))]
+    poses = [(cam(pl), sa.Pose((pl,), [(img, 10 * i, 0, 1.0)]))
+             for i, pl in enumerate(("vidro", "longe", "perto"))]
     el = sa.NaGpu(lambda: None, lambda: True, lambda: (None, None))
     monkeypatch.setattr(el, "_poses", lambda: poses)
     monkeypatch.setattr(sa.NaGpu, "_recortada", staticmethod(

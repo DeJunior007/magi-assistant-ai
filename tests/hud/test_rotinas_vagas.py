@@ -1,6 +1,6 @@
-"""M2 do SDD ``condessa-rotinas`` (R12, D8): o ponto ``teclado`` e a regra "dar licença". O pet em cima do ponto
-para onde ela vai levanta e anda para a vaga dele antes de ela chegar; a gata fica em 1791 sem vaivém; o Pikachu
-e os pets do Witcher não a seguem a cada ação curta; o palco antigo não muda."""
+"""M2 do SDD ``condessa-rotinas`` (R12, D8): o ponto ``teclado`` e a regra "dar licença". O pet em cima do
+ponto para onde ela vai levanta e anda para a vaga dele antes de ela chegar; a gata fica em 1791 sem vaivém; o
+Pikachu e os pets do Witcher não a seguem a cada ação curta; o palco antigo não muda."""
 
 from __future__ import annotations
 
@@ -168,8 +168,8 @@ def test_gata_da_licenca_levantando_e_andando_ate_1791(loop):
     _rodar([g], t, 10.0)
     assert (g.x, g.piso) == SANT.gata_pontos["teclado"] and g.estado == "gato:sentado"
     tags = [k for k, _ in itertools.groupby(n for n, _ in vistos)]
-    espera = ["gato:levantar", "gato:virar-d", "gato:em-pe-d", "gato:partir-d", "gato:andar-d", "gato:chegar-d",
-              "gato:em-pe-d", "gato:virar", "gato:em-pe", "gato:sentar", "gato:sentado"]
+    espera = ["gato:levantar", "gato:virar-d", "gato:em-pe-d", "gato:partir-d", "gato:andar-d",
+              "gato:chegar-d", "gato:em-pe-d", "gato:virar", "gato:em-pe", "gato:sentar", "gato:sentado"]
     i = tags.index("gato:levantar")
     assert [x for x in tags[i:] if x not in ("gato:em-pe-l",)] == espera  # nada de dissolve nem salto
     passo = 1.1 * sp.base(max(g.marcha.pesos["andar"]))  # o x anda por quadro
