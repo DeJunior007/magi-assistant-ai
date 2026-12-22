@@ -40,7 +40,7 @@ api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/v
 # fim <ok|falhou> <texto> [commit]: a tag com o resultado. Sai 0 no ok e 1 na falha (a run fica vermelha).
 fim() {
   local alvo="${3:-$SHA_RAMO}" texto="$2"
-  [ -n "$NOTA" ] && texto="$texto $NOTA"
+  [ "$1" = ok ] && [ -n "$NOTA" ] && texto="$texto $NOTA"
   git tag -f -a "$TAG" -m "$1: $texto" "$alvo"
   git push -f origin "refs/tags/$TAG" || echo "::error::não consegui empurrar a tag $TAG"
   echo "$1: $texto"
