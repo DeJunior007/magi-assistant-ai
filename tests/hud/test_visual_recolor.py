@@ -44,6 +44,7 @@ def test_rampa_desconhecida_recusa():
 
 def _folha_idle() -> np.ndarray:
     import json
+
     from wired import condessa_ator as ca
     base = ca.ANCORA_JSON.parent
     d = json.loads((base / "condessa-sheet.json").read_text())
@@ -61,10 +62,10 @@ def test_witcher_no_quadro_real():
     m = vr.mascaras(a)
     assert m["verde"].sum() > 500 and m["cabelo"].sum() > 1500 and 20 < m["olho"].sum() < 200
     v = vr.VISUAIS["witcher"]
-    assert {"%02x%02x%02x" % tuple(c) for c in out[m["verde"]][:, :3]} <= set(v["casaco"])
-    cab = {"%02x%02x%02x" % tuple(c) for c in out[m["cabelo"]][:, :3]}
+    assert {"{:02x}{:02x}{:02x}".format(*c) for c in out[m["verde"]][:, :3]} <= set(v["casaco"])
+    cab = {"{:02x}{:02x}{:02x}".format(*c) for c in out[m["cabelo"]][:, :3]}
     assert cab <= set(v["cabelo"]) and len(cab) >= 3
-    olho = {"%02x%02x%02x" % tuple(c) for c in out[m["olho"]][:, :3]}
+    olho = {"{:02x}{:02x}{:02x}".format(*c) for c in out[m["olho"]][:, :3]}
     assert olho <= set(v["olho"]) | {vr.PUPILA["witcher"]} and vr.PUPILA["witcher"] in olho
     pele = (a[..., :3] == vr._h("d6b18d")).all(-1) & (a[..., 3] > 0)
     assert pele.any() and (out[pele] == a[pele]).all()
@@ -138,8 +139,8 @@ def test_witcher_traco_da_mao_nao_vira_cabelo():
         idx, cores = vr._indice_cores(a)
         pele = vr._onde(idx, [vr.familia(c) in ("pele", "rubor") for c in cores])
         cercado = vr._erodir(vr._dilatar(pele, vr.TRACO_PELE), vr.TRACO_PELE) & ~pele
-        escuro = vr._onde(idx, ["%02x%02x%02x" % c in vr.TRACO for c in cores])
-        claro = vr._dilatar(vr._onde(idx, ["%02x%02x%02x" % c in (vr.MECHA_CLARA, vr.MECHA_MEDIA)
+        escuro = vr._onde(idx, ["{:02x}{:02x}{:02x}".format(*c) in vr.TRACO for c in cores])
+        claro = vr._dilatar(vr._onde(idx, ["{:02x}{:02x}{:02x}".format(*c) in (vr.MECHA_CLARA, vr.MECHA_MEDIA)
                                            for c in cores]), 1)
         livres = [(ys, xs) for ys, xs in vr._componentes(cercado & escuro) if not claro[ys, xs].any()]
         assert livres and not any(m["cabelo"][ys, xs].any() for ys, xs in livres)
@@ -152,11 +153,11 @@ def test_olho_entreaberto_vira_dourado():
     for a in _quadros_da_tag("fogueira:deitar", 8):
         m = vr.mascaras(a)
         idx, cores = vr._indice_cores(a)
-        sem = vr._onde(idx, ["%02x%02x%02x" % c in vr.OLHO_SEMENTES for c in cores])
+        sem = vr._onde(idx, ["{:02x}{:02x}{:02x}".format(*c) in vr.OLHO_SEMENTES for c in cores])
         if sem.any() or not m["olho"].any():
             continue
         out = vr.recolorir(a, vr.VISUAIS["witcher"], "witcher")
-        cores_olho = {"%02x%02x%02x" % tuple(c) for c in out[m["olho"]][:, :3]}
+        cores_olho = {"{:02x}{:02x}{:02x}".format(*c) for c in out[m["olho"]][:, :3]}
         assert cores_olho <= set(vr.VISUAIS["witcher"]["olho"]) | {vr.PUPILA["witcher"]}
         achou = True
     assert achou

@@ -54,7 +54,8 @@ def test_queda_tempo_quique_e_tcham():
     assert q.valor(0.0) == 0.0 and not q.ativo(0.0)
     q.alvo(True, 10.0)
     passos = [q.valor(10.0 + vv.DESCE_S * (i + 0.5) / 6) for i in range(6)]
-    assert len(set(passos)) >= 5 and passos[3] == 1.0 and passos[4] < 1.0 and passos[5] == 1.0    # bate e quica
+    assert len(set(passos)) >= 5
+    assert passos[3] == 1.0 and passos[4] < 1.0 and passos[5] == 1.0  # bate e quica
     assert q.valor(10.0) == 0.0 and q.valor(11.0) == 1.0
     assert q.tcham(10.4) == 0 and q.tcham(10.0 + vv.DESCE_S + 0.1) == 2 and q.tcham(11.0) == 0
     assert q.ativo(10.6) and not q.ativo(10.0 + vv.DESCE_S + vv.TCHAM_S + 0.01)
@@ -141,7 +142,8 @@ def test_cabelo_some_dentro_da_copa(tmp_path):
     acima = al[:y, max(0, x):x + im.width()] > 0
     z = np.zeros((260, 158), bool)
     if an.simbolos:
-        ac._colar(z, ac._alfa(a.camada_acessorio.ancoras.frente.mascara(an.simbolos[0])) > 0, *an.simbolos[1:])
+        simbolos = ac._alfa(a.camada_acessorio.ancoras.frente.mascara(an.simbolos[0])) > 0
+        ac._colar(z, simbolos, *an.simbolos[1:])
     assert np.array_equal(acima, z[:y, max(0, x):x + im.width()])
     corpo = ac._alfa(a.quadros.imagem(a.player.indice))
     assert (corpo[:y] > 0).sum() > 20 and (al[y + 45:] > 0).sum() == (corpo[y + 45:] > 0).sum()

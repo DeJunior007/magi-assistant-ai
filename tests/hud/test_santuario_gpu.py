@@ -757,8 +757,8 @@ def _sombra(t, tag: str, pos: int = 0):
 
 
 def test_no_pe_da_escada_com_os_pes_no_piso_a_sombra_fica_no_chao(monkeypatch):
-    """(2026-12-10) Virando para subir, ``na_escada`` já liga com os pés no piso: a sombra deitada no chão fica
-    (antes ia para o modo solto, só com a de contato); com a sola no alto, solta."""
+    """(2026-12-10) Virando para subir, ``na_escada`` já liga com os pés no piso: a sombra deitada no chão
+    fica (antes ia para o modo solto, só com a de contato); com a sola no alto, solta."""
     t = _tela()
     _ate(t, 0.0, 0.3)
     a = t.palco.ator

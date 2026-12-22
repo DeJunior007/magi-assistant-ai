@@ -226,7 +226,8 @@ def _canal(folha, canal, tag):
 def test_transicoes_tem_mascara():
     """As transições da fogueira e o parapeito (2026-12-02): joelho, bruços, braço apoiado, punhos."""
     f = DADOS["folhas"]["fogueira"]
-    for i in [*range(3, 14), 92, 93, *range(96, 100), 144, 145, 146, 150, 151, 152, 156, 166, 167, 168, 169, 170, 171]:
+    for i in [*range(3, 14), 92, 93, *range(96, 100), 144, 145, 146, 150, 151, 152, 156,
+              166, 167, 168, 169, 170, 171]:
         assert f["quadros"][i] is not None, i
     assert all(DADOS["folhas"]["terreno"]["quadros"][:22])
 
@@ -248,11 +249,14 @@ def test_maos_na_frente_do_chapeu(tmp_path):
 def test_simbolos_e_ofuda(frente):
     """O "z" e os pontinhos furam as duas peças; o brinco existe em todo quadro de frente/perfil em pé."""
     assert any(_canal("main", "simbolos", "thinking")) and any(_canal("main", "simbolos", "dormindo"))
-    assert any(_canal("fogueira", "simbolos", "dormindo-sentada")) and not any(_canal("main", "simbolos", "idle"))
+    assert any(_canal("fogueira", "simbolos", "dormindo-sentada"))
+    assert not any(_canal("main", "simbolos", "idle"))
     for f in ("main", "expr2", "comer", "terreno"):
         assert all(DADOS["folhas"][f]["ofuda"]), f
-    an = ac.Ancora("frente", (0, 0), (0, 0), "x", frente=(1, 0, 0), ofuda=(2, 0, 0), maos=(3, 0, 0), simbolos=(4, 0, 0))
-    assert [m[0] for m in an.mascaras("pescoco")] == [1, 2, 4] and [m[0] for m in an.mascaras("cabeca")] == [3, 4]
+    an = ac.Ancora("frente", (0, 0), (0, 0), "x", frente=(1, 0, 0), ofuda=(2, 0, 0), maos=(3, 0, 0),
+                   simbolos=(4, 0, 0))
+    assert [m[0] for m in an.mascaras("pescoco")] == [1, 2, 4]
+    assert [m[0] for m in an.mascaras("cabeca")] == [3, 4]
     q = np.zeros((120, 80, 4), np.uint8)
     q[30:110, 20:60] = (90, 20, 40, 255)      # o corpo
     q[10:16, 50:56] = 255                     # um "z"
@@ -359,7 +363,8 @@ def test_ponta_some_inteira_e_nao_pisca(tmp_path):
 
 
 def test_morfologia_igual_ao_scipy():
-    """O corte é numpy puro (o python do sistema não tem scipy) e bate com o ``scipy.ndimage``, bordas inclusive."""
+    """O corte é numpy puro (o python do sistema não tem scipy) e bate com o ``scipy.ndimage``, bordas
+    inclusive."""
     nd = pytest.importorskip("scipy.ndimage")
     rnd, oito = np.random.default_rng(127), np.ones((3, 3), bool)
     for k in range(120):
@@ -378,7 +383,8 @@ def test_morfologia_igual_ao_scipy():
 
 
 def test_pontas_linha_do_tempo():
-    """Guarda em 0,2 s, volta em 0,15 s e balança; interrompida, continua de onde está; nova, já nasce no lugar."""
+    """Guarda em 0,2 s, volta em 0,15 s e balança; interrompida, continua de onde está; nova, já nasce no
+    lugar."""
     p = ac.Pontas((False, True))
     assert p.valor(0.0) == ((0.0, 0), (1.0, 0)) and not p.ativo(0.0) and p.prazo(0.0) == math.inf
     p.alvo((True, True), 10.0)

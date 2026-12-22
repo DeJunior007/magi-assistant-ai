@@ -1,5 +1,5 @@
-"""A gata desconfiada do Pikachu (folha extra, fora do repositório): com ``meta.magi.desconfiar`` ela levanta e
-senta pelos desenhos do meio da própria folha, sem dissolve; a folha extra antiga segue com o dissolve."""
+"""A gata desconfiada do Pikachu (folha extra, fora do repositório): com ``meta.magi.desconfiar`` ela levanta
+e senta pelos desenhos do meio da própria folha, sem dissolve; a folha extra antiga segue com o dissolve."""
 import json
 import random
 
@@ -59,7 +59,8 @@ def test_tag_que_nao_existe_cai_no_dissolve(tmp_path):
 
 
 def test_gata_desconfia_e_volta_a_sentar(tmp_path, monkeypatch):
-    monkeypatch.setattr(cp, "GATO_EXTRA_JSON", _extra(tmp_path, {"antes": "gato-levantar", "depois": "gato-sentar"}))
+    monkeypatch.setattr(cp, "GATO_EXTRA_JSON",
+                        _extra(tmp_path, {"antes": "gato-levantar", "depois": "gato-sentar"}))
 
     class Ator:
         geo = gm.SANTUARIO

@@ -43,7 +43,9 @@ def _runs(wf: dict, job: str) -> str:
 
 def test_gatilho_so_push_no_main_com_caminhos(wf: dict) -> None:
     on = _gatilhos(wf)
-    assert set(on) == {"push"}
+    # workflow_dispatch: o tarefa-publica.yml dispara o deploy depois de mesclar um /tarefa
+    assert set(on) == {"push", "workflow_dispatch"}
+    assert not on["workflow_dispatch"]
     push = on["push"]
     assert push["branches"] == ["main"]
     caminhos = set(push["paths"])

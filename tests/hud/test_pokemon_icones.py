@@ -75,7 +75,8 @@ def test_pedir_uma_vez_e_chegou(tmp_path):
 
 
 class _P:
-    nacional, forma, brilhante, ovo, apelido, bola, nivel, desmaiado = 8, 0, False, False, None, "poke", 30, False
+    nacional, forma, brilhante, ovo = 8, 0, False, False
+    apelido, bola, nivel, desmaiado = None, "poke", 30, False
     tipos = ("agua",)
 
 

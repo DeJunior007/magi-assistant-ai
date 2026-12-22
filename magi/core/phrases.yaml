@@ -218,6 +218,7 @@ lazy:
   - "Em qual parte: fundo, cenário ou gráficos?"
   - "Não consegui guardar o tema."
   - "Não achei os temas do santuário."
+  - "Agora está valendo o tema do jogo. Quando o jogo fechar, dá para trocar."
   # biblioteca de jogos (ideias-assistente §17.9, IL6.6): ``SAY_*`` do ``ServicoJogos`` e das tools
   - "Qual jogo?"
   - "Não consegui pesquisar agora."
@@ -255,3 +256,5 @@ templates:
   - "Qual: {a} ou {b}?"
   - "Marco o quê de {jogo}?"
   - "{jogo} já estava marcado pelo que você disse; mantive."
+  # temas do santuário (só com o jogo aberto)
+  - "O {tema} é o tema de um jogo: só vale com ele aberto, e aí entra sozinho."
