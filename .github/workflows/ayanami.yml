@@ -18,6 +18,8 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/ayanami.yml"
+  # O tarefa-publica.yml dispara depois de mesclar um /tarefa (push com o GITHUB_TOKEN não dispara workflow).
+  workflow_dispatch:
 
 permissions:
   contents: read
