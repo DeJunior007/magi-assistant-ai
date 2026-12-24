@@ -102,7 +102,9 @@ def test_ca_y29_restart_limites_healthcheck(servicos: dict) -> None:
         assert _bytes(svc["mem_limit"]) == _bytes(mem), nome
         hc = svc["healthcheck"]
         assert hc["test"] and hc["test"][0] in ("CMD", "CMD-SHELL"), nome
-        assert (hc["interval"], hc["timeout"], hc["retries"]) == ("30s", "5s", 3), nome
+        # Os workers têm folga: o batimento sobe um Python e passa de 5 s com o node cheio.
+        ritmo = ("60s", "20s", 3) if nome.startswith("worker-") else ("30s", "5s", 3)
+        assert (hc["interval"], hc["timeout"], hc["retries"]) == ritmo, nome
 
 
 def test_healthchecks_da_spec(servicos: dict) -> None:

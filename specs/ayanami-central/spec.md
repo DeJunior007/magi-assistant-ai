@@ -1057,7 +1057,7 @@ Imagem única `ghcr.io/<dono>/ayanami:<sha>` (ou `build: ../..` na A1), `restart
 unless-stopped`, `env_file: .env`, `TZ=America/Sao_Paulo`, rede `ayanami`, logs `json-file`
 `max-size: 10m`, `max-file: 3`.
 
-| Serviço | Comando | Portas | Limites | Healthcheck (`interval 30s, timeout 5s, retries 3`) | Depende |
+| Serviço | Comando | Portas | Limites | Healthcheck (`interval 30s, timeout 5s, retries 3`; workers `60s, 20s, 3`) | Depende |
 | --- | --- | --- | --- | --- | --- |
 | `ayanami-pg` | imagem `pgvector/pgvector:pg16`, `-c shared_buffers=512MB -c max_connections=40` | `127.0.0.1:54339:5432` | `cpus: 2`, `mem_limit: 2g` | `pg_isready -U ayanami` | — |
 | `migrar` (`profiles: ["ops"]`) | `ayanami migrar && procrastinate --app=ayanami.fila.app schema --apply` | — | — | — | pg saudável |

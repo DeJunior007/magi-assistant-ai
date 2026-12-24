@@ -18,6 +18,14 @@ x-saude: &saude
   retries: 3
   start_period: 30s
 
+# Workers: `ayanami batimento` sobe um Python inteiro. Com 0,5 CPU e o node cheio leva 4 a 6 s, e com
+# timeout de 5 s o Docker marcava "unhealthy" worker que estava trabalhando (2026-12-24).
+x-saude-worker: &saude-worker
+  interval: 60s
+  timeout: 20s
+  retries: 3
+  start_period: 60s
+
 # Base dos serviços da imagem da Ayanami (leve). A A1 constrói aqui (`build: ../..`); com CI, a
 # imagem vem do ghcr.io (AYANAMI_IMAGEM=ghcr.io/<dono>/ayanami, AYANAMI_TAG=<sha>).
 x-ayanami: &ayanami
@@ -120,7 +128,7 @@ services:
     mem_limit: 512m
     stop_grace_period: 40s
     healthcheck:
-      <<: *saude
+      <<: *saude-worker
       test: ["CMD", "ayanami", "batimento", "rapida", "--max", "90"]
     depends_on:
       ayanami-pg:
@@ -143,7 +151,7 @@ services:
       - ./compose.yml:/opt-config/compose.yml:ro
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
-      <<: *saude
+      <<: *saude-worker
       test: ["CMD", "ayanami", "batimento", "agendada", "--max", "90"]
     depends_on:
       ayanami-pg:
@@ -157,7 +165,7 @@ services:
     cpu_shares: 512
     stop_grace_period: 40s
     healthcheck:
-      <<: *saude
+      <<: *saude-worker
       test: ["CMD", "ayanami", "batimento", "lenta", "--max", "90"]
     depends_on:
       ayanami-pg:
