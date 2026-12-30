@@ -274,6 +274,7 @@ class AtorVivo(tb.Ator):
         self._op: tuple | None = None
         self.gesto_atual: str | None = None
         self.cabelo = -1  # o mapa do cabelo solto na tela (``FolhaViva.cabelo_em``)
+        self._cabelo_t = float("-inf")  # quando ele mudou
         self.luz: tuple | None = None  # chave da luz e a conta (``tela_cartao`` põe)
         self.iluminar: Callable[[np.ndarray], np.ndarray] | None = None
 
@@ -356,7 +357,11 @@ class AtorVivo(tb.Ator):
             if de != (antes[0] if isinstance(antes, tuple) else antes):
                 self.cabelo = self.folha.cabelo_em(de, 0.0, self.folha.dur(de))[0]
             return fim
-        self.cabelo, falta = self.folha.cabelo_em(self.q, (dur - max(0.0, fim - mono)) * 1000, dur * 1000)
+        if self.q == antes and 0 <= mono - self._cabelo_t < CABELO_CARONA_S - 0.005:
+            return min(fim, self._cabelo_t + CABELO_CARONA_S)  # acabou de mudar: a boca ou a chama acordou
+        n, falta = self.folha.cabelo_em(self.q, (dur - max(0.0, fim - mono)) * 1000, dur * 1000)
+        if n != self.cabelo or self.q != antes:
+            self.cabelo, self._cabelo_t = n, mono
         return min(fim, mono + max(CABELO_CARONA_S, falta / 1000))
 
     def tick(self, mono: float) -> tuple[bool, float]:

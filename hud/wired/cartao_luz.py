@@ -19,6 +19,7 @@ entra na conta, e o cartão grande sai com as mesmas cores do pequeno.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -218,42 +219,73 @@ def sombra(alb: np.ndarray, t: Tom, lamp: np.ndarray, janela: np.ndarray, nivel:
 # ---------------------------------------------------------------- a Condessa e a gata
 
 
-def _tapado(m: np.ndarray, n: int, eixo: int) -> np.ndarray:
-    """Fração de corpo nos ``n`` pixels antes de cada um no eixo (0 na borda, 1 bem dentro)."""
-    s = np.cumsum(m.astype(np.float32), axis=eixo)
-    z = np.zeros_like(s)
+N_ALTO, N_LADO = 4, 5      # degraus da luz de cima (o céu) e da do lado (a lanterna)
+FUNDO_ALTO, FUNDO_LADO = 44, 46  # px de corpo até a luz acabar
+
+
+def _conta(rgb: np.ndarray, alto: np.ndarray, lado: np.ndarray, fio_cima: np.ndarray, fio_lado: np.ndarray,
+           t: Tom, nivel: int, forca: float, ceu: float) -> np.ndarray:
+    """A luz de cada pixel, pela cor e pelos degraus dele."""
+    lam = NIVEIS[nivel] * forca
+    rgb = rgb.astype(np.float32)
+    cor_ceu = np.asarray(t.ceu, np.float32)
+    luz = np.broadcast_to(np.asarray(t.ator, np.float32), rgb.shape).copy()
+    luz += (cor_ceu / 255 * 0.42) * (alto * t.janela * ceu)[..., None]
+    soma = np.zeros_like(rgb)
+    soma += (cor_ceu * 0.42 * min(1.0, t.janela * 1.6) * ceu) * fio_cima[..., None]
+    if lam > 0:
+        k = (lam * (0.16 + 0.84 * lado))[..., None]
+        luz += np.array([1.00, 0.66, 0.26], np.float32) * k
+        soma += np.array([20, 8, 0], np.float32) * k
+        soma += RIM_QUENTE * 0.52 * lam * fio_lado[..., None]
+    return np.clip(np.rint(rgb * luz + soma), 0, 255).astype(np.uint8)
+
+
+@lru_cache(maxsize=32)
+def _tabela(t: Tom, nivel: int, forca: float, ceu: float) -> tuple[np.ndarray, ...]:
+    """``_conta`` pronta para toda combinação de degraus, fios e valor de cor: um array por canal, no índice
+    ``classe * 256 + valor`` (classe = alto, lado, fio de cima, fio do lado)."""
+    n = (N_ALTO + 1) * (N_LADO + 1) * 4
+    c = np.repeat(np.arange(n)[:, None], 256, axis=1)
+    v = np.repeat(np.broadcast_to(np.arange(256), (n, 256))[..., None], 3, axis=2)
+    alto = (c // 4 // (N_LADO + 1)).astype(np.float32) / N_ALTO
+    lado = (c // 4 % (N_LADO + 1)).astype(np.float32) / N_LADO
+    out = _conta(v, alto, lado, c // 2 % 2, c % 2, t, nivel, forca, ceu)
+    return tuple(out[..., k].ravel() for k in range(3))
+
+
+def _degrau_do_corpo(m: np.ndarray, fundo: int, eixo: int, n: int) -> np.ndarray:
+    """O degrau (0..``n``) de cada pixel: cheio na borda, zero com ``fundo`` px de corpo antes dele."""
+    s = np.cumsum(m, axis=eixo, dtype=np.int32)
     if eixo == 1:
-        z[:, n:] = s[:, :-n]
+        s[:, fundo:] -= s[:, :-fundo].copy()
     else:
-        z[n:] = s[:-n]
-    return (s - z) / n
+        s[fundo:] -= s[:-fundo].copy()
+    tab = np.rint(degraus(1 - np.arange(fundo + 1, dtype=np.float32) / fundo, n) * n).astype(np.int32)
+    return tab[s]
 
 
 def ator(px: np.ndarray, t: Tom, nivel: int, forca: float, ceu: float = 1.0) -> np.ndarray:
     """O quadro (h, w, 4 RGBA) na luz do quarto. ``forca``: quanto da lanterna chega nele; o lado virado para
-    ela (o esquerdo) pega mais e ganha o fio quente; em cima, o fio do céu."""
+    ela (o esquerdo) pega mais e ganha o fio quente; em cima, o fio do céu.
+
+    Roda a cada sílaba, mecha e piscada da chama: como a luz é em degraus, a cor sai de ``_tabela``."""
     m = px[..., 3] > 0
-    lam = NIVEIS[nivel] * forca
-    rgb = px[..., :3].astype(np.float32)
-    cor_ceu = np.asarray(t.ceu, np.float32)
-    luz = np.broadcast_to(np.asarray(t.ator, np.float32), rgb.shape).copy()
-    alto = degraus(1 - _tapado(m, 44, 0), 4) * t.janela * ceu
-    luz += (cor_ceu / 255 * 0.42) * alto[..., None]
-    soma = np.zeros_like(rgb)
+    classe = _degrau_do_corpo(m, FUNDO_ALTO, 0, N_ALTO) * (N_LADO + 1) + _degrau_do_corpo(
+        m, FUNDO_LADO, 1, N_LADO)
     fio = m.copy()
     fio[1:] &= ~m[:-1]
-    soma += (cor_ceu * 0.42 * min(1.0, t.janela * 1.6) * ceu) * fio[..., None]
-    if lam > 0:
-        lado = degraus(1 - _tapado(m, 46, 1), 5)
-        k = (lam * (0.16 + 0.84 * lado))[..., None]
-        luz += np.array([1.00, 0.66, 0.26], np.float32) * k
-        soma += np.array([20, 8, 0], np.float32) * k
-        fio = m.copy()
-        fio[:, 1:] &= ~m[:, :-1]
-        soma += RIM_QUENTE * 0.52 * lam * fio[..., None]
-    out = px.copy()
-    out[..., :3] = np.clip(np.rint(rgb * luz + soma), 0, 255).astype(np.uint8)
-    out[~m] = 0
+    classe = classe * 2 + fio
+    fio = m.copy()
+    fio[:, 1:] &= ~m[:, :-1]
+    onde = np.flatnonzero(m)
+    base = (classe * 2 + fio).ravel()[onde] * 256
+    de = px.reshape(-1, 4)[onde]
+    para = de.copy()
+    for k, tab in enumerate(_tabela(t, nivel, forca, ceu)):
+        para[:, k] = tab[base + de[:, k]]
+    out = np.zeros_like(px)
+    out.reshape(-1, 4)[onde] = para
     return out
 
 

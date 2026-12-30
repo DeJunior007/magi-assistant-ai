@@ -79,6 +79,7 @@ SOMBRA_LONGE = {"condessa": 0.13, "gata": 0.09}  # quanto a sombra cresce até a
 BALANCO_CHAMA = ((0.5, 2.6), (0.18, 0.5))  # s entre os passos da chama: calma, na rajada
 SOMBRAS_CACHE = 24
 PO_N = 7  # ciscos no raio da janela
+FALA_PASSO = 0.08  # falando, o resto do cartão anda com a boca, ou sozinho a cada isto (s)
 LIMIARES_BOCA = (0.1, 0.3, 0.55, 0.8)  # amplitude da fala → nível da boca (os da condessa-bocas.json)
 APOIO_OVERLAY = {"condessa": (175, 97), "gata": (238, 96)}  # células do cartão recomposto (chão)
 ZZ_OVERLAY = ((186, 44, 6), (194, 35, 8), (204, 25, 10))
@@ -822,6 +823,7 @@ class CartaoVivo:
     def __init__(self, cartao: Cartao, relogio=time.monotonic, largura: int = TAMANHO_OVERLAY[0]) -> None:
         self.c = cartao
         self.relogio = relogio
+        self._t_boca = float("-inf")  # a última troca de boca
         self.size = QSize(*tamanho_overlay(largura))
         self.magui: str | None = "sleeping"
         self._img: QImage | None = None
@@ -885,6 +887,8 @@ class CartaoVivo:
         if self._img is None or n == self.c.condessa.boca:
             return []
         self.c.condessa.boca = n
+        self._t_boca = self.relogio()
+        self.c.tick(self._t_boca)  # o cabelo e a chama vão na mesma repintura
         return self._remendar()
 
     def atualizar(self, now: datetime | None = None, mono: float | None = None) -> list[QRect]:
@@ -923,8 +927,12 @@ class CartaoVivo:
         mono = self.relogio() if mono is None else mono
         if self._img is None:
             self.atualizar(mono=mono)
+        falta = self._t_boca + FALA_PASSO - mono
+        if 0.005 < falta <= FALA_PASSO:  # a boca acabou de levar tudo junto: espera a próxima
+            return [], mono + falta
         _, prazo = self.c.tick(mono)
-        return self._remendar(), max(prazo, mono + 0.02)
+        rects = self._remendar()
+        return rects, max(prazo, mono + (FALA_PASSO if self.c.texto_estado == "FALANDO" else 0.02))
 
     def imagem(self) -> QImage | None:
         return self._img
