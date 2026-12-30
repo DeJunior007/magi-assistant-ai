@@ -48,6 +48,7 @@ import math
 import os
 import time
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
@@ -397,6 +398,14 @@ def _papel(chave: tuple) -> tuple[QImage, QRect] | None:
     if img.isNull() or rect.isEmpty():
         return None
     return img, rect
+
+
+@lru_cache(maxsize=4)
+def papel_caixa(chave: tuple) -> QRect | None:
+    """Só o lugar do papel (px QHD), guardado pela chave: o cartaz pergunta a cada pintura e a cada tick, e
+    abrir o PNG para isso era 44% do trabalho do HUD (2026-12-30)."""
+    papel = _papel(chave)
+    return papel[1] if papel else None
 
 
 def _com_papel(base: QImage, papel: tuple[QImage, QRect]) -> QImage:

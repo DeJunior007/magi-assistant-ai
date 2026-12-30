@@ -77,8 +77,8 @@ class Cartaz:
     def caixa() -> QRect | None:
         """Onde o papel está (px QHD); ``None`` sem o papel de fora."""
         chave = santuario._papel_chave()
-        papel = santuario._papel(chave) if chave else None
-        return papel[1] if papel else None
+        r = santuario.papel_caixa(chave) if chave else None
+        return QRect(r) if r is not None else None
 
     def tick(self, mono: float, quieto: bool = False) -> tuple[bool, float]:
         """(repintar?, próximo prazo). ``quieto``: troca direto."""

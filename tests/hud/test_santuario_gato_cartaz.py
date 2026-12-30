@@ -1,6 +1,7 @@
 """O gato do canto (o interruptor escondido da luz) e o cartaz da Ayanami por jogo (2026-12-29)."""
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -159,3 +160,25 @@ def test_a_tela_pede_o_cartaz_do_jogo(papeis):
         _, prazo = t.scene_tick(mono, QHD)
         mono = max(mono + 0.02, min(prazo, mono + 0.2))
     assert t.cartaz.id == "rpg" and (_cartaz(t.cartaz) == (255, 0, 0)).all()
+
+
+def test_perguntar_o_lugar_do_cartaz_nao_abre_a_imagem_de_novo(papeis, monkeypatch):
+    """A cada pintura e a cada tick o cartaz pergunta onde o papel está: abrir o PNG ali era 44% do trabalho
+    do HUD (2026-12-30)."""
+    lidas, ler = [], santuario._papel
+    monkeypatch.setattr(santuario, "_papel", lambda chave: lidas.append(chave) or ler(chave))
+    c = sc.Cartaz()
+    tela = QImage(300, 300, QImage.Format.Format_ARGB32_Premultiplied)
+    p = QPainter(tela)
+    for k in range(40):
+        c.tick(k / 10)
+        c.pintar(p, 1.0)
+    p.end()
+    assert c.caixa() == QRect(10, 20, 212, 191) and len(lidas) == 1
+    c.caixa().translate(5, 5)  # quem mexe na resposta não estraga a guardada
+    assert c.caixa() == QRect(10, 20, 212, 191)
+    js = papeis / "papel.json"
+    js.write_text(json.dumps({"x": 30, "y": 20, "w": 212, "h": 191}), encoding="utf-8")
+    os.utime(js, ns=(1, 1))
+    santuario._PAPEL_VISTO[0] = None  # passou o 1 s do ``stat``
+    assert c.caixa() == QRect(30, 20, 212, 191) and len(lidas) == 2
