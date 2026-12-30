@@ -3,8 +3,8 @@
 | id | tarefa | depende | status |
 |---|---|---|---|
 | T0 | esconder os 15 conjuntos atuais | | feita (guardados, não apagados) |
-| T1 | tirar o Learning Mode | | junta; falta o script do `gamerhud.py` (depois da T2) |
-| T2 | HUD que dorme quando está coberto | | em execução |
+| T1 | tirar o Learning Mode | | feita |
+| T2 | HUD que dorme quando está coberto | | feita (cochilo de 5 min em `[hud] cochilo_min`); falta ver na sessão de verdade |
 | T3 | luz por gênero e LED da narrativa | | luz feita; LED espera o gancho no ator (depois da T4) e `"vivo": "led"` no acessorio.json (depois de reiniciar o HUD) |
 | T4 | cabelo solto em toda animação: protótipo e GIF | | em execução |
 | T5 | recortar objeto e sombra da foto do quarto | | feita: `no-quarto/{recortar,montar}.py` (fora do repo) |
