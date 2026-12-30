@@ -1817,6 +1817,8 @@ class CondessaAtor:
         self._vivo_mono = mono
         id_ = self._acessorio
         c = self.camada_acessorio if id_ and self._ancora_json is not None else None
+        if self._magia is None and self._camada_acc:
+            self._camada_acc.led_tick(id_, self, mono)  # o LED da narrativa segue o humor dela
         des = None if c is None else c.desenhos.get(id_)
         if des is None or des.vivo != "vibra":
             self._vivo = None
