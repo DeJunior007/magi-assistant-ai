@@ -230,13 +230,15 @@ def _cores(img: QImage, fora: list[QRect]) -> set[int]:
 
 
 def test_outro_tamanho_nao_cria_cor_nova():
-    """Ampliar/reduzir é só repetir/pular pixels: nenhuma cor nova fora dos textos das placas."""
+    """Ampliar/reduzir é só repetir/pular pixels: camada por camada (a luz já aplicada), nenhuma cor nova. O
+    cartão pronto não serve de prova: em outro tamanho aparece um pedaço de parede que o ator tapava."""
     cores = []
     for largura in (576, 900, 360):
         v = criar([1000.0], largura=largura)
-        textos = [v._rect_celulas(k) for k in ("placa_titulo", "placa_estado")]
-        cores.append(_cores(v.imagem(), textos))
-    assert cores[1] <= cores[0] and cores[2] <= cores[0]
+        cores.append([_cores(o.img, []) for o in v.c.ops()])
+    assert len(cores[0]) == len(cores[1]) == len(cores[2])
+    for base, maior, menor in zip(*cores, strict=True):
+        assert maior <= base and menor <= base
 
 
 def test_redimensionar_refaz_so_quando_muda():
