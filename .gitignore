@@ -20,3 +20,5 @@ android/.gradle/
 *.jks
 *.keystore
 *.apk
+# O magi-ocioso compilado (hud/system/ocioso/build.sh)
+hud/magi-ocioso
