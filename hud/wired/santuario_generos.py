@@ -87,6 +87,8 @@ class Vaga:
 #: ``parede``, ``corrimao``, ``chao``), para um cenário novo poder declarar as mesmas.
 #: Medidas na arte de hoje (``ambiente.webp``): ela anda em y 975 (baixo, cabeça em ~748) e 565 (cima, cabeça
 #: em ~340); o corrimão de cima tem o topo em ~452; a viga do meio acaba em ~640.
+#: (quarto-vivo, 2026-12-30) o piso de baixo começa em ~930 e o braseiro pisa em ~986: o que vai no chão pisa ali, e não
+#: em cima da grade. A escada (x 1850..1990) e os dois caminhos dela ficam livres; nada flutua na parede de pedra.
 VAGAS: dict[str, Vaga] = {v.nome: v for v in (
     Vaga("ceu-alto", (800, 185, 1190, 255), "livre", "atras",
          "o céu de cima, só nas aberturas: o que passa ao longe (o dragão do RPG)"),
@@ -94,20 +96,20 @@ VAGAS: dict[str, Vaga] = {v.nome: v for v in (
          "pendurado na viga de cima, entre as duas lanternas; acima da cabeça dela na varanda"),
     Vaga("pano", (1715, 190, 150, 200), "pendurada", "atras",
          "um pano ou quadro pendurado à direita do estandarte do gato, acima do corrimão"),
-    Vaga("corrimao-esq", (900, 382, 230, 70), "chao", "frente",
+    Vaga("corrimao-esq", (900, 340, 235, 134), "chao", "frente",
          "pousado no corrimão de cima, à esquerda (prateleira); na frente de quem anda lá em cima"),
-    Vaga("corrimao-dir", (1705, 392, 170, 60), "chao", "frente",
+    Vaga("corrimao-dir", (1680, 340, 190, 128), "chao", "frente",
          "pousado no corrimão de cima, à direita, entre o vaso do corrimão e o vaso grande"),
     Vaga("varal", (885, 642, 570, 100), "pendurada", "atras",
          "pendurado na viga do meio, vão da esquerda; acima da cabeça dela embaixo"),
     Vaga("varal-curto", (1540, 642, 240, 100), "pendurada", "atras",
          "pendurado na viga do meio, vão da direita (sobre o quiosque)"),
-    Vaga("parede", (1995, 770, 80, 190), "chao", "atras",
-         "a parede de pedra da direita, atrás da escada, do chão até a lanterna (coisas altas e finas)"),
-    Vaga("chao-meio", (1228, 842, 150, 98), "chao", "atras",
-         "o chão do fundo, encostado no guarda-corpo, entre o braseiro e a casa; atrás de todos"),
-    Vaga("chao-esq", (965, 860, 110, 80), "chao", "atras",
-         "o chão do fundo, entre o vaso do poste e o braseiro; atrás de todos (ela só passa ou se debruça)"),
+    Vaga("parede", (1992, 690, 90, 302), "chao", "atras",
+         "o canto do chão entre a escada e a pedra, até a lanterna (coisas altas e finas, de pé no piso)"),
+    Vaga("chao-meio", (1222, 740, 245, 250), "chao", "atras",
+         "o piso entre o braseiro e o pilar, na linha dos pés do braseiro; atrás de todos"),
+    Vaga("chao-esq", (950, 690, 150, 300), "chao", "atras",
+         "o piso entre o vaso do poste e o braseiro; atrás de todos (ela só passa ou se debruça)"),
 )}
 
 
