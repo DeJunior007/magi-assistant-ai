@@ -3,7 +3,7 @@
 | id | tarefa | depende | status |
 |---|---|---|---|
 | T0 | esconder os 15 conjuntos atuais | | feita (guardados, não apagados) |
-| T1 | tirar o Learning Mode | | em execução |
+| T1 | tirar o Learning Mode | | junta; falta o script do `gamerhud.py` (depois da T2) |
 | T2 | HUD que dorme quando está coberto | | em execução |
 | T3 | luz por gênero e LED da narrativa | | luz feita; LED espera o gancho no ator (depois da T4) e `"vivo": "led"` no acessorio.json (depois de reiniciar o HUD) |
 | T4 | cabelo solto em toda animação: protótipo e GIF | | em execução |
@@ -13,5 +13,8 @@
 | T8 | folhas: Pikachu andando, corvo voando e pousando | cota | |
 | T9 | ela usa os enfeites; pets reagem; chegam pela mão dela | T6 | |
 | T10 | torre LEGO que cresce | T6 | |
-| T11 | identidade da Ayanami no HUD (D11 a D17) | | |
+| T11 | identidade da Ayanami no HUD (D11 a D17) | | em execução |
 | T12 | vapor e tráfego em Night City | cota | |
+| T13 | overlay mostra o que ela fala (revê a D5 de `condessa-overlay`: antes era "sem balão") | | em execução |
+| T14 | overlay com luz de verdade e animação nova | T4 para o cabelo | em execução |
+| T15 | overlay saindo da tela no login | | feita: a regra do KWin guardava a posição do tamanho antigo (220 px) e o cartão tem 576 |

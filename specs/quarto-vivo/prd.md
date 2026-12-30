@@ -23,6 +23,7 @@ Condessa é duro em todas as animações, e várias ações só mexem um pedaço
 | Q6 | luz igual em todo gênero → muda um pouco por gênero; o LED da narrativa segue o humor | teste e imagem |
 | Q7 | HUD coberto continua pintando → dorme | testes do sono verdes e CPU medida |
 | Q8 | Learning Mode no código → removido | busca vazia e suíte verde |
+| Q9 | overlay sai da tela ao ligar o PC, é mudo e tem luz chapada → abre no lugar, mostra a fala e tem luz e animação como o santuário | testes, medida de CPU e prova no overlay de verdade |
 
 ## Escolhas do Pedro (2026-12-30)
 
@@ -37,3 +38,7 @@ Condessa é duro em todas as animações, e várias ações só mexem um pedaço
 ## Fora do escopo
 
 Referência nova de personagem (usar as que existem), modelo de imagem pago, reiniciar o HUD com jogo aberto.
+
+## Pedido novo (2026-12-30, durante a rodada)
+
+"sempre que ligo o PC o overlay pequeno fica errado, saindo da tela; hoje ele tá legal, mas tá defasado em técnicas de animação e iluminação; e não mostra o que ela fala".

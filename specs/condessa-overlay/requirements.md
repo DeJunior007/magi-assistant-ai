@@ -109,6 +109,7 @@ Valem acima do texto antigo; aplicadas neste SDD na O0.1.
   Wayland nativo + regra do KWin, recaída XWayland por `MAGI_OVERLAY_XCB=1`.
 - **D5 — Legenda e moldura.** ✔ Revista pelo Pedro em 2026-10-12 (O4.1): card com moldura
   ("ela tinha que ter um quadradinho pra ela"); só o rosto, sem balão de texto, continua. O estilo
-  antigo fica em `estilo = "solto"`.
+  antigo fica em `estilo = "solto"`. ⚠ **Mudou em 2026-12-30:** o Pedro sentiu falta de ler o que ela fala;
+  o texto da fala passa a aparecer junto do cartão (`specs/quarto-vivo/`, T13).
 - **D6 — Canto inicial.** ⚠ **Mudou:** monitor principal, canto **superior direito**
   (`canto = "sup_dir"`), margem 24 px.
