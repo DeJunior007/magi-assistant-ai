@@ -14,8 +14,8 @@ alguns cartazes por jogo têm objeto do lado esquerdo.
 
 Quando o dado chegar, é só preencher `cartaz.pecas.chaves = (False, True, …)` e `cartaz.pecas.plantao = True/False`.
 
-**Dúvida para o Pedro.** O D14 diz que o vermelho dela fica só no lacre e no olho; o D15 pede a chave vermelha no
-alerta. O pedido abaixo segue o D15, por ser o mais específico.
+**O vermelho dela (decidido pelo Pedro em 2026-12-30).** Fica só no lacre e no olho (D14), com uma exceção: a chave
+em alerta também é vermelha (D15).
 
 ## Dá para recortar dos cartazes prontos?
 
