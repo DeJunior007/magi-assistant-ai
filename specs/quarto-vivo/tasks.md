@@ -13,7 +13,7 @@
 | T8 | folhas: Pikachu andando, corvo voando e pousando | cota | |
 | T9 | ela usa os enfeites; pets reagem; chegam pela mão dela | T6 | |
 | T10 | torre LEGO que cresce | T6 | |
-| T11 | identidade da Ayanami no HUD (D11 a D17) | | em execução |
+| T11 | identidade da Ayanami no HUD (D1, D11, D17) | | feita; lacre, chaves e lanterna esperam arte (`arte-identidade.md`), e chaves e lanterna também o estado vindo do servidor |
 | T12 | vapor e tráfego em Night City | cota | |
 | T13 | overlay mostra o que ela fala (revê a D5 de `condessa-overlay`: antes era "sem balão") | | em execução |
 | T14 | overlay com luz de verdade e animação nova | T4 para o cabelo | em execução |
