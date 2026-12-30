@@ -48,7 +48,6 @@ from .data import (
     SelfUsage,
     SelfView,
 )
-from .learning_overlay import nada as nada_learning
 from .main_screen import (
     NA,
     PROJECT_CWD,
@@ -195,11 +194,6 @@ def build_snapshot(data: dict, *, spec=(), pads=(), gaming: bool = False, fps: F
     return snap
 
 
-# TEMPORÁRIO (quarto-vivo T1): o ``gamerhud`` ainda importa este nome; some com o patch dele.
-def learning_toggle(view: str, retorno: str | None, msg: dict) -> tuple[str, str | None]:
-    return (msg.get("view") or view), retorno
-
-
 def _liberadas(ui) -> frozenset[str]:
     """As etapas da fila do jogo já liberadas na ``ui`` (sem a fila: todas; vazia = todas presas)."""
     v = getattr(ui, "_liberadas", None)
@@ -275,7 +269,6 @@ class WiredUI:
         self.standby = StandbyScreen(self.mascot)
         # view idle: Modo Discreto / Cartão Noturno (tela_discreta); sem a arte, fica a tela de espera
         self.discreta = criar_tela_discreta(self.mascot)
-        self.learning = nada_learning()  # TEMPORÁRIO (quarto-vivo T1): some com o patch do ``gamerhud``
         # cartão do código de pareamento do celular (Y6.6c)
         self.pairing_card = PairingCard()
         self.main.pairing = self.standby.pairing = self.pairing_now
@@ -952,4 +945,4 @@ class WiredUI:
 
 
 __all__ = ["CARD_DETAIL", "DETAIL_RECT", "NA", "PLAYER", "WiredUI", "build_snapshot",
-           "learning_toggle", "rgb_hex", "short_gpu"]
+           "rgb_hex", "short_gpu"]

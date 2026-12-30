@@ -179,9 +179,6 @@ def _m_detail(d: dict[str, Any]) -> dict[str, Any]:
     return {"t": "detail", "v": _choice(d, "v", DETAIL_TARGETS)}
 
 
-LM_SAY_MAX = 2000  # TEMPORÁRIO (quarto-vivo T1): o ``gamerhud`` ainda lê; some com o patch dele
-
-
 _MIN_DECODERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "state": _m_state,
     "subtitle": _m_subtitle,
@@ -287,7 +284,6 @@ class HudBridge(QObject):
     card = Signal(dict)
     detail = Signal(str)
     connectedChanged = Signal(bool)
-    learning = Signal(dict)  # TEMPORÁRIO (quarto-vivo T1): some com o patch do ``gamerhud``
 
     def __init__(
         self,
@@ -359,10 +355,6 @@ class HudBridge(QObject):
         self._sock.write(encode_cmd(name, args))
         self._sock.flush()
         return True
-
-    def send_lm(self, t: str, fields: dict[str, Any] | None = None) -> bool:
-        """TEMPORÁRIO (quarto-vivo T1): não manda nada; some com o patch do ``gamerhud``."""
-        return False
 
     # -- conexão --------------------------------------------------------------------------
 
