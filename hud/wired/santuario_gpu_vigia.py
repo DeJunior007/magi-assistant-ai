@@ -1,18 +1,18 @@
-"""A proteção da luz na GPU (SDD ``specs/santuario-luz``, T4): vigia, escada e disjuntor. Sem Qt;
-relógio injetado.
+"""A medida e a proteção da luz na GPU (SDD ``specs/santuario-luz``, T4): vigia, interruptor e disjuntor.
+Sem Qt; relógio injetado.
 
 - ``processo()``: quanto de GPU e de VRAM **este processo** usou (``/proc/self/fdinfo``, amdgpu).
 - ``Vigia``: a cada ``CADA_S`` junta GPU, VRAM e o p95 do tempo do quadro na thread da interface.
-- ``Escada``: 10 quadros → sem raios e brilho → sem sombra em relevo → CPU. Desce depois de
-  ``RUINS`` medidas ruins seguidas; sobe um degrau depois de ``HISTERESE_S`` com folga (o dobro a
-  cada vez que a subida não se sustenta). No último degrau ela não volta: a luz fica na CPU até o
-  HUD reabrir. A mudança de cada efeito leva ``RAMPA_S``.
+- **Interruptor** (Pedro, 2026-12-29): quem desliga a luz é ele, segurando o gato do canto por 2 s
+  (``tela_santuario.gato_segurado``). ``desligada()`` lê a escolha e ``gravar_desligada`` grava. Até aqui uma
+  ``Escada`` baixava os efeitos e, com o quadro acima de 12 ms, matava a luz até o HUD reabrir: com a placa
+  folgada (1,2% de GPU), nenhum jogo tinha luz. Medida ruim agora só vai para o log.
 - ``Disjuntor``: um arquivo de marca enquanto a GPU ainda não provou 30 s bons. Se ele já está lá ao
   abrir, a última sessão morreu com a GPU recém-ligada: o HUD abre na CPU e avisa no log. Vale por
   ``VALE_S``, depois tenta uma vez mais. **Não pega** uma queda depois dos 30 s bons (é o que o
-  design pede).
+  design pede). O gato passa por cima dele (``religar``).
 
-Tetos do Pedro: ``TETO_GPU`` e ``TETO_VRAM_MB``. Com jogo aberto nada disto foi medido ainda (T10).
+Tetos do Pedro: ``TETO_GPU`` e ``TETO_VRAM_MB``, para as ferramentas de medir.
 """
 
 from __future__ import annotations
@@ -28,25 +28,10 @@ from typing import NamedTuple
 log = logging.getLogger(__name__)
 
 TETO_GPU, TETO_VRAM_MB, TETO_QUADRO_MS = 2.0, 400.0, 12.0  # %, MB e ms do p95 na thread da interface
-FOLGA = 0.75  # só sobe se a medida cabe nisto do teto
 CADA_S = 5.0
-RUINS = 2
-HISTERESE_S = 60.0
-RAMPA_S = 1.0
+FPS = 10.0  # (F0, 2026-12-10) eram 15: o Pedro escolheu 10 pela prévia
 BOM_S = 30.0
 VALE_S = 24 * 3600.0
-
-
-class Degrau(NamedTuple):
-    fps: float
-    raios: float = 1.0  # raios e brilho
-    relevo: float = 1.0
-
-
-# (F0, 2026-12-10) o topo era 15 quadros: o Pedro escolheu 10 (prévia aprovacao/custo/01), e o degrau dos
-# 10 deixou de existir à parte
-DEGRAUS = (Degrau(10), Degrau(10, 0.0), Degrau(10, 0.0, 0.0), Degrau(0, 0.0, 0.0))
-CPU = len(DEGRAUS) - 1
 
 
 class Medida(NamedTuple):
@@ -110,70 +95,30 @@ class Vigia:
         return self.ultima
 
 
-class Escada:
-    """``medir(medida, mono)`` move o degrau; ``forcas(mono)`` = (raios e brilho, relevo), já em rampa."""
-
-    def __init__(self, fixa: bool = False) -> None:
-        self.fixa = fixa  # nunca se mexe (ferramentas)
-        self.i = 0
-        self._ruins = 0
-        self._bom_desde: float | None = None
-        self._espera = HISTERESE_S
-        self._subiu = -1e9
-        self._de = (1.0, 1.0)
-        self._t0 = -1e9
-
-    @property
-    def degrau(self) -> Degrau:
-        return DEGRAUS[self.i]
-
-    @property
-    def cpu(self) -> bool:
-        return self.i == CPU
-
-    def forcas(self, mono: float) -> tuple[float, float]:
-        t = min(1.0, max(0.0, (mono - self._t0) / RAMPA_S))
-        d = self.degrau
-        return self._de[0] + (d.raios - self._de[0]) * t, self._de[1] + (d.relevo - self._de[1]) * t
-
-    def _ir(self, i: int, mono: float) -> None:
-        self._de, self._t0 = self.forcas(mono), mono
-        self.i, self._ruins, self._bom_desde = i, 0, None
-
-    def segurar(self) -> None:
-        """Fica no degrau de agora; as medidas de antes não contam depois (S7: com jogo aberto)."""
-        self._ruins, self._bom_desde = 0, None
-
-    def medir(self, m: Medida, mono: float) -> bool:
-        """True se o degrau mudou."""
-        if self.fixa or self.cpu:
-            return False
-        if not m.cabe():
-            self._bom_desde = None
-            self._ruins += 1
-            if self._ruins < RUINS:
-                return False
-            if mono - self._subiu < HISTERESE_S:  # a subida não se sustentou: espera mais da próxima vez
-                self._espera = min(self._espera * 2, 3600.0)
-            self._ir(self.i + 1, mono)
-            log.warning("luz na GPU: %.2f%% de GPU, %.0f MB, %.1f ms: degrau %d %s", *m, self.i, self.degrau)
-            return True
-        self._ruins = 0
-        if self.i == 0 or not m.cabe(FOLGA):
-            self._bom_desde = None
-            return False
-        if self._bom_desde is None:
-            self._bom_desde = mono
-        if mono - self._bom_desde < self._espera:
-            return False
-        self._ir(self.i - 1, mono)
-        self._subiu = mono
-        return True
-
-
 def marca_path() -> Path:
     env = os.environ.get("MAGI_HUD_LUZ_MARCA")
     return Path(env).expanduser() if env else Path.home() / ".local/state/magi/hud-luz-gpu.marca"
+
+
+def desligada_path() -> Path:
+    """A escolha do gato, ao lado da marca do disjuntor: o arquivo existe = a luz está desligada."""
+    return marca_path().with_name("hud-luz-desligada")
+
+
+def desligada() -> bool:
+    return desligada_path().exists()
+
+
+def gravar_desligada(sim: bool) -> None:
+    """Falha só vai ao log: a escolha vale nesta sessão de qualquer jeito."""
+    try:
+        if sim:
+            desligada_path().parent.mkdir(parents=True, exist_ok=True)
+            desligada_path().write_text("a luz do HUD foi desligada no gato do canto\n", encoding="utf-8")
+        else:
+            desligada_path().unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("luz na GPU: não gravei a escolha do gato (%s)", e)
 
 
 class Disjuntor:
@@ -210,6 +155,14 @@ class Disjuntor:
             return False
         self._armado = True
         return True
+
+    def religar(self) -> None:
+        """Ligada à mão: a marca de uma sessão que caiu não segura mais."""
+        try:
+            self.marca.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning("luz na GPU: não apaguei a marca (%s)", e)
+        self._armado, self._desde = False, None
 
     def quadro_bom(self, mono: float) -> None:
         if not self._armado:

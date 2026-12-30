@@ -24,16 +24,18 @@ e cartões continuam pintados por cima, sem a luz.
 - **tema de fundo**: os três céus dele vão para a placa (``_por_ceu``), abertos noutra thread. A troca: a
   luz sai, a magia corre na pintura de sempre, e a luz volta já com o céu novo. Um céu só = a luz da noite
   o dia todo. O que o shader põe nele (chuva, nuvens, sol, lua) é o ``[fundo]`` do ``tema.toml``;
-- **falha**: qualquer erro desliga a GPU até o HUD reabrir.
+- **falha**: um erro da placa desliga a GPU até o HUD reabrir (ou o gato religar). A placa só ocupada (um jogo
+  pesado) não é erro: a luz descansa ``DESCANSO_S`` e tenta de novo;
+- **interruptor** (Pedro, 2026-12-29): ``alternar`` liga e desliga à mão, pelo gato do canto, e a escolha fica
+  gravada (``santuario_gpu_vigia``). Nenhuma medida desliga a luz sozinha.
 
 Sombra (T5b): ``solas`` acha, no quadro atual, a sola mais baixa, a mais alta e os pés; ``atores``
 junta isso com o chão de cada um. No pulo o chão fica e o pé sobe; sentada no PC, quem toca o chão é
 o assento.
 
 Provisório, à espera do Pedro (DECISOES.md): **S4** ``luz_ceu`` (``"shader"`` | ``"noite"``), **S7**
-``luz_jogo``: com jogo aberto, ``"igual"`` (o padrão) não mexe nos quadros nem nos efeitos, ``"baixa"``
-deixa a ``Escada`` agir e ``"cpu"`` volta à pintura de sempre; sem jogo a ``Escada`` sempre vale, pelos
-tetos. O disjuntor e a queda por erro valem em todos. **S8**: os painéis não mudam.
+``luz_jogo``: com jogo aberto, ``"igual"`` (o padrão) não muda nada e ``"cpu"`` volta à pintura de sempre.
+O disjuntor e a queda por erro valem nos dois. **S8**: os painéis não mudam.
 
 **S5**: com ``clima`` (``santuario_clima.Clima``, posto pelo ``ligar_luz``), quem diz o quanto
 chove é ele, a ``RampaChuva`` anima e o ``Clarao`` faz a trovoada. O da tela (``clima_proprio = False``) é
@@ -82,7 +84,8 @@ TEX = QRect(*gpu.TEX)
 MISTURA_S = 0.5
 MISTURA_FPS = 30.0
 PARADA_S = 0.5  # sem quadro por mais que isto (outra tela, HUD escondido): a leitura pedida é velha
-ATRASO_S = 3.0  # a placa sem entregar o quadro por isto: falhou
+ATRASO_S = 3.0  # a placa sem entregar o quadro por isto: a luz sai e descansa
+DESCANSO_S = 10.0  # e tenta de novo depois disto
 TAMPADO = 247  # a moldura com este alfa já esconde o quarto: o que muda embaixo dela não se vê
 OPACO = 216  # o mesmo corte de alfa dos shaders (0,85)
 SOLTA = (
@@ -119,7 +122,7 @@ class Config:
 _VALORES = {
     "luz": ("cpu", "gpu"),
     "estilo": ("suave", "pixel"),
-    "jogo": ("baixa", "igual", "cpu"),
+    "jogo": ("igual", "cpu"),
     "ceu": horas.CEUS,
     "arco": tuple(astros.ARCOS),
     "lua": ("noite", "real"),
@@ -362,7 +365,7 @@ VIDRO_BRILHO = 0.5
 
 class LuzGpu:
     """Ver o topo do módulo. A tela chama ``tick`` a cada ``scene_tick`` e ``colar`` a cada pintura.
-    ``motor``, ``vigia``, ``escada`` e ``disjuntor`` são injetáveis (testes)."""
+    ``motor``, ``vigia`` e ``disjuntor`` são injetáveis (testes)."""
 
     def __init__(
         self,
@@ -377,7 +380,10 @@ class LuzGpu:
         self._criar = motor
         self.motor = None
         self.vigia = vigia or vg.Vigia()
-        self.escada = vg.Escada()
+        self.fps = vg.FPS
+        self.desligada = vg.desligada()  # a escolha dele, no gato do canto
+        self._descanso = -math.inf  # até quando a luz espera a placa ocupada
+        self._pesou = False  # a medida acima do teto vai uma vez para o log
         self.disjuntor = disjuntor or vg.Disjuntor()
         self.transicao = horas.Transicao()
         self.jogo_aberto: Callable[[], bool] = lambda: False
@@ -433,11 +439,29 @@ class LuzGpu:
         m = santuario.montagem()
         return (
             not self.morta
+            and not self.desligada
             and size == TAMANHO
             and not (self.tela.troca is not None and self.tela.troca.aparece)
             and ((m.pilha is None and not m.luz) or m.inteiro)
             and not (self.cfg.jogo == "cpu" and self.jogo_aberto())
         )
+
+    @property
+    def apagada(self) -> bool:
+        """Não vai acender sozinha: desligada no gato ou caída."""
+        return self.desligada or bool(self.morta)
+
+    def alternar(self) -> bool:
+        """O gato do canto: liga (até depois de um erro ou do disjuntor) ou desliga, e grava. True = ligou."""
+        ligar = self.apagada
+        if ligar:
+            self.morta, self._descanso = "", -math.inf
+            if self.motor is None:
+                self.disjuntor.religar()
+        self.desligada = not ligar
+        vg.gravar_desligada(self.desligada)
+        log.info("luz na GPU %s no gato", "ligada" if ligar else "desligada")
+        return ligar
 
     def falhar(self, motivo: str) -> None:
         """Desliga a GPU até o HUD reabrir; o último quadro bom esmaece sobre a pintura de sempre."""
@@ -554,7 +578,7 @@ class LuzGpu:
         self._mono = mono
         try:
             self._sujar(sujos)
-            pode = self.pode(size)
+            pode = self.pode(size) and mono >= self._descanso
             pode = pode and self._por_cenario()
             if pode and self.motor is None:
                 self._abrir()
@@ -572,12 +596,12 @@ class LuzGpu:
             novo = False
             if pode and mono >= self._proximo:
                 novo = self._quadro(mono, parada or voltou or self.img is None)
-                self._proximo = max(mono + 0.004, self._proximo + 1 / self.escada.degrau.fps)
+                self._proximo = max(mono + 0.004, self._proximo + 1 / self.fps)
                 if self._proximo < mono:
                     self._proximo = mono
             if pode:
                 self._vigiar(mono)
-                pode = self.pode(size)  # a escada pode ter desligado a placa
+                pode = mono >= self._descanso  # a placa ocupada: a luz sai por um tempo
         except Exception as e:  # noqa: BLE001 - nada da GPU derruba a tela
             self.falhar(f"{type(e).__name__}: {e}")
             pode = novo = False
@@ -586,13 +610,18 @@ class LuzGpu:
         if self.k != alvo:
             passo = dt / MISTURA_S
             self.k = min(alvo, self.k + passo) if alvo > self.k else max(alvo, self.k - passo)
-        if self.k <= 0 and self.morta:
+        if self.k <= 0 and self.apagada:
             self.img = None
+            if self.motor is not None:  # desligada no gato: solta a placa com a luz já fora da tela
+                self._soltar()
+                self.disjuntor.fechar()
         prazo = math.inf
         if pode:
             prazo = self._proximo
         if self.k != alvo:
             prazo = min(prazo, mono + 1 / MISTURA_FPS)
+        if mono < self._descanso:
+            prazo = min(prazo, self._descanso)
         if self._falta_ceu:
             prazo = min(prazo, mono + 1 / MISTURA_FPS)
         mudou = novo or antes != self.k
@@ -609,7 +638,8 @@ class LuzGpu:
             if not novo:  # a placa está ocupada (um jogo?): fica o último quadro, ninguém espera
                 self._esperando = mono if self._esperando is None else self._esperando
                 if mono - self._esperando > ATRASO_S:
-                    raise gpu.Falhou("a placa não entrega o quadro")
+                    log.info("luz na GPU: a placa está ocupada; volto a tentar em %.0f s", DESCANSO_S)
+                    self._descanso = mono + DESCANSO_S
                 self.vigia.quadro((time.perf_counter() - t0) * 1000)
                 m.soltar()
                 return False
@@ -629,11 +659,9 @@ class LuzGpu:
 
     def _vigiar(self, mono: float) -> None:
         med = self.vigia.olhar(mono)
-        if self.cfg.jogo == "igual" and self.jogo_aberto():
-            self.escada.segurar()
-            return
-        if med is not None and self.escada.medir(med, mono) and self.escada.cpu:
-            self.falhar(f"não coube no teto nem no último degrau ({med.gpu:.2f}% de GPU, {med.vram:.0f} MB)")
+        if med is not None and not med.cabe() and not self._pesou:
+            self._pesou = True
+            log.info("luz na GPU acima do teto (segue ligada): %.2f%% de GPU, %.0f MB, %.1f ms", *med)
 
     def _desenhar(self, mono: float) -> None:
         self._t0 = mono if self._t0 is None else self._t0
@@ -671,7 +699,6 @@ class LuzGpu:
             x, y = lt["chama"]
             treme = 1 + 0.06 * math.sin(t * 7.3 + n * 2.1) + 0.04 * math.sin(t * 12.7 + n)
             lanternas.append((x - gpu.REC[0], y - gpu.REC[1], 320.0, forca * treme))
-        raios, relevo = self.escada.forcas(mono)
         extra = {}
         if getattr(self.motor, "vento", False):
             vento = getattr(self.tela, "vento", None)  # o da tela: o mesmo das pétalas e das bandeiras
@@ -684,8 +711,6 @@ class LuzGpu:
             self._fogo(t),
             lanternas,
             pixel=self.cfg.estilo == "pixel",
-            raios=raios,
-            relevo=relevo,
             tem_vivo=self._tem_vivo,
             **extra,
         )

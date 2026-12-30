@@ -211,8 +211,7 @@ desenho e leitura); "pintura" é colar o quarto e repintar as molduras por cima.
 ### Proteção
 
 1. **Vigia:** a cada 5 s, GPU e VRAM pelo `fdinfo` e o p95 do quadro.
-2. **Escada** (cada degrau com histerese de 60 s, e a mudança em 1 s, sem salto): 15 quadros → 10 → sem raios e brilho
-   → sem sombra em relevo → CPU.
+2. ~~Escada~~: saiu em 2026-12-29. Nada desliga a luz por medida; o interruptor é o gato do canto (DECISOES, última seção).
 3. **Leitura por PBO** (a imagem do quadro anterior): tira a espera síncrona, com 1 quadro de atraso. Fazer na T2 e medir.
 4. **Nada à toa:** tela oculta ou outra vista, 0 quadros. Câmera parada, sem passe da cena.
 
@@ -249,7 +248,7 @@ Olhados também em 2× os quatro cantos (`09-camera-extremos.png`). Não vi bura
 |---|---|
 | `hud/wired/santuario_gpu.py` | contexto, texturas, passes e leitura de volta (`Motor`) |
 | `hud/wired/santuario_gpu_luz.py` | a ponte com a tela: config, camadas, solas, ritmo e queda para a CPU (`LuzGpu`) |
-| `hud/wired/santuario_gpu_vigia.py` | vigia, escada e disjuntor, sem Qt |
+| `hud/wired/santuario_gpu_vigia.py` | vigia, disjuntor e a escolha gravada do gato, sem Qt |
 | `hud/tools/santuario_gpu_check.py` | imagens, GIF da sombra e medida, sem janela |
 | `hud/wired/santuario_gpu_shaders.py` | o GLSL |
 | `hud/wired/santuario_gpu_horas.py` | as receitas por hora e a mistura, sem Qt (testável) |

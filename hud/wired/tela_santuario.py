@@ -94,11 +94,13 @@ from . import (
     santuario_animados,
     santuario_balao,
     santuario_bandeiras,
+    santuario_cartaz,
     santuario_chuva_cpu,
     santuario_clima,
     santuario_clima_topo,
     santuario_enfeites,
     santuario_estado,
+    santuario_gato,
     santuario_gpu,
     santuario_gpu_luz,
     santuario_jogo,
@@ -352,6 +354,8 @@ class TelaSantuario(MainScreen):
         self.bandeiras: santuario_bandeiras.Bandeiras | None = None  # só com ``[hud] pokemon_equipe``
         self._equipe = None  # a última equipe (as bandeiras enrolam num cenário inteiro e voltam com ela)
         self.lider: santuario_lider.Lider | None = None  # o 1º da equipe na vaga ``lider`` do cenário
+        self.gato = santuario_gato.Gato()  # o interruptor escondido da luz (2026-12-29)
+        self.cartaz = santuario_cartaz.Cartaz()  # a Ayanami com a roupa do jogo aberto (2026-12-29)
         self.luz: santuario_gpu_luz.LuzGpu | None = None  # só com ``[hud] luz = "gpu"``
         self.troca: santuario_troca.Troca | None = None  # a troca de tema em andamento
         self.mudanca = None  # (cenário inteiro, I5) ela e os pets mudando de geometria nesta troca
@@ -620,6 +624,53 @@ class TelaSantuario(MainScreen):
         """(telas dos PCs) O jogo aberto: o ``appid`` da Steam (as capturas) e o gênero (o tom); None =
         fechou."""
         self.telas.pedir_jogo(appid, genero)
+        self.cartaz.pedir(genero)
+
+    def no_gato(self, pos, size: QSize) -> bool:
+        """O ponto (px da tela) cai no gato do canto, e há luz para ele ligar e desligar?"""
+        k = size.width() / santuario.REF[0]
+        return self.luz is not None and santuario_gato.AREA.contains(int(pos.x() / k), int(pos.y() / k))
+
+    def gato_segurado(self, mono: float) -> bool | None:
+        """Seguraram o gato: a luz liga ou desliga e ele pisca. True = ligou; ``None`` = não há luz na GPU."""
+        if self.luz is None:
+            return None
+        ligou = self.luz.alternar()
+        tam, canto = QSize(*santuario.REF), QRect(0, 0, 200, 140)
+        olhos = None
+        if self._larg == tam.width():  # noutro tamanho a luz nem acende: o gato emprestado serve
+            mold = santuario.no_dispositivo("molduras", tam)
+            led = santuario.led_no_dispositivo(tam) if self.fita.acesa else None
+            if mold is not None:
+                olhos = santuario_gato.olhos_de(mold.copy(canto).toImage(),
+                                                led[0].copy(canto).toImage() if led is not None else None)
+        self.gato.piscar(ligou, olhos, mono)
+        return ligou
+
+    def _gato_e_cartaz(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
+        """O que o gato e o cartaz pedem para repintar. O cartaz espera a magia do tema."""
+        k, rects = size.width() / santuario.REF[0], []
+
+        def dev(r: QRect) -> QRect:
+            return QRectF(r.x() * k, r.y() * k, r.width() * k, r.height() * k).toAlignedRect()
+
+        sujo, nxt = self.gato.tick(mono)
+        if sujo:
+            rects.append(dev(santuario_gato.AREA))
+        if self.troca is None:
+            sujo, prazo = self.cartaz.tick(mono, not self.player.animado)
+            nxt = min(nxt, prazo)
+            caixa = self.cartaz.caixa() if sujo else None
+            if caixa is not None:
+                rects.append(dev(caixa))
+        return rects, nxt
+
+    def _sobre_molduras(self, p: QPainter, dev: QRect, s: float, mono: float) -> None:
+        """O que vai colado nas molduras, em px do dispositivo: o cartaz do jogo, a fita e a piscada do gato."""
+        k = self._larg / santuario.REF[0]
+        self.cartaz.pintar(p, k)
+        self._pintar_fita(p, dev, s, mono)
+        self.gato.pintar(p, k)
 
     def _enfeites_tick(self, mono: float) -> float:
         """Os enfeites só no quarto padrão: nem num cenário inteiro nem com o tema de um jogo. Durante a magia
@@ -1096,6 +1147,8 @@ class TelaSantuario(MainScreen):
         tema, nxt = tema + capa, min(nxt, prazo)
         fita, prazo = self._fita_tick(mono, size)
         tema, nxt = tema + fita, min(nxt, prazo)
+        extra, prazo = self._gato_e_cartaz(mono, size)
+        tema, nxt = tema + extra, min(nxt, prazo)
         if self._snap is not None:
             quieto = not self.player.animado or self._snap.gaming
             sujo, prazo = self.steam.tick(self._snap.steam, mono, quieto)
@@ -1654,7 +1707,7 @@ class TelaSantuario(MainScreen):
                 p.drawPixmap(dev, mold, dev)
                 if self.troca is None:
                     self.vento_musgo.pintar(p, size.width() / santuario.REF[0])
-                self._pintar_fita(p, dev, s, mono)
+                self._sobre_molduras(p, dev, s, mono)
                 p.restore()
                 return
         fundo = self.static_pixmap(size)
@@ -1706,7 +1759,7 @@ class TelaSantuario(MainScreen):
             p.drawPixmap(dev, mold, dev)
             if self.troca is None:  # o musgo das molduras balançando (W2)
                 self.vento_musgo.pintar(p, size.width() / santuario.REF[0])
-            self._pintar_fita(p, dev, s, mono)
+            self._sobre_molduras(p, dev, s, mono)
             if self.troca is not None:
                 self.troca.brilho(p, ("graficos",), dev)
                 self.troca.estrelas(p, dev)

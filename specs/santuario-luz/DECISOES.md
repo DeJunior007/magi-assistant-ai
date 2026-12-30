@@ -104,3 +104,17 @@ studio do zero". Então:
 - Saem o NETWORK e o LOAD HISTORY, e os medidores descem.
 - O cenário fica igual até o layout ser aprovado.
 - A distribuição exata espera um exemplo que o Pedro vai mandar.
+
+## Sem interruptor automático: o gato é o botão (2026-12-29)
+
+O Pedro notou que a luz não aparecia em jogo nenhum. Lido no HUD aberto: a escada tinha desligado a luz no primeiro dia, com a placa em
+1,22% e 129 MB, só porque o p95 do quadro (17,9 ms) passou do teto de 12 ms. Nas palavras dele: "se tiver tem q tirar aquela interurpdor
+automatico e deixa rum manual deixa escondido no gato no canto superiror esquerdo dai clica por 2 segundos dai ele pisca e desaticva opu
+ativa". Então:
+
+- **A escada saiu** (e com ela o `luz_jogo = "baixa"`). A vigia só mede; a medida fora do teto vai uma vez para o log e não muda nada.
+- **O gato do canto** (`santuario_gato.py`): segurar 2 s liga ou desliga. Uma piscada lenta = desligou; duas rápidas e uma estrelinha =
+  ligou. A escolha fica gravada (`hud-luz-desligada`, ao lado da marca do disjuntor) e vale ao reabrir.
+- **Ficaram** o disjuntor (o HUD que morreu com a luz ligada abre na CPU) e a volta à CPU por erro de GL. O gato passa por cima dos dois.
+- **Placa ocupada** (3 s sem entregar o quadro): a luz sai, descansa 10 s e tenta de novo. Antes morria até reabrir o HUD.
+- Quadros fixos em 10 por segundo.

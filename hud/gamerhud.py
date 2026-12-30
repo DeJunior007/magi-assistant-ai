@@ -42,6 +42,7 @@ from wired import abertura as wabertura  # noqa: E402
 from wired import fila_jogo as wfila  # noqa: E402
 from wired import fonts as wfonts  # noqa: E402
 from wired import pre_carga  # noqa: E402
+from wired import santuario_gato as wgato  # noqa: E402
 from wired import learning_topic as wtopic  # noqa: E402
 from wired.learning_rodape import ALVO as LEARNING_RODAPE  # noqa: E402
 from wired import theme as wtheme  # noqa: E402
@@ -1223,6 +1224,8 @@ class HUD(QWidget):
         self.mono = time.monotonic   # relógio dos gestos (injetável nos testes)
         self.face_ptt_timer = QTimer(self, timeout=self.face_ptt)
         self.face_ptt_timer.setSingleShot(True)
+        self.gato_timer = QTimer(self, timeout=self.gato_segurado)   # segurando o gato do canto
+        self.gato_timer.setSingleShot(True)
         self.face_press = None        # (monotônico, posição, na metade de cima, arrastou)
         self.face_hover = False
         # legenda que se escreve conforme ela fala: timer próprio, só enquanto revela
@@ -1937,6 +1940,9 @@ class HUD(QWidget):
         if self.wired and self.view == "learning":
             self.learning_mouse("press", e)
             return
+        if self.no_gato(e.position()):   # segurar o gato do canto liga e desliga a luz (2026-12-29)
+            self.gato_timer.start(round(wgato.SEGURAR_S * 1000))
+            return
         target = self.clickable(e.position())
         if self.wired and target == "face":
             self.face_down(e.position())
@@ -1957,9 +1963,12 @@ class HUD(QWidget):
         if self.wired and self.view == "learning" and e.buttons() & Qt.LeftButton:
             self.learning_mouse("move", e)
             return
+        if self.gato_timer.isActive() and not self.no_gato(e.position()):
+            self.gato_timer.stop()   # arrastou para fora: não era para ligar
         self.face_move(e.position())
 
     def mouseReleaseEvent(self, e):
+        self.gato_timer.stop()
         if self.wired and self.view == "learning" and e.button() == Qt.LeftButton:
             self.learning_mouse("release", e)
             return
@@ -1981,6 +1990,16 @@ class HUD(QWidget):
         s = scr.scale(self.size())
         r = scr.MASCOT_RECT
         return QRectF(r.x() * s, r.y() * s, r.width() * s, r.height() * s), s
+
+    # ---------- o gato do canto: o interruptor escondido da luz (Pedro, 2026-12-29) ----------
+    def no_gato(self, pos):
+        scr = self.wired.screen(self.view) if self.wired else None
+        return hasattr(scr, "no_gato") and scr.no_gato(pos, self.size())
+
+    def gato_segurado(self):
+        scr = self.wired.screen(self.view)
+        if hasattr(scr, "gato_segurado") and scr.gato_segurado(time.monotonic()) is not None:
+            self.face_tick()   # agenda a piscada e a mistura da luz
 
     def face_down(self, pos):
         if self.face_ptt_timer.isActive():   # 2º clique dentro da espera: duplo, sem PTT
@@ -2111,7 +2130,7 @@ class HUD(QWidget):
     def luz_pronta(self):
         """A luz da hora (na GPU) já entrou inteira: a foto da abertura sai sem o pulo lua → sol."""
         luz = getattr(self.wired.screen(self.view), "luz", None)
-        return luz is None or getattr(luz, "morta", False) or getattr(luz, "k", 1.0) >= 1.0
+        return luz is None or getattr(luz, "apagada", False) or getattr(luz, "k", 1.0) >= 1.0
 
     def abertura_tick(self):
         ab = self.abertura

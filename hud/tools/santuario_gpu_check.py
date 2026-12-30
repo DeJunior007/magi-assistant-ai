@@ -111,7 +111,7 @@ class Tela:
         self.luz.sincrona = True
         self.luz.clima = None  # aqui a chuva é pedida à mão
         self.luz.pbo = pbo
-        self.luz.escada.fixa = True  # aqui ninguém baixa os efeitos (por software a conta do tempo não vale)
+        self.luz.desligada = False  # a escolha do gato não vale aqui
         self.luz.cfg = type(self.luz.cfg)("gpu", estilo, profundidade=profundidade)
         self.tela.camera_k = 0.0  # a câmera parada (o padrão): as prévias não dependem do config.toml
         self.sn, self.agora = check.snap()
@@ -275,8 +275,7 @@ def medir(a) -> int:
             t.check.por(t.tela, t.ator, "casa")
             if a.cena == "parada":
                 t.tela.palco.ator.diretor = None
-            degraus = vg.DEGRAUS
-            vg.DEGRAUS = (vg.Degrau(fps), *degraus[1:])
+            t.luz.fps = fps
             t.pintar(None, time.monotonic())
             fim = time.monotonic() + 1.2
             while time.monotonic() < fim:  # abrir o contexto e a mistura ficam fora da conta
@@ -307,7 +306,6 @@ def medir(a) -> int:
                 time.sleep(max(0.0, min(0.1, prazo - time.monotonic())))
             dt = time.monotonic() - t0
             cpu, g1, n = (time.process_time() - c0) / dt * 100, vg.processo()[0], t.luz.quadros - q0
-            vg.DEGRAUS = degraus
             tick, pint = sorted(x for x, _ in t.ms), sorted(y for _, y in t.ms)
             tot = sorted(x + y for x, y in t.ms)
 

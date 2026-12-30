@@ -173,46 +173,7 @@ def test_vigia_junta_a_cada_5_s():
     assert v.olhar(100.0) is None  # a pausa não entra na conta
 
 
-def test_escada_desce_com_duas_ruins_e_sobe_com_histerese():
-    e, t = vg.Escada(), 0.0
-    assert not e.medir(RUIM, t) and e.i == 0  # uma só não basta
-    assert not e.medir(BOA, t + 5) and not e.medir(RUIM, t + 10)
-    assert e.medir(RUIM, t + 15) and e.degrau.fps == 10
-    t = 20
-    while e.i == 1 and t < 200:
-        e.medir(BOA, t)
-        t += 5
-    assert e.i == 0 and 80 <= t - 5 <= 85  # 60 s bons
-    for d in (0, 5):  # não se sustentou: da próxima vez espera o dobro
-        e.medir(RUIM, t + d)
-    assert e.i == 1
-    t += 10
-    t0 = t
-    while e.i == 1 and t < 1000:
-        e.medir(BOA, t)
-        t += 5
-    assert t - 5 - t0 == 120
-
-
-def test_escada_vai_ate_a_cpu_em_rampa_e_nao_volta():
-    e, t = vg.Escada(), 0.0
-    vistos = [e.degrau]
-    for _ in range(8):
-        t += 5
-        if e.medir(RUIM, t):
-            vistos.append(e.degrau)
-            f0, f1 = e.forcas(t), e.forcas(t + vg.RAMPA_S)
-            assert f0 == pytest.approx(tuple(vistos[-2][1:])) and f1 == pytest.approx(tuple(vistos[-1][1:]))
-            assert e.forcas(t + vg.RAMPA_S / 2) == pytest.approx(
-                [(a + b) / 2 for a, b in zip(f0, f1, strict=True)]
-            )
-    assert vistos == list(vg.DEGRAUS) and e.cpu
-    assert not e.medir(BOA, t + 1e4) and e.cpu
-
-
-def test_escada_fixa_e_tetos():
-    e = vg.Escada(fixa=True)
-    assert not any(e.medir(RUIM, i * 5.0) for i in range(9)) and e.i == 0
+def test_tetos():
     assert BOA.cabe() and not RUIM.cabe()
     assert not vg.Medida(1, 401, 1).cabe() and not vg.Medida(1, 10, 30).cabe()
     assert (vg.TETO_GPU, vg.TETO_VRAM_MB) == (2.0, 400.0)  # os do Pedro
@@ -479,32 +440,17 @@ def test_motor_que_nem_abre_deixa_a_tela_de_sempre():
     _pintar(t)
 
 
-def test_placa_ocupada_nao_trava_e_depois_de_um_tempo_desliga():
+def test_placa_ocupada_nao_trava_descansa_e_volta_sozinha():
     t = _tela()
     mono = _ate(t, 0.0, 1.5)
     n, t.falso.pronta = len(t.falso.desenhos), False
     mono = _ate(t, mono, mono + 2.0)
     assert len(t.falso.desenhos) <= n + 1 and not t.luz.morta and t.luz.k == 1.0  # fica o último quadro
-    _ate(t, mono, mono + 2.0)
-    assert "não entrega" in t.luz.morta
-
-
-def test_escada_da_tela_baixa_os_quadros():
-    t = _tela()
-    ns = [0.0]
-
-    def ler():
-        ns[0] += 0.2e9  # 4% em 5 s
-        return ns[0], 80.0
-
-    t.luz.vigia = vg.Vigia(ler)
-    mono = _ate(t, 0.0, 10.4)
-    assert t.luz.escada.i == 1
-    n = len(t.falso.desenhos)
-    mono = _ate(t, mono, mono + 3.0)
-    assert 29 <= len(t.falso.desenhos) - n <= 32
-    _ate(t, mono, 45.0)
-    assert t.luz.escada.cpu and "teto" in t.luz.morta and t.luz.k == 0
+    mono = _ate(t, mono, mono + 2.0)
+    assert t.luz.k == 0 and not t.luz.morta  # a pintura de sempre enquanto o jogo usa a placa
+    n, t.falso.pronta = len(t.falso.desenhos), True
+    _ate(t, mono, mono + gl.DESCANSO_S + 1.0)
+    assert t.luz.k == 1.0 and len(t.falso.desenhos) > n
 
 
 def _luz_cara(t):
@@ -518,48 +464,58 @@ def _luz_cara(t):
     t.luz.vigia = vg.Vigia(ler)
 
 
-def test_com_jogo_o_padrao_mantem_os_quadros(tmp_path, monkeypatch):
-    monkeypatch.setenv("MAGI_HUD_LUZ", "gpu")
-    assert gl.ler_config(tmp_path / "sem.toml").jogo == gl.Config().jogo == "igual"
+@pytest.mark.parametrize("jogo", [False, True])
+def test_medida_ruim_nunca_desliga_nem_baixa_a_luz(jogo):
+    """(Pedro, 2026-12-29) O p95 do quadro acima de 12 ms matava a luz até o HUD reabrir."""
     t = _tela()
     _luz_cara(t)
-    t.luz.jogo_aberto = lambda: True
-    mono = _ate(t, 0.0, 57.0)
-    assert t.luz.escada.i == 0 and not t.luz.morta and t.luz.k == 1.0
+    t.luz.jogo_aberto = lambda: jogo
+    mono = _ate(t, 0.0, 60.0)
+    assert not t.luz.apagada and t.luz.k == 1.0
     n = len(t.falso.desenhos)
-    mono = _ate(t, mono, mono + 3.0)
+    _ate(t, mono, mono + 3.0)
     assert 29 <= len(t.falso.desenhos) - n <= 32
-    t.luz.jogo_aberto = lambda: False  # o jogo fechou: os tetos voltam a valer, com a conta do zero
-    mono = _ate(t, mono, mono + 4.8)
-    assert t.luz.escada.i == 0
-    _ate(t, mono, mono + 6.0)
-    assert t.luz.escada.i == 1
+    assert "raios" not in t.falso.desenhos[-1][6]  # os efeitos inteiros (o padrão do motor)
 
 
-def test_com_jogo_a_chave_baixa_liga_a_escada(tmp_path):
-    cfg = tmp_path / "config.toml"
-    cfg.write_text('[hud]\nluz_jogo = "baixa"\n', encoding="utf-8")
-    assert gl.ler_config(cfg).jogo == "baixa"
-    t = _tela(jogo="baixa")
-    _luz_cara(t)
-    t.luz.jogo_aberto = lambda: True
-    _ate(t, 0.0, 10.4)
-    assert t.luz.escada.i == 1
-
-
-def test_com_jogo_e_quadros_mantidos_as_protecoes_valem():
-    t = _tela()
-    t.luz.jogo_aberto = lambda: True
-    mono = _ate(t, 0.0, 1.5)
-    assert vg.marca_path().exists()  # o disjuntor armou
-    t.falso.pronta = False
-    _ate(t, mono, mono + 4.0)
-    assert "não entrega" in t.luz.morta and t.luz.k == 0
+def test_erro_da_placa_com_jogo_ainda_desliga():
     t = _tela(erro="desenhar")
-    vg.marca_path().unlink(missing_ok=True)
     t.luz.jogo_aberto = lambda: True
     _ate(t, 0.0, 1.0)
     assert "desenhar falhou" in t.luz.morta
+
+
+def test_o_gato_desliga_liga_e_a_escolha_fica():
+    t = _tela()
+    mono = _ate(t, 0.0, 1.5)
+    assert t.luz.k == 1.0
+    assert t.gato_segurado(mono) is False and t.gato.vivo
+    mono = _ate(t, mono, mono + 2.0)
+    assert t.luz.k == 0 and t.luz.motor is None and t.falso.fechado == 1 and not t.gato.vivo
+    assert not vg.marca_path().exists()  # uma saída limpa: o disjuntor não arma
+    outra = _tela()  # o HUD reabriu
+    _ate(outra, 0.0, 1.5)
+    assert outra.luz.k == 0 and not outra.falso.desenhos
+    assert outra.gato_segurado(1.5) is True
+    _ate(outra, 1.5, 3.5)
+    assert outra.luz.k == 1.0 and not vg.desligada()
+
+
+def test_o_gato_passa_por_cima_do_disjuntor_e_do_erro():
+    vg.marca_path().write_text("a última sessão caiu", encoding="utf-8")
+    t = _tela()
+    mono = _ate(t, 0.0, 1.0)
+    assert t.luz.morta == "disjuntor"
+    assert t.gato_segurado(mono) is True
+    mono = _ate(t, mono, mono + 1.5)
+    assert t.luz.k == 1.0
+    t.falso.erro = "desenhar"
+    mono = _ate(t, mono, mono + 2.0)
+    assert t.luz.morta
+    t.falso.erro = ""
+    assert t.gato_segurado(mono) is True
+    _ate(t, mono, mono + 1.5)
+    assert t.luz.k == 1.0
 
 
 def test_disjuntor_na_tela(tmp_path):
