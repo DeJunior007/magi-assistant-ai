@@ -284,8 +284,8 @@ def test_ator_roupa_surge_e_se_desfaz_em_pontilhado(tmp_path):
     na saída, que termina nas cores dela."""
     at = _ator(_peca(tmp_path))
 
-    def par():   # o quadro de agora (o idle anda) sem e com o visual
-        im = at.quadros.imagem(at.player.indice)
+    def par():   # o quadro de agora (o idle anda, e o cabelo dele também) sem e com o visual
+        im = at._com_cabelo(at.quadros.imagem(at.player.indice))
         bruto, azul = _np(im), _np(_verde_para_azul(im))
         return bruto, azul, (bruto != azul).any(-1)
 

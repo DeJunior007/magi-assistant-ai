@@ -99,7 +99,7 @@ def test_escala_inteira_pixel_exato_e_pes_na_ponte(size, k):
     s = size.width() / ms.W
     assert a.escala_inteira(s) == k
     r = a.rect_dispositivo(s)
-    q = a.quadros.imagem(a.player.indice)
+    q = a._com_cabelo(a.quadros.imagem(a.player.indice))
     ruins = n = 0
     for y in range(0, q.height(), 2):
         for x in range(0, q.width(), 2):
@@ -136,11 +136,13 @@ def test_parada_nada_repinta_e_so_o_retangulo_dela():
     sc.palco.elementos = []  # só ela (o cenário vivo tem testes próprios)
     rects, prazo = sc.scene_tick(0.0, SIZE)
     assert rects == [] or len(rects) == 1
-    # pose parada do idle (quadro 7, 640 ms): ticks no meio dela não repintam nada
+    # pose parada do idle (quadro 7, 640 ms): só o passo do cabelo solto repinta, e só o retângulo dela
     a.player.tocar("idle", 10_000.0, loop=True, pos=7)
     a.tick(10.0)
-    for t in (10.1, 10.3, 10.6):
-        assert sc.scene_tick(t, SIZE)[0] == []
+    sc.scene_tick(10.0, SIZE)
+    for t in (10.03, 10.1, 10.13, 10.3, 10.31, 10.6):
+        antes = a._cabelo_passo()[0]
+        assert len(sc.scene_tick(t, SIZE)[0]) == (a._cabelo_passo()[0] != antes)
     rects, prazo = sc.scene_tick(10.65, SIZE)  # troca para o quadro 8
     assert len(rects) == 1 and prazo > 10.65
     s = SIZE.width() / ms.W

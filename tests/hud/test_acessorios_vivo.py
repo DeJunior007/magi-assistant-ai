@@ -134,7 +134,8 @@ def test_ator_sem_vivo_nao_acorda(tmp_path):
     at.tick(0.0)
     assert not at.vibrar(0.0)
     _, prazo = at.tick(1.0)
-    assert prazo > 1.0 + vv.QUADROS_S
+    cabelo = at._cabelo_passo()[1] / 1000.0       # o cabelo solto acorda no passo dele, a peça não
+    assert prazo == cabelo or prazo > 1.0 + vv.QUADROS_S
 
 
 def test_ator_vibra_espera_a_magia(tmp_path):

@@ -157,3 +157,21 @@ Sem a pasta, o andar antigo volta sozinho. Conferência: `tests/hud/test_andar3.
 
     09a4ebcb3b091c31255edab311292c295ca034497d8cd3936972fd76e273cb1e  andar3/andar3-sheet.png
     1ba207c66a19c0e3c96cbf6bfe04ee2a8c20932b1deee9f6f4e9fc863a2acd89  andar3/andar3-sheet.json
+
+## Cabelo solto (2026-12-30)
+
+`<folha>-cabelo.{png,json}`, ao lado de cada folha dela: as variantes do cabelo de cada quadro, um passo a cada
+~80 ms (a onda e o atraso das pontas). Feitas por
+
+    .venv/bin/python hud/tools/condessa_cabelo.py
+
+(`--contato DIR` e `--gifs DIR` só mostram). **Mudou uma folha dela? Rode de novo**: a irmã com outro número de
+quadros é ignorada (o cabelo volta a ficar parado) e o `tests/hud/test_cabelo_solto.py` acusa.
+
+- A PNG não é arte: é um mapa com paleta, em que cada código diz de onde o pixel vem no próprio quadro (0 = fica
+  como é, 255 = transparente; o resto em `hud/wired/cabelo_solto.py`). As cores dela só servem para olhar.
+- No json, `mapas` = `[x, y, w, h na PNG, x, y no canvas do quadro]` e `tags` = os mapas de cada quadro da tag, na
+  ordem do tempo (-1 = o quadro como é). `erguer` (fogueira) é o `deitar` ao contrário, que o ator monta.
+- Fica de fora a `dormindo-sentada`, que tem o cabelo ao vento próprio (`cabelo-dormindo-sheet`).
+- Índices, durações, âncoras e bocas não mudam. A força por tag e as emendas estão no `AJUSTE` e no `PONTAS` da
+  ferramenta.

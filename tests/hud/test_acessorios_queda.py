@@ -145,7 +145,7 @@ def test_cabelo_some_dentro_da_copa(tmp_path):
         simbolos = ac._alfa(a.camada_acessorio.ancoras.frente.mascara(an.simbolos[0])) > 0
         ac._colar(z, simbolos, *an.simbolos[1:])
     assert np.array_equal(acima, z[:y, max(0, x):x + im.width()])
-    corpo = ac._alfa(a.quadros.imagem(a.player.indice))
+    corpo = ac._alfa(a._com_cabelo(a.quadros.imagem(a.player.indice)))
     assert (corpo[:y] > 0).sum() > 20 and (al[y + 45:] > 0).sum() == (corpo[y + 45:] > 0).sum()
 
 
