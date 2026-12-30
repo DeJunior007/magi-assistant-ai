@@ -15,14 +15,7 @@ from wired import condessa_ator as ca
 ARO = (30, 34, 42, 255)
 
 
-class Ator(ca.CondessaAtor):
-    """O ator com o gancho do LED no ``_vivo_tick`` (o mesmo do patch entregue)."""
-
-    def _vivo_tick(self, mono):
-        c = self.camada_acessorio
-        if c is not None and self._magia is None:
-            c.led_tick(self._acessorio, self, mono)
-        super()._vivo_tick(mono)
+Ator = ca.CondessaAtor  # o gancho do LED mora no ``_vivo_tick`` dele
 
 
 @pytest.fixture(autouse=True)
