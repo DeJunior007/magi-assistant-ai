@@ -11,7 +11,8 @@ Sem Qt: só o tempo e o estado. Quem pinta é ``santuario_textos._Tela.radio``.
   roda do mouse passa de página na mão.
 - A troca: o ponteiro desliza com um leve impulso no fim; a página sai tremendo na estática, o chiado
   dura ~150 ms, a nova entra por baixo da estática que limpa e termina no "tcham" (clarão de 40 ms e
-  faíscas em volta do título).
+  faíscas em volta do título). Vale também quando muda só o texto da estação no ar (o ponteiro fica parado) e
+  quando a última estação sai do ar.
 - ``quieto`` (jogo aberto, animação desligada): a troca é seca, sem ponteiro andando nem estática.
 """
 
@@ -49,6 +50,7 @@ class Visual(NamedTuple):
     faiscas: float | None  # 0 a 1: o progresso das faíscas; None = sem
     pausado: bool
     no_ar: tuple[str, ...]
+    antiga: tuple | None = None  # a página que sai (o conteúdo dela pode já não existir mais)
 
 
 def ease(t: float, impulso: float = IMPULSO) -> float:
@@ -70,17 +72,19 @@ class Dial:
         self._fim_troca = -math.inf  # quando o tcham termina
         self._proxima = math.inf
         self._visto: Visual | None = None
+        self._pags: dict[str, tuple] = {}  # as páginas do último passo
+        self._antiga: tuple | None = None  # a página que está saindo
 
     # ------------------------------------------------------------ o que muda o estado
 
-    def _trocar(self, para: str, mono: float, quieto: bool) -> None:
-        if para == self.atual:
-            return
+    def _trocar(self, para: str | None, mono: float, quieto: bool) -> None:
+        """Vai para ``para`` (``None``: nenhuma no ar). A mesma estação: só a página dela mudou."""
+        self._antiga = self._pags.get(self.atual or "")
         self._de = None if quieto or self.atual is None else self.atual
         self.atual = para
         self._t0 = mono
         self._fim_troca = mono if quieto else mono + (TROCA_DUR if self._de else 0.0) + TCHAM_DUR
-        self._proxima = mono + TROCA_S
+        self._proxima = mono + TROCA_S if para is not None else math.inf
 
     def _vizinha(self, passo: int) -> str | None:
         if not self.no_ar:
@@ -101,8 +105,10 @@ class Dial:
         return True
 
     def tick(self, no_ar: tuple[str, ...], mono: float, pausado: bool = False,
-             quieto: bool = False) -> tuple[bool, float]:
-        """(repintar a caixa?, o próximo prazo)."""
+             quieto: bool = False, pags: dict[str, tuple] | None = None) -> tuple[bool, float]:
+        """(repintar a caixa?, o próximo prazo). ``pags``: as páginas de agora, para o texto novo da estação
+        no ar também entrar pela estática."""
+        pags = pags or {}
         no_ar = tuple(e for e in ESTACOES if e in no_ar)
         self.no_ar = no_ar
         if pausado != self.pausado:
@@ -112,14 +118,18 @@ class Dial:
         if self.atual not in no_ar:  # a estação saiu do ar (ou é a primeira vez)
             if no_ar:
                 self._trocar(no_ar[0], mono, quieto)
-            else:
-                self.atual, self._de, self._proxima = None, None, math.inf
+            elif self.atual is not None:
+                self._trocar(None, mono, quieto)
+        elif (not self.trocando(mono) and self.atual in self._pags and self.atual in pags
+              and self._pags[self.atual] != pags[self.atual]):
+            self._trocar(self.atual, mono, quieto)
         elif self.pausado:
             self._proxima = max(self._proxima, mono + RETOMA_S)
         elif len(no_ar) > 1 and mono >= self._proxima and not self.trocando(mono):
             self._trocar(self._vizinha(1) or no_ar[0], mono, quieto)
         if len(no_ar) < 2:
             self._proxima = math.inf
+        self._pags = dict(pags)
         vis = self.mostra(mono)
         sujo = vis != self._visto
         self._visto = vis
@@ -138,19 +148,20 @@ class Dial:
         def idx(e: str | None) -> int:
             return ESTACOES.index(e) if e in ESTACOES else 0
 
-        if self.atual is None:
-            return Visual(None, None, 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, None, self.pausado, self.no_ar)
-        alvo = float(idx(self.atual))
         dt = mono - self._t0
+        saindo = self._de is not None and 0 <= dt < TROCA_DUR
+        if self.atual is None and not saindo:
+            return Visual(None, None, 0.0, 0.0, 1.0, 0, 0.0, 0, 0.0, None, self.pausado, self.no_ar)
+        alvo = float(idx(self.atual or self._de))
         semente = int(max(0.0, dt) / 0.05)
-        if self._de is not None and 0 <= dt < TROCA_DUR:  # o ponteiro andando
+        if saindo:  # o ponteiro andando
             t = dt / TROCA_DUR
             de = float(idx(self._de))
             agulha = de + (alvo - de) * ease(t)
             if t < SAI_ATE:
                 k = t / SAI_ATE
                 return Visual(self.atual, self._de, agulha, 1 - k, 0.0, -round(6 * k), k, semente, 0.0, None,
-                              self.pausado, self.no_ar)
+                              self.pausado, self.no_ar, self._antiga)
             if t < CHIADO_ATE:
                 return Visual(self.atual, None, agulha, 0.0, 0.0, 0, 1.0, semente, 0.0, None, self.pausado,
                               self.no_ar)
@@ -167,9 +178,13 @@ class Dial:
 
 # ---------------------------------------------------------------- o conteúdo das páginas
 #
-# Cada página é uma tupla de até 6 linhas (as alturas de ``santuario_layout.RADIO_LINHAS``): (texto, cor) ou
-# ("@anilhas", (feitos, planejados)). As cores são as chaves da paleta (na madeira, ``tx`` vira ``cr`` e
-# ``mu`` vira ``dr``).
+# Cada página é uma tupla de até 6 linhas (as alturas de ``santuario_layout.RADIO_LINHAS``): (texto, cor),
+# ("@bloco", texto corrido) ou ("@anilhas", (feitos, planejados)). As cores são as chaves da paleta. A
+# primeira linha é o título (a letra do dial); o resto é o telegrama da Ayanami (``ayanami_marca``), com o ■
+# no fim.
+# O texto é de relatório (D11): a hora exata, sem emoji. A manchete sai como veio.
+
+VAZIO = (("", "ay"), ("@bloco", "Nenhuma estação no ar"))
 
 
 def linha_comida(c) -> str:
@@ -177,39 +192,51 @@ def linha_comida(c) -> str:
     return f"{c.kcal}/{c.meta_kcal} KCAL" if c.meta_kcal else f"{c.kcal} KCAL"
 
 
-def pagina_academia(h) -> tuple:
+def pagina_academia(h, lida_em=None, sinal: bool = True, hoje=None) -> tuple:
     """A ACADEMIA a partir do ``gym_hoje.Hoje``. Sem peso, medidas nem PAR-Q (a API nem manda).
 
-    A terceira linha é o próximo exercício enquanto há treino por fazer; depois (ou no descanso), a comida
+    ``lida_em``: a hora da leitura, no título. Se ela não é de ``hoje`` (uma data), a data toma o lugar do
+    "HOJE". Sem ``sinal`` a página diz isso na última linha e continua com o que foi lido.
+
+    A linha do meio é o próximo exercício enquanto há treino por fazer; depois (ou no descanso), a comida
     de hoje contra a meta quando o gym manda (AL12), senão a semana do ciclo."""
     descanso = h.dia == "R"
-    hoje = "HOJE · FEITO" if h.feito and not descanso else "HOJE"
+    de_hoje = lida_em is None or hoje is None or lida_em.date() == hoje
+    quando = "HOJE" if de_hoje else f"{lida_em:%d/%m}"
+    titulo = "ACADEMIA" if lida_em is None else f"ACADEMIA {lida_em:%H:%M}"
     if descanso:
-        dia = "DESCANSO"
+        dia = [(f"DESCANSO {quando}", "ay")]
     else:
-        dia = f"TREINO {h.dia}" + (f" · {h.titulo}" if h.titulo else "")
+        if not h.feito:
+            dia = [(f"TREINO {h.dia} {quando}", "ay")]
+        else:
+            dia = [(f"TREINO {h.dia} FEITO" if de_hoje else f"{h.dia} FEITO {quando}", "ay")]
+        if h.titulo:
+            dia.append((h.titulo, "ay"))
     comida = getattr(h, "comida", None)
     if h.proximo and not h.feito and not descanso:
-        terceira = (h.proximo, "tx")
+        meio = (h.proximo, "ay")
     elif comida is not None:
-        terceira = (linha_comida(comida), "mu")
+        meio = (linha_comida(comida), "aym")
     else:
-        terceira = (f"SEMANA {h.ciclo_semana} DE 8", "mu")
-    return (("ACADEMIA", "tx"), (hoje, "mu"), (dia, "tx"), terceira,
-            ("@anilhas", (h.feitos, h.planejados)), (f"SEQUÊNCIA {h.sequencia}", "mu"))
+        meio = (f"SEMANA {h.ciclo_semana} DE 8", "aym")
+    fim = f"SEQUÊNCIA {h.sequencia}" if sinal else "SEM SINAL"
+    return ((titulo, "ay"), *dia, meio, ("@anilhas", (h.feitos, h.planejados)), (fim, "aym"))
 
 
 def pagina_noticias(news) -> tuple:
     """A manchete mais nova (a hora no título e o texto em até 5 linhas)."""
     hhmm, ttl = news[0]
-    return ((f"NOTÍCIAS {hhmm}", "tx"), ("@bloco", ttl))
+    return ((f"NOTÍCIAS {hhmm}", "ay"), ("@bloco", ttl))
 
 
-def paginas(gym=None, news=()) -> dict[str, tuple]:
-    """As páginas das estações no ar (a chave é a estação)."""
+def paginas(gym=None, news=(), hoje=None) -> dict[str, tuple]:
+    """As páginas das estações no ar (a chave é a estação). ``gym``: a ``gym_hoje.Leitura`` (ou só o
+    ``Hoje``, sem a hora)."""
     out: dict[str, tuple] = {}
     if gym is not None:
-        out["academia"] = pagina_academia(gym)
+        lida = (gym.hoje, gym.lida_em, gym.sinal) if hasattr(gym, "lida_em") else (gym,)
+        out["academia"] = pagina_academia(*lida, hoje=hoje)
     if news:
         out["noticias"] = pagina_noticias(news)
     return out
@@ -219,6 +246,6 @@ def parado(no_ar: tuple[str, ...]) -> Visual:
     """A rádio parada na primeira estação no ar (sem a animação: as telas de conferência e os testes)."""
     no_ar = tuple(e for e in ESTACOES if e in no_ar)
     if not no_ar:
-        return Visual(None, None, 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, None, False, ())
+        return Visual(None, None, 0.0, 0.0, 1.0, 0, 0.0, 0, 0.0, None, False, ())
     agulha = float(ESTACOES.index(no_ar[0]))
     return Visual(no_ar[0], None, agulha, 0.0, 1.0, 0, 0.0, 0, 0.0, None, False, no_ar)

@@ -21,7 +21,7 @@ def test_caixas_dentro_da_tela():
     for c in L.CAIXAS.values():
         assert 0 <= c.x0 < c.x1 <= L.MOCK_W, c
         assert 0 <= c.y0 < c.y1 <= L.MOCK_H, c
-    for it in (*L.TEXTOS, *L.RADIO_VAZIO, *L.BARRAS, *L.GRAFICOS):
+    for it in (*L.TEXTOS, *L.BARRAS, *L.GRAFICOS):
         assert it.caixa in L.CAIXAS
 
 

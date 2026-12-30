@@ -16,6 +16,7 @@ nem rede, e a estação fica fora do ar.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import os
@@ -67,6 +68,14 @@ class Comida(NamedTuple):
     proteina: int
     meta_kcal: int | None
     meta_proteina: int | None
+
+
+class Leitura(NamedTuple):
+    """A última leitura boa, com a hora dela. ``sinal`` False: a tentativa mais nova falhou."""
+
+    hoje: Hoje
+    lida_em: dt.datetime
+    sinal: bool
 
 
 class Item(NamedTuple):
@@ -307,7 +316,8 @@ class Gym:
 
     def __init__(self, cfg: Config, fonte: Callable[[Config], Hoje] | None = None,
                  relogio: Callable[[], float] = time.monotonic,
-                 fonte_visao: Callable[[Config], Visao] | None = None) -> None:
+                 fonte_visao: Callable[[Config], Visao] | None = None,
+                 parede: Callable[[], dt.datetime] = dt.datetime.now) -> None:
         self.cfg = cfg
         self._fonte = fonte or buscar
         self._fonte_visao = fonte_visao or buscar_visao
@@ -316,7 +326,10 @@ class Gym:
         self.visao_falhou = False
         self._pedindo = threading.Lock()
         self._relogio = relogio
-        self._ultimo: tuple[Hoje, float] | None = None
+        self._parede = parede
+        self._ultimo: tuple[Hoje, float, dt.datetime] | None = None
+        self.visao_em: dt.datetime | None = None  # a hora da última visão geral lida
+        self.a_vista = True  # a tela põe False com o HUD escondido ou dormindo: a leitura espera
         self._falhou = False
         self._thread: threading.Thread | None = None
         self._parar = threading.Event()
@@ -328,6 +341,11 @@ class Gym:
             return None
         return u[0]
 
+    def ultima(self) -> Leitura | None:
+        """A última leitura boa, de qualquer idade: sem rede, a rádio segue com ela e com a hora dela."""
+        u = self._ultimo
+        return None if u is None else Leitura(u[0], u[2], not self._falhou)
+
     def consultar(self) -> bool:
         try:
             h = self._fonte(self.cfg)
@@ -337,7 +355,7 @@ class Gym:
                 log.info("academia: leitura falhou (%s%s)", type(e).__name__, cod)
             self._falhou = True
             return False
-        self._ultimo = (h, self._relogio())
+        self._ultimo = (h, self._relogio(), self._parede())
         self._falhou = False
         return True
 
@@ -359,8 +377,9 @@ class Gym:
         finally:
             self._pedindo.release()
         self._visao = v
-        self._ultimo = (v.resumo, self._relogio())  # o resumo vale também para a rádio
-        self.visao_falhou = False
+        self.visao_em = self._parede()
+        self._ultimo = (v.resumo, self._relogio(), self.visao_em)  # o resumo vale também para a rádio
+        self.visao_falhou = self._falhou = False
         self.visao_versao += 1
         return True
 
@@ -385,8 +404,9 @@ class Gym:
         while not self._parar.is_set():
             proxima = self._relogio() + INTERVALO_S
             self.consultar()
-            while (falta := proxima - self._relogio()) > 0:
-                if self._parar.wait(min(OLHAR_S, falta)):
+            # sem ninguém vendo o HUD, a leitura espera ele voltar
+            while (falta := proxima - self._relogio()) > 0 or not self.a_vista:
+                if self._parar.wait(min(OLHAR_S, falta) if falta > 0 else OLHAR_S):
                     return
 
 

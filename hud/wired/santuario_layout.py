@@ -30,6 +30,8 @@ que está ruim. As medidas (contraste, distância, daltonismo) estão no ``specs
 - ``pk`` rosa-pastel: segundos, LIVE, progresso, upload (enfeite, nunca estado).
 - ``ok`` estado bom (calmo, a cor dos rótulos); ``alerta`` âmbar e ``perigo`` coral, só para o que está ruim.
 - ``cr`` e ``dr``: valor e rótulo sobre a madeira (card da rádio).
+- ``ayt``, ``ay``, ``aym`` e ``ayp``: a prata-azulada da Ayanami (título, texto, rótulo e ponteiro da
+  rádio).
 - ``fundo`` o trilho das barras e ``grade`` as linhas dos gráficos.
 
 **Cores por tema** (§12.8 do ``specs/santuario-pecas``): um tema pode trocar a paleta sem mudar a pintura.
@@ -55,7 +57,10 @@ PALETA = {
     "vi": "#c690db", "gr": "#68be83", "bl": "#a2dbff",
     "ok": "#b8b4d8", "alerta": "#f4c078", "perigo": "#ff9a8c",
     "cr": "#ffe2c4", "dr": "#ecc8a4", "fundo": "#352c6c", "grade": "#443c80",
+    "ayt": "#cde1f5", "ay": "#d6e6f7", "aym": "#c2d3e6", "ayp": "#eef5fd",
 }
+#: a prata-azulada da Ayanami (D1): num tema com paleta própria, o que é dela fica na cor que o tema dá a estas
+AYANAMI = {"ayt": "ti", "ay": "tx", "aym": "mu", "ayp": "pk"}
 NA_COR = "mu"  # valor sem dado ("– –") sai na cor de rótulo
 MADEIRA = {"tx": "cr", "mu": "dr", "ok": "dr"}  # troca de cor nas caixas de madeira
 PAPEIS = ("texto", "barra", "linha")  # quem pede a cor: o texto, a barra (e trilho) ou o gráfico (e grade)
@@ -86,6 +91,8 @@ def cores_do_tema(paleta: dict[str, str] | None = None, madeira: dict[str, str] 
         troca = (papeis or {}).get(papel, {})
         for na_madeira in (False, True):
             def resolve(k: str, troca=troca, na_madeira=na_madeira) -> str:
+                if paleta and k in AYANAMI and k not in paleta:
+                    k = AYANAMI[k]
                 k = troca.get(k, k)
                 return pal[mad.get(k, k) if na_madeira else k]
             tabs[papel, na_madeira] = {k: resolve(k) for k in pal}
@@ -384,19 +391,19 @@ PLAYER = dict(x=2268, ate=2496, titulo=(296, 324), artista=(330, 354), barra=380
 # RÁDIO AYANAMI (madeira)
 # ====================================================================
 
+RADIO_FREQUENCIA = "88.0"  # a estação da Ayanami (D17)
 _C += [_cx("radio", 2122, 608, 2520, 896, True)]
-_T += [_t("radio", 2134, 637, 2, "RÁDIO AYANAMI", cor="ti")]
+_T += [_t("radio", 2134, 637, 2, "RÁDIO AYANAMI", cor="ayt"),
+       _t("radio", 2484, 637, 2, RADIO_FREQUENCIA, cor="aym", alinha="r")]
 # (px QHD, 2026-12-09) o dial de sintonia (``radio_dial``; prévia S1 aprovada): a página na coluna à esquerda do
 # papel (6 linhas) e a escala com as estações embaixo, na largura toda. O ❚❚ (mouse em cima) ao lado do título.
 RADIO_COL = (2134, 2290)  # x e ``ate`` da coluna da página
-RADIO_LINHAS = (676, 706, 734, 762, 790, 818)
-RADIO_ESTATICA = (2126, 662, 2298, 832)  # x0, y0, x1, y1 do chiado
+RADIO_LINHAS = (674, 701, 732, 763, 794, 825)  # 31 px entre as do telegrama: o Ç de uma não toca o Í da outra
+RADIO_ESTATICA = (2126, 660, 2298, 840)  # x0, y0, x1, y1 do chiado
 RADIO_ESCALA = (2134, 2494, 851)  # x0, x1 e y da linha da escala
 RADIO_ROTULO_Y = 876
 RADIO_ESTACOES = ((2134, "l", 2176), (2321, "c", 2321), (2494, "r", 2450))  # x do rótulo, alinhamento, x do ponteiro
 RADIO_PAUSA = (2494, 628, 2507, 646)
-RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "ESTAÇÃO"),
-               _t("radio", 2134, 762, 2, "NO AR"))
 
 
 # ====================================================================
