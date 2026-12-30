@@ -7,8 +7,8 @@
 | T2 | HUD que dorme quando está coberto | | em execução |
 | T3 | luz por gênero e LED da narrativa | | em execução |
 | T4 | cabelo solto em toda animação: protótipo e GIF | | em execução |
-| T5 | recortar objeto e sombra da foto do quarto | | em execução |
-| T6 | os 15 conjuntos (com Carpeado, Naglfar, trem e True Jedi) | T5, cota | |
+| T5 | recortar objeto e sombra da foto do quarto | | feita: `no-quarto/{recortar,montar}.py` (fora do repo) |
+| T6 | os 15 conjuntos (com Carpeado, Naglfar, trem e True Jedi) | T5, cota | 3 de 15 (narrativa, witcher, rdr2); pedidos dos outros 12 em `no-quarto/pedidos/PENDENTES.md` |
 | T7 | folhas: escada (piloto), digitar em pé, digitar sentada, sentar, brava, acenar, pulinho | T4, cota | |
 | T8 | folhas: Pikachu andando, corvo voando e pousando | cota | |
 | T9 | ela usa os enfeites; pets reagem; chegam pela mão dela | T6 | |
