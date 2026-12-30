@@ -41,6 +41,9 @@ O disjuntor e a queda por erro valem nos dois. **S8**: os painéis não mudam.
 chove é ele, a ``RampaChuva`` anima e o ``Clarao`` faz a trovoada. O da tela (``clima_proprio = False``) é
 dela: o clima do topo também o lê, então a placa caindo não o fecha. Sem ele vale ``tempo``, à mão.
 
+**Gênero** (2026-12-30, ``santuario_luz_genero``): no quarto padrão, o jogo aberto muda um pouco a cor das
+lanternas e do ambiente, com transição; a hora segue mandando e nenhum tema recebe.
+
 **Nuvens** (2026-12-08): a cobertura do clima (``Clima.cobertura``; sem ele, ``cobertura`` à mão) anda na
 ``RampaNuvens`` (a da tela, emprestada) e vira o ``nuvem_k`` da receita (``santuario_nuvens``).
 """
@@ -70,6 +73,7 @@ from . import santuario_gpu as gpu
 from . import santuario_gpu_horas as horas
 from . import santuario_gpu_inteiro as gi
 from . import santuario_gpu_vigia as vg
+from . import santuario_luz_genero as lg
 from . import santuario_nuvens as nv
 from . import santuario_pecas as pecas
 from . import santuario_pontos as sp
@@ -386,6 +390,7 @@ class LuzGpu:
         self._pesou = False  # a medida acima do teto vai uma vez para o log
         self.disjuntor = disjuntor or vg.Disjuntor()
         self.transicao = horas.Transicao()
+        self.genero = lg.LuzGenero()  # (quarto-vivo) o tom do gênero do jogo aberto, só no quarto padrão
         self.jogo_aberto: Callable[[], bool] = lambda: False
         self.hora: Callable[[], santuario_luz.Hora | None] = lambda: tela._agora_luz
         self.tempo = horas.SEM_CHUVA  # à mão, só sem ``clima``
@@ -675,6 +680,9 @@ class LuzGpu:
             so_noite = fundo is not None and not m.ceus  # um céu só: não casa com o quarto de dia
             self.transicao.para(horas.alvo(hora, "noite" if so_noite else self.cfg.ceu), mono)
         r = self.transicao.receita(mono, tempo)
+        self.genero.para(lg.genero_da_tela(self.tela), mono)
+        if fundo is None and self._cenario is None:  # um tema na placa tem a luz dele: aqui não entra nada
+            r = self.genero.aplicar(r, mono)
         if fundo is not None:
             r = horas.do_tema(r, fundo, self.transicao.agora(mono).pesos, tempo)
             r["luz_tempo"] = self.acende.andar(tempo, mono)

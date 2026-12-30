@@ -118,3 +118,14 @@ ativa". Então:
 - **Ficaram** o disjuntor (o HUD que morreu com a luz ligada abre na CPU) e a volta à CPU por erro de GL. O gato passa por cima dos dois.
 - **Placa ocupada** (3 s sem entregar o quadro): a luz sai, descansa 10 s e tenta de novo. Antes morria até reabrir o HUD.
 - Quadros fixos em 10 por segundo.
+
+## A luz muda um pouco por gênero (2026-12-30, `quarto-vivo` Q6)
+
+- **O que muda:** só a cor das lanternas e do ambiente, pela tabela `LUZES` de `santuario_luz_genero.py` (id → tom da lanterna, tom do
+  ambiente, força). A luminância de cada luz e a força das lanternas são as da hora: a noite segue noite.
+- **Quando:** quarto padrão com o jogo aberto; entra, sai e troca em 2,5 s. Com um tema na placa (de jogo ou só de fundo) não entra nada.
+- **De onde vem o gênero:** do `pedir_telas`, não do `pedir_enfeites`. O segundo só tem id com a pasta de enfeites instalada, e a luz tem de
+  valer sem ela. É o mesmo ciclo, a mesma loja e a mesma vez na fila.
+- **Custo:** nenhum passe nem textura a mais. Medido (chuva, 10 q/s, 8 s, duas vezes): antes 1,43% e 1,51% de GPU; com gênero 1,50% e 1,46%;
+  trocando sem parar 1,49% e 1,49%. VRAM 107 MB nos três.
+- **Sem GPU:** o quarto fica como está. Na CPU a luz dele é pintada na arte e nem a hora muda; um véu por cima seria outro visual.

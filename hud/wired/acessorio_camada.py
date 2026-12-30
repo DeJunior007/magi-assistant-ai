@@ -63,6 +63,7 @@ import numpy as np
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPolygon, QTransform
 
+from .acessorio_vivo import VIVOS, Led, acender, humor_do_ator
 from .folhas import VAZIO, QuadroM, espelhar
 from .visual_recolor import _trechos
 
@@ -363,7 +364,7 @@ class Desenho:
     id: str
     pecas: dict[tuple[str, str], tuple[Peca, Peca | None]]
     pasta: Path
-    vivo: str | None = None     # design §4.2: ``vibra`` (medalhão; ``acessorio_vivo``)
+    vivo: str | None = None     # design §4.2: ``vibra`` ou ``led`` (``acessorio_vivo``)
 
 
 def _peca(pasta: Path, e: dict, png_padrao: str) -> Peca:
@@ -419,7 +420,7 @@ def carregar_desenho(pasta: Path) -> Desenho:
     if not pecas:
         raise ValueError("sem vistas")
     vivo = d.get("vivo") or None
-    if vivo is not None and vivo not in ("vibra",):   # os outros (lanterna, led, vento, holo) vêm com a arte
+    if vivo is not None and vivo not in VIVOS:   # os outros (lanterna, vento, holo) vêm com a arte
         raise ValueError(f"vivo {vivo!r}")
     return Desenho(str(d.get("id") or pasta.name), pecas, pasta, vivo)
 
@@ -695,6 +696,8 @@ class CamadaAcessorio:
         self._furadas: OrderedDict[tuple, QImage] = OrderedDict()
         self._escondidos: OrderedDict[tuple, QImage] = OrderedDict()
         self._cortadas: OrderedDict[tuple, QImage] = OrderedDict()
+        self.led: Led | None = None       # ``vivo: led``: a cor de agora (``led_tick``); None = a da arte
+        self._acesas: OrderedDict[tuple, QImage] = OrderedDict()
         self._sem_ponta: dict[tuple, tuple[Peca, ...]] = {}
 
     def escondido(self, i: int, id_: str | None, queda: float | None = None) -> QImage | None:
@@ -859,6 +862,28 @@ class CamadaAcessorio:
         par = None if des is None else des.pecas.get(("cabeca", an.vista))
         return an.sono if par is not None and par[1] is not None and par[1].alto is not None else None
 
+    def led_tick(self, id_: str | None, ator, mono: float) -> None:
+        """O LED do acessório ``id_`` anda com o humor do ``ator``; noutro acessório ele se desfaz."""
+        des = self.desenhos.get(id_) if id_ else None
+        if des is None or des.vivo != "led":
+            self.led = None
+            return
+        self.led = self.led or Led()
+        humor, curta = humor_do_ator(ator)
+        self.led.alvo(humor, mono, curta)
+
+    def _acesa(self, img: QImage) -> QImage:
+        """A peça com o LED de agora; a mesma imagem enquanto a cor e o nível não mudam (o ator compara)."""
+        chave = (img.cacheKey(), *self.led.estado())
+        r = self._acesas.get(chave)
+        if r is None:
+            r = self._acesas[chave] = acender(img, *chave[1:])
+            if len(self._acesas) > self.CACHE:
+                self._acesas.popitem(last=False)
+        else:
+            self._acesas.move_to_end(chave)
+        return r
+
     def pecas(self, i: int, id_: str | None, queda: float | None = None,
               pontas: tuple | None = None) -> list[tuple[QImage, int, int, str]]:
         """[(imagem, x, y no canvas do quadro ``i``, z)] do acessório ``id_``; vazia sem âncora/arte/vista.
@@ -904,6 +929,8 @@ class CamadaAcessorio:
                     if ponto == "pescoco" and m == an.frente:
                         continue
                     img = self._furar(img, x, y, an, m)
+            if self.led is not None and des.vivo == "led":
+                img = self._acesa(img)
             out.append((img, x, y, peca.z))
         return out
 
