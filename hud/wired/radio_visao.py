@@ -204,8 +204,10 @@ def _dia_semana(data: str, v: G.Visao) -> int:
         return -1
 
 
-def pintar(p: QPainter, r: QRect, v: G.Visao | None, t: float, largura: int, falhou: bool = False) -> None:
-    """O painel inteiro, no momento ``t`` da animação."""
+def pintar(p: QPainter, r: QRect, v: G.Visao | None, t: float, largura: int, falhou: bool = False,
+           lida_em: dt.datetime | None = None) -> None:
+    """O painel inteiro, no momento ``t`` da animação. ``falhou`` com uma visão antiga: ela fica, com a hora
+    em que foi lida (``lida_em``)."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
     abre = _ease_out(t / ABRIR_S)
@@ -227,7 +229,10 @@ def pintar(p: QPainter, r: QRect, v: G.Visao | None, t: float, largura: int, fal
     ):
         p.fillRect(q, borda)
     pc.texto(32, 46, "ACADEMIA", ac, pc.px_titulo)
-    pc.texto(230, 48, "訓練 · TREINO DE HOJE E A SEMANA", "mu", ate=900)
+    if v is not None and falhou and lida_em is not None:
+        pc.texto(230, 48, f"SEM SINAL · LIDO {lida_em:%d/%m} ÀS {lida_em:%H:%M}", "ay", ate=900)
+    else:
+        pc.texto(230, 48, "訓練 · TREINO DE HOJE E A SEMANA", "mu", ate=900)
     pc.texto(REF_W - 32, 46, "✕ FECHAR · 閉じる", "tx", alinha="r")
     p.fillRect(
         QRect(pc.x(32), pc.y(84), pc.x(REF_W - 32) - pc.x(32), max(1, round(2 * pc.k))), pc.cor("grade")

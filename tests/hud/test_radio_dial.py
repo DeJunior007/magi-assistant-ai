@@ -101,34 +101,30 @@ def test_estacao_que_sai_do_ar_leva_o_dial_para_a_outra():
 
 def test_pagina_do_descanso():
     pag = RD.pagina_academia(hoje())
-    assert pag[0] == ("ACADEMIA", "tx")
-    assert pag[2] == ("DESCANSO", "tx")
-    assert pag[3] == ("SEMANA 1 DE 8", "mu")
-    assert pag[4] == ("@anilhas", (0, 5))
-    assert pag[5] == ("SEQUÊNCIA 0", "mu")
+    assert pag == (("ACADEMIA", "ay"), ("DESCANSO HOJE", "ay"), ("SEMANA 1 DE 8", "aym"),
+                   ("@anilhas", (0, 5)), ("SEQUÊNCIA 0", "aym"))
 
 
 def test_pagina_do_dia_de_treino_mostra_o_proximo():
     pag = RD.pagina_academia(hoje(TREINO))
-    assert pag[2] == ("TREINO B · Superior", "tx")
-    assert pag[3] == ("Supino reto com barra", "tx")
+    assert pag[1:4] == (("TREINO B HOJE", "ay"), ("Superior", "ay"), ("Supino reto com barra", "ay"))
     feito = RD.pagina_academia(hoje({**TREINO, "feito": True}))
-    assert feito[1][0] == "HOJE · FEITO" and feito[3][0] == "SEMANA 3 DE 8"
+    assert feito[1][0] == "TREINO B FEITO" and feito[3][0] == "SEMANA 3 DE 8"
 
 
 def test_comida_de_hoje_no_lugar_da_semana_quando_nao_ha_treino_por_fazer():
     comida = {"kcal": 1240, "proteina": 98, "metaKcal": 2200, "metaProteina": 160}
     assert hoje({**DESCANSO, "comida": comida}).comida == G.Comida(1240, 98, 2200, 160)
-    assert RD.pagina_academia(hoje({**DESCANSO, "comida": comida}))[3] == ("1240/2200 KCAL", "mu")
+    assert RD.pagina_academia(hoje({**DESCANSO, "comida": comida}))[2] == ("1240/2200 KCAL", "aym")
     sem_meta = {**comida, "metaKcal": None, "metaProteina": None}
-    assert RD.pagina_academia(hoje({**DESCANSO, "comida": sem_meta}))[3] == ("1240 KCAL", "mu")
+    assert RD.pagina_academia(hoje({**DESCANSO, "comida": sem_meta}))[2] == ("1240 KCAL", "aym")
     # Com treino por fazer, o próximo exercício continua ganhando; feito o treino, volta a comida.
-    assert RD.pagina_academia(hoje({**TREINO, "comida": comida}))[3] == ("Supino reto com barra", "tx")
+    assert RD.pagina_academia(hoje({**TREINO, "comida": comida}))[3] == ("Supino reto com barra", "ay")
     feito = hoje({**TREINO, "feito": True, "comida": comida})
-    assert RD.pagina_academia(feito)[3] == ("1240/2200 KCAL", "mu")
+    assert RD.pagina_academia(feito)[3] == ("1240/2200 KCAL", "aym")
     # null (o diário fora) ou ausente (um gym de antes): a semana, como sempre.
     assert hoje({**DESCANSO, "comida": None}).comida is None
-    assert RD.pagina_academia(hoje())[3] == ("SEMANA 1 DE 8", "mu")
+    assert RD.pagina_academia(hoje())[2] == ("SEMANA 1 DE 8", "aym")
 
 
 def test_comida_em_formato_errado_e_recusada():

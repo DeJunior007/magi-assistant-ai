@@ -29,7 +29,7 @@ from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QRegion, QTransform)
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -40,17 +40,13 @@ from speech_caption import SpeechCaption, atraso_da_voz  # noqa: E402
 from turn_phase import TurnPhase  # noqa: E402
 from wired import abertura as wabertura  # noqa: E402
 from wired import fila_jogo as wfila  # noqa: E402
-from wired import fonts as wfonts  # noqa: E402
 from wired import pre_carga  # noqa: E402
 from wired import santuario_gato as wgato  # noqa: E402
-from wired import learning_topic as wtopic  # noqa: E402
-from wired.learning_rodape import ALVO as LEARNING_RODAPE  # noqa: E402
-from wired import theme as wtheme  # noqa: E402
+from wired import santuario_pecas as wpecas  # noqa: E402
+from wired import sono_hud as wsono  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
 from wired.emulador import emulacao_atual  # noqa: E402
-from wired.integration import CARD_DETAIL, WiredUI, learning_toggle, rgb_hex  # noqa: E402
-from wired.learning_model import LearningModel, check_say  # noqa: E402
-from wired.learning_overlay import BridgeProvider  # noqa: E402
+from wired.integration import CARD_DETAIL, WiredUI, rgb_hex  # noqa: E402
 
 TARGET_SCREEN = os.environ.get("GAMERHUD_SCREEN", "DP-1")
 CACHE = os.path.expanduser("~/.cache/gamerhud")
@@ -61,7 +57,6 @@ FLATPAK_FPS_GLOB = os.path.expanduser("~/.var/app/*/cache/gamerhud/fps")
 WP_STATE = os.path.join(CACHE, "wallpaper_state.json")
 RGB_STATE = os.path.join(CACHE, "last_rgb.json")
 SETTINGS = os.path.expanduser("~/.config/gamerhud/settings.json")
-LEARNING_PEDIDO = "learning_pedido"   # a bandeja grava a hora do pedido (``alternar.pedir_learning``)
 
 
 def load_settings():
@@ -87,6 +82,7 @@ WE_PLUGIN = "com.github.catsout.wallpaperEngineKde"
 SAMPLE_MS = 500        # coleta de dados (igual ao log_interval do MangoHud)
 ANIM_MS = 33           # ~30 fps só nas regiões animadas
 RGB_MS = 300          # consulta ao OpenRGB (~0,5 ms cada)
+RGB_DORMINDO_MS = 2000   # com o HUD dormindo (sono_hud)
 HISTORY = 240          # 2 min de histórico
 IDLE_AVG_S = 300       # tela de ociosidade: média de FPS atualizada a cada 5 min
 TRANSITION_S = 0.55    # cortina ao trocar de tela (Meta+M)
@@ -1032,18 +1028,6 @@ def en_time(h, m):
 # ---------------------------------------------------------------------- HUD
 
 class HUD(QWidget):
-    # view: 'full' | 'idle' (Meta+M) | 'learning'. Propriedade: toda troca (direta, cortina,
-    # settings.json) mostra/esconde o campo de texto da tela learning e troca a flag de foco (LM1.6).
-    @property
-    def view(self):
-        return self._view
-
-    @view.setter
-    def view(self, v):
-        self._view = v
-        if getattr(self, "lm_entry", None) is not None:
-            self.learning_entry_sync()
-
     def __init__(self, fonts, bridge=None, fila=None):
         super().__init__()
         self.fonts = fonts
@@ -1066,10 +1050,7 @@ class HUD(QWidget):
         self.rgb_sync = True
         self.settings_mtime = -1.0
         cfg = load_settings()
-        self.view = cfg.get("view", "full")   # 'full' | 'idle' (Meta+M) | 'learning' (LM1.5, só wired)
-        self.lm_return = None   # view guardada ao entrar no Learning Mode (LM1.7); Meta+M muda só ela
-        # (2026-12-06) o "Learning Mode" da bandeja: um pedido novo no settings.json (o de antes não vale)
-        self.learning_pedido = cfg.get(LEARNING_PEDIDO)
+        self.view = cfg.get("view", "full")   # 'full' | 'idle' (Meta+M)
         self.ui = "eva" if cfg.get("ui", UI_DEFAULT) == "eva" else "wired"
         self.wired = WiredUI() if self.ui == "wired" else None   # tema wired (U4)
         if self.wired is not None and fila is not None:
@@ -1093,6 +1074,13 @@ class HUD(QWidget):
         self.theme_frame = 0
         self.bg = self.frame = self.plot_pm = None
         self.setWindowTitle("MAGI Gamer")
+        # o HUD dorme quando não dá para vê-lo (coberto, escondido, tela bloqueada, monitor apagado) e cochila
+        # sem ninguém mexendo no PC (sono_hud); depois do título, que é como o KWin acha a janela
+        self.sono_prox = 0.0   # dormindo, o próximo passo do cenário
+        self.sono = wsono.SonoHud(self, conector=lambda: self.screen().name() if self.screen() else None,
+                                  jogando=self.jogando, ao_mudar=self.sono_mudou, config=wpecas.config_path())
+        if QCoreApplication.instance() is not None:
+            QCoreApplication.instance().aboutToQuit.connect(self.sono.parar)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.data_timer = QTimer(self, timeout=self.sample)
@@ -1114,6 +1102,45 @@ class HUD(QWidget):
         self.boot_timer = QTimer(self, timeout=self.abertura_tick)
         self.boot_timer.setTimerType(Qt.PreciseTimer)
         self.init_magui(bridge)
+
+    # ---------- sono (specs/pc-leve-ayanami C1/C2) ----------
+    def jogando(self):
+        return (self.steam_game or self.fpsrc.name or self.emulacao) is not None
+
+    def dormindo(self):
+        sono = getattr(self, "sono", None)
+        return sono is not None and sono.dormindo
+
+    def a_vista(self):
+        """Dá para ver o HUD agora? (aberto e não dormindo)"""
+        return self.isVisible() and not self.dormindo()
+
+    def update(self, *a):
+        """Dormindo, nenhum pedido de pintura passa: quem acorda repinta a tela inteira (``acordar``)."""
+        if not self.dormindo():
+            super().update(*a)
+
+    def sono_mudou(self):
+        """Um sinal do sono mudou: reavalia já, sem esperar o próximo tique."""
+        if getattr(self, "face_timer", None) is not None and self.sono.ligado:
+            self.face_tick()
+
+    def adormecer(self):
+        self.rgb_timer.setInterval(RGB_DORMINDO_MS)
+
+    def acordar(self):
+        """Voltou à vista, com o cenário já no passo de agora (``face_tick``): repinta tudo de uma vez."""
+        self.rgb_timer.setInterval(RGB_MS)
+        self.caption_tick()   # a fala que correu coberta aparece onde está
+        self.update()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.sono_mudou()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.sono_mudou()
 
     # ---------- tema: wired (R23) ou eva (R23.9) ----------
     def start_timers(self):
@@ -1139,15 +1166,11 @@ class HUD(QWidget):
             self.frame = None
             self.wired.set_state(self.face.state if self.face.state in self.FACE_STATES else "sleeping")
             self.wired.set_mood(self.magui_mood)
-            self.wired.learning.info = self.learning_model
-            self.wired.learning.overlay.provider.inner = BridgeProvider(self.bridge.send_lm)  # LM3.4
-            self.wired.learning.send_lm = self.bridge.send_lm  # lm_topic do seletor (LM1.9)
         else:
             self.wired_keep, self.wired = self.wired, None
             self.bg = None
             self.render_caches()
         self.start_timers()
-        self.learning_entry_sync()
         self.update()
         self.face_tick()
 
@@ -1189,9 +1212,11 @@ class HUD(QWidget):
             snap.chip_tool = self.turn_phase.chip_tool(now)   # rótulo da ferramenta (espera viva)
         if not (self.isVisible() and self.width() > 1) or self.trans:
             return
+        if self.dormindo():   # ninguém vê: não pinta (o snapshot já está novo)
+            return
         for r in w.screen(self.view).dirty_regions(snap, size=self.size()):
             self.update(r)
-        if detail and self.detail and self.view not in ("idle", "learning"):
+        if detail and self.detail and self.view != "idle":
             self.update(w.detail_rect(self.size()))
 
     def paint_wired(self, p, region):
@@ -1199,7 +1224,7 @@ class HUD(QWidget):
         scr = w.screen(self.view)
         for r in region:   # retângulos separados: relógio + rodapé não viram a tela inteira
             scr.paint(p, size, w.snap, region=r)
-            if self.detail and self.view not in ("idle", "learning"):
+            if self.detail and self.view != "idle":
                 w.paint_detail(p, size, r, self.detail, self.detail_rows)
 
     # ---------- Magui: rosto e ponte com o núcleo (tarefa 1.16) ----------
@@ -1236,16 +1261,6 @@ class HUD(QWidget):
         self.caption_timer.setSingleShot(True)
         self.bridge = bridge if bridge is not None else hud_bridge.HudBridge(parent=self)
         b = self.bridge
-        # Learning Mode (LM1.6): estado da tela alimentado por todo lm_* (o bridge entrega)
-        self.learning_model = LearningModel(connected=False)
-        if self.wired:
-            self.wired.learning.info = self.learning_model
-            self.wired.learning.overlay.provider.inner = BridgeProvider(self.bridge.send_lm)  # LM3.4
-            self.wired.learning.send_lm = self.bridge.send_lm  # lm_topic do seletor (LM1.9)
-        b.learning_model = self.learning_model
-        b.learning.connect(self.on_bridge_learning)
-        self.lm_entry = None
-        self.make_learning_entry()
         b.stateChanged.connect(self.on_face_state)
         b.mouth.connect(self.on_face_mouth)
         b.subtitle.connect(self.on_face_subtitle)
@@ -1267,27 +1282,46 @@ class HUD(QWidget):
 
     def face_tick(self):
         now = time.monotonic()
+        # sono (specs/pc-leve-ayanami C1/C2): dormindo não desenha; no cochilo, poucos quadros
+        dormia = self.sono.dormindo
+        estado = self.sono.estado(self.isVisible())
+        acordou = dormia and not self.sono.dormindo
+        if self.sono.dormindo:
+            if not dormia:
+                self.adormecer()
+            elif now < self.sono_prox:   # a fala e os avisos chamam aqui: o cenário só anda de 1 em 1 s
+                self.face_timer.start(math.ceil(min(self.sono_prox - now, self.sono.espera()) * 1000))
+                return
+            self.sono_prox = now + wsono.DORMINDO_S
         if self.wired:
             screen = self.wired.screen(self.view)
             if hasattr(screen, "a_vista"):   # a luz na GPU só desenha com a tela aparecendo
-                screen.a_vista = self.isVisible() and not self.trans
+                screen.a_vista = self.isVisible() and not self.trans and estado != wsono.DORMINDO
             rect, deadline = screen.mascot_tick(now, self.size())
             rects, scene_deadline = screen.scene_tick(now, self.size())  # cenário animado
-            if self.detail and self.view not in ("idle", "learning"):
+            if self.detail and self.view != "idle":
                 rects = []  # o painel de detalhes cobre o "cam 01": não redesenha por baixo
                 if self.detail == "academia" and getattr(screen, "visao_suja", False):
                     screen.visao_suja = False   # um quadro da visão geral da academia (a animação dela)
                     rects = [self.wired.detail_rect(self.size())]
-            if not self.trans and self.isVisible():
+            if not self.trans and self.isVisible() and estado != wsono.DORMINDO:
                 for r in ([rect] if rect is not None else []) + rects:
                     self.update(r)
-            deadline = min(deadline, scene_deadline)
+            deadline = wsono.prazo(estado, min(deadline, scene_deadline), now)
+            if self.sono.dormindo:
+                deadline = min(deadline, now + self.sono.espera())
             self.face_timer.start(max(1, math.ceil((deadline - now) * 1000)))
+            if acordou:
+                self.acordar()
             return
         redraw, deadline = self.face.tick(now)
+        if self.sono.dormindo:
+            deadline = now + self.sono.espera()
         if redraw and self.frame is not None and not self.trans:
             self.update(self.r_face().toAlignedRect())
         self.face_timer.start(max(1, math.ceil((deadline - now) * 1000)))
+        if acordou:
+            self.acordar()
 
     def on_face_state(self, expr):
         try:
@@ -1295,10 +1329,11 @@ class HUD(QWidget):
         except ValueError:
             return
         now = time.monotonic()
+        if expr != "sleeping":
+            self.sono.atividade()   # ouvindo, falando, alerta (lembrete): não cochila
         self.turn_phase.on_state(expr, now)
         # happy/confused/alert durante a resposta também são fala (o núcleo manda a expressão)
         self.speech_caption.on_state("speaking" if self.turn_phase.speaking else expr, now)
-        self.learning_model.on_state(expr, now, speaking=self.turn_phase.speaking)
         self.caption_tick()
         if self.wired:
             self.wired.set_state(expr)
@@ -1307,13 +1342,12 @@ class HUD(QWidget):
         self.face_tick()
 
     def on_face_mouth(self, level):
+        if level > 0:
+            self.sono.atividade()
         self.face.set_mouth_level(level)
         self.turn_phase.on_mouth(level, time.monotonic())
-        lm_input = self.learning_model.on_mouth(level, time.monotonic())
         if self.speech_caption.on_mouth(time.monotonic(), level):   # o áudio começou: a estimativa vem daqui
             self.caption_tick()
-        elif lm_input and self.view == "learning":
-            self.learning_refresh()   # onda de áudio do grupo input
         if self.wired:
             if not self.speech_caption.no_pulso():   # voz sintetizada: a boca segue as sílabas (caption_tick)
                 self.wired.set_mouth(level)
@@ -1321,9 +1355,10 @@ class HUD(QWidget):
         self.face_tick()
 
     def on_face_subtitle(self, text, full=""):
+        if text:
+            self.sono.atividade()
         # fora da fala fica pendente: se a fala vem logo, a legenda nasce vazia (sem o "pisca")
         self.speech_caption.on_subtitle(text, time.monotonic())
-        self.learning_model.on_subtitle(text, time.monotonic())
         self.caption_tick()
         if self.wired:
             self.wired_refresh()
@@ -1332,10 +1367,10 @@ class HUD(QWidget):
     def on_face_speech(self, text, dur=-1.0, index=0, ritmo=-1.0):
         """Frase começando a tocar no satélite: a legenda passa a revelá-la no tempo do áudio. ``ritmo``: é a
         voz sintetizada, e letra e boca seguem a lista de sílabas."""
+        self.sono.atividade()
         self.turn_phase.on_speech(time.monotonic())
         self.speech_caption.on_speech(text, dur if dur and dur > 0 else None, time.monotonic(),
                                       ritmo if ritmo > 0 else None)
-        self.learning_model.on_speech(text, dur if dur and dur > 0 else None, time.monotonic())
         if self.wired:
             self.wired.set_fala(self.turn_phase.speaking)
             self.face_tick()
@@ -1368,18 +1403,9 @@ class HUD(QWidget):
                 rects = rects or self.wired.screen(self.view).group_rects("talk", self.size())
             if hasattr(main, "por_fala"):   # o balão do santuário mede a fala toda, não só o já dito
                 main.por_fala(self.wired.snap, sc.full)
-            if main.caption_feed(self.wired.snap.caption, now) and self.view not in ("idle", "learning"):
+            if main.caption_feed(self.wired.snap.caption, now) and self.view != "idle":
                 rects = rects or main.group_rects("talk", self.size())   # rolagem suave da legenda
             deadlines.append(main.caption_deadline(now))
-            if self.view == "learning":   # mensagem da Condessa revelada em sincronia (LM-003)
-                deadlines.append(self.learning_model.deadline(now))
-                deadlines.append(self.wired.learning.overlay.deadline())   # timeout do balão (LM3.4)
-                deadlines.append(self.wired.learning.overlay.frame_deadline(now))  # barra ~5 q/s
-                deadlines.append(self.wired.learning.topic_picker.deadline())  # lista de temas fecha em 10 s (LM1.9)
-                deadlines.append(self.wired.learning.interview_deadline(now))  # faixa (LI2.2)
-                rects = list(rects or []) + self.learning_dirty()
-                if not self.trans and self.isVisible() and self.width() > 1:   # só a linha da barra
-                    rects += self.wired.learning.overlay_anim_rects(self.size())
             if rects and not self.trans and self.isVisible() and self.width() > 1:
                 for r in rects:
                     self.update(r)
@@ -1388,13 +1414,14 @@ class HUD(QWidget):
             if not self.wired:
                 self.face_tick()
         deadline = min((d for d in deadlines if d is not None), default=None)
+        if deadline is not None and self.dormindo():   # ninguém lê: basta acompanhar a fala de longe
+            deadline = max(deadline, now + wsono.DORMINDO_S)
         if deadline is None:
             self.caption_timer.stop()
         else:
             self.caption_timer.start(max(1, math.ceil((deadline - now) * 1000)))
 
     def on_bridge_connected(self, up):
-        self.learning_refresh()   # STATUS // CONNECTED/DISCONNECTED (o bridge já avisou o modelo)
         if up and self.wired:   # voltou: some a interferência do retrato
             self.wired.on_connected(True)
         if not up:   # núcleo fora do ar: a Magui dorme e a legenda some
@@ -1434,6 +1461,7 @@ class HUD(QWidget):
             self.wired_refresh()
 
     def on_bridge_card(self, card):
+        self.sono.atividade()   # notícia, lembrete, pareamento: o cartão entra no ritmo de sempre
         self.magui_cards.append(card)
         if self.wired:
             self.wired.on_card(card)
@@ -1448,6 +1476,7 @@ class HUD(QWidget):
     def on_bridge_detail(self, target):
         """Painel de detalhes pedido pelo núcleo: cpu, gpu, memory; `none` fecha."""
         kind = self.DETAIL_FROM_BRIDGE.get(target)
+        self.sono.atividade()
         if kind is None:
             if self.detail:
                 self.open_detail(self.detail)   # mesmo tipo de novo = fecha
@@ -1463,7 +1492,7 @@ class HUD(QWidget):
     def switch_view(self, new_view):
         if new_view == self.view:
             return
-        if self.isVisible() and load_settings().get("transition", True):
+        if self.a_vista() and load_settings().get("transition", True):
             self.start_transition(new_view)
         else:
             self.view = new_view
@@ -1486,17 +1515,9 @@ class HUD(QWidget):
             self.rgb_sync = cfg.get("rgb_sync", True)
             if not instant:
                 self.apply_ui(cfg.get("ui", UI_DEFAULT))
-            pedido = cfg.get(LEARNING_PEDIDO)
-            if pedido != self.learning_pedido:   # a bandeja pediu o Learning Mode: o mesmo caminho do clique
-                self.learning_pedido = pedido
-                if not instant and self.wired:
-                    self.bridge.send_lm("lm_mode", {"on": self.view != "learning"})
             new_view = cfg.get("view", "full")
             self.detail_return = None   # Meta+M manda mais que o detalhe pedido pela voz
-            # durante o Learning Mode o Meta+M só muda a view de retorno (LM1.7)
-            new_view, self.lm_return = learning_toggle(self.view, self.lm_return,
-                                                       {"t": "view", "view": new_view})
-            if not instant and new_view != self.view and cfg.get("transition", True) and self.isVisible():
+            if not instant and new_view != self.view and cfg.get("transition", True) and self.a_vista():
                 self.start_transition(new_view)
             else:
                 self.view = new_view
@@ -1577,7 +1598,7 @@ class HUD(QWidget):
             if self.detail:
                 self.wired_refresh(detail=True)
             return
-        if not (self.isVisible() and self.width() > 1):
+        if not (self.a_vista() and self.width() > 1):
             return
         if self.view == "idle":
             # só redesenha quando algo visível muda (minuto, jogo, média, sessão)
@@ -1726,219 +1747,8 @@ class HUD(QWidget):
             return
         super().keyPressEvent(e)
 
-    # ---------- Learning Mode (LM1.6): campo de texto, despachante de mouse, lm_* ----------
-    def make_learning_entry(self):
-        """QLineEdit filho (design §4.3, caminho 1 do LM0.3): oculto fora da view learning, sem
-        moldura (a moldura é pintada no grupo input), Enter → lm_say, Esc limpa."""
-        e = QLineEdit(self)
-        e.setFrame(False)
-        e.setMaxLength(hud_bridge.LM_SAY_MAX)
-        e.setPlaceholderText("type a message…")
-        e.setAttribute(Qt.WA_MacShowFocusRect, False)
-        e.returnPressed.connect(self.learning_submit)
-        e.setContextMenuPolicy(Qt.NoContextMenu)   # colar só pelo Ctrl+V (pergunta R1.2)
-        e.hide()
-        e.installEventFilter(self)
-        self.lm_entry = e
-        self.lm_paste_ask = False   # rodapé "use as job description?" aberto (LI2.1, R1.2)
-        if not callable(getattr(self, "lm_clipboard", None)):   # injetável nos testes
-            self.lm_clipboard = lambda: QGuiApplication.clipboard().text()
-        self.learning_entry_sync()
-
-    def eventFilter(self, obj, ev):
-        if obj is self.lm_entry and ev.type() == ev.Type.KeyPress and self.learning_paste_key(ev):
-            return True
-        if obj is self.lm_entry and ev.type() == ev.Type.KeyPress:
-            # menu de seleção aberto (LM2.2): ↑↓/Enter/Esc vão primeiro para ele; com texto no
-            # campo o Enter continua mandando lm_say
-            name = {Qt.Key_Up: "up", Qt.Key_Down: "down", Qt.Key_Return: "enter",
-                    Qt.Key_Enter: "enter", Qt.Key_Escape: "esc"}.get(ev.key())
-            if name and self.wired and self.view == "learning" \
-                    and self.wired.learning.key(name, typing=bool(obj.text())):
-                self.learning_refresh()
-                return True
-            if ev.key() == Qt.Key_Escape:
-                obj.clear()
-                return True
-        return super().eventFilter(obj, ev)
-
-    def learning_entry_sync(self):
-        """Mostra o campo só na view learning (wired), posicionado no retângulo do campo ×
-        escala, com a fonte × escala. Troca WindowDoesNotAcceptFocus pela QWindow (sem recriar
-        a superfície, LM0.3): sem a flag só na view learning; painel e espera continuam sem foco."""
-        e = self.lm_entry
-        if e is None:
-            return
-        on = self.wired is not None and self.view == "learning"
-        win = self.windowHandle()
-        if win is not None:
-            win.setFlag(Qt.WindowDoesNotAcceptFocus, not on)
-        if not on:
-            if e.isVisible():
-                e.clearFocus()
-                e.hide()
-            return
-        scr = self.wired.learning
-        scr.topic_picker.on_job = self.learning_job_pick   # sublinhas da vaga (LI2.1)
-        scr.topic_picker.on_scenario = lambda sid: (  # cenários do roleplay (LI4.2)
-            self.bridge.send_lm("lm_topic", wtopic.scenario_payload(sid))
-            or self.learning_footer("topic not sent — not connected"))
-        scr.on_paste_answer = self.learning_paste_answer   # [ YES ] [ NO ] no rodapé (LI2.5)
-        s = scr.scale(self.size())
-        r = scr.entry_rect()
-        e.setGeometry(round(r.x() * s), round(r.y() * s), round(r.width() * s), round(r.height() * s))
-        e.setFont(wfonts.font("mono", 18 * s))   # o filho não passa pelo p.scale(): fonte × escala
-        e.setStyleSheet(f"QLineEdit {{ background: transparent; border: none; color: {wtheme.TEXT};"
-                        f" selection-background-color: {wtheme.CPU}; }}")
-        if not e.isVisible():
-            e.show()
-            e.setFocus(Qt.OtherFocusReason)
-
-    def learning_submit(self):
-        """Enter no campo: lm_say. Fica o texto se o núcleo estiver fora (rodapé DISCONNECTED)."""
-        txt = check_say(self.lm_entry.text())
-        if txt is None:
-            return
-        if self.bridge.send_lm("lm_say", {"text": txt}):
-            self.lm_entry.clear()
-
-    # ---------- vaga pelo clipboard (learning-imersivo LI2.1, R1.1–R1.4, D2) ----------
-    def learning_footer(self, line):
-        """Linha curta no rodapé da tela learning (``LearningModel.log``) e repintura."""
-        self.learning_model.log = line
-        self.learning_refresh()
-
-    def learning_paste_job(self, source="clipboard"):
-        """``[ PASTE JOB ]``, ``YES`` da pergunta ou ``lm_job_req``: lê o clipboard (texto puro,
-        com quebras) e manda ``lm_job {"text","source"}``. Vazio/curto é recusado aqui (R1.5);
-        acima de 12k corta e avisa. ``True`` = enviado."""
-        try:
-            raw = self.lm_clipboard()
-        except Exception:  # noqa: BLE001 - clipboard indisponível não derruba o HUD
-            raw = ""
-        text, warn = wtopic.job_check(raw)
-        if text is None:
-            self.learning_footer(warn)
-            return False
-        if not self.bridge.send_lm("lm_job", {"text": text, "source": source}):
-            self.learning_footer("job not sent — not connected")
-            return False
-        self.learning_footer(warn or "job sent — preparing the interview…")
-        return True
-
-    def learning_job_pick(self, job_id):
-        """Clique numa sublinha do seletor: ``None`` = colar; senão recarrega ``{"job_id"}``."""
-        if job_id is None:
-            return self.learning_paste_job()
-        if self.bridge.send_lm("lm_job", {"job_id": job_id}):
-            self.learning_footer("job sent — preparing the interview…")
-            return True
-        self.learning_footer("job not sent — not connected")
-        return False
-
-    def learning_paste_key(self, ev):
-        """Ctrl+V longo no campo vira a pergunta do rodapé (R1.2); com ela aberta, Enter/Y =
-        ``YES`` (manda o clipboard inteiro), Esc/N = ``NO`` (não cola), outra tecla desiste.
-        ``True`` = consumida."""
-        if not (self.wired and self.view == "learning"):
-            return False
-        if self.lm_paste_ask:
-            yes = ev.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Y)
-            no = ev.key() in (Qt.Key_Escape, Qt.Key_N)
-            if not (yes or no):   # outra tecla: a pergunta some e a tecla segue para o campo
-                self.learning_paste_answer(False)
-                return False
-            self.learning_paste_answer(yes)
-            return True
-        if not ev.matches(QKeySequence.StandardKey.Paste):
-            return False
-        try:
-            raw = self.lm_clipboard()
-        except Exception:  # noqa: BLE001
-            return False
-        if not wtopic.is_long_paste(raw):
-            return False   # colagem curta: o QLineEdit cola normalmente
-        self.lm_paste_ask = True
-        self.learning_footer(wtopic.PASTE_QUESTION)
-        return True
-
-    def learning_paste_answer(self, yes):
-        """Resposta da pergunta da colagem longa (tecla ou clique em ``[ YES ]``/``[ NO ]``)."""
-        if not self.lm_paste_ask:
-            return
-        self.lm_paste_ask = False
-        if yes:
-            self.learning_paste_job()
-        else:
-            self.learning_footer(None)
-
-    def learning_dirty(self):
-        """Retângulos da tela learning cujos grupos mudaram (vazio fora da view)."""
-        if not (self.wired and self.view == "learning") or self.trans:
-            return []
-        if not (self.isVisible() and self.width() > 1):
-            return []
-        return self.wired.learning.dirty_regions(self.wired.snap, size=self.size())
-
-    def learning_refresh(self):
-        for r in self.learning_dirty():
-            self.update(r)
-        if self.wired and self.view == "learning" and self.wired.learning.overlay.deadline():
-            self.caption_tick()   # agenda o timeout de 12 s do balão (LM3.4)
-
-    def on_bridge_learning(self, msg):
-        """lm_* (o bridge já entregou ao learning_model): repinta os grupos e agenda a revelação."""
-        if msg.get("t") == "lm_mode":
-            if self.wired:
-                self.wired.summary_mode(bool(msg.get("on")))   # cartão LAST SESSION (LM4.6)
-            self.learning_switch(msg)
-        if msg.get("t") == "lm_summary":
-            self.summary_schedule()
-        if msg.get("t") == "lm_job_req":   # "treinar para a vaga que eu copiei" (R1.4, D1)
-            self.learning_paste_job(source="voice")
-        if msg.get("t") in ("lm_msg", "lm_interview"):
-            self.caption_tick()   # prazo da revelação da fala / da faixa da entrevista + repintura
-        else:
-            self.learning_refresh()
-
-    def summary_schedule(self):
-        """Cartão LAST SESSION (LM4.6): repinta agora e agenda um ``singleShot`` para o prazo
-        (``summary_show_s``) que só remonta e marca o grupo sujo (sem timer contínuo)."""
-        if not self.wired:
-            return
-        self.wired_refresh()
-        d = self.wired.summary_deadline()
-        if d is not None:
-            QTimer.singleShot(max(0, int((d - time.monotonic()) * 1000)) + 50, self.wired_refresh)
-
-    def learning_switch(self, msg):
-        """``lm_mode`` confirmado pelo núcleo (botão ou voz, LM1.7): entra na view learning
-        guardando a atual (full/idle) ou volta para ela, com a cortina (``switch_view``)."""
-        if not self.wired:   # a tela learning só existe no tema wired
-            return
-        view = self.view
-        if msg.get("on") and view != "learning" and self.detail_return:
-            # painel aberto pela voz a partir da espera: o retorno é a espera, e o detalhe não
-            # pode tirar o HUD da tela learning ao fechar
-            view, self.detail_return = self.detail_return, None
-        new, self.lm_return = learning_toggle(view, self.lm_return, msg)
-        if new != self.view:
-            self.switch_view(new)
-
-    def learning_mouse(self, kind, e, delta=0.0):
-        """Despachante único: com view learning, todo evento de mouse vai ao WiredUI."""
-        target = self.wired.learning_mouse(kind, e.position(), self.size(), delta)
-        if kind == "press" and self.lm_entry is not None and self.lm_entry.isVisible():
-            self.lm_entry.setFocus(Qt.MouseFocusReason)   # clicou no HUD: o teclado vai ao campo
-        if target:
-            self.wired_click(target)
-        self.learning_refresh()
-
     def mousePressEvent(self, e):
         if e.button() != Qt.LeftButton:
-            return
-        if self.wired and self.view == "learning":
-            self.learning_mouse("press", e)
             return
         if self.no_gato(e.position()):   # segurar o gato do canto liga e desliga a luz (2026-12-29)
             self.gato_timer.start(round(wgato.SEGURAR_S * 1000))
@@ -1960,18 +1770,13 @@ class HUD(QWidget):
             self.open_detail(target)
 
     def mouseMoveEvent(self, e):
-        if self.wired and self.view == "learning" and e.buttons() & Qt.LeftButton:
-            self.learning_mouse("move", e)
-            return
+        self.sono.viram()
         if self.gato_timer.isActive() and not self.no_gato(e.position()):
             self.gato_timer.stop()   # arrastou para fora: não era para ligar
         self.face_move(e.position())
 
     def mouseReleaseEvent(self, e):
         self.gato_timer.stop()
-        if self.wired and self.view == "learning" and e.button() == Qt.LeftButton:
-            self.learning_mouse("release", e)
-            return
         if e.button() == Qt.LeftButton:
             self.face_up()
 
@@ -2014,8 +1819,6 @@ class HUD(QWidget):
         """Hover (``in``/``move``/``out``) e arrasto no retrato; ``pos`` None = saiu do HUD."""
         if not self.wired:
             return
-        if self.view == "learning":
-            pos = None
         inside = pos is not None and self.clickable(pos) == "face"
         scr = self.wired.screen(self.view)  # hover do medidor (causas, acordo §6)
         if hasattr(scr, "ponteiro"):  # a câmera do santuário (V1): o mouse assume, devolve 2 s depois
@@ -2028,7 +1831,7 @@ class HUD(QWidget):
         if hasattr(scr, "hover_test") and scr.set_hover(
                 None if pos is None else scr.hover_test(pos, self.size())):
             self.update()
-            self.face_tick()   # o LEARNING do rodapé acende aos poucos: o relógio da cena anda já
+            self.face_tick()
         if inside != self.face_hover:
             self.face_hover = inside
             self.wired.on_hover("in" if inside else "out", self.mono())
@@ -2061,7 +1864,7 @@ class HUD(QWidget):
         """Atalho local (só com o HUD em foco; nada de atalho global/D-Bus) de "isso foi sem
         sentido" para a última expressão, agora (acordo-pj §4). A tecla é ``[vida.sem_sentido]
         atalho`` (QKeySequence, ex.: "Ctrl+Shift+X"); vazio = sem atalho. True se tratou."""
-        if not self.wired or self.view == "learning":
+        if not self.wired:
             return False
         tecla = self.wired.atalho_sem_sentido()
         if not tecla:
@@ -2075,19 +1878,11 @@ class HUD(QWidget):
         return True
 
     def wired_click(self, target):
-        """Cliques do tema wired: LED → RGB Sync, player → MPRIS, cards → detalhes por processo,
-        LEARNING/END SESSION → pede ``lm_mode`` ao núcleo (a tela só troca na confirmação, LM1.7;
-        com o núcleo fora o envio falha e nada muda: o rodapé já mostra DISCONNECTED).
+        """Cliques do tema wired: LED → RGB Sync, player → MPRIS, cards → detalhes por processo.
         A Condessa olha para onde o Pedro clicou (wired.reactions)."""
         self.wired.on_click(target)
-        if target == LEARNING_RODAPE:   # o LEARNING do rodapé (2026-12-06): o tcham, e o mesmo pedido
-            scr = self.wired.screen(self.view)
-            if hasattr(scr, "learning_apertado"):
-                scr.learning_apertado(time.monotonic())
         self.face_tick()
-        if target in ("learning", LEARNING_RODAPE):
-            self.bridge.send_lm("lm_mode", {"on": self.view != "learning"})
-        elif target == "radio":   # a rádio (2026-12-10): a academia abre a visão geral no lugar do MELCHIOR
+        if target == "radio":   # a rádio (2026-12-10): a academia abre a visão geral no lugar do MELCHIOR
             scr = self.wired.screen(self.view)
             if self.detail == "academia":
                 self.open_detail("academia")   # de novo = fecha
@@ -2096,9 +1891,6 @@ class HUD(QWidget):
             self.face_tick()
         elif target == "pairing":   # clique no cartão do código de pareamento fecha (Y6.6c)
             self.wired.pairing_close()
-            self.wired_refresh()
-        elif target == "lm_summary":   # clique no cartão LAST SESSION fecha (LM4.6)
-            self.wired.summary_close()
             self.wired_refresh()
         elif target == "led":
             self.toggle_rgb_sync()
@@ -2217,7 +2009,7 @@ class HUD(QWidget):
 
     def fechar_animado(self):
         """O fechamento: a abertura de trás para a frente, até a capa escura (que fica). True se fechou."""
-        if not self.wired or not self.isVisible() or self.width() <= 1:
+        if not self.wired or not self.a_vista() or self.width() <= 1:   # coberto: fecha direto
             return False
         self.boot_timer.stop()
         now = time.monotonic()
@@ -2249,19 +2041,14 @@ class HUD(QWidget):
     def wheelEvent(self, e):
         """Roda do mouse sobre a legenda da Condessa: volta para ler a última fala (pausa o
         acompanhamento; volta a acompanhar no fim do texto ou com fala nova)."""
-        if self.wired and self.view == "learning":   # rolagem do histórico (LM1.6)
-            steps = e.angleDelta().y() / 120 or e.pixelDelta().y() / 27
-            self.learning_mouse("wheel", e, steps)
-            e.accept()
-            return
         main = self.wired.main if self.wired else None
-        if main is not None and self.view not in ("idle", "learning") and hasattr(main, "radio_roda"):
+        if main is not None and self.view != "idle" and hasattr(main, "radio_roda"):
             passos = e.angleDelta().y() / 120 or e.pixelDelta().y() / 27
             if passos and main.radio_roda(e.position(), self.size(), passos):   # o dial da rádio
                 self.face_tick()   # agenda os quadros da troca
                 e.accept()
                 return
-        if main is None or self.view in ("idle", "learning") or not main.caption_hit(e.position(), self.size()):
+        if main is None or self.view == "idle" or not main.caption_hit(e.position(), self.size()):
             e.ignore()
             return
         steps = e.angleDelta().y() / 120 or e.pixelDelta().y() / 27
@@ -2274,14 +2061,10 @@ class HUD(QWidget):
     def mouseDoubleClickEvent(self, e):
         # Duplo clique não fecha mais o HUD: dois cliques rápidos em notícias/rede derrubavam tudo.
         # Para fechar: pkill -f gamerhud/gamerhud.py (o HUD sobe sozinho no login).
-        # Na view learning ele só seleciona a frase (LM2.2), nunca fecha nada.
-        if self.wired and self.view == "learning" and e.button() == Qt.LeftButton:
-            self.learning_mouse("double", e)
         return
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        self.learning_entry_sync()
         if self.wired:
             return   # as telas wired guardam a camada estática por tamanho sozinhas
         self.bg = None

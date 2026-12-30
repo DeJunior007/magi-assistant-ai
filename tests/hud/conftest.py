@@ -11,6 +11,7 @@ os.environ["MAGI_NO_CLAUDE_STATS"] = "1"  # sem ler o ~/.claude real
 os.environ["MAGI_NO_VOLUME"] = "1"  # sem a thread do wpctl real (R2.D)
 os.environ["MAGI_PIKACHU_DIR"] = "/nonexistent/magi-pikachu"  # sem a arte do Pikachu do PC (fora do repo)
 os.environ["MAGI_NO_EMULADOR"] = "1"  # sem ler os emuladores abertos no PC
+os.environ["MAGI_SONO"] = "0"  # sem abrir o magi-ocioso nem ouvir o D-Bus real (sono_hud)
 os.environ["MAGI_HUD_TELA"] = "pixel"  # T3: a tela antiga nos testes antigos (sem ler o config.toml real)
 os.environ["MAGI_SANTUARIO_TEMA"] = "base"  # santuário no tema padrão (sem os temas do config.toml real)
 os.environ["MAGI_HUD_LUZ"] = "cpu"  # a luz na GPU nunca liga nos testes (sem ler o config.toml real)

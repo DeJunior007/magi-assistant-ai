@@ -866,7 +866,7 @@ def test_cartao_a_gata_chega_e_sai_andando(fabrica):
 
 def test_posicao_velha_do_kwin_aplicada_tarde_volta_a_ancora(fabrica):
     """O defeito de todo login: a regra do KWin punha o cartão em x 2772 (conta de um tamanho antigo) depois
-    da única reafirmação. Agora a conferência das várias rodadas e a de 5 s devolvem a janela à âncora."""
+    da única reafirmação. Agora as conferências repetidas e a de 5 s devolvem a janela à âncora."""
     w = fabrica(Config(estilo="card"), xcb=True)
     w.iniciar()
     certo = _ponto("sup_dir", w.cfg)

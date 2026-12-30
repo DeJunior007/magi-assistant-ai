@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Só o pedaço do ext-idle-notify-v1 (wayland-protocols, staging, licença MIT) que o magi-ocioso usa:
+     a versão 1, que respeita os inibidores (vídeo tocando, jogo aberto = não fica ocioso). -->
+<protocol name="ext_idle_notify_v1">
+  <interface name="ext_idle_notifier_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <request name="get_idle_notification">
+      <arg name="id" type="new_id" interface="ext_idle_notification_v1"/>
+      <arg name="timeout" type="uint"/>
+      <arg name="seat" type="object" interface="wl_seat"/>
+    </request>
+  </interface>
+  <interface name="ext_idle_notification_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <event name="idled"/>
+    <event name="resumed"/>
+  </interface>
+</protocol>
