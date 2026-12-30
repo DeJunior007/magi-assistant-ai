@@ -22,6 +22,11 @@ quando um degrau muda):
   depois brotam de novo no lugar; as do chão escorregam 1 célula e voltam;
 - a Condessa (``dormindo-deitada``, k = 3) e a gata (``gato-dormindo``, k = 3) e os **Zz** (1, 2, 3 e
   some); acordada (ouvindo, falando…) ela fica ``sentada`` (k = 2: a k = 3 a cabeça entraria na placa).
+
+No overlay (``overlay=True``) o quarto, ela e a gata passam pela luz da hora e da lanterna (``cartao_luz``)
+e os dois atores têm passagens, gestos, boca e vida própria (``cartao_atores``). A luz entra nas próprias
+imagens das ``Op``: quem monta o cartão (``CartaoVivo`` e a magia da janela) só copia pixels, como antes. O
+que repintar sai da diferença entre as ``Op`` de antes e de agora (``mudancas``).
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from __future__ import annotations
 import math
 import random
 import time
+from collections import OrderedDict
 from dataclasses import replace
 from datetime import datetime
 
@@ -36,6 +42,8 @@ import numpy as np
 from PySide6.QtCore import QPoint, QRect, QSize
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import cartao_atores as ca
+from . import cartao_luz as cl
 from . import tela_base as tb
 from .tela_base import Balanco, Faixa, Op, Sobre, Vento
 
@@ -66,6 +74,12 @@ OV_PLACAS = {
     # direito a espera (a coluna 472 original cai na 267 nova)
     "placa_estado": ((378, 392), 420, (460, 473), (12, 19), (23, 30), 90, 178, 12),
 }
+FORCA_LANTERNA = {"condessa": 1.1, "gata": 0.65}  # quanto da lanterna chega em cada uma
+SOMBRA_LONGE = {"condessa": 0.13, "gata": 0.09}  # quanto a sombra cresce até a parede
+BALANCO_CHAMA = ((0.5, 2.6), (0.18, 0.5))  # s entre os passos da chama: calma, na rajada
+SOMBRAS_CACHE = 24
+PO_N = 7  # ciscos no raio da janela
+LIMIARES_BOCA = (0.1, 0.3, 0.55, 0.8)  # amplitude da fala → nível da boca (os da condessa-bocas.json)
 APOIO_OVERLAY = {"condessa": (175, 97), "gata": (238, 96)}  # células do cartão recomposto (chão)
 ZZ_OVERLAY = ((186, 44, 6), (194, 35, 8), (204, 25, 10))
 GALHOS = ("galhos_esq_baixo", "galhos_esq_alto", "galhos_janela", "galhos_dir")  # da esquerda p/ direita
@@ -89,6 +103,25 @@ def _lum(c) -> float:
     return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
 
+class BalancoGuardado(Balanco):
+    """O ``Balanco`` sem refazer a previsão a cada tick: antes do instante que ele mesmo previu, com o mesmo
+    vento e os mesmos níveis, nada muda. (A previsão era um terço do gasto do cartão parado.)"""
+
+    def __init__(self, faixas: list[Faixa], vento: Vento) -> None:
+        super().__init__(faixas, vento)
+        self._guardado: tuple = (None, 0.0, 0.0)
+
+    def tick(self, mono: float) -> tuple[bool, float]:
+        self.vento.garantir(mono)
+        chave = (tuple(r.inicio for r in self.vento.rajadas), self.niveis)
+        antes, desde, ate = self._guardado
+        if chave == antes and desde <= mono < ate:
+            return False, ate
+        mudou, ate = super().tick(mono)
+        self._guardado = ((chave[0], self.niveis), mono, ate)
+        return mudou, ate
+
+
 class Cartao(tb.CenaBase):
     NOME = "cartao"
     FUNDO = "#0e0b16"
@@ -98,8 +131,16 @@ class Cartao(tb.CenaBase):
         super().__init__(camadas, condessa, gata, rng)
         self.overlay = overlay  # True: o cartão recomposto do overlay, fundo transparente
         self.esc = 1.0  # overlay: L/576
+        self.parte = ""  # overlay: o degrau da hora dentro do look (``cartao_luz.parte_do_dia``)
+        self.balanco = 0
+        self.po: tb.Piscas | None = None
         if overlay:
             self.FUNDO = "#00000000"
+            self.condessa, self.gata = ca.AtorVivo(condessa), ca.AtorVivo(gata)
+            self.vida, self.vida_gata = ca.VidaDela(self.rng), ca.VidaGata(self.rng)
+            self._sombras: OrderedDict = OrderedDict()
+            self._sil: OrderedDict = OrderedDict()
+            self._de_fora: OrderedDict = OrderedDict()
         m = camadas.meta
         self.lant = m["lanterna"]
         self.janelas = tb.Janelas(m["janelas_cidade"], self.rng)
@@ -110,7 +151,8 @@ class Cartao(tb.CenaBase):
                                 deriva=False)
         self.petalas = [tuple(p) for p in m["petalas"]]
         self.vento = Vento(self.rng, intervalo=(25.0, 60.0), primeira=(5.0, 15.0))
-        self.balancos = {g: Balanco([Faixa(0.6, GALHO_LAG[g], 4.4 + i * 0.5, i * 1.3)], self.vento)
+        balanco = BalancoGuardado if overlay else Balanco
+        self.balancos = {g: balanco([Faixa(0.6, GALHO_LAG[g], 4.4 + i * 0.5, i * 1.3)], self.vento)
                          for i, g in enumerate(GALHOS)}
         self._prep_lanterna()
         self.zz_pos = ZZ_OVERLAY if overlay else ZZ
@@ -168,9 +210,109 @@ class Cartao(tb.CenaBase):
         out = {"ceu": tb.graduar(n["ceu"], fase.looks, 0.5, (cx[1], cx[3]))}
         for c in ("cidade", "cidade_apagada"):
             out[c] = tb.graduar(n[c], fase.looks, 0.3, (cx[1], cx[3]), gradiente=False)
+        if self.overlay:
+            self._preparar_luz(fase, out)
         return out
 
+    # ---------------------------------------------------------------- luz (overlay)
+
+    def _preparar_luz(self, fase: tb.Fase, out: dict[str, np.ndarray]) -> None:
+        """O tom da hora, o quarto sem a lanterna, o raio da janela e os ciscos; o resto sai por demanda."""
+        n = self.cam.np
+        w, h = OV_CELULAS
+        t = self.tom = cl.tom(fase.looks, self.parte)
+        self.lamp = cl.campo_lanterna(w, h, self.lant["brilho_centro"])
+        self.jan = cl.campo_janela(w, h, t.inclina)
+        out["quarto"] = cl.quarto(n["quarto"], t, self.lamp, self.jan, 0)
+        for c in ("petalas", "galhos_janela"):
+            a = out[c] = n[c].copy()
+            a[..., :3] = np.clip(a[..., :3] * np.minimum(1.2, np.asarray(t.quarto) * 0.9), 0, 255)
+        raio = cl.campo_feixe(w, h, t.inclina) * (n["quarto"][..., 3] > 0)
+        feixe = np.zeros((h, w, 4), np.uint8)
+        feixe[raio > 0, :3] = np.asarray(t.ceu, np.uint8)
+        feixe[..., 3] = np.rint(raio * t.feixe * 255)
+        self._feixe = feixe
+        ys, xs = np.nonzero(raio >= 1)
+        sorte = [self.rng.randrange(len(xs)) for _ in range(PO_N)] if len(xs) else []
+        self.po_cel = [(int(xs[i]), int(ys[i])) for i in sorte]
+        self.po = tb.Piscas(len(self.po_cel), self.rng, aceso=(2.0, 6.0), apagado=(2.0, 7.0))
+        self._sombras.clear()
+
+    def nivel_luz(self) -> int:
+        """A chama agora: 0 apagada, 1 fraca, 2 e 3 respirando."""
+        return 0 if not self.fase.lanterna else 1 if self.fraca else 1 + self.brilho
+
+    def _camada_lampada(self, nivel: int) -> Op | None:
+        nome = f"quarto_luz{nivel}"
+        if nome not in self.dev:
+            a = cl.quarto(self.cam.np["quarto"], self.tom, self.lamp, self.jan, nivel)
+            a[self.lamp <= 0] = 0
+            self.dev[nome] = tb.ampliar(a, self.grade, tb.caixa_alfa(a))
+        return self.op_dev(nome)
+
+    def _canto(self, nome: str, ator) -> tuple[int, int]:
+        """Onde o canvas do ator começa no cartão, em px de k = 1."""
+        cx, cy = APOIO_OVERLAY[nome]
+        ax, ay = ator.folha.apoio
+        return round(cx * OV_CEL[0]) - ax, math.floor((cy + 1) * OV_CEL[1]) - ay
+
+    def _sombra(self, nome: str) -> Op | None:
+        """A sombra do ator na chama de agora (parede, piso e contato)."""
+        ator = getattr(self, nome)
+        if ator.q is None:
+            return None
+        f = ator.folha.chave(ator._base())
+        sil = self._sil.get((nome, f))
+        if sil is None:
+            m = cl.silhueta(ator.folha.pixels(f)[..., 3], self._canto(nome, ator), *OV_CELULAS)
+            sil = self._sil[(nome, f)] = (np.packbits(m), hash(m.tobytes()))
+            if len(self._sil) > 64:
+                self._sil.popitem(last=False)
+        nivel = self.nivel_luz()
+        chave = (nome, sil[1], nivel, self.balanco if nivel else 0)
+        got = self._sombras.get(chave)
+        if chave not in self._sombras:
+            w, h = OV_CELULAS
+            m = np.unpackbits(sil[0], count=w * h).reshape(h, w).astype(bool)
+            tapa = cl.mascara_sombra(m, self.lant["brilho_centro"], self.balanco, SOMBRA_LONGE[nome]) \
+                if nivel else np.zeros((h, w), np.float32)
+            a = cl.sombra(self.cam.np["quarto"], self.tom, self.lamp, self.jan, nivel, tapa, cl.contato(m))
+            cx = tb.caixa_alfa(a)
+            got = self._sombras[chave] = None if cx is None else Op(*tb.ampliar(a, self.grade, cx))
+            if len(self._sombras) > SOMBRAS_CACHE:
+                self._sombras.popitem(last=False)
+        else:
+            self._sombras.move_to_end(chave)
+        return got
+
+    def _luz_nos_atores(self) -> None:
+        nivel = self.nivel_luz()
+        for nome in ("condessa", "gata"):
+            ator, forca = getattr(self, nome), FORCA_LANTERNA[nome]
+            ator.luz = (nivel, self.fase.looks, self.parte)
+            ator.iluminar = lambda a, f=forca: cl.ator(a, self.tom, self.nivel_luz(), f)
+
+    def _gata_em_casa(self) -> bool:
+        """A gata pintada é a do cartão? (Na magia ``atores_ops`` vem trocado: sem ela, ou andando.)"""
+        return "atores_ops" not in self.__dict__ or any(o is self.gata.op() for o in self.atores_ops())
+
+    def _gata_de_fora(self, op: Op) -> Op:
+        """A gata andando da magia (``overlay_magia.compor_cartao``) chega sem luz: entra na mesma do
+        quarto."""
+        chave = (op.img.cacheKey(), self.gata.luz)
+        got = self._de_fora.get(chave)
+        if got is None:
+            im = op.img.convertToFormat(QImage.Format.Format_RGBA8888)
+            a = np.frombuffer(im.constBits(), np.uint8, count=im.sizeInBytes())
+            w, h = im.width(), im.height()
+            a = a.reshape(h, im.bytesPerLine())[:, :w * 4].reshape(h, w, 4)
+            got = self._de_fora[chave] = tb.para_qimage(self.gata.iluminar(a))
+            if len(self._de_fora) > 32:
+                self._de_fora.popitem(last=False)
+        return Op(got, op.pos, op.clip)
+
     def preparar(self, size, fase, mono) -> bool:
+        self._memo_ops: dict[tuple, Op | None] = {}
         refez = super().preparar(size, fase, mono)
         if refez:
             for i, a in enumerate(self.aneis):
@@ -183,6 +325,15 @@ class Cartao(tb.CenaBase):
                 x, y, _ = self.zz_pos[i]
                 img, pos = tb.ampliar(z, self.grade)
                 self.dev[f"zz{i}"] = (img, QPoint(pos.x() + self.grade.dx(x), pos.y() + self.grade.dy(y)))
+            if self.overlay:
+                self.dev["feixe"] = tb.ampliar(self._feixe, self.grade, tb.caixa_alfa(self._feixe))
+                cor = np.minimum(255, np.asarray(self.tom.ceu) * 0.75 + 70).astype(np.uint8)
+                cisco = np.zeros((*self._feixe.shape[:2], 4), np.uint8)
+                cisco[...] = (*cor.tolist(), 150)
+                for i, (x, y) in enumerate(self.po_cel):
+                    for dy in (0, -1):  # no meio do tempo aceso ele anda uma célula na diagonal
+                        c = (x - dy, y + dy, x - dy, y + dy)
+                        self.dev[f"po{i}{dy}"] = tb.ampliar(cisco, self.grade, c)
         return refez
 
     def _reset_vivos(self, mono: float) -> None:
@@ -190,6 +341,7 @@ class Cartao(tb.CenaBase):
         self.brilho = 2
         self.brilho_t = mono + RESPIRA
         self.fraca = False
+        self.balanco, self.balanco_t = 0, mono + 1.0
         self.pisca_ini = mono + self.rng.uniform(*CHAMA_PISCA[0])
         self.pisca_fim = self.pisca_ini + self.rng.uniform(*CHAMA_PISCA[1])
         self.pisca_t = self.pisca_ini
@@ -209,6 +361,8 @@ class Cartao(tb.CenaBase):
         self.vento.rajadas = []
         self.vento.garantir(mono)
         self.zz_t = mono
+        if self.po is not None:
+            self.po.iniciar(mono, True)
 
     # ---------------------------------------------------------------- estado dela
 
@@ -248,7 +402,18 @@ class Cartao(tb.CenaBase):
         k_dorme = K_OVERLAY * self.esc if self.overlay else K_DORMINDO * s
         k_acorda = K_OVERLAY * self.esc if self.overlay else K_ACORDADA * s
         sujos = []
-        if self.deitada:  # dormindo: deitada, e a gata dorme junto
+        if self.overlay:
+            tag = "dormindo-deitada" if self.deitada else "cochilar" if cochila else \
+                "pensar" if e.fala == "pensando" else "sentada"
+            self.condessa.definir(tag, k_dorme, cond, mono)
+            self.modo = "dormindo" if self.deitada else "" if cochila else \
+                "parada" if e.fala == "nada" else e.fala
+            if e.fala != "falando":
+                self.condessa.boca = 0
+            self._ponto_gata = (k_dorme, gata)
+            self._viver_gata(mono)
+            self._luz_nos_atores()
+        elif self.deitada:  # dormindo: deitada, e a gata dorme junto
             sujos += self.condessa.definir("dormindo-deitada", k_dorme, cond, mono)
             sujos += self.gata.definir("gato-dormindo", k_dorme, gata, mono)
         else:  # sentada (ou cochilando); a gata sentada de dia, deitada à tarde/noite
@@ -263,6 +428,25 @@ class Cartao(tb.CenaBase):
         return sujos
 
     # ---------------------------------------------------------------- vivo
+
+    def _viver_gata(self, mono: float) -> float:
+        base = "gato-dormindo" if self.deitada else \
+            "gato-sentado" if self.fase is not None and self.fase.dia else "gato-deitado"
+        pose, t = self.vida_gata.tick(self.gata, base, mono)
+        self.gata.definir(pose, *self._ponto_gata, mono)
+        return t
+
+    def _tick_overlay(self, mono: float) -> float:
+        """Gestos dela, vida da gata, ciscos e o balanço da chama; devolve o próximo prazo."""
+        prazo = min(self.vida.tick(self.condessa, self.modo, mono), self._viver_gata(mono))
+        prazo = min(prazo, self.po.tick(mono, True)[1])
+        if self.fase.lanterna:
+            if mono >= self.balanco_t:
+                self.balanco = self.rng.choice((-1, 1)) if self.balanco == 0 else 0
+                self.balanco_t = mono + self.rng.uniform(*BALANCO_CHAMA[self.vento.em_rajada(mono)])
+            prazo = min(prazo, self.balanco_t)
+        self._luz_nos_atores()
+        return min(prazo, self.condessa.tick(mono)[1], self.gata.tick(mono)[1])
 
     def zz_rect(self) -> QRect:
         r = QRect()
@@ -394,47 +578,72 @@ class Cartao(tb.CenaBase):
                     self.zz_n = n
                     sujos.append(self.zz_rect())
             prazo = min(prazo, self.zz_t + ZZ_PASSO)
+        if self.overlay:
+            prazo = min(prazo, self._tick_overlay(mono))
         return tb.unir(sujos), prazo
 
     # ---------------------------------------------------------------- desenho
 
     def ops(self) -> list[Op]:
         f = self.fase
-        out: list[Op | None] = [self.op("ceu")]
+        out: list[Op | None] = [self.op_cel("ceu")]
         for i, c in enumerate(self.estrelas):
             if f.noite and self.piscas.vis[i]:
-                out.append(self.op("estrelas", clip=self.cel(c)))
+                out.append(self.op_cel("estrelas", c))
         if f.lua:
-            out.append(self.op("lua"))
-        out.append(self.op("cidade_apagada"))
+            out.append(self.op_cel("lua"))
+        out.append(self.op_cel("cidade_apagada"))
         for i in sorted(self.janelas.acesas):
-            out.append(self.op("cidade", clip=self.cel(self.janelas.caixas[i])))
-        out.append(self.op("quarto"))
+            out.append(self.op_cel("cidade", self.janelas.caixas[i]))
+        out.append(self.op_cel("quarto"))
+        if self.overlay:
+            if f.lanterna:
+                out.append(self._camada_lampada(self.nivel_luz()))
+            if self._gata_em_casa():
+                out.append(self._sombra("gata"))
+            out += [self._sombra("condessa"), self.op_dev("feixe")]
+            for i, (v, dy) in enumerate(zip(self.po.vis, self.po.dy, strict=True)):
+                if v:
+                    out.append(self.op_dev(f"po{i}{dy}"))
         if f.lanterna:
             nivel = 0 if self.fraca else self.brilho
             out.append(self.op_dev(f"brilho{2 - nivel}"))
-            out.append(self.op("lanterna"))
+            out.append(self.op_cel("lanterna"))
             if self.fraca:
                 out.append(self.op_dev("chama_fraca"))
         else:
-            out.append(self.op("lanterna_apagada"))
+            out.append(self.op_cel("lanterna_apagada"))
         for i, c in enumerate(self.petalas):
             dx, dy, vis = self.pet[i]
             if vis:
-                out.append(self.op("petalas", dx, dy, clip=self.cel(c, dx, dy)))
-        out += self.atores_ops()
+                out.append(self.op_cel("petalas", c, dx, dy))
+        atores = self.atores_ops()
+        if self.overlay and len(atores) > 1 and not self._gata_em_casa():
+            atores[0] = self._gata_de_fora(atores[0])
+        out += atores
         if self.deitada:
             for i in range(self.zz_n):
                 out.append(self.op_dev(f"zz{i}"))
-        out.append(self.op("moldura"))
+        out.append(self.op_cel("moldura"))
         for g in GALHOS:
-            out.append(self.op(g, self.balancos[g].niveis[0]))
-        out += [self.op("placa_titulo"), self.op("placa_estado")]
+            out.append(self.op_cel(g, None, self.balancos[g].niveis[0]))
+        out += [self.op_cel("placa_titulo"), self.op_cel("placa_estado")]
         return [o for o in out if o is not None]
 
     def op_dev(self, nome: str) -> Op | None:
-        d = self.dev.get(nome)
-        return None if d is None else Op(d[0], d[1])
+        o = self._memo_ops.get((nome,))
+        if o is None:
+            d = self.dev.get(nome)
+            o = self._memo_ops[(nome,)] = None if d is None else Op(d[0], d[1])
+        return o
+
+    def op_cel(self, nome: str, caixa: tuple | None = None, dx: int = 0, dy: int = 0) -> Op | None:
+        """``op`` guardada, recortada à ``caixa`` de células: a mesma cópia é sempre o mesmo objeto."""
+        chave = (nome, caixa, dx, dy)
+        if chave not in self._memo_ops:
+            clip = None if caixa is None else self.cel(caixa, dx, dy)
+            self._memo_ops[chave] = self.op(nome, dx, dy, clip=clip)
+        return self._memo_ops[chave]
 
     def sobre(self) -> list[Sobre]:
         """O título da placa (fixo); o estado é um grupo da tela (muda com ela)."""
@@ -573,6 +782,21 @@ def recompor_overlay(cam: tb.Camadas) -> _Recomposta:
 # ====================================================================== overlay (estilo "cartao")
 
 
+def mudancas(antes: list[Op], agora: list[Op]) -> list[QRect]:
+    """Os retângulos que mudam ao trocar uma lista de cópias pela outra: os das ``Op`` que entraram ou saíram
+    (as que ficam não trocam de ordem entre si)."""
+    def chave(o: Op) -> tuple:
+        c = o.clip
+        return (id(o.img), o.pos.x(), o.pos.y(), None if c is None else c.getRect())
+    ids_a, ids_b = {id(o) for o in antes}, {id(o) for o in agora}
+    if ids_a == ids_b:
+        return []
+    a = {chave(o): o for o in antes if id(o) not in ids_b}
+    b = {chave(o): o for o in agora if id(o) not in ids_a}
+    return tb.unir([o.rect() for k, o in a.items() if k not in b]
+                   + [o.rect() for k, o in b.items() if k not in a])
+
+
 def _texto_img(rect: QRect, desenhar) -> Op:
     """Texto pré-desenhado numa imagem transparente (cola igual em toda composição)."""
     img = QImage(rect.size(), QImage.Format.Format_ARGB32_Premultiplied)
@@ -603,6 +827,7 @@ class CartaoVivo:
         self._img: QImage | None = None
         self._min: tuple | None = None
         self._txt: dict[str, Op] = {}
+        self._ops: list[Op] = []  # o que está pintado em ``_img``
 
     def _rect_celulas(self, placa: str) -> QRect:
         return self.c.cel(self.c.cam.meta["textos"][placa]["texto_celulas"])
@@ -636,11 +861,31 @@ class CartaoVivo:
     def _compor(self, rects: list[QRect]) -> None:
         if self._img is None:
             return
-        ops = self.c.ops() + self._textos()
+        self._ops = self.c.ops() + self._textos()
+        self._pintar(rects)
+
+    def _pintar(self, rects: list[QRect]) -> None:
         p = QPainter(self._img)
         for r in rects:
-            tb.compor(p, r.intersected(self._img.rect()), QColor(self.c.FUNDO), ops)
+            tb.compor(p, r.intersected(self._img.rect()), QColor(self.c.FUNDO), self._ops)
         p.end()
+
+    def _remendar(self) -> list[QRect]:
+        """Repinta só o que mudou desde a última pintura; devolve os retângulos."""
+        antes, self._ops = self._ops, self.c.ops() + self._textos()
+        full = self._img.rect()
+        rects = [r for r in (r.intersected(full) for r in mudancas(antes, self._ops)) if not r.isEmpty()]
+        if rects:
+            self._pintar(rects)
+        return rects
+
+    def boca(self, v: float) -> list[QRect]:
+        """A amplitude da fala (0..1), no ritmo em que chega: o que repintar."""
+        n = sum(v >= x for x in LIMIARES_BOCA) if self.c.texto_estado == "FALANDO" else 0
+        if self._img is None or n == self.c.condessa.boca:
+            return []
+        self.c.condessa.boca = n
+        return self._remendar()
 
     def atualizar(self, now: datetime | None = None, mono: float | None = None) -> list[QRect]:
         """A hora (a cada minuto): refaz tudo se o degrau do céu/lanterna mudou."""
@@ -651,11 +896,14 @@ class CartaoVivo:
             return []
         self._min = chave
         fase = replace(tb.fase_em(now, cartao=False), modo="cartao")
+        parte = cl.parte_do_dia(now.hour)
+        if parte != self.c.parte:  # a luz também tem degrau dentro do mesmo céu
+            self.c.parte, self.c._chave = parte, None
+        self.c.magui = self.magui  # a primeira pose já é a do estado de agora, sem passagem
         refez = self.c.preparar(self.size, fase, mono)
         if not refez and self._img is not None:  # mesmo degrau do céu: a pose pode mudar (noite)
-            sujos = tb.unir(self.c.estado(mono, self.magui))
-            self._compor(sujos)
-            return sujos
+            self.c.estado(mono, self.magui)
+            return self._remendar()
         self.c.estado(mono, self.magui)
         self._img = QImage(self.size, QImage.Format.Format_ARGB32_Premultiplied)
         self._compor([self._img.rect()])
@@ -668,20 +916,15 @@ class CartaoVivo:
         if self._img is None:
             self.atualizar(mono=mono)
             return [self._img.rect()]
-        sujos = tb.unir(self.c.estado(mono, magui))
-        self._compor(sujos)
-        return sujos
+        self.c.estado(mono, magui)
+        return self._remendar()
 
     def tick(self, mono: float | None = None) -> tuple[list[QRect], float]:
         mono = self.relogio() if mono is None else mono
         if self._img is None:
             self.atualizar(mono=mono)
-        sujos, prazo = self.c.tick(mono)
-        full = self._img.rect()
-        sujos = [r.intersected(full) for r in sujos if not r.intersected(full).isEmpty()]
-        if sujos:
-            self._compor(sujos)
-        return sujos, max(prazo, mono + 0.02)
+        _, prazo = self.c.tick(mono)
+        return self._remendar(), max(prazo, mono + 0.02)
 
     def imagem(self) -> QImage | None:
         return self._img
@@ -705,7 +948,7 @@ def criar_vivo(rng: random.Random | None = None, relogio=time.monotonic,
     if not tb.ok("cartao"):
         return None
     try:
-        c = Cartao(recompor_overlay(tb.Camadas("cartao")), tb.Folha("condessa"), tb.Folha("gata"),
+        c = Cartao(recompor_overlay(tb.Camadas("cartao")), ca.folha_dela(), ca.folha_gata(),
                    rng or random.Random(), overlay=True)
     except Exception:  # noqa: BLE001 - arte faltando ou quebrada
         import logging
