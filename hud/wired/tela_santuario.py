@@ -1181,9 +1181,13 @@ class TelaSantuario(MainScreen):
 
     def _radio_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[bool, float]:
         """(2026-12-09) O dial da rádio: as estações no ar, a troca sozinha e o ❚❚ com o mouse em cima."""
-        self._radio_pags = radio_dial.paginas(self.gym.hoje() if self.gym is not None else None,
-                                              list(snap.news))
-        sujo, prazo = self.dial.tick(tuple(self._radio_pags), mono, self.hover == "radio", quieto)
+        if self.gym is not None:
+            self.gym.a_vista = self.a_vista
+        self._radio_pags = radio_dial.paginas(self.gym.ultima() if self.gym is not None else None,
+                                              list(snap.news), datetime.now().date())
+        sujo, prazo = self.dial.tick(tuple(self._radio_pags), mono, self.hover == "radio", quieto,
+                                     self._radio_pags)
+        self.cartaz.pecas.lacre = self.dial.atual is not None  # (D14) ela assina o que está no ar
         self._radio_vis = self.dial.mostra(mono)
         return sujo, prazo
 
@@ -1245,8 +1249,9 @@ class TelaSantuario(MainScreen):
         p.save()
         p.setClipRect(region.intersected(r))
         v = self.gym.visao() if self.gym is not None else None
-        falhou = self.gym is not None and self.gym.visao_falhou and v is None
-        radio_visao.pintar(p, r, v, time.monotonic() - self._visao_t0, size.width(), falhou)
+        falhou = self.gym is not None and self.gym.visao_falhou
+        radio_visao.pintar(p, r, v, time.monotonic() - self._visao_t0, size.width(), falhou,
+                           self.gym.visao_em if self.gym is not None else None)
         p.restore()
 
     def _fita_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:

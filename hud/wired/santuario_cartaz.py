@@ -7,6 +7,8 @@ fica o de sempre.
 
 O ``papel.png`` continua colado nas molduras; o do jogo é pintado por cima delas. A troca é um pontilhado na
 grade da arte, em ``PASSOS`` degraus, e termina com o tcham (os cantos do papel brilham).
+
+O lacre, as chaves e a lanterna dela (``ayanami_pecas``) são pintados por cima do cartaz.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
-from . import santuario
+from . import ayanami_pecas, santuario
 from . import santuario_pecas as pc
 
 log = logging.getLogger(__name__)
@@ -66,6 +68,7 @@ class Cartaz:
         self._t0: float | None = None
         self._visto = -1
         self._quadro: QImage | None = None
+        self.pecas = ayanami_pecas.Pecas()
 
     def pedir(self, id_: str | None) -> None:
         self._pedido = id_
@@ -79,6 +82,11 @@ class Cartaz:
 
     def tick(self, mono: float, quieto: bool = False) -> tuple[bool, float]:
         """(repintar?, próximo prazo). ``quieto``: troca direto."""
+        sujo, prazo = self._tick_cartaz(mono, quieto)
+        das_pecas, prazo_pecas = self.pecas.tick(mono, self.caixa(), quieto)
+        return sujo or das_pecas, min(prazo, prazo_pecas)
+
+    def _tick_cartaz(self, mono: float, quieto: bool) -> tuple[bool, float]:
         mudou = False
         if self._t0 is None and self._pedido != self.id:
             nova = ler(self._pedido)
@@ -102,6 +110,10 @@ class Cartaz:
 
     def pintar(self, p: QPainter, k: float) -> None:
         """Por cima das molduras, no painter sem escala; ``k`` = px do dispositivo por px QHD."""
+        self._pintar_cartaz(p, k)
+        self.pecas.pintar(p, self.caixa(), k)
+
+    def _pintar_cartaz(self, p: QPainter, k: float) -> None:
         if self._img is None and self._t0 is None:
             return
         r = self.caixa()

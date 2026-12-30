@@ -23,8 +23,9 @@ from datetime import datetime
 from types import SimpleNamespace
 
 from PySide6.QtCore import QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QRawFont
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter, QPen, QRawFont
 
+from . import ayanami_marca as AM
 from . import energia as EN
 from . import fonts
 from . import main_screen as ms
@@ -588,54 +589,79 @@ class _Tela:
         p = self.p
         if vis.pausado:
             self._radio_pausa()
-        if vis.atual is None:
-            for it in L.RADIO_VAZIO:
-                self.texto(it, it.fixo, None)
-        else:
-            if vis.sai is not None and vis.alfa_sai > 0 and vis.sai in pags:
-                p.save()
-                p.setOpacity(vis.alfa_sai)
-                self._radio_pagina(pags[vis.sai], vis.desvio, 0.0)
-                p.restore()
-            titulo = None
-            if vis.alfa_entra > 0 and vis.atual in pags:
-                p.save()
-                p.setOpacity(vis.alfa_entra)
-                titulo = self._radio_pagina(pags[vis.atual], vis.desvio, vis.clarao)
-                p.restore()
-            if vis.estatica > 0:
-                self._radio_estatica(vis.estatica, vis.semente)
-            if vis.faiscas is not None and titulo is not None:
-                self._radio_faiscas(vis.faiscas, titulo)
+        sai = (vis.antiga or pags.get(vis.sai)) if vis.sai is not None else None
+        if sai is not None and vis.alfa_sai > 0:
+            p.save()
+            p.setOpacity(vis.alfa_sai)
+            self._radio_pagina(sai, vis.desvio, 0.0)
+            p.restore()
+        titulo = None
+        entra = RD.VAZIO if vis.atual is None else pags.get(vis.atual)
+        if entra is not None and vis.alfa_entra > 0:
+            p.save()
+            p.setOpacity(vis.alfa_entra)
+            titulo = self._radio_pagina(entra, vis.desvio, vis.clarao)
+            p.restore()
+        if vis.estatica > 0:
+            self._radio_estatica(vis.estatica, vis.semente)
+        if vis.faiscas is not None and titulo is not None:
+            self._radio_faiscas(vis.faiscas, titulo)
         self._radio_escala(vis)
 
     def _radio_pagina(self, linhas: tuple, dx: int, clarao: float) -> QRect | None:
-        """A primeira linha é o título da página: no tcham ela acende (clarão branco, depois rosado).
-        Devolve a tinta do título (as faíscas ficam em volta dela)."""
+        """A primeira linha é o título da página: no tcham ela acende (clarão branco, depois prateado). As
+        outras são o telegrama da Ayanami, com o ■ na última. Devolve a tinta do título (as
+        faíscas ficam em volta dela)."""
         x, ate = L.RADIO_COL
         ys = L.RADIO_LINHAS
         titulo = None
         for i, (s, cor) in enumerate(linhas):
-            if s == "@bloco":  # o texto da manchete nas linhas que sobram
-                self.bloco("radio", x + dx, ys[i:], ate, cor, "tx")
+            if s == "@bloco":  # o texto corrido nas linhas que sobram
+                linhas_ = AM.quebrar(limpar(cor.upper()), self._colunas(), len(ys) - i)
+                for y, v in zip(ys[i:], linhas_, strict=False):
+                    self._datilografar(x + dx, y, v, "ay", cor)
                 break
             if s == "@anilhas":
                 self._radio_anilhas(x + dx, ys[i], *cor)
                 continue
-            if clarao > 0 and i == 0:
-                cor = "#ffffff" if clarao > 0.5 else "#ffd8f0"
+            if i > 0:
+                v = limpar(s.upper())
+                v = AM.assinar(v, self._colunas()) if i == len(linhas) - 1 else AM.cortar(v, self._colunas())
+                self._datilografar(x + dx, ys[i], v, cor, s)
+                continue
+            if clarao > 0:
+                cor = "#ffffff" if clarao > 0.5 else "#e4f0ff"
             antes = len(self.regs)
             self.texto(L._t("radio", x + dx, ys[i], 2, cor=cor, ate=ate), s, None)
-            if i == 0 and len(self.regs) > antes:
+            if len(self.regs) > antes:
                 titulo = QRect(self.regs[-1].rect)
         return titulo
+
+    def _colunas(self) -> int:
+        """Quantas letras de máquina cabem na coluna da página."""
+        x, ate = L.RADIO_COL
+        larg = int(L.tela_x(L.qx(ate), self.w)) - self._rx(x)
+        return max(4, int(larg / QFontMetricsF(AM.fonte(self.w)).horizontalAdvance("0")))
+
+    def _datilografar(self, x: float, y: float, s: str, cor: str, pedido: str) -> None:
+        """Uma linha do telegrama (``x`` e ``y`` em px QHD, ``y`` no centro das maiúsculas)."""
+        if not s:
+            return
+        f, tam = AM.fonte(self.w), AM.px(self.w)
+        X, base = self._rx(x), self._ry(y) + round(tam * AM.ALTURA / 2)
+        hexa = L.cor(cor, L.CAIXAS["radio"])
+        self.p.setFont(f)
+        self.p.setPen(QColor(hexa))
+        self.p.drawText(QPoint(X, base), s)
+        tinta = QFontMetrics(f).tightBoundingRect(s).translated(X, base)
+        self.regs.append(Registro("radio", tinta, s, px=tam, cor=hexa, pedido=pedido.upper()))
 
     def _radio_anilhas(self, x: float, y: float, feitos: int, total: int) -> None:
         """Os treinos da semana como anilhas: cheias as feitas. Até 7; o número ao lado."""
         p, k = self.p, L.fator(self.w)
         cx_ = L.CAIXAS["radio"]
-        anel, miolo = QColor(L.cor("tx", cx_)), QColor(L.cor("mu", cx_))
-        cheia = QColor(L.cor("pk", cx_))
+        anel, miolo = QColor(L.cor("ay", cx_)), QColor(L.cor("aym", cx_))
+        cheia = QColor(L.cor("ayp", cx_))
         n = max(0, min(total, 7))
         r, passo = max(3, round(7 * k)), max(8, round(20 * k))
         x0, yc = self._rx(x) + r + 1, self._ry(y)
@@ -651,7 +677,7 @@ class _Tela:
             p.fillRect(QRect(cx - m, yc - m, 2 * m, 2 * m), miolo)
         p.setBrush(Qt.BrushStyle.NoBrush)
         xq = x + n * 20 * 1.0 + 4
-        self.texto(L._t("radio", xq, y, 2, ate=L.RADIO_COL[1]), f"{feitos}/{total}", None)
+        self._datilografar(xq, y, f"{feitos}/{total}", "ay", f"{feitos}/{total}")
         self.regs.append(Registro("radio", QRect(x0 - r, yc - r, n * passo, 2 * r + 1), "", "anilhas"))
 
     def _radio_estatica(self, forca: float, semente: int) -> None:
@@ -660,7 +686,7 @@ class _Tela:
 
         rnd = random.Random(semente)
         cx_ = L.CAIXAS["radio"]
-        cores = [QColor(L.cor("tx", cx_)), QColor(L.cor("mu", cx_)), QColor("#5a3448"), QColor("#3b2236"),
+        cores = [QColor(L.cor("ay", cx_)), QColor(L.cor("aym", cx_)), QColor("#5a3448"), QColor("#3b2236"),
                  QColor("#8a5a6a")]
         x0, y0, x1, y1 = L.RADIO_ESTATICA
         X0, Y0, X1, Y1 = self._rx(x0), self._ry(y0), self._rx(x1), self._ry(y1)
@@ -695,7 +721,7 @@ class _Tela:
         x0, y0, x1, y1 = L.RADIO_PAUSA
         X0, Y0, X1, Y1 = self._rx(x0), self._ry(y0), self._rx(x1) + 1, self._ry(y1)
         larg = max(2, (X1 - X0) * 2 // 7)
-        c = QColor(L.cor("pk", L.CAIXAS["radio"]))
+        c = QColor(L.cor("ayp", L.CAIXAS["radio"]))
         self.p.fillRect(QRect(X0, Y0, larg, Y1 - Y0), c)
         self.p.fillRect(QRect(X1 - larg, Y0, larg, Y1 - Y0), c)
         self.regs.append(Registro("radio", QRect(X0, Y0, X1 - X0, Y1 - Y0), "", "pausa"))
@@ -720,20 +746,20 @@ class _Tela:
             no_ar = est in vis.no_ar
             p.save()
             if est == vis.atual:
-                cor = "tx"
+                cor = "ay"
             else:
-                cor = "mu"
+                cor = "aym"
                 p.setOpacity(0.6 if no_ar else 0.28)
             self.texto(L._t("radio", x, L.RADIO_ROTULO_Y, 2, cor=cor, alinha=alinha), RD.ROTULOS[est], None)
             p.restore()
-        if vis.atual is None:
+        if vis.atual is None and vis.sai is None:
             return
         xs = [c for _, _, c in L.RADIO_ESTACOES]
         i = max(0.0, min(len(xs) - 1.0, vis.agulha))
         j = min(int(i), len(xs) - 2)
         xa = xs[j] + (xs[j + 1] - xs[j]) * (i - j)
         X = round(L.tela_x(L.qx(xa), self.w))
-        pk = QColor(L.cor("pk", cx_))
+        pk = QColor(L.cor("ayp", cx_))
         brilho = QColor(pk)
         brilho.setAlpha(60)
         topo, base = self._ry(y - 13), self._ry(y + 8)
