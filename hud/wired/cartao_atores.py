@@ -24,6 +24,7 @@ import numpy as np
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QImage
 
+from . import cabelo_solto
 from . import tela_base as tb
 from .folhas import BAYER4
 
@@ -31,6 +32,8 @@ DIR = tb.IMAGES / "condessa"
 PONTE = ((0.25, 70), (0.5, 70), (0.75, 70))  # o dissolve entre poses sem clipe: fração do novo, ms
 BOCA_DX = 51  # do rosto virado da folha oficial ao rosto da fogueira sentada (o mesmo, pixel a pixel)
 BOCA_DY = range(78, 84)
+CABELO_CARONA_S = 0.08  # o cabelo muda junto com a chama; só acorda o cartão sozinho depois disto
+CABELO_VAIVEM_MS = 160  # o passo do cabelo num quadro segurado além do tempo dele na folha
 
 
 class FolhaViva:
@@ -52,7 +55,16 @@ class FolhaViva:
             q = img[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]]
             anda = (self._ref[1] - fr[i]["ref"][1], self._ref[0] - fr[i]["ref"][0])
             recortes[i] = np.roll(q, anda, (0, 1))
+        # o cabelo solto (``cabelo_solto``): os mapas de cada quadro e o tempo dele na folha
+        self.mapas = cabelo_solto.Mapas()
+        self._cabelos: dict[int, tuple[int, ...]] = {}
+        self._dur = {i: int(fr[i]["duration"]) for i in usados}
+        for t, quadros in self.mapas.carregar(json_path, {t: len(r) for t, r in faixas.items()}).items():
+            self._cabelos.update(zip(faixas.get(t, ()), quadros, strict=False))
         cxs = [tb.caixa_alfa(q) for q in recortes.values()]
+        for i in usados:  # as pontas passam um pouco do corpo parado
+            for x, y, w, h in filter(None, (self.mapas.caixa(n, 0) for n in self._cabelos.get(i, ()))):
+                cxs.append((x, y, x + w - 1, y + h - 1))
         x0, y0 = min(c[0] for c in cxs), min(c[1] for c in cxs)
         x1, y1 = max(c[2] for c in cxs) + 1, max(c[3] for c in cxs) + 1
         self.w, self.h = x1 - x0, y1 - y0
@@ -73,8 +85,6 @@ class FolhaViva:
         self._abertos: OrderedDict = OrderedDict()
         self._prontos: OrderedDict = OrderedDict()
         self._bytes = 0
-        #: a variante do cabelo: ``cabelo(quadro da folha, pixels RGBA no canvas da folha, n) -> pixels``
-        self.cabelo: Callable[[int, np.ndarray, int], np.ndarray] | None = None
         self.corte = (x0, y0)  # onde o recorte daqui começa no canvas da folha
         self._bocas: dict[int, tuple[np.ndarray, int, int]] = {}
         self._rosto: dict[int, int] = {}
@@ -118,21 +128,43 @@ class FolhaViva:
             self._abertos.move_to_end(i)
         return a
 
+    def dur(self, i: int) -> int:
+        """O tempo do quadro ``i`` na folha, em ms."""
+        return self._dur[i]
+
+    def cabelo_em(self, i: int, ms: float, dur: float) -> tuple[int, float]:
+        """(o mapa do cabelo do quadro ``i`` a ``ms`` do começo dele, em quantos ms muda); -1 = como é.
+
+        No tempo da folha, os passos cobrem o quadro. Segurado bem além dele (as poses que o cartão demora),
+        eles vão e voltam devagar: senão o cabelo ficaria parado."""
+        cab = self._cabelos.get(i, ())
+        n = len(cab)
+        if n == 0:
+            return -1, float("inf")
+        if n > 1 and dur > 1.5 * self._dur[i]:
+            k = int(ms / CABELO_VAIVEM_MS + 1e-6)
+            v = k % (2 * n - 2)
+            return cab[v if v < n else 2 * n - 2 - v], (k + 1) * CABELO_VAIVEM_MS - ms
+        k = max(0, min(n - 1, int(ms * n / dur + 1e-6)))
+        return cab[k], (k + 1) * dur / n - ms
+
     def tem_boca(self, i) -> bool:
         return isinstance(i, int) and self._igual[i] in self._rosto
 
     def pixels(self, q, boca: int = 0, cabelo: int = -1, iluminar=None) -> np.ndarray:
         """**O quadro dela** (h, w, 4 RGBA, sem luz): ``q`` = o quadro da folha, ou ``(a, b, t)`` = o dissolve
-        pontilhado de ``a`` para ``b``; ``boca`` 0..4; ``cabelo`` = a variante do cabelo (−1 = como é)."""
+        pontilhado de ``a`` para ``b``; ``boca`` 0..4; ``cabelo`` = o mapa do cabelo (−1 = como é), que num
+        dissolve é o de ``a`` (o de ``b`` é o primeiro dele: é de lá que ele segue)."""
         if isinstance(q, tuple):
             a, b, t = q
             ys, xs = np.mgrid[0:self.h, 0:self.w]
             usa_b = (BAYER4[(ys - self.apoio[1]) % 4, (xs - self.apoio[0]) % 4] + 0.5) / 16.0 < t
             lado = iluminar or (lambda x: x)  # luz antes do dissolve: o fio é do corpo, não dos furos
-            return np.where(usa_b[..., None], lado(self.pixels(b)), lado(self.pixels(a)))
+            cb = self.cabelo_em(b, 0.0, self._dur[b])[0]
+            return np.where(usa_b[..., None], lado(self.pixels(b, cabelo=cb)),
+                            lado(self.pixels(a, cabelo=cabelo)))
         a = self._cru(q)
-        if self.cabelo is not None and cabelo >= 0:
-            a = self.cabelo(q, a, cabelo)
+        a = self.mapas.aplicar(a, cabelo, corte=self.corte)
         if boca and self.tem_boca(q) and boca in self._bocas:
             im, x, y = self._bocas[boca]
             y += self._rosto[self._igual[q]]
@@ -241,10 +273,7 @@ class AtorVivo(tb.Ator):
         self.boca = 0
         self._op: tuple | None = None
         self.gesto_atual: str | None = None
-        #: o cabelo solto: ``cabelo_em(quadro, fração do tempo dele) -> variante`` (−1 = parado); None =
-        #: desligado
-        self.cabelo_em: Callable[[int, float], int] | None = None
-        self.cabelo = -1
+        self.cabelo = -1  # o mapa do cabelo solto na tela (``FolhaViva.cabelo_em``)
         self.luz: tuple | None = None  # chave da luz e a conta (``tela_cartao`` põe)
         self.iluminar: Callable[[np.ndarray], np.ndarray] | None = None
 
@@ -308,6 +337,7 @@ class AtorVivo(tb.Ator):
         """Acerta ``q`` para ``mono``; devolve quando muda de novo."""
         if self.tag is None:
             return mono + 3600
+        antes = self.q
         if mono < self.t0 and self.fila:
             acc = self.t_fila
             for q, ms in self.fila:
@@ -321,11 +351,13 @@ class AtorVivo(tb.Ator):
             self.i, fim = self._indice(mono)
             self.q, ms = self.folha.quadros[self.tag][self.i]
             dur = ms / 1000
-        self.cabelo = -1
-        if self.cabelo_em is not None and not isinstance(self.q, tuple):
-            self.cabelo = self.cabelo_em(self.q, max(0.0, min(0.999, 1 - (fim - mono) / max(dur, 1e-3))))
-            fim = min(fim, mono + 0.08)
-        return fim
+        if isinstance(self.q, tuple):  # o dissolve parte do cabelo como ele estava
+            de = self.q[0]
+            if de != (antes[0] if isinstance(antes, tuple) else antes):
+                self.cabelo = self.folha.cabelo_em(de, 0.0, self.folha.dur(de))[0]
+            return fim
+        self.cabelo, falta = self.folha.cabelo_em(self.q, (dur - max(0.0, fim - mono)) * 1000, dur * 1000)
+        return min(fim, mono + max(CABELO_CARONA_S, falta / 1000))
 
     def tick(self, mono: float) -> tuple[bool, float]:
         antes = (self.q, self.cabelo)

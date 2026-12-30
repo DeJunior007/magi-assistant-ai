@@ -3,6 +3,7 @@ lanterna só existe acesa, a sombra anda com a chama, a boca segue a fala, e o r
 
 from __future__ import annotations
 
+import json
 import random
 import subprocess
 import sys
@@ -164,24 +165,49 @@ def test_boca_segue_a_fala_e_fecha():
     assert v.c.condessa.boca == 0 and v.boca(0.9) == []
 
 
-def test_ponto_unico_do_cabelo():
-    """A T4 liga por ``FolhaViva.cabelo`` e ``AtorVivo.cabelo_em``; a luz vem depois da variante."""
-    clk = [1000.0]
-    v = criar(clk, 22, "speaking")
-    a = v.c.condessa
-    vistos = []
+def test_cabelo_solto_no_recorte_do_cartao():
+    """Todo mapa, no recorte que o cartão usa, dá o mesmo que no quadro inteiro da folha."""
+    f = ca.folha_dela()
+    d = json.loads((ca.DIR / "fogueira" / "fogueira-sheet.json").read_text(encoding="utf-8"))
+    folha = tb.ler_png(ca.DIR / "fogueira" / d["meta"]["image"])
+    x0, y0 = f.corte
+    assert f._cabelos
+    for i, cab in f._cabelos.items():
+        if i not in f._igual:
+            continue
+        r = d["frames"][i]["frame"]
+        cheio = folha[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]]
+        for n in {*cab}:
+            quer = f.mapas.aplicar(cheio, n)[y0:y0 + f.h, x0:x0 + f.w]
+            assert np.array_equal(f.pixels(i, cabelo=n), quer), (i, n)
 
-    def aplicar(q, p, n):
-        vistos.append(n)
-        return np.roll(p, n, 1)
 
-    a.folha.cabelo, a.cabelo_em = aplicar, lambda q, f: int(f * 4)
-    antes = v.imagem().copy()
-    for _ in range(12):
-        clk[0] += 0.3
-        rs, prazo = v.tick(clk[0])
-        assert prazo <= clk[0] + 0.081
-    assert len(set(vistos)) > 1 and v.imagem() != antes
+def test_cabelo_nunca_para_nem_na_pose_segurada():
+    f = ca.folha_dela()
+    for tag in ("sentada", "olhar-longo", "pernas", "pensar"):
+        i, ms = max(f.quadros[tag], key=lambda q: q[1])
+        assert ms >= 2000
+        vistos, t, parado = [], 0.0, 0.0
+        while t < ms:
+            n, falta = f.cabelo_em(i, t, ms)
+            assert falta > 0
+            parado = falta if vistos and vistos[-1] == n else 0.0
+            assert parado <= 400, (tag, t)
+            vistos.append(n)
+            t += falta
+        assert len(set(vistos)) > 1, tag
+
+
+def test_dissolve_parte_do_cabelo_que_estava_na_tela():
+    a = ca.AtorVivo(ca.folha_dela())
+    a.definir("sentada", 1.0, tb.QPoint(400, 242), 0.0)
+    a.tick(1.0)
+    antes = a.cabelo
+    assert antes >= 0
+    a.gesto("pensar", 1.0)
+    for t in (1.0, 1.08, 1.15):
+        a.tick(t)
+        assert isinstance(a.q, tuple) and a.cabelo == antes
 
 
 def test_gata_tem_vida_propria():

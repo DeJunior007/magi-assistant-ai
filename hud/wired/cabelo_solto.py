@@ -137,11 +137,20 @@ class Mapas:
                 self._prontos.popitem(last=False)
         return r
 
-    def aplicar(self, a: np.ndarray, n: int, espelho: bool = False) -> np.ndarray:
-        """O quadro ``a`` (h, w, 4) com o cabelo no lugar do mapa ``n`` (``a`` não muda)."""
+    def aplicar(self, a: np.ndarray, n: int, espelho: bool = False,
+                corte: tuple[int, int] = (0, 0)) -> np.ndarray:
+        """O quadro ``a`` (h, w, 4) com o cabelo no lugar do mapa ``n`` (``a`` não muda); ``corte`` = onde
+        ``a`` começa no canvas do quadro (só sem ``espelho``)."""
         if n < 0:
             return a
         ys, xs, oy, ox, furo = self._pronto(n, a.shape[1], espelho)
+        if corte != (0, 0):
+            ys, oy, xs, ox = ys - corte[1], oy - corte[1], xs - corte[0], ox - corte[0]
+            h, w = a.shape[:2]
+            fora = (oy < 0) | (oy >= h) | (ox < 0) | (ox >= w)  # além do recorte só há transparente
+            if fora.any():
+                oy, ox = np.clip(oy, 0, h - 1), np.clip(ox, 0, w - 1)
+                furo = fora if furo is None else furo | fora
         px = a[oy, ox]
         if furo is not None:
             px[furo] = 0
