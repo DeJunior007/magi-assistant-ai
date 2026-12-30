@@ -93,10 +93,13 @@ def test_fogo_e_parapeito_relativos_ao_ref():
     assert {c["atras_dela"] for c in par.values()} == {True, False}
 
 
-def _palco(a, i):
-    """Pixels opacos do quadro ``i`` em coordenadas do palco (relativas ao ref): {(x, y): argb}."""
+def _palco(a, i, cabelo=False):
+    """Pixels opacos do quadro ``i`` em coordenadas do palco (relativas ao ref): {(x, y): argb}; ``cabelo`` =
+    com o cabelo solto no primeiro passo dele."""
     img = a.quadros.imagem(i)
     q = a.folha.quadros[i]
+    if cabelo and q.cabelo:
+        img = a.quadros.mapas.aplicar_imagem(img, q.cabelo[0], q.espelho)
     return {(x - q.ref[0], y - q.ref[1]): img.pixel(x, y)
             for y in range(img.height()) for x in range(img.width()) if img.pixel(x, y) >> 24}
 
@@ -125,7 +128,7 @@ def test_pontes_so_tem_pixels_dos_dois_extremos():
     assert q0.mistura is not None
     ini, fim, _ = q0.mistura
     i_ini = a.folha.tags["idle-virada"].sequencia()[7]
-    pa, pb, pm = _palco(a, i_ini), _palco(a, seq[ca.PONTE_PASSOS]), _palco(a, seq[0])
+    pa, pb, pm = _palco(a, i_ini, True), _palco(a, seq[ca.PONTE_PASSOS], True), _palco(a, seq[0])
     assert pm and all(pm[k] in (pa.get(k), pb.get(k)) for k in pm)
 
 

@@ -349,6 +349,7 @@ def test_falha_volta_a_pintura_de_sempre_pixel_a_pixel():
         for tf in x.vento_musgo.tufos:  # e o musgo das molduras também
             tf.visto = None
         x.palco.ator.player.tocar("idle", 0.0, loop=True)
+        x.palco.ator._cabelo_ms = 0.0  # e o cabelo solto no mesmo passo
         gata = next(e for e in x.palco.elementos if type(e).__name__ == "Gata")
         gata.player.tocar("gato:sentado", 0.0, loop=True)
         gata.vida.e = pet_vivo.QUIETO  # o rabo, as orelhas e a piscada também no mesmo ponto

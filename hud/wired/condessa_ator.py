@@ -149,6 +149,7 @@ B_PES = pontos.B_PES
 ALTURA_MOCK = 190.0
 QUADRO_ANCORA = ("idle", 7)  # a pose parada: dela saem a altura e o centro dos pés
 CACHE_QUADROS = 48  # quadros decodificados em memória (~160 KB cada)
+CACHE_CABELO = 6    # o mesmo quadro com o cabelo em outro passo: refazer custa ~0,1 ms
 _FMT = QImage.Format.Format_ARGB32_Premultiplied
 
 #: andar: px do sprite por quadro do ``andar`` (o pé de apoio quase não escorrega; medido nas botas)
@@ -605,7 +606,7 @@ class Montagem:
         self.escada_dt = tuple(esc["dt"]) if esc else (0, 0)
         self.escada_beirada = int(esc["beirada_px"]) if esc else 0
         self.folha = m.folha()
-        self.quadros = Quadros(self.folha, cache=CACHE_QUADROS)
+        self.quadros = Quadros(self.folha, cache=CACHE_QUADROS, mapas=m.mapas)
         self.regras = {**REGRAS, **_ajustar_saidas(self.folha, self.quadros.chaves, regras)}
         self.loops = set(LOOPS) | loops
         self.equivalentes = equivalencias(self.folha, lambda i: self.quadros.chaves[i], self.loops)
@@ -657,6 +658,8 @@ class CondessaAtor:
         self.player = Player(self.folha, regras=dict(mt.regras), equivalentes=dict(mt.equivalentes),
                              aviso=self._aviso)
         self._agora_ms: float | None = None  # instante do tick em curso (``aplicar`` usa)
+        self._cabelo_ms: float | None = None  # o do último tick: o passo do cabelo solto sai dele
+        self._cabelo_cache: OrderedDict[tuple, QImage] = OrderedDict()
         self._boca: int | None = None  # abertura pedida durante a fala
         # posição: x dos pés na base 1920 e o piso (``geo.pisos``)
         self._x, self._piso = self.geo.pontos[self.geo.casa]
@@ -1579,16 +1582,54 @@ class CondessaAtor:
             self._balao_fixo = balao_rect(c, self.balao_tam, g.balao, g.balao_folga)
         return self._balao_fixo
 
+    # ---------------------------------------------------------------- o cabelo solto (``cabelo_solto``)
+
+    def _cabelo_passo(self) -> tuple[int, float]:
+        """(o mapa do cabelo agora, o instante em ms em que ele muda); (-1, inf) = o quadro como é."""
+        q = self.folha.quadros[self.player.indice]
+        cab = q.cabelo if isinstance(q, QuadroM) else ()
+        c = self.player._clipe
+        if not cab or c is None:
+            return -1, float("inf")
+        dur = max(1.0, q.dur / (self.player.ritmo.get(c.tag) or 1.0))
+        n = len(cab)
+        ms = c.inicio if self._cabelo_ms is None else self._cabelo_ms
+        k = max(0, min(n - 1, int((ms - c.inicio) * n / dur + 1e-6)))
+        j = k + 1
+        while j < n and cab[j] == cab[k]:
+            j += 1
+        return cab[k], c.inicio + j * dur / n if j < n else float("inf")
+
+    def _com_cabelo(self, img: QImage) -> QImage:
+        """``img`` (o quadro atual, já com o visual) com o cabelo no passo de agora."""
+        n = self._cabelo_passo()[0]
+        if n < 0:
+            return img
+        c = self._cabelo_cache
+        chave = (img.cacheKey(), n)
+        r = c.get(chave)
+        if r is None:
+            q = self.folha.quadros[self.player.indice]
+            r = c[chave] = self.quadros.mapas.aplicar_imagem(img, n, q.espelho)
+            if len(c) > CACHE_CABELO:
+                c.popitem(last=False)
+        return r
+
     def imagem_atual(self, mono: float | None = None) -> QImage:
-        """O quadro com o visual; com ``mono`` e a magia trocando o visual (M2), no meio da troca."""
+        """O quadro com o visual e o cabelo no passo de agora; com ``mono`` e a magia trocando o visual (M2),
+        no meio da troca."""
+        if mono is not None:
+            g = self._corpo_glitch(mono, boca=False)
+            if g is not None:   # (A3) só o canvas do quadro (a pintura usa a margem também)
+                q = self.folha.quadros[self.player.indice]
+                return g.copy(glitch.MARGEM[0], glitch.MARGEM[1], q.w, q.h)
+        return self._com_cabelo(self._imagem_visual(mono))
+
+    def _imagem_visual(self, mono: float | None = None) -> QImage:
         i = self.player.indice
         bruto = self.quadros.imagem(i)
         img = self._recolor(i, bruto)
         m = self._magia
-        if mono is not None:
-            g = self._corpo_glitch(mono, boca=False)
-            if g is not None:   # (A3) só o canvas do quadro (a pintura usa a margem também)
-                return g.copy(glitch.MARGEM[0], glitch.MARGEM[1], img.width(), img.height())
         if mono is None or m is None or isinstance(m, glitch.MagiaGlitch):
             return img
         if self._magia_com is self._magia_base or self._visual is not self._magia_com:
@@ -1639,7 +1680,7 @@ class CondessaAtor:
         i = self.player.indice
         b = self.boca_visivel() if boca else None
         chave = (m is None, fonte.semente, None if m is None else (m.t0, m.entrando), e, i, id(self._visual),
-                 None if b is None else (b[0].cacheKey(), b[1], b[2]))
+                 None if b is None else (b[0].cacheKey(), b[1], b[2]), self._cabelo_passo()[0])
         c = self._glitch_cache
         r = c.get(chave)
         if r is not None:
@@ -1649,6 +1690,7 @@ class CondessaAtor:
         troca = m is not None and self._visual is self._magia_com and self._magia_com is not self._magia_base
         if troca:
             antes = self._visual_base(i, bruto)
+        antes, depois = self._com_cabelo(antes), self._com_cabelo(depois)
         if b is not None:
             depois = self._com_boca(depois, b, self._recolor(("boca", b[0].cacheKey()), b[0]))
             antes = depois if not troca else self._com_boca(
@@ -2033,7 +2075,7 @@ class CondessaAtor:
     def tick(self, mono: float) -> tuple[bool, float]:
         """``aplicar(diretor.tick(mono))`` e anda o player; (o desenho mudou, próximo prazo em s)."""
         ms = mono * 1000.0
-        self._agora_ms = ms
+        self._agora_ms = self._cabelo_ms = ms
         try:
             if self.diretor is not None:
                 self.aplicar(self._pedidos(mono))
@@ -2074,6 +2116,8 @@ class CondessaAtor:
             prazo = min(prazo, self._pose.prazo_ms(ms) / 1000.0)
         if self._sv is not None:
             prazo = min(prazo, mono + SV_TICK_S)
+        if self._pose is None and self._teleporte is None:
+            prazo = min(prazo, self._cabelo_passo()[1] / 1000.0)
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
 
     def _pedidos(self, mono: float) -> list:
@@ -2102,7 +2146,8 @@ class CondessaAtor:
                 self._vivo_estado(self._vivo_mono), pulso,
                 0 if self._queda is None else self._queda[1].tcham(self._vivo_mono),
                 None if self._teleporte is None else self._teleporte[0].quadro_n(self._vivo_mono),
-                None if self._pose is None else self._pose.desenho(self._pose._t), self._sv_desenho())
+                None if self._pose is None else self._pose.desenho(self._pose._t), self._sv_desenho(),
+                self._cabelo_passo()[0])
 
     def _rect_base(self) -> QRectF:
         s, o = self._escala, self._origem

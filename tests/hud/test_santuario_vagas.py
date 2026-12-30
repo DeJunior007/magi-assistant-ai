@@ -219,5 +219,6 @@ def test_faixas_medidas_nas_folhas_cabem_nas_larguras():
         assert set(m) == {"ela", "gata"}
         for n, (x0, x1) in m.items():
             lo, hi = SANT.faixa(n, centros[n], ponto)
-            assert lo * s - 2 <= x0 and x1 <= hi * s + 2, (ponto, n, (x0, x1), (lo * s, hi * s))
+            f = 4 if n == "ela" else 2     # a ponta do cabelo solto passa um pouco da faixa; encostar, não encosta
+            assert lo * s - f <= x0 and x1 <= hi * s + f, (ponto, n, (x0, x1), (lo * s, hi * s))
         assert k.sobreposicoes(SANT, ponto, m, s) == []

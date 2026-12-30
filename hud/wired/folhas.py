@@ -24,14 +24,14 @@ import hashlib
 import json
 import zlib
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import qVersion
 from PySide6.QtGui import QImage
 
-from . import cache_disco
+from . import cabelo_solto, cache_disco
 from .sprites import Folha, Quadro, Tag
 
 _FMT = QImage.Format.Format_ARGB32_Premultiplied
@@ -45,13 +45,16 @@ class QuadroM(Quadro):
     dela; ``espelho`` = virado na horizontal (o ``ref`` já vem espelhado); ``mistura`` = (a, b, t): o
     dissolve pontilhado de ``a`` para ``b`` na fração ``t`` (0..1), no canvas que cobre os dois; ``origem`` =
     o quadro da folha que este **redesenha** (mesmo canvas e ``ref``, o corpo igual; ``cabelo_dormindo``):
-    os pixels vêm de ``img``, e a âncora dos acessórios e as máscaras da frente vêm da ``origem``."""
+    os pixels vêm de ``img``, e a âncora dos acessórios e as máscaras da frente vêm da ``origem``;
+    ``cabelo`` = os mapas do cabelo solto ao longo do tempo do quadro (``cabelo_solto``; vazio = parado). Não
+    entra na comparação: com ou sem ele, é o mesmo quadro (âncoras, bocas e regras)."""
 
     img: str = ""
     ref: tuple[int, int] = (0, 0)
     espelho: bool = False
     mistura: tuple | None = None
     origem: QuadroM | None = None
+    cabelo: tuple[int, ...] = field(default=(), compare=False)
 
 
 VAZIO = QuadroM(0, 0, 1, 1, 1000, img="", ref=(0, 0))  # quadro transparente (sumir/surgir por dissolve)
@@ -59,7 +62,7 @@ VAZIO = QuadroM(0, 0, 1, 1, 1000, img="", ref=(0, 0))  # quadro transparente (su
 
 def com_dur(q: QuadroM, dur: int) -> QuadroM:
     return QuadroM(q.x, q.y, q.w, q.h, int(dur), img=q.img, ref=q.ref, espelho=q.espelho, mistura=q.mistura,
-                   origem=q.origem)
+                   origem=q.origem, cabelo=q.cabelo)
 
 
 def espelhar(q: QuadroM) -> QuadroM:
@@ -67,11 +70,12 @@ def espelhar(q: QuadroM) -> QuadroM:
         a, b, t = q.mistura
         return misturar(espelhar(a), espelhar(b), t, q.dur)
     return QuadroM(q.x, q.y, q.w, q.h, q.dur, img=q.img, ref=(q.w - q.ref[0], q.ref[1]),
-                   espelho=not q.espelho, mistura=q.mistura, origem=q.origem)
+                   espelho=not q.espelho, mistura=q.mistura, origem=q.origem, cabelo=q.cabelo)
 
 
 def misturar(a: QuadroM, b: QuadroM, t: float, dur: int) -> QuadroM:
-    """Quadro do dissolve de ``a`` para ``b`` em ``t``: canvas = a união dos dois, encaixados pelo ref."""
+    """Quadro do dissolve de ``a`` para ``b`` em ``t``: canvas = a união dos dois, encaixados pelo ref. O
+    cabelo dos dois é o do primeiro passo (``Montador.add_tag`` troca o de ``a`` se ele acabou de tocar)."""
     x0 = min(-a.ref[0], -b.ref[0])
     y0 = min(-a.ref[1], -b.ref[1])
     x1 = max(a.w - a.ref[0], b.w - b.ref[0])
@@ -92,6 +96,9 @@ class Montador:
         self.tags: dict[str, Tag] = {}
         self.extras: dict[str, dict] = {}  # meta.magi de cada tema
         self.imagem: Path | None = None
+        self.mapas = cabelo_solto.Mapas()
+        #: mapas de tags que não estão na folha (a ``fogueira:erguer``, montada pelo ator): {nome: por quadro}
+        self.cabelo_extra: dict[str, list[tuple[int, ...]]] = {}
 
     def tag(self, nome: str) -> list[QuadroM]:
         t = self.tags[nome]
@@ -99,7 +106,18 @@ class Montador:
 
     def add_tag(self, nome: str, quadros: list[QuadroM]) -> None:
         de = len(self.quadros)
-        self.quadros += list(quadros)
+        quadros = list(quadros)
+        cab = self.cabelo_extra.get(nome)
+        if cab is not None and len(cab) == len(quadros):
+            quadros = [replace(q, cabelo=c) for q, c in zip(quadros, cab, strict=True)]
+        antes = None                   # o último quadro inteiro que tocou
+        for i, q in enumerate(quadros):
+            if q.mistura is None:
+                antes = q
+            elif antes is not None and antes.cabelo and q.mistura[0] == antes:
+                a, b, t = q.mistura    # o dissolve parte do cabelo como ele ficou, não do primeiro passo
+                quadros[i] = replace(q, mistura=(replace(a, cabelo=antes.cabelo[-1:]), b, t))
+        self.quadros += quadros
         self.tags[nome] = Tag(nome, de, len(self.quadros) - 1)
 
     def add_folha(self, json_path: str | Path, prefixo: str = "", ref: tuple[int, int] | None = None) -> None:
@@ -122,6 +140,14 @@ class Montador:
             nome = f"{prefixo}{t['name']}"
             self.tags[nome] = Tag(nome, base + int(t["from"]), base + int(t["to"]),
                                   t.get("direction", "forward"))
+        nomes = {t["name"]: int(t["to"]) - int(t["from"]) + 1 for t in d.get("meta", {}).get("frameTags", [])}
+        for nome, cab in self.mapas.carregar(json_path, nomes).items():
+            t = self.tags.get(f"{prefixo}{nome}") if nome in nomes else None
+            if t is None:
+                self.cabelo_extra[f"{prefixo}{nome}"] = cab
+                continue
+            for i, c in zip(range(t.de, t.ate + 1), cab, strict=True):
+                self.quadros[i] = replace(self.quadros[i], cabelo=c)
         if prefixo:
             self.extras[prefixo.rstrip(":")] = d.get("meta", {}).get("magi", {})
 
@@ -180,18 +206,19 @@ class Quadros:
     ``chaves[i]``: hash dos pixels **e** do ponto de encaixe (dois quadros só são "o mesmo" se também
     caem no mesmo lugar)."""
 
-    def __init__(self, folha: Folha, cache: int = 48) -> None:
+    def __init__(self, folha: Folha, cache: int = 48, mapas: cabelo_solto.Mapas | None = None) -> None:
+        self.mapas = mapas or cabelo_solto.Mapas()
         self._fontes: dict[str, np.ndarray] = {}
         self._dados: dict[bytes, tuple[int, int, bytes]] = {}
         self.chaves: list[bytes] = []
         self._cache_n = cache
-        self._memo: dict[QuadroM, np.ndarray] = {}
+        self._memo: dict[tuple, np.ndarray] = {}
         self._cache: OrderedDict[bytes, QImage] = OrderedDict()
         quadros = [q if isinstance(q, QuadroM) else QuadroM(q.x, q.y, q.w, q.h, q.dur, img=str(folha.imagem))
                    for q in folha.quadros]
         # o resultado (chaves + recortes comprimidos) só depende da lista de quadros e das PNG: fica em disco
         k = cache_disco.chave("folhas.Quadros", NIVEL_ZLIB, qVersion(), quadros)
-        assin = cache_disco.assinatura(_imagens(quadros))
+        assin = cache_disco.assinatura(_imagens(quadros) | set(self.mapas.arquivos))
         salvo = cache_disco.ler("quadros", k, assin)
         if _cache_ok(salvo, len(quadros)):
             self.chaves, self._dados = salvo
@@ -226,10 +253,11 @@ class Quadros:
     def _pixels(self, q: QuadroM) -> np.ndarray:
         """ARGB32 premultiplicado (h, w, 4) do quadro."""
         if q.mistura is not None:
-            m = self._memo.get(q)
+            a, b, t = q.mistura
+            k = (q, a.cabelo[:1], b.cabelo[:1])
+            m = self._memo.get(k)
             if m is not None:
                 return m
-            a, b, t = q.mistura
             out = np.zeros((q.h, q.w, 4), np.uint8)
             pa = np.zeros_like(out)
             pb = np.zeros_like(out)
@@ -237,6 +265,8 @@ class Quadros:
                 if src is VAZIO or src.w <= 1 and not src.img and src.mistura is None:
                     continue
                 s = self._pixels(src)
+                if src.cabelo:
+                    s = self.mapas.aplicar(s, src.cabelo[0], src.espelho)
                 ox, oy = q.ref[0] - src.ref[0], q.ref[1] - src.ref[1]
                 dst[oy:oy + src.h, ox:ox + src.w] = s
             ys = (np.arange(q.h) - q.ref[1]) % 4
@@ -244,7 +274,7 @@ class Quadros:
             limiar = (BAYER4[ys[:, None], xs[None, :]] + 0.5) / 16.0
             usa_b = limiar < t
             out[:] = np.where(usa_b[..., None], pb, pa)
-            self._memo[q] = out
+            self._memo[k] = out
             return out
         if not q.img:
             return np.zeros((q.h, q.w, 4), np.uint8)
