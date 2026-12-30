@@ -229,6 +229,16 @@ proton_avisa_abaixo = "gold"
 # [ayanami]
 # url = "https://ayanami.<tailnet>.ts.net"
 
+# RÁDIO AYANAMI do HUD: cada seção põe uma estação no ar (sem ela, o nome fica apagado no dial). O token é o do
+# dispositivo, criado no app em Perfil → Dispositivos; só lê o resumo do dia. Reabra o HUD depois de mudar.
+# [gym]                                              # ACADEMIA (o clique abre a visão geral no HUD)
+# token = "agd_…"
+# url = "https://api-gym.dekasis.com.br"
+# [learn]                                            # ESTUDOS (o clique abre o app no navegador)
+# token = "ald_…"
+# url = "https://ocr.dekasis.com.br"
+# app = "https://assistlearn.dekasis.com.br/hoje"
+
 [hud]
 # Tela principal do HUD (lida ao abrir o HUD; reabra para trocar):
 #   "santuario" (padrão): o quarto de dois andares, com a Condessa, a gata e o Pikachu;

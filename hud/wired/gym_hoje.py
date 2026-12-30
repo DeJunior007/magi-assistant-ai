@@ -1,5 +1,5 @@
 """A ACADEMIA na RÁDIO AYANAMI: o ``GET /ayanami/hoje`` do assist-gym (design §5.10 do gym), lido numa
-thread a cada ``INTERVALO_S``.
+thread a cada ``INTERVALO_S`` (o leitor comum, ``leitor_hoje``).
 
 O token do dispositivo (``agd_…``, criado no app em Perfil → Dispositivos) fica **só** no config local,
 ``~/.config/magi/config.toml``, que não é do repositório::
@@ -18,27 +18,19 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import logging
-import os
 import threading
 import time
-import tomllib
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-log = logging.getLogger(__name__)
+from .leitor_hoje import VALIDADE_S, Leitor, Leitura, ler, ler_secao
+from .leitor_hoje import inteiro as _inteiro
+from .leitor_hoje import opcional as _opcional
+from .leitor_hoje import texto as _texto
 
 URL_PADRAO = "https://api-gym.dekasis.com.br"
 APP_PADRAO = "https://gym.dekasis.com.br"
-TIMEOUT_S = 5.0
-INTERVALO_S = 5 * 60.0
-VALIDADE_S = 3 * 3600.0  # sem rede há mais que isso: a estação sai do ar
-OLHAR_S = 30.0  # a thread acorda para ver se já é hora (o tempo do PC suspenso não conta)
-LIMITE_CORPO = 64 * 1024
 
 
 class Config(NamedTuple):
@@ -68,14 +60,6 @@ class Comida(NamedTuple):
     proteina: int
     meta_kcal: int | None
     meta_proteina: int | None
-
-
-class Leitura(NamedTuple):
-    """A última leitura boa, com a hora dela. ``sinal`` False: a tentativa mais nova falhou."""
-
-    hoje: Hoje
-    lida_em: dt.datetime
-    sinal: bool
 
 
 class Item(NamedTuple):
@@ -117,46 +101,10 @@ class Visao(NamedTuple):
     sem_dor: int | None
 
 
-def _url_ok(url: str) -> bool:
-    u = urllib.parse.urlsplit(url)
-    return u.scheme == "https" or (u.scheme == "http" and u.hostname in ("localhost", "127.0.0.1"))
-
-
 def ler_config(caminho: Path) -> Config | None:
     """``[gym]`` do config.toml; ``None`` sem token (ou com o config ilegível ou uma URL sem https)."""
-    try:
-        bruto = tomllib.loads(caminho.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
-        log.warning("config.toml ilegível (%s): academia fora do ar", type(e).__name__)
-        return None
-    gym = bruto.get("gym")
-    if not isinstance(gym, dict):
-        return None
-    token = gym.get("token")
-    if not isinstance(token, str) or not token.startswith("agd_") or any(c.isspace() for c in token):
-        if token is not None:
-            log.warning("[gym] token em formato estranho: academia fora do ar")
-        return None
-    url = str(gym.get("url") or URL_PADRAO).rstrip("/")
-    app = str(gym.get("app") or APP_PADRAO).rstrip("/")
-    if not _url_ok(url) or not _url_ok(app):
-        log.warning("[gym] url/app sem https: academia fora do ar")
-        return None
-    return Config(token, url, app)
-
-
-def _inteiro(v, nome: str) -> int:
-    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
-        raise ValueError(nome)
-    return v
-
-
-def _texto(v, nome: str, limite: int = 80) -> str:
-    if not isinstance(v, str):
-        raise ValueError(nome)
-    return " ".join(v.split())[:limite]
+    lido = ler_secao(caminho, "gym", "agd_", URL_PADRAO, APP_PADRAO, "academia")
+    return None if lido is None else Config(*lido)
 
 
 def interpretar(corpo: bytes) -> Hoje:
@@ -170,10 +118,6 @@ def _par(v, a: str, b: str, nome: str) -> tuple[str, str] | None:
     if not isinstance(v, dict):
         raise ValueError(nome)
     return _texto(v.get(a), nome), _texto(v.get(b), nome, 12)
-
-
-def _opcional(v, nome: str) -> int | None:
-    return None if v is None else _inteiro(v, nome)
 
 
 def _comida(v) -> Comida | None:
@@ -286,78 +230,30 @@ def interpretar_visao(corpo: bytes) -> Visao:
     )
 
 
-class _SemDesvio(urllib.request.HTTPRedirectHandler):
-    """Redirecionamento não é seguido: o token não vai para outro endereço."""
-
-    def redirect_request(self, *_a, **_k):
-        return None
-
-
-def _ler(cfg: Config, rota: str) -> bytes:
-    req = urllib.request.Request(
-        cfg.url + rota,
-        headers={"Authorization": f"Bearer {cfg.token}", "Accept": "application/json",
-                 "User-Agent": "magi-hud"},
-    )
-    with urllib.request.build_opener(_SemDesvio).open(req, timeout=TIMEOUT_S) as r:
-        return r.read(LIMITE_CORPO)
-
-
 def buscar(cfg: Config) -> Hoje:
-    return interpretar(_ler(cfg, "/ayanami/hoje"))
+    return interpretar(ler(cfg, "/ayanami/hoje"))
 
 
 def buscar_visao(cfg: Config) -> Visao:
-    return interpretar_visao(_ler(cfg, "/ayanami/visao"))
+    return interpretar_visao(ler(cfg, "/ayanami/visao"))
 
 
-class Gym:
-    """``fonte`` e ``relogio`` são injetáveis (testes)."""
+class Gym(Leitor):
+    """O leitor da ACADEMIA, mais a visão geral. ``fonte`` e ``relogio`` são injetáveis (testes)."""
+
+    estacao = "academia"
 
     def __init__(self, cfg: Config, fonte: Callable[[Config], Hoje] | None = None,
                  relogio: Callable[[], float] = time.monotonic,
                  fonte_visao: Callable[[Config], Visao] | None = None,
                  parede: Callable[[], dt.datetime] = dt.datetime.now) -> None:
-        self.cfg = cfg
-        self._fonte = fonte or buscar
+        super().__init__(cfg, fonte or buscar, relogio, parede)
         self._fonte_visao = fonte_visao or buscar_visao
         self._visao: Visao | None = None
         self.visao_versao = 0  # sobe a cada leitura boa da visão (a tela repinta e anima de novo)
         self.visao_falhou = False
         self._pedindo = threading.Lock()
-        self._relogio = relogio
-        self._parede = parede
-        self._ultimo: tuple[Hoje, float, dt.datetime] | None = None
         self.visao_em: dt.datetime | None = None  # a hora da última visão geral lida
-        self.a_vista = True  # a tela põe False com o HUD escondido ou dormindo: a leitura espera
-        self._falhou = False
-        self._thread: threading.Thread | None = None
-        self._parar = threading.Event()
-
-    def hoje(self) -> Hoje | None:
-        """A última leitura boa, até ``VALIDADE_S``. Barato: pode ser chamado a cada quadro."""
-        u = self._ultimo
-        if u is None or self._relogio() - u[1] >= VALIDADE_S:
-            return None
-        return u[0]
-
-    def ultima(self) -> Leitura | None:
-        """A última leitura boa, de qualquer idade: sem rede, a rádio segue com ela e com a hora dela."""
-        u = self._ultimo
-        return None if u is None else Leitura(u[0], u[2], not self._falhou)
-
-    def consultar(self) -> bool:
-        try:
-            h = self._fonte(self.cfg)
-        except Exception as e:  # noqa: BLE001 - sem rede, token apagado, resposta estranha: nada derruba o HUD
-            if not self._falhou:  # só o tipo (e o código): a mensagem pode trazer a URL
-                cod = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""
-                log.info("academia: leitura falhou (%s%s)", type(e).__name__, cod)
-            self._falhou = True
-            return False
-        self._ultimo = (h, self._relogio(), self._parede())
-        self._falhou = False
-        return True
 
     def visao(self) -> Visao | None:
         """A última visão geral lida (a do clique anterior serve até chegar a nova)."""
@@ -370,8 +266,7 @@ class Gym:
         try:
             v = self._fonte_visao(self.cfg)
         except Exception as e:  # noqa: BLE001 - sem rede, resposta estranha: o painel diz que está sem sinal
-            cod = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""
-            log.info("academia: visão geral falhou (%s%s)", type(e).__name__, cod)
+            self._avisar("visão geral", e)
             self.visao_falhou = True
             return False
         finally:
@@ -387,29 +282,12 @@ class Gym:
         """O clique na rádio: lê a visão geral numa thread (a tela não espera a rede)."""
         threading.Thread(target=self.consultar_visao, name="radio-academia-visao", daemon=True).start()
 
-    def iniciar(self) -> None:
-        if self._thread is not None or self._parar.is_set():
-            return
-        self._thread = threading.Thread(target=self._rodar, name="radio-academia", daemon=True)
-        self._thread.start()
-
-    def fechar(self) -> None:
-        self._parar.set()
-
-    def _rodar(self) -> None:
-        try:
-            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
-        except OSError:
-            pass
-        while not self._parar.is_set():
-            proxima = self._relogio() + INTERVALO_S
-            self.consultar()
-            # sem ninguém vendo o HUD, a leitura espera ele voltar
-            while (falta := proxima - self._relogio()) > 0 or not self.a_vista:
-                if self._parar.wait(min(OLHAR_S, falta) if falta > 0 else OLHAR_S):
-                    return
-
 
 def criar(caminho: Path) -> Gym | None:
     cfg = ler_config(caminho)
     return None if cfg is None else Gym(cfg)
+
+
+__all__ = ["APP_PADRAO", "URL_PADRAO", "VALIDADE_S", "Comida", "Config", "Dia", "Gym", "Hoje", "Item",
+           "Leitura", "Proximo", "Visao", "buscar", "buscar_visao", "criar", "interpretar",
+           "interpretar_visao", "ler_config"]

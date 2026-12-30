@@ -403,6 +403,7 @@ RADIO_ESTATICA = (2126, 660, 2298, 840)  # x0, y0, x1, y1 do chiado
 RADIO_ESCALA = (2134, 2494, 851)  # x0, x1 e y da linha da escala
 RADIO_ROTULO_Y = 876
 RADIO_ESTACOES = ((2134, "l", 2176), (2321, "c", 2321), (2494, "r", 2450))  # x do rótulo, alinhamento, x do ponteiro
+RADIO_PONTEIRO_CURTO = 8  # o quanto o ponteiro encolhe na ponta dos ESTUDOS
 RADIO_PAUSA = (2494, 628, 2507, 646)
 
 

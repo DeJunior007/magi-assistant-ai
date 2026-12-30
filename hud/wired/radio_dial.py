@@ -4,9 +4,9 @@
 Sem Qt: só o tempo e o estado. Quem pinta é ``santuario_textos._Tela.radio``.
 
 - Três estações numa escala embaixo do quadro: ESTUDOS, ACADEMIA e NOTÍCIAS. Só fica **no ar** a estação
-  que tem o que mostrar: a ACADEMIA com o ``/ayanami/hoje`` do assist-gym (``gym_hoje``), as NOTÍCIAS com
-  manchete e os ESTUDOS quando o assist-learn tiver o resumo para o HUD (ainda não tem). Fora do ar, o
-  nome fica apagado na escala e o ponteiro não para nela.
+  que tem o que mostrar: os ESTUDOS com o ``/ayanami/hoje`` do assist-learn (``learn_hoje``), a ACADEMIA
+  com o do assist-gym (``gym_hoje``) e as NOTÍCIAS com manchete. Fora do ar, o nome fica apagado na escala e
+  o ponteiro não para nela.
 - A página troca sozinha a cada ``TROCA_S``. O mouse em cima pausa (e mostra o ❚❚ ao lado do título), e a
   roda do mouse passa de página na mão.
 - A troca: o ponteiro desliza com um leve impulso no fim; a página sai tremendo na estática, o chiado
@@ -129,6 +129,8 @@ class Dial:
             self._trocar(self._vizinha(1) or no_ar[0], mono, quieto)
         if len(no_ar) < 2:
             self._proxima = math.inf
+        elif self._proxima == math.inf:  # chegou a segunda estação: a troca sozinha começa a contar
+            self._proxima = mono + TROCA_S
         self._pags = dict(pags)
         vis = self.mostra(mono)
         sujo = vis != self._visto
@@ -187,6 +189,42 @@ class Dial:
 VAZIO = (("", "ay"), ("@bloco", "Nenhuma estação no ar"))
 
 
+LINHAS = 6  # as de ``santuario_layout.RADIO_LINHAS``, com a do título
+
+
+def linhas_erros(n: int) -> list[tuple[str, str]]:
+    """Os erros do ENEM que voltam hoje. De 10 em diante a frase não cabe numa linha: vira duas."""
+    if n <= 0:
+        return []
+    if n == 1:
+        return [("1 ERRO VOLTA", "ay")]
+    return [(f"{n} ERROS VOLTAM", "ay")] if n < 10 else [(f"{n} ERROS", "ay"), ("VOLTAM", "ay")]
+
+
+def pagina_estudos(h, lida_em=None, sinal: bool = True, hoje=None) -> tuple:
+    """Os ESTUDOS a partir do ``learn_hoje.Hoje``: o próximo bloco (matéria, título e minutos) ou o dia feito,
+    e a sequência. ``lida_em``, ``sinal`` e ``hoje``: como na ACADEMIA.
+
+    Os erros que voltam entram quando sobra linha: com o dia feito, ou num bloco sem título."""
+    de_hoje = lida_em is None or hoje is None or lida_em.date() == hoje
+    titulo = "ESTUDOS" if lida_em is None else f"ESTUDOS {lida_em:%H:%M}"
+    if h.proximo is not None:
+        p = h.proximo
+        meio = [("PRÓXIMO" if de_hoje else f"PRÓXIMO {lida_em:%d/%m}", "aym"), (p.materia, "ay")]
+        if p.titulo and p.titulo.casefold() != p.materia.casefold():
+            meio.append((p.titulo, "ay"))
+        meio.append((f"{p.minutos} MIN", "ay"))
+    elif h.total:
+        meio = [("HOJE FEITO" if de_hoje else f"FEITO {lida_em:%d/%m}", "ay")]
+    else:  # sem plano para o dia: não há o que dizer que foi feito
+        meio = [("SEM BLOCO HOJE" if de_hoje else f"NADA {lida_em:%d/%m}", "ay")]
+    erros = linhas_erros(h.erros_hoje)
+    if len(meio) + len(erros) + 2 <= LINHAS:
+        meio += erros
+    fim = f"SEQUÊNCIA {h.sequencia}" if sinal else "SEM SINAL"
+    return ((titulo, "ay"), *meio, (fim, "aym"))
+
+
 def linha_comida(c) -> str:
     """``1240/2200 KCAL`` (ou ``1240 KCAL`` sem meta): cabe na coluna como o ``SEMANA 3 DE 8``."""
     return f"{c.kcal}/{c.meta_kcal} KCAL" if c.meta_kcal else f"{c.kcal} KCAL"
@@ -230,13 +268,14 @@ def pagina_noticias(news) -> tuple:
     return ((f"NOTÍCIAS {hhmm}", "ay"), ("@bloco", ttl))
 
 
-def paginas(gym=None, news=(), hoje=None) -> dict[str, tuple]:
-    """As páginas das estações no ar (a chave é a estação). ``gym``: a ``gym_hoje.Leitura`` (ou só o
-    ``Hoje``, sem a hora)."""
+def paginas(gym=None, news=(), hoje=None, learn=None) -> dict[str, tuple]:
+    """As páginas das estações no ar (a chave é a estação). ``gym`` e ``learn``: a ``leitor_hoje.Leitura`` (ou
+    só o ``Hoje``, sem a hora)."""
     out: dict[str, tuple] = {}
-    if gym is not None:
-        lida = (gym.hoje, gym.lida_em, gym.sinal) if hasattr(gym, "lida_em") else (gym,)
-        out["academia"] = pagina_academia(*lida, hoje=hoje)
+    for estacao, lida, pagina in (("estudos", learn, pagina_estudos), ("academia", gym, pagina_academia)):
+        if lida is not None:
+            partes = (lida.hoje, lida.lida_em, lida.sinal) if hasattr(lida, "lida_em") else (lida,)
+            out[estacao] = pagina(*partes, hoje=hoje)
     if news:
         out["noticias"] = pagina_noticias(news)
     return out

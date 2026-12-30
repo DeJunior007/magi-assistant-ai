@@ -1884,7 +1884,9 @@ class HUD(QWidget):
         self.face_tick()
         if target == "radio":   # a rádio (2026-12-10): a academia abre a visão geral no lugar do MELCHIOR
             scr = self.wired.screen(self.view)
-            if self.detail == "academia":
+            if hasattr(scr, "abrir_estudos") and scr.abrir_estudos():
+                pass   # os estudos abrem o app no navegador
+            elif self.detail == "academia":
                 self.open_detail("academia")   # de novo = fecha
             elif hasattr(scr, "abrir_visao") and scr.abrir_visao(time.monotonic()):
                 self.open_detail("academia")

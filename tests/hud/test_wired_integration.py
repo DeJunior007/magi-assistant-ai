@@ -448,3 +448,18 @@ def test_fila_do_jogo_liga_antes_do_primeiro_sample(tmp_path, monkeypatch):
             t.stop()
         bridge.stop()
         w.deleteLater()
+
+
+def test_clique_na_radio_estudos_abre_o_app_e_academia_abre_o_painel(make_hud, monkeypatch):
+    w = make_hud()
+    abertos, estacao = [], ["estudos"]
+    tela = w.wired.screen(w.view)
+    monkeypatch.setattr(tela, "abrir_estudos", raising=False,
+                        value=lambda: estacao[0] == "estudos" and not abertos.append("app"))
+    monkeypatch.setattr(tela, "abrir_visao", lambda _mono: estacao[0] == "academia", raising=False)
+    monkeypatch.setattr(w, "open_detail", abertos.append)
+    w.wired_click("radio")
+    assert abertos == ["app"]
+    estacao[0] = "academia"
+    w.wired_click("radio")
+    assert abertos == ["app", "academia"]

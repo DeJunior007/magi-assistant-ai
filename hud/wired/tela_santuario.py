@@ -80,12 +80,22 @@ from dataclasses import fields, replace
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPainterPath, QPixmap, QRegion, QTransform
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QUrl
+from PySide6.QtGui import (
+    QDesktopServices,
+    QFontMetrics,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPixmap,
+    QRegion,
+    QTransform,
+)
 
 from . import energia as EN
 from . import (
     gym_hoje,
+    learn_hoje,
     palco,
     radio_dial,
     radio_visao,
@@ -402,6 +412,7 @@ class TelaSantuario(MainScreen):
         # (2026-12-09) a RÁDIO AYANAMI com o dial de sintonia: estudos, academia e notícias
         self.dial = radio_dial.Dial()
         self.gym: gym_hoje.Gym | None = None  # o /ayanami/hoje do gym (``ligar_luz``; só com [gym] token)
+        self.learn: learn_hoje.Learn | None = None  # o do assist-learn (idem; só com [learn] token)
         self._radio_pags: dict[str, tuple] = {}
         self._radio_vis = radio_dial.parado(())
         # (2026-12-10) a visão geral da academia (o clique na rádio), no lugar do painel do MELCHIOR
@@ -440,6 +451,10 @@ class TelaSantuario(MainScreen):
             self.gym = gym_hoje.criar(caminho)
             if self.gym is not None:
                 self.gym.iniciar()
+        if self.learn is None:  # os ESTUDOS, igual
+            self.learn = learn_hoje.criar(caminho)
+            if self.learn is not None:
+                self.learn.iniciar()
         cfg = santuario_gpu_luz.ler_config(caminho)
         if cfg.luz == "gpu" and self.luz is None:
             self.luz = santuario_gpu_luz.LuzGpu(self, cfg)
@@ -463,6 +478,8 @@ class TelaSantuario(MainScreen):
             self.clima.fechar()
         if self.gym is not None:
             self.gym.fechar()
+        if self.learn is not None:
+            self.learn.fechar()
 
     def geometria(self):
         """(cenário inteiro) A geometria do cenário de agora: a do tema, ou a do quarto."""
@@ -1181,10 +1198,12 @@ class TelaSantuario(MainScreen):
 
     def _radio_tick(self, snap: Snapshot, mono: float, quieto: bool) -> tuple[bool, float]:
         """(2026-12-09) O dial da rádio: as estações no ar, a troca sozinha e o ❚❚ com o mouse em cima."""
-        if self.gym is not None:
-            self.gym.a_vista = self.a_vista
+        for leitor in (self.gym, self.learn):
+            if leitor is not None:
+                leitor.a_vista = self.a_vista
         self._radio_pags = radio_dial.paginas(self.gym.ultima() if self.gym is not None else None,
-                                              list(snap.news), datetime.now().date())
+                                              list(snap.news), datetime.now().date(),
+                                              self.learn.ultima() if self.learn is not None else None)
         sujo, prazo = self.dial.tick(tuple(self._radio_pags), mono, self.hover == "radio", quieto,
                                      self._radio_pags)
         self.cartaz.pecas.lacre = self.dial.atual is not None  # (D14) ela assina o que está no ar
@@ -1203,13 +1222,24 @@ class TelaSantuario(MainScreen):
         return True
 
     def radio_clicavel(self) -> bool:
-        """A rádio é botão quando a estação à vista tem visão geral (por ora, só a academia)."""
+        """A rádio é botão na ACADEMIA (a visão geral) e nos ESTUDOS (abre o app no navegador)."""
+        if self.dial.atual == "estudos":
+            return self.learn is not None
         return self.dial.atual == "academia" and self.gym is not None
+
+    def abrir_estudos(self, abrir=None) -> bool:
+        """O clique na rádio com os ESTUDOS à vista: o ``app`` do config (conferido no ``learn_hoje``: só
+        https) no navegador. ``abrir``: injetável (testes). True se o clique era daqui."""
+        if self.dial.atual != "estudos" or self.learn is None:
+            return False
+        if not (abrir or QDesktopServices.openUrl)(QUrl(self.learn.cfg.app)):
+            log.info("estudos: o navegador não abriu")
+        return True
 
     def abrir_visao(self, mono: float) -> bool:
         """O clique na rádio: a visão geral da academia abre (com a última lida) e a leitura nova sai numa
         thread. False se a estação à vista não tem visão geral."""
-        if not self.radio_clicavel():
+        if self.dial.atual != "academia" or self.gym is None:
             return False
         self._visao_aberta, self._visao_t0, self._visao_passo = True, mono, -1
         self._visao_versao = self.gym.visao_versao
@@ -1867,7 +1897,7 @@ class TelaSantuario(MainScreen):
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
         out = {"led": LED_BTN, **BTNS}
-        if self.radio_clicavel():  # a rádio só é botão quando a estação à vista tem visão geral
+        if self.radio_clicavel():  # a rádio só é botão nas estações com o que abrir
             out["radio"] = CAIXAS_RECT["radio"]
         for alvo, (nome, valor) in UNIDADES.items():
             out[alvo] = _uniao(CAIXAS_RECT[nome], CAIXAS_RECT[valor])

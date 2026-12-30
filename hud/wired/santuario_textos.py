@@ -762,7 +762,9 @@ class _Tela:
         pk = QColor(L.cor("ayp", cx_))
         brilho = QColor(pk)
         brilho.setAlpha(60)
-        topo, base = self._ry(y - 13), self._ry(y + 8)
+        # nos ESTUDOS ele fica embaixo da coluna, que lá usa as 6 linhas: mais curto, não encosta na última
+        curto = L.RADIO_PONTEIRO_CURTO * max(0.0, 1.0 - i)
+        topo, base = self._ry(y - 13 + curto), self._ry(y + 8)
         larg = max(1, round(1.5 * k))
         p.fillRect(QRect(X - 2 * larg, topo + 2, 4 * larg + 1, base - topo - 2), brilho)
         p.fillRect(QRect(X - larg, topo, 2 * larg + 1, base - topo), pk)
@@ -814,7 +816,7 @@ def desenhar(p: QPainter, s: float, dados: dict, caixas=None) -> list[Registro]:
     if so is None or "radio" in so:
         pags = dados.get("radio_paginas")
         if pags is None:
-            pags = RD.paginas(dados.get("gym"), list(snap.news))
+            pags = RD.paginas(dados.get("gym"), list(snap.news), learn=dados.get("learn"))
         vis = dados.get("radio_vis") or RD.parado(tuple(pags))
         tela.radio(vis, pags)
     if so is None or "player" in so:
