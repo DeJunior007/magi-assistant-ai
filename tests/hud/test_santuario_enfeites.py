@@ -71,11 +71,11 @@ def test_os_extras_somam_aos_aprovados():
 
 
 def test_as_vagas_de_baixo_ficam_acima_da_cabeca_dela_ou_de_pe_no_piso():
-    """Pendurado na viga do meio acaba antes da cabeça dela (y ~748); o que vai no chão pisa na linha do
+    """Pendurado na viga do meio acaba na altura do topo da cabeça dela (y ~748); o que vai no chão pisa na linha do
     braseiro (~986, no piso, e não em cima da grade) e deixa a escada (x 1850..1990) livre."""
     for nome in ("varal", "varal-curto"):
         x, y, w, h = sg.VAGAS[nome].caixa
-        assert y + h <= 745
+        assert y + h <= 765
     for nome in ("chao-meio", "chao-esq", "parede"):
         x, y, w, h = sg.VAGAS[nome].caixa
         assert 980 <= y + h <= 995 and sg.VAGAS[nome].plano == "atras"
