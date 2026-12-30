@@ -84,8 +84,8 @@ def _wayland(env):
 
 
 def test_no_xwayland_a_regra_nao_guarda_posicao_nem_a_velha(ambiente):
-    """Quem sabe o lugar é o overlay (âncora): a posição lembrada, de um tamanho antigo, punha o cartão fora do
-    monitor em todo login (2026-12-30)."""
+    """Quem sabe o lugar é o overlay (âncora): a posição lembrada, de um tamanho antigo, punha o cartão fora
+    do monitor em todo login (2026-12-30)."""
     env, db = ambiente
     R = "condessa-overlay-rule"
     db.write_text(f"General\trules\t{R}\nGeneral\tcount\t1\n"
