@@ -5,7 +5,7 @@
 | T0 | esconder os 15 conjuntos atuais | | feita (guardados, não apagados) |
 | T1 | tirar o Learning Mode | | em execução |
 | T2 | HUD que dorme quando está coberto | | em execução |
-| T3 | luz por gênero e LED da narrativa | | em execução |
+| T3 | luz por gênero e LED da narrativa | | luz feita; LED espera o gancho no ator (depois da T4) e `"vivo": "led"` no acessorio.json (depois de reiniciar o HUD) |
 | T4 | cabelo solto em toda animação: protótipo e GIF | | em execução |
 | T5 | recortar objeto e sombra da foto do quarto | | feita: `no-quarto/{recortar,montar}.py` (fora do repo) |
 | T6 | os 15 conjuntos (com Carpeado, Naglfar, trem e True Jedi) | T5, cota | 3 de 15 (narrativa, witcher, rdr2); pedidos dos outros 12 em `no-quarto/pedidos/PENDENTES.md` |
