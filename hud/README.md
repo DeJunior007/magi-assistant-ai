@@ -52,6 +52,8 @@ assistente Magui vai morar (ver `specs/magi-assistant/`).
 - Config: `~/.config/magi/overlay.toml`, tabela `[overlay]` (canto, margem, tamanho, fundo,
   `estilo = "card" | "solto"`, `plataforma`, `encaixe = true`, `ancoras = [...]` para limitar os
   pontos, ligado). `solto` = só o rosto, sem moldura (o antigo).
+- O que ela fala aparece numa caixa ao lado do cartão, no ritmo da voz, e fecha sozinha depois do tempo
+  de ler (o clique atravessa a caixa). `fala = false` desliga; só no estilo `cartao`.
 - Some em até 1 s com o HUD aberto (vê a trava `hud.lock` na hora) e, em jogo, vai para o mesmo
   ponto no outro monitor; com um monitor só, some até o jogo fechar.
 

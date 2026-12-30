@@ -60,6 +60,12 @@ posição DEVE ser lembrada entre sessões (regra do KWin, spec §4; fora do Way
 **R5 — Estado da Magui.** O overlay DEVE ligar-se ao núcleo como mais um cliente do socket do HUD
 (`HudBridge`) e refletir `state`, `mouth`, `mood` e `turn_tag`, como o HUD.
 
+**R5.1 — O que ela fala (D5, 2026-12-30).** ONDE `estilo = "cartao"` e `fala = true` (padrão), QUANDO ela
+fala, o overlay DEVE mostrar o texto numa caixa ao lado do cartão, no tempo da voz (o mesmo do HUD),
+em páginas sem cortar palavra, e fechá-la depois do tempo de leitura. A caixa NÃO DEVE mover o cartão,
+cobrir o rosto dela, sair do monitor nem receber clique. O que o Pedro disse não aparece: o núcleo não
+manda a transcrição ao HUD.
+
 **R6 — Reações próprias.** O overlay DEVE rodar um `Reactor` próprio com os detectores que não
 dependem dos sensores do HUD (spec §3) e gravar o registro em `reacoes-overlay.jsonl`, separado do
 `reacoes.jsonl` do HUD.
@@ -80,7 +86,7 @@ e um comando `condessa-overlay` que liga/desliga (como `hud/system/bin/gamerhud`
 instância única.
 
 **R9 — Configuração.** O overlay DEVE ler `~/.config/magi/overlay.toml` (`tamanho`, `tela`,
-`canto`, `margem`, `fundo`, `estilo`, `renderer`, `em_jogo`, `tela_jogo`, `com_hud`, `ligado`); arquivo
+`canto`, `margem`, `fundo`, `estilo`, `renderer`, `em_jogo`, `tela_jogo`, `com_hud`, `ligado`, `fala`); arquivo
 ausente ou inválido → padrões do spec §2. Posição inicial (D6): canto **superior direito** do
 monitor principal, margem 24 px.
 

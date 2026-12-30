@@ -33,6 +33,7 @@ class Config:
     plataforma: str = "xcb"       # "xcb" (XWayland, padrão) | "wayland" (nativo)  (D4, O4.2)
     encaixe: bool = True          # gruda na âncora mais próxima ao soltar        (O4.2)
     ancoras: list[str] | None = None  # limita as 8 âncoras; None = todas         (O4.2)
+    fala: bool = True             # cartao: a caixa com o que ela diz (§5.1)      (D5, 2026-12-30)
     @classmethod
     def ler(cls, caminho: Path | None = None) -> "Config": ...   # None = CONFIG_FILE; ausente/inválido → padrões; chave desconhecida ignorada
     def gravar(self, caminho: Path | None = None) -> None: ...   # escrita atômica (tmp + rename)
@@ -101,6 +102,7 @@ em_jogo = "oposto"
 # tela_jogo = "DP-1"   # opcional; sem a chave = monitor principal
 com_hud = "esconde"
 ligado = true
+fala = true            # a caixa com o que ela diz (só no estilo "cartao")
 ```
 Valores fora da faixa são presos (`tamanho`) ou voltam ao padrão (texto inválido). O menu
 "Tamanho ±" muda 20 px e grava.
@@ -175,6 +177,22 @@ regra ainda não existir (reinstalar não apaga a posição lembrada). Sem chama
   `windowHandle().startSystemMove()`; direito → `QMenu` (Mover, Tamanho +, Tamanho −,
   Esconder 1 h, Sair). Roda do mouse: ignorada (atravessa só fora da máscara).
 - Fechar (`closeEvent`, SIGTERM, SIGINT): `bridge.stop()`, `now_playing` para, solta a trava.
+
+### 5.1 A caixa de fala (`hud/wired/overlay_fala.py`, 2026-12-30)
+
+- **Outra janela** (`CaixaFala`, `ToolTip` + `WindowTransparentForInput`), filha da do cartão: assim
+  `tamanho_quadro`, âncora, máscara e `conferir_posicao` não mudam, e o cartão não treme (redimensionar
+  e mover uma janela só, no X11, são dois passos). No XWayland ela é `override_redirect`: o KWin não a
+  posiciona e a regra `condessa-overlay-rule` não vale nela.
+- **Texto e tempo:** `SpeechCaption(ritmo=True)` + `TurnPhase`, como no HUD, pelos sinais `subtitle`,
+  `speech`, `mouth` e `stateChanged`. Resposta sem voz também se escreve.
+- **Lugar** (`lugar`): cartão na metade de cima → embaixo; na de baixo → em cima; meio → embaixo. Se não
+  cabem 3 linhas, o outro lado ou menos linhas; sem espaço nenhum, sobre os pés dela (abaixo de 62% da
+  altura do cartão).
+- **Letra:** JetBrains Mono, `max(13, 17 × L/576)` px (a placa do estado tem `14 × L/576`).
+- **Tempos:** abre em 0,26 s, fecha em 0,20 s, página rola em 0,22 s; fica `leitura_s` da última página
+  (4 a 12 s). `listening`/`thinking` fecha na hora. Na entrada com magia abre com o cartão 90% aceso; na
+  saída se recolhe primeiro.
 
 ## 6. Comando e autostart
 

@@ -77,6 +77,7 @@ class Config:
     plataforma: str = "xcb"  # "xcb" (XWayland) | "wayland" (nativo, sem encaixe)   (D4, O4.2)
     encaixe: bool = True  # gruda no ponto de encaixe mais próximo ao soltar        (O4.2)
     ancoras: list[str] | None = None  # limita os pontos de encaixe; None = os 8   (O4.2)
+    fala: bool = True  # cartao: a caixa com o que ela diz (``overlay_fala``)        (D5, 2026-12-30)
 
     @classmethod
     def ler(cls, caminho: Path | None = None) -> Config:
@@ -157,6 +158,7 @@ _VALIDA: dict[str, Callable[[Any], tuple[bool, Any]]] = {
     "y": lambda v: (_inteiro(v), v),
     "plataforma": _escolha(PLATAFORMAS),
     "encaixe": lambda v: (isinstance(v, bool), v),
+    "fala": lambda v: (isinstance(v, bool), v),
     "ancoras": lambda v: (isinstance(v, list) and v != [] and all(a in ANCORAS for a in v),
                           list(dict.fromkeys(v)) if isinstance(v, list) else v),
 }

@@ -18,6 +18,9 @@ pasta da trava + recaída de 1 Hz).
 
 Nada de D-Bus aqui: a posição/regras no Wayland ficam com a regra do KWin (spec §4).
 
+O que ela fala aparece numa caixa de RPG ao lado do cartão (2026-12-30, ``wired.overlay_fala``; ``fala =
+false`` desliga): outra janela, que segue esta; o cartão não muda de tamanho nem de lugar por causa dela.
+
 Nada some nem aparece seco (2026-12-05, ``wired.overlay_magia``): o SIGTERM (o vigia, quando um jogo
 abre), o menu "Sair" e o ``close()`` começam a **saída com magia** (o cartão esmaece, a gata anda até ela,
 ela vira silhueta, o brilho lilás apaga as duas e o tcham; 1,6 s) e só depois a janela fecha. Esconder (HUD
@@ -42,7 +45,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any
 
-from PySide6.QtCore import QFileSystemWatcher, QPoint, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QFileSystemWatcher, QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPainterPath, QPixmap, QRegion
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -50,7 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # wired/ e hud_bridge 
 
 import fala_texto  # noqa: E402
 from speech_caption import atraso_da_voz  # noqa: E402
-from wired import fonts, kit, overlay, overlay_gata, overlay_magia, theme  # noqa: E402
+from wired import fonts, kit, overlay, overlay_fala, overlay_gata, overlay_magia, theme  # noqa: E402
 from wired.overlay import (  # noqa: E402
     ANCORAS,
     Config,
@@ -83,6 +86,7 @@ POS_SALVAR_MS = 600  # sem release depois do startSystemMove: grava quando a jan
 ANIM_S = 0.18  # O4.2: do ponto solto até a âncora
 ANIM_MS = 16
 MAGIA_MS = 16  # a saída/entrada com magia (``overlay_magia``): ~60 quadros/s, só durante ela
+CARTAO_ACESO = 0.9  # na entrada, quanto do cartão já aparece quando a caixa de fala pode abrir
 PULSO_MS = 100  # o Python atende o SIGTERM em até isto (a saída começa logo)
 VIGIA_SAIDA_S = 1.0  # depois do prazo da saída (``Passagem.prazo``, 2,4 s): o processo sai à força
 ROTULO_ANCORA = {"sup_esq": "Canto superior esquerdo", "sup_meio": "Meio de cima",
@@ -316,6 +320,13 @@ class OverlayWindow(QWidget):
         bridge.mood.connect(self.on_mood)
         bridge.turnTag.connect(self.on_turn_tag)
         bridge.connectedChanged.connect(self.on_connected)
+        self.caixa: overlay_fala.CaixaFala | None = None  # o que ela diz, numa janela ao lado do cartão
+        if self.viva is not None and cfg.fala:
+            self.caixa = overlay_fala.CaixaFala(self, self.contexto_da_fala, clock, atraso_da_voz)
+            bridge.stateChanged.connect(self.caixa.on_state)
+            bridge.mouth.connect(self.caixa.on_mouth)
+            bridge.subtitle.connect(self.caixa.on_subtitle)
+            bridge.speech.connect(self.caixa.on_speech)
 
         self._t_quadro = self._timer(True, self.quadro)
         self._t_boca = self._timer(True, self._passo_boca)
@@ -698,6 +709,27 @@ class OverlayWindow(QWidget):
         if prox is not None:  # no fim ela fica fechada: o resto do som é eco, o volume dele não conta
             self._t_boca.start(max(1, int((prox - t) * ritmo * 1000) + 1))
 
+    def contexto_da_fala(self) -> tuple[bool, QRect, QRect, int]:
+        """Para a caixa de fala: (dá para mostrar, o cartão na tela, a área útil do monitor, o x dela).
+
+        Na entrada com magia a caixa espera o cartão acender; na saída ela se recolhe com ele."""
+        pa = self._passagem
+        pode = self.isVisible() and self._depois != "fechar" and (
+            pa is None or pa.entrando and pa.cartao(self.clock()) >= CARTAO_ACESO)
+        cartao = QRect(self.pos(), self.size())
+        s = QGuiApplication.screenAt(cartao.center()) or self.screen()
+        area = s.availableGeometry() if s is not None else cartao
+        return pode, cartao, area, self.viva.mascote_rect().center().x()
+
+    def _caixa_anda(self) -> None:
+        if self.caixa is not None:
+            self.caixa.seguir()
+
+    def _caixa_ve(self) -> None:
+        """O cartão apareceu, sumiu ou acendeu: a caixa abre ou fecha."""
+        if self.caixa is not None:
+            self.caixa.tick()
+
     def on_mood(self, v: int) -> None:
         self.mood = v
 
@@ -708,6 +740,8 @@ class OverlayWindow(QWidget):
         if ok:
             return
         self.on_state("sleeping")  # núcleo fora: dormindo, com interferência por 2 s
+        if self.caixa is not None:
+            self.caixa.caiu()
         self.portrait.glitch = 0.4
         self._t_glitch.start()
 
@@ -800,13 +834,20 @@ class OverlayWindow(QWidget):
     def showEvent(self, ev) -> None:  # noqa: N802
         super().showEvent(ev)
         self.remascarar(forcar=True)
+        self._caixa_ve()
         if self.encaixe:
             self._reafirma_fila = list(REAFIRMA_MS)
             self._t_reafirma.start(0)
 
+    def hideEvent(self, ev) -> None:  # noqa: N802
+        super().hideEvent(ev)
+        if self.caixa is not None:
+            self.caixa.parar()
+
     def resizeEvent(self, ev) -> None:  # noqa: N802
         super().resizeEvent(ev)
         self.remascarar(forcar=True)
+        self._caixa_anda()
 
     # -- mouse --------------------------------------------------------------------------------
 
@@ -900,6 +941,7 @@ class OverlayWindow(QWidget):
 
     def moveEvent(self, ev) -> None:  # noqa: N802
         super().moveEvent(ev)
+        self._caixa_anda()
         if self._movendo and self._arrasto is None:  # o compositor pode engolir o release do
             self._t_pos.start()  # startSystemMove: grava quando parar (na mão, vale o release)
 
@@ -1117,6 +1159,7 @@ class OverlayWindow(QWidget):
         self._t_prazo.start(round(self._passagem.prazo() * 1000))
         self._t_magia.start()
         self.update()
+        self._caixa_ve()
 
     def _passo_magia(self) -> None:
         pa = self._passagem
@@ -1127,6 +1170,8 @@ class OverlayWindow(QWidget):
             self._fim_passagem()
             return
         self.update()
+        if pa.entrando and self.caixa is not None and self.caixa.fase is None:
+            self.caixa.tick()  # falando no meio da entrada: abre assim que o cartão acende
 
     def _fim_forcado(self) -> None:
         log.warning("a magia passou do prazo: terminando já")
@@ -1152,6 +1197,7 @@ class OverlayWindow(QWidget):
         else:  # entrada: volta a pintar ao vivo
             self.remascarar(forcar=True)
             self.update()
+            self._caixa_ve()
 
     def _parar_lacos(self) -> None:
         """Saindo de vez: nada de lugar, HUD, pausa ou arraste no meio (nada a esconde seco)."""
@@ -1172,6 +1218,8 @@ class OverlayWindow(QWidget):
                   self._t_pos, self._t_anim, self._t_reafirma, self._t_telas, self._t_magia, self._t_prazo):
             t.stop()
         self._passagem = None
+        if self.caixa is not None:
+            self.caixa.parar()
         self.bridge.stop()
         if self.trava is not None:
             self.trava.close()  # solta a trava

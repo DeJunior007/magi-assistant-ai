@@ -21,7 +21,8 @@ while [ $# -gt 1 ]; do
     case "$1" in --file) shift 2 ;; --group) g="$2"; shift 2 ;; --key) k="$2"; shift 2 ;; *) break ;; esac
 done
 db="$FAKE_KCONFIG"; touch "$db"
-awk -v g="$g" -v k="$k" -v v="$1" 'BEGIN{FS=OFS="\t"} $1==g && $2==k {next} {print} END{if (v != "--delete") print g,k,v}' \
+awk -v g="$g" -v k="$k" -v v="$1" 'BEGIN{FS=OFS="\t"} $1==g && $2==k {next} {print}
+     END{if (v != "--delete") print g,k,v}' \
     "$db" > "$db.tmp" && mv "$db.tmp" "$db"
 """
 
@@ -83,8 +84,8 @@ def _wayland(env):
 
 
 def test_no_xwayland_a_regra_nao_guarda_posicao_nem_a_velha(ambiente):
-    """Quem sabe o lugar é o overlay (âncora): a posição lembrada, de um tamanho antigo, punha o cartão fora do
-    monitor em todo login (2026-12-30)."""
+    """Quem sabe o lugar é o overlay (âncora): a posição lembrada, de um tamanho antigo, punha o cartão fora
+    do monitor em todo login (2026-12-30)."""
     env, db = ambiente
     R = "condessa-overlay-rule"
     db.write_text(f"General\trules\t{R}\nGeneral\tcount\t1\n{R}\tposition\t2772,24\n{R}\tpositionrule\t4\n")
