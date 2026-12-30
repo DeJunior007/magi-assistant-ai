@@ -11,8 +11,7 @@ passa os turnos novos pelo extrator de memória dos turnos normais. O formato an
 Extrator: os turnos normais não têm extração síncrona; quem aprende com ``turns`` é o
 ``magi.memory.profile.ProfileUpdater`` (perfil + vocabulário do STT, lê ``TurnsRepo.recent``, 1×/dia
 pela própria regra ``due``). :class:`PerfilIngest` chama ``ProfileUpdater.maybe_update()`` depois
-do lote. O Learning Mode (``TurnDeps.learning``) **não** entra: é a conversa ao vivo da sessão,
-não extração. Falha do extrator não tira id do ``ack`` (o turno já está gravado).
+do lote. Falha do extrator não tira id do ``ack`` (o turno já está gravado).
 """
 
 from __future__ import annotations

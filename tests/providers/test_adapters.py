@@ -483,7 +483,7 @@ async def test_live_chat_pela_config(budget):
 
 def test_provedor_local_sem_chave_ainda_cria_o_cliente_openai() -> None:
     """Qwen local (``local = true``): a chave simbólica é vazia e o cliente da OpenAI recusava
-    ("Missing credentials"); toda observação do Learning falhava."""
+    ("Missing credentials")."""
     from magi.common.config import ProviderConfig
     from magi.common.contracts import ApiKey
     from magi.providers.openai_provider import OpenAIBackend

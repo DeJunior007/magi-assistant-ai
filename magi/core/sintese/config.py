@@ -14,7 +14,6 @@ IA, SINTETIZADOR, OFF = "ia", "sintetizador", "off"
 @dataclass(frozen=True, slots=True)
 class VozCfg:
     modo: str = IA  # R19: "ia" até o Pedro aprovar
-    aula: str = IA  # D3: na aula, a voz de IA
     celular: str = IA  # D5: "off" = nenhum som de voz vai ao celular
     ritmo: float = 1.0  # multiplica o tempo da lista de sílabas
     volume: float = 0.5
@@ -33,7 +32,6 @@ class VozCfg:
         d = cls()
         return cls(
             modo=_um_de(raw, "modo", d.modo, (IA, SINTETIZADOR)),
-            aula=_um_de(raw, "aula", d.aula, (IA, SINTETIZADOR)),
             celular=_um_de(raw, "celular", d.celular, (IA, OFF)),
             ritmo=_num(raw, "ritmo", d.ritmo, 0.75, 1.3),
             volume=_num(raw, "volume", d.volume, 0.0, 1.0),

@@ -68,7 +68,6 @@ from magi.core.proactive.alerts import AlertMonitor, AlertsConfig
 from magi.core.proactive.news import DeliveryConfig, NewsDelivery
 from magi.core.proactive.sink import ProactiveSink, Targets
 from magi.core.turn import TurnDeps
-from magi.learning import intent_action as learning_voice
 
 log = logging.getLogger(__name__)
 
@@ -149,7 +148,7 @@ class Repos:
     help: Any = None  # magi.memory.help.PgHelpLogRepo (ajuda no jogo, 4.5)
     profile: Any = None  # magi.memory.profile.PgProfileRepo (perfil e estilo, 4.2)
     vocab: Any = None  # magi.memory.profile.PgVocabRepo (gírias/nomes para a dica do STT, 4.2)
-    conn: Any = None  # magi.memory.conn.SerialConn compartilhada (Learning Mode, LM1.3/LM1.4)
+    conn: Any = None  # magi.memory.conn.SerialConn compartilhada
 
 
 class MemoryCorrectionsRepo:
@@ -472,7 +471,6 @@ async def assemble(
     speech_cfg = config.raw.get("speech") or {}
     i18n.configure(speech_cfg.get("language", i18n.DEFAULT))
     i18n.configure_listen(speech_cfg.get("listen"))
-    i18n.configure_aula(None)
     budget = SwitchBudget(NullBudget(config.budget.monthly_usd))
     core = Core(deps=TurnDeps(save_audio=utterance_saver(config)), budget=budget)
     _espera(config, core)
@@ -561,8 +559,6 @@ async def assemble(
         from magi.agent.self_model import HelpHandler
 
         found = [*found, HelpHandler(core.self_model)]
-    found = learning_voice.wire(config, core.deps, found,  # "modo aula"/"end session" (LM1.4)
-                                topics=_learning_topics(core, config))  # tema da aula (LM1.8)
     core.deps.actions = actions.Registry(found)
     core.self_model.registry = core.deps.actions
     _wire_music(core, found)
@@ -622,9 +618,6 @@ def _wire_casa(core: Core, config: Config, found: list[ActionHandler]) -> list[A
     return [*found, core.casa]
 
 
-AULA_SOLTA_S = 20.0  # a aula fechou: a última fala dela termina antes de o modelo sair da memória
-
-
 def _voz_cfg(config: Config, core: Core | None = None) -> Any:
     """``[voz]``; valor inválido = padrão (a voz de IA) com aviso."""
     from magi.core.sintese.config import VozCfg
@@ -647,36 +640,11 @@ def _wire_sintese(core: Core, config: Config) -> None:
     if isinstance(ia, VozRoteada):
         return
     if voz.modo == SINTETIZADOR or (ia is not None and voz.celular == OFF):
-        def em_aula() -> bool:
-            return learning_voice.session_active(core.deps)
-
-        core.deps.speaker = VozRoteada(voz, ia, em_aula)
+        core.deps.speaker = VozRoteada(voz, ia)
         if voz.modo != SINTETIZADOR:
             return
-        ia_na_aula = voz.aula == IA and ia is not None
-        i18n.configure_aula(em_aula if ia_na_aula else None)
-        if callable(getattr(core.providers, "warm", None)):  # o modelo da voz de IA só com a aula aberta
-            core.deps.prewarm = lambda: core.providers.warm(
-                tts=voz.celular == IA or (ia_na_aula and em_aula()))
-
-
-def aula_mudou(core: Core, ativa: bool) -> None:
-    """A aula abriu ou fechou (``LearningSession.ao_mudar``): com o sintetizador, a voz de IA entra na memória
-    ao abrir e sai ao fechar. Com a voz de IA de sempre, nada."""
-    from magi.core.sintese.config import IA, SINTETIZADOR
-
-    cfg = getattr(core.deps.speaker, "cfg", None)
-    if getattr(cfg, "modo", "") != SINTETIZADOR or cfg.aula != IA or core.providers is None:
-        return
-    if ativa:
-        core.tasks.append(asyncio.create_task(core.providers.warm(), name="aula-voz"))
-    elif cfg.celular != IA:  # o celular ainda fala com ela: fica
-        asyncio.get_running_loop().call_later(AULA_SOLTA_S, _soltar_voz, core)
-
-
-def _soltar_voz(core: Core) -> None:
-    if not learning_voice.session_active(core.deps):  # reabriu: fica
-        asyncio.get_running_loop().run_in_executor(None, core.providers.unload_tts)
+        if callable(getattr(core.providers, "warm", None)):  # o modelo da voz de IA só pelo celular
+            core.deps.prewarm = lambda: core.providers.warm(tts=voz.celular == IA)
 
 
 async def _wire_brain(core: Core, config: Config, catalog: GameCatalog, agent: Any) -> None:
@@ -709,7 +677,6 @@ async def _wire_brain(core: Core, config: Config, catalog: GameCatalog, agent: A
     _wire_help(core)
     _wire_news_agent(core)
     _wire_jogos_agent(core)
-    learning_voice.wire_persona(config, core.deps)  # bloco "Learning Mode" com sessão ativa (LM1.4)
     core.self_model.agent_ready = core.deps.agent is not None
 
 
@@ -1187,20 +1154,6 @@ def _wire_help(core: Core) -> None:
         agent.add_tools([SteamGameTool(core.steam, core.game.running)])
     if core.self_model is not None:
         core.self_model.tools = agent.tool_specs
-
-
-def _learning_topics(core: Core, config: Config) -> Any:
-    """Fontes do tema da aula (LM1.8): ``GameWatcher``, Steam local e ``NewsRepo`` em leitura.
-    Só com ``[learning] enabled``; ``[learning] interview_role`` opcional (P14)."""
-    if not learning_voice.enabled(config):
-        return None
-    from magi.learning.topic import TopicBuilder
-
-    raw = config.raw.get("learning") if isinstance(config.raw, dict) else None
-    role = raw.get("interview_role") if isinstance(raw, dict) else None
-    return TopicBuilder(game=core.game, steam=core.steam,
-                        news=core.repos.news if core.repos is not None else None,
-                        interview_role=str(role) if isinstance(role, str) else None)
 
 
 def _jogo_aberto(watcher: Any) -> Callable[[], str | None]:

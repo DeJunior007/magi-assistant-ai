@@ -4,8 +4,7 @@ Mesma entrada (`Snapshot`) e mesma mecânica de cache/invalidação do `MainScre
 scanlines e os rótulos fixos ficam no cache; o relógio só redesenha na troca de minuto, o LED,
 a fala e o player quando mudam, e o mascote pelo `mascot_tick` (dormindo, 1 vez a cada 4 s).
 Nada do cenário passa atrás do texto (o cenário da U1 garante, ver `scene.standby_text_safe`).
-Único botão: `[ LEARNING // 学習 ]` (LM1.7), na linha logo acima de `y_rule2`; `hit_test` devolve
-"learning" nele e None no resto.
+Sem botões: `hit_test` devolve sempre None.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QPainter
 
 from . import kit, scene
-from . import learning_summary as lsum
 from . import pairing_card as pcard
 from .main_screen import (
     CHIP_STATES,
@@ -29,7 +27,6 @@ from .main_screen import (
     baseline,
     chip_label,
     draw_cover,
-    draw_learning_btn,
     draw_mood,
     draw_mood_dela,
     label,
@@ -91,8 +88,7 @@ class StandbyScreen(Screen):
     """Tela de espera."""
 
     SCENE_KIND = "standby"
-    SUMMARY_PX, SUMMARY_LH = 13, 20.0
-    summary = None  # () -> dict | None: resumo visível agora (o WiredUI liga, LM4.6)
+    CARTAO_PX, CARTAO_LH = 13, 20.0
     pairing = None  # () -> dict | None: card do código de pareamento visível agora (Y6.6c)
 
     def __init__(self, mascot=None):
@@ -125,14 +121,11 @@ class StandbyScreen(Screen):
             self.mood = QRectF(COL.left() + 205, self.mid + 10, 12, 95)  # discreto, entre mascote e fala
             self.talk = QRectF(COL.left() + 222, self.mid, COL.right() - COL.left() - 222, 115)
         self.cover = QRectF(COL.left(), BOTTOM - 72, 72, 72)
-        # botão do Learning Mode (LM1.7): uma linha entre a fala e o player, colado em y_rule2
-        self.learn_btn = QRectF(COL.left() - 2, self.y_rule2 - 26, 196, 22)
-        # cartão LAST SESSION (LM4.6): acima do botão LEARNING (e de y_rule2), sobre a fala; nunca
-        # sobe no retrato nem desce no player
-        ch = lsum.card_height(self.SUMMARY_PX, self.SUMMARY_LH)
-        bottom = self.learn_btn.top() - 4
-        top = max(bottom - ch, self.MASCOT_RECT.bottom() + 2)
-        self.SUMMARY_RECT = QRectF(COL.left(), top, COL.width(), bottom - top)
+        # cartão do código de pareamento: acima de y_rule2, sobre a fala; nunca sobe no retrato nem
+        # desce no player
+        bottom = self.y_rule2 - 30
+        top = max(bottom - pcard.card_height(self.CARTAO_PX, self.CARTAO_LH), self.MASCOT_RECT.bottom() + 2)
+        self.CARTAO_RECT = QRectF(COL.left(), top, COL.width(), bottom - top)
 
     # ---------------------------------------------------------------- estático
 
@@ -145,7 +138,6 @@ class StandbyScreen(Screen):
         label(p, COL.left(), self.y_status, "magi-01 // condessa", px=13)
         p.fillRect(QRectF(COL.left(), self.y_rule1, COL.width(), 1), color(LINE))
         p.fillRect(QRectF(COL.left(), self.y_rule2, COL.width(), 1), color(LINE))
-        draw_learning_btn(p, COL.left(), self.learn_btn.bottom() - 6, px=13)  # Learning Mode (LM1.7)
         label(p, 160, 1080 - 70 - 3.5, "meta+m · painel completo")
 
     # ---------------------------------------------------------------- grupos
@@ -157,7 +149,7 @@ class StandbyScreen(Screen):
         return self.anim.regions(QRectF(0, 0, 1920, 1080))
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        return {"learning": self.learn_btn}  # LM1.7: liga/desliga o Learning Mode
+        return {}
 
     def groups(self) -> dict[str, list[QRectF]]:
         return {
@@ -168,8 +160,7 @@ class StandbyScreen(Screen):
             "mood": [self.mood],
             "talk": [self.talk],
             "player": [QRectF(COL.left() - 2, self.y_rule2 + 2, COL.width() + 4, BOTTOM - self.y_rule2 + 2)],
-            "lm_summary": [self.SUMMARY_RECT],  # por último: sobrepõe a fala (LM4.6)
-            "pairing": [self.SUMMARY_RECT],  # código de pareamento (Y6.6c): por cima do LAST SESSION
+            "pairing": [self.CARTAO_RECT],  # código de pareamento (Y6.6c): sobrepõe a fala
             "mood_tip": [tip_rect(self.mood)],  # hover do medidor: por cima de tudo
         }
 
@@ -196,8 +187,6 @@ class StandbyScreen(Screen):
             if t.position is not None and t.length:
                 frac = round(min(1.0, t.position / t.length) * 440)  # 1 px lógico
             return (t.title, t.artist, t.playing, frac, t.cover.cacheKey() if t.cover is not None else None)
-        if name == "lm_summary":
-            return lsum.card_key(self.summary() if self.summary else None)
         if name == "pairing":
             return pcard.card_key(self.pairing() if self.pairing else None)
         return ()
@@ -234,12 +223,7 @@ class StandbyScreen(Screen):
     def _g_pairing(self, p, snap, now, s):
         cur = self.pairing() if self.pairing else None
         if cur is not None:
-            pcard.paint_card(p, self.SUMMARY_RECT, cur, px=self.SUMMARY_PX)
-
-    def _g_lm_summary(self, p, snap, now, s):
-        cur = self.summary() if self.summary else None
-        if cur is not None:
-            lsum.paint_card(p, self.SUMMARY_RECT, cur, px=self.SUMMARY_PX, line_h=self.SUMMARY_LH)
+            pcard.paint_card(p, self.CARTAO_RECT, cur, px=self.CARTAO_PX)
 
     def _g_talk(self, p, snap, now, s):
         r = self.talk

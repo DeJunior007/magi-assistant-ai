@@ -85,17 +85,17 @@ def test_reactor_esperando_vira_momento_e_causa_e_franja_uma_por_espera(tmp_path
     assert gestos.count("soprando_franja") == 1 and r.ctx["franja_na_espera"] is True
 
 
-# ------------------------------------------------------------ LM, dançante, água, cantando
+# ------------------------------------------------------------ estudando, dançante, água, cantando
 
 
-def test_lm_on_vem_do_snapshot_e_da_estudando(tmp_path):
+def test_estudando_vem_do_snapshot(tmp_path):
     r = make(tmp_path)
     r.atividade = Presente()
-    r.observe(snap(lm_on=True), 0.0, 15)
-    r.observe(snap(lm_on=True), 1.0, 15)
-    assert r.ctx["lm_on"] is True and r.momento == Momento.ESTUDANDO
+    r.observe(snap(estudando=True), 0.0, 15)
+    r.observe(snap(estudando=True), 1.0, 15)
+    assert r.ctx["estudando"] is True and r.momento == Momento.ESTUDANDO
     r.observe(snap(), 2.0, 15)
-    assert r.ctx["lm_on"] is False
+    assert r.ctx["estudando"] is False
 
 
 def test_dancante_e_faixa_agua_no_ctx(tmp_path):

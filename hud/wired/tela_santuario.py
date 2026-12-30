@@ -27,7 +27,7 @@ caixas não. Quando o deslocamento muda, o fundo em cache é refeito e a tela re
 
 Grupos de repintura: ``scene`` (o ator e os elementos), um por caixa do ``santuario_layout``
 (``cx:<nome>``, chave = os valores pintados nela), ``talk`` (o balão, no lugar de agora e no anterior),
-``lm_summary`` e ``pairing``. Parada, só o relógio (1/s) e o quadro da Condessa repintam.
+``pairing``. Parada, só o relógio (1/s) e o quadro da Condessa repintam.
 
 Temas (SDD ``santuario-pecas``): ``ligar_temas()`` (o HUD chama ao abrir) põe os temas escolhidos e passa a
 vigiar a
@@ -51,11 +51,10 @@ Luz na GPU (SDD ``santuario-luz``): ``ligar_luz()`` lê ``[hud] luz``; só com `
 (``santuario_gpu_luz.LuzGpu``), que cola o quarto iluminado no lugar do fundo e da cena. Com ``"cpu"`` (o
 padrão) ou se a GPU falhar, a pintura é a de sempre.
 
-Clima no topo (2026-12-06): a moldura do antigo botão LEARNING mostra o tempo de fora
+Clima no topo (2026-12-06): a moldura à direita do centro mostra o tempo de fora
 (``santuario_clima_topo``). ``ligar_luz()`` cria o ``self.clima`` (``santuario_clima``, o mesmo que a luz
 consulta para a chuva) em qualquer modo de luz; a thread dele nasce com a tela à vista e morre no
-``fechar_luz``. O clique do Learning Mode foi para o rodapé ("LEARNING · META+M · …", ``learning_rodape``),
-além da voz ("modo aula") e do item da bandeja.
+``fechar_luz``.
 
 Chuva na CPU (2026-12-06): sem a GPU mandando (luz na CPU, ou a placa caída pelo disjuntor) a chuva do quarto
 é a do ``santuario_chuva_cpu`` (``self.chuva``): o piso molhado e as gotas atrás dela, o véu e o clarão na
@@ -118,7 +117,6 @@ from . import (
     santuario_vento_musgo,
     vivo_tecnica,
 )
-from . import learning_rodape as LR
 from . import main_screen as ms
 from . import santuario_camera as camera
 from . import santuario_gpu_horas as horas
@@ -202,7 +200,6 @@ QUARTO = QRectF(SP.base(700), SP.base(170), SP.base(1400), SP.base(860))
 B_BTNS = {k: (1381.0 + i * 46.5, 318.0, 38.0, 36.0) for i, k in enumerate(("prev", "playpause", "next"))}
 BTNS = {k: mq(*b) for k, b in B_BTNS.items()}
 LED_BTN = mq(300, 134, 172, 46)  # a placa do LED, com o parafuso
-# (2026-12-06) o botão LEARNING saiu do topo: a moldura dele é do clima (``santuario_clima_topo``)
 UNIDADES = {"card:cpu": ("melchior-nome", "melchior"), "card:gpu": ("balthasar-nome", "balthasar"),
             "card:ram": ("casper-nome", "casper")}
 
@@ -944,9 +941,6 @@ class TelaSantuario(MainScreen):
         d["clima"] = self.topo.mostra() if self.topo.visto else santuario_clima_topo.VAZIO
         d["radio_paginas"] = self._radio_pags
         d["radio_vis"] = self._radio_vis
-        cx = L.CAIXAS["rodape"]
-        d["learning_cor"] = self.learning.cor(L.cor("mu", cx), L.cor("tx", cx), L.cor("pk", cx),
-                                              self.learning.ultimo)
         return d
 
     def _chave_caixa(self, nome: str, snap: Snapshot, dados: dict, now: datetime) -> tuple:
@@ -1116,15 +1110,8 @@ class TelaSantuario(MainScreen):
         return None  # sem o medidor de humor no santuário (por enquanto)
 
     def hover_rects(self) -> dict[str, QRectF]:
-        # o LEARNING do rodapé (sem o medidor de humor) e a rádio (o mouse em cima pausa o dial)
-        return {LR.ALVO: self.learning_rect(), "radio": CAIXAS_RECT["radio"]}
-
-    def learning_rect(self) -> QRectF:
-        """(2026-12-06) O LEARNING do rodapé, antes do META+M (base 1920): a conta do ``santuario_textos``."""
-        w = self._larg
-        r = ST.learning_rodape(w, round(w * H / W))[0]
-        s = w / W
-        return QRectF(r.x() / s, r.y() / s, r.width() / s, r.height() / s)
+        # sem o medidor de humor; a rádio: o mouse em cima pausa o dial
+        return {"radio": CAIXAS_RECT["radio"]}
 
     # ---------------------------------------------------------------- palco
 
@@ -1139,10 +1126,9 @@ class TelaSantuario(MainScreen):
         rects, nxt = super().scene_tick(mono, size)
         nxt = min(nxt, prazo_enfeites, prazo_anim, self._visao_tick(mono))  # a visão geral (o gamerhud pinta)
         size = size or QSize(round(W), round(H))
-        learn = list(self._learning_sujos)  # o LEARNING do rodapé (o super andou): fica fora do corte da GPU
         s = self.scale(size)
         tema, prazo = self._troca_tick(mono, size)
-        tema, nxt = tema + learn, min(nxt, prazo)
+        nxt = min(nxt, prazo)
         capa, prazo = self.player.tick(self._snap, mono, size.width())
         tema, nxt = tema + capa, min(nxt, prazo)
         fita, prazo = self._fita_tick(mono, size)
@@ -1301,7 +1287,7 @@ class TelaSantuario(MainScreen):
             return False
         if not any(c.contains(dev) for c in self._canais(self._larg)):
             return False
-        por_cima = [ms.SUMMARY_RECT]  # os cartões LAST SESSION e de pareamento
+        por_cima = [ms.CARTAO_RECT]  # o cartão de pareamento
         if self.balao.vivo or self._balao_pintado is not None:
             por_cima.append(self.balao_area())
         return not any(dev.intersects(dev_rect(r, s)) for r in por_cima)
@@ -1663,8 +1649,7 @@ class TelaSantuario(MainScreen):
             velho = self._balao_pintado
             talk = [talk[0].united(velho)] if talk[0].intersects(velho) else [talk[0], velho]
         g["talk"] = talk
-        g["lm_summary"] = [ms.SUMMARY_RECT]
-        g["pairing"] = [ms.SUMMARY_RECT]
+        g["pairing"] = [ms.CARTAO_RECT]
         return g
 
     def group_key(self, name: str, snap: Snapshot, now: datetime) -> tuple:
@@ -1790,12 +1775,11 @@ class TelaSantuario(MainScreen):
             p.resetTransform()
             self.balao.pintar(p)
             p.restore()
-        for nome in ("lm_summary", "pairing"):
-            if toca[nome]:
-                p.save()
-                p.scale(F, F)
-                getattr(self, f"_g_{nome}")(p, snap, now, s)
-                p.restore()
+        if toca["pairing"]:
+            p.save()
+            p.scale(F, F)
+            self._g_pairing(p, snap, now, s)
+            p.restore()
         for nome, rs in grupos.items():
             if toca[nome] and all(dev.contains(dev_rect(r, s).intersected(full)) for r in rs):
                 self._keys[nome] = self.group_key(nome, snap, now)
@@ -1805,12 +1789,11 @@ class TelaSantuario(MainScreen):
     SEM_CAMADA = frozenset({"clima"})
 
     def _chave_camada(self, nome: str, s: float, dados: dict, snap: Snapshot, now: datetime) -> tuple:
-        """Tudo o que muda a tinta da caixa: os valores (os do ``group_key``), as cores das barras, a cor do
-        LEARNING no rodapé, as cores do tema e a escala."""
+        """Tudo o que muda a tinta da caixa: os valores (os do ``group_key``), as cores das barras, as cores do
+        tema e a escala."""
         barras = tuple((ST.cor_barra(b.chave, snap), ST.quente_barra(b.chave, snap, dados))
                        for b in L.BARRAS if b.caixa == nome)
-        return (self._chave_caixa(nome, snap, dados, now), barras, dados.get("learning_cor"),
-                L.cores_agora(), s)
+        return (self._chave_caixa(nome, snap, dados, now), barras, L.cores_agora(), s)
 
     def _desenhar_caixas(self, p: QPainter, s: float, dados: dict, caixas: list[str], snap: Snapshot,
                          now: datetime) -> None:
@@ -1878,8 +1861,7 @@ class TelaSantuario(MainScreen):
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        # o LEARNING saiu do topo (o clima não é botão) e foi para o rodapé (2026-12-06)
-        out = {"led": LED_BTN, **BTNS, LR.ALVO: self.learning_rect()}
+        out = {"led": LED_BTN, **BTNS}
         if self.radio_clicavel():  # a rádio só é botão quando a estação à vista tem visão geral
             out["radio"] = CAIXAS_RECT["radio"]
         for alvo, (nome, valor) in UNIDADES.items():

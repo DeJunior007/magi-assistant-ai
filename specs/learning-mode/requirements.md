@@ -1,3 +1,5 @@
+> **Removido em 2026-12-30** (quarto-vivo): o app `assist-learn` substitui. Fica só como histórico.
+
 # Requisitos — Condessa Learning Mode
 
 Fonte: *Condessa Learning Mode – Living Specification* (PDF do Pedro, 5 páginas, "Draft / Living

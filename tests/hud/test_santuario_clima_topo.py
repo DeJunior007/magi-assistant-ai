@@ -1,14 +1,13 @@
-"""O clima no topo do santuário (2026-12-06): no lugar do botão LEARNING. Sem rede: leituras de mentira."""
+"""O clima no topo do santuário (2026-12-06). Sem rede: leituras de mentira."""
 
 from __future__ import annotations
 
 import json
 import math
 from datetime import datetime
-from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, QRect, QSize
+from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from wired import condessa_ator as ca
 from wired import geometria, santuario
@@ -17,7 +16,6 @@ from wired import santuario_clima_topo as ct
 from wired import santuario_layout as L
 from wired import santuario_textos as st
 from wired import tela_santuario as ts
-from wired.integration import WiredUI
 
 QHD = QSize(2560, 1440)
 TARDE, NOITE = datetime(2026, 12, 6, 15, 0), datetime(2026, 12, 6, 23, 0)
@@ -302,7 +300,7 @@ def _pintar(t, mono, region=None, img=None):
 
 
 @pytest.mark.skipif(not santuario.camadas_ok(), reason="sem as camadas do santuário")
-def test_na_tela_o_clima_aparece_animado_no_lugar_do_learning():
+def test_na_tela_o_clima_aparece_animado():
     t = _tela(SOL)
     img = _pintar(t, 0.0)
     assert t.dados(t._snap, TARDE)["clima"] is ct.VAZIO  # antes da primeira vez: nada (a aparição escreve)
@@ -341,31 +339,3 @@ def test_a_chuva_de_agora_repinta_so_o_icone():
         rects += r
         mono = max(mono + 0.01, min(prazo, mono + 0.1))
     assert icone in rects
-
-
-# ---------------------------------------------------------------- o Learning Mode continua alcançável
-
-
-def test_o_learning_mode_continua_pela_voz_e_pela_espera_antiga():
-    import yaml
-
-    raiz = Path(__file__).resolve().parents[2]
-    intents = yaml.safe_load((raiz / "magi" / "core" / "intents.yaml").read_text(encoding="utf-8"))
-    achados = [i for i in _intents(intents) if i.get("id") == "learning.start"]
-    assert achados and {"modo aula", "learning mode"} <= set(achados[0]["phrases"])  # a voz
-    ui = WiredUI(tela="santuario")
-    btn = ui.standby.learn_btn  # sem a arte do Modo Discreto, a espera antiga tem o [ LEARNING ]
-    s = QHD.width() / 1920
-    pos = QPoint(round(btn.center().x() * s), round(btn.center().y() * s))
-    assert ui.standby.hit_test(pos, QHD) == "learning"
-
-
-def _intents(no):
-    if isinstance(no, dict):
-        if "id" in no and "phrases" in no:
-            yield no
-        for v in no.values():
-            yield from _intents(v)
-    elif isinstance(no, list):
-        for v in no:
-            yield from _intents(v)

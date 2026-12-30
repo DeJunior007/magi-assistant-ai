@@ -48,8 +48,7 @@ from .data import (
     SelfUsage,
     SelfView,
 )
-from .learning_screen import LearningScreen
-from .learning_summary import SummaryCard
+from .learning_overlay import nada as nada_learning
 from .main_screen import (
     NA,
     PROJECT_CWD,
@@ -196,38 +195,9 @@ def build_snapshot(data: dict, *, spec=(), pads=(), gaming: bool = False, fps: F
     return snap
 
 
-# ---------------------------------------------------------------- Learning Mode: troca de tela (LM1.7)
-
-LM_RETURN_VIEWS = ("full", "idle")  # views de onde se entra no modo e para onde se volta
-
-
+# TEMPORÁRIO (quarto-vivo T1): o ``gamerhud`` ainda importa este nome; some com o patch dele.
 def learning_toggle(view: str, retorno: str | None, msg: dict) -> tuple[str, str | None]:
-    """Troca de tela do Learning Mode (pura, design §10): ``(view_atual, retorno, msg) → (view,
-    retorno)``. O núcleo é a fonte da verdade: o botão só pede (``lm_mode`` sai pelo bridge) e a
-    tela muda aqui, ao receber a confirmação — venha ela do botão ou da voz (LM1.4).
-
-    - ``{"t": "lm_mode", "on": True}``: guarda a view atual (``full``/``idle``) e vai para
-      ``learning``; já em ``learning`` (reenvio na reconexão, ``learning.start`` repetido) nada muda.
-    - ``{"t": "lm_mode", "on": False}``: volta à view guardada (``full`` se não houver); fora do
-      modo só esquece o retorno.
-    - ``{"t": "view", "view": v}`` (Meta+M / ``settings.json``): fora do modo troca a view como
-      antes; durante o modo só muda a view de retorno.
-    Qualquer outra mensagem não muda nada."""
-    t = msg.get("t")
-    if t == "lm_mode":
-        if msg.get("on"):
-            if view == "learning":
-                return view, retorno
-            return "learning", view if view in LM_RETURN_VIEWS else "full"
-        if view != "learning":
-            return view, None
-        return (retorno if retorno in LM_RETURN_VIEWS else "full"), None
-    if t == "view":
-        new = msg.get("view")
-        if view == "learning":
-            return view, new if new in LM_RETURN_VIEWS else retorno
-        return (new or view), retorno
-    return view, retorno
+    return (msg.get("view") or view), retorno
 
 
 def _liberadas(ui) -> frozenset[str]:
@@ -305,15 +275,12 @@ class WiredUI:
         self.standby = StandbyScreen(self.mascot)
         # view idle: Modo Discreto / Cartão Noturno (tela_discreta); sem a arte, fica a tela de espera
         self.discreta = criar_tela_discreta(self.mascot)
-        self.learning = LearningScreen(self.mascot)  # view "learning" (LM1.5)
-        # cartão LAST SESSION (LM4.6): o resumo e o instante de chegada ficam no learning_model
-        self.summary_card = SummaryCard()
-        self.main.summary = self.standby.summary = self.summary_now
-        # cartão do código de pareamento do celular (Y6.6c): mesmo lugar, por cima do LAST SESSION
+        self.learning = nada_learning()  # TEMPORÁRIO (quarto-vivo T1): some com o patch do ``gamerhud``
+        # cartão do código de pareamento do celular (Y6.6c)
         self.pairing_card = PairingCard()
         self.main.pairing = self.standby.pairing = self.pairing_now
         if self.discreta is not None:
-            self.discreta.summary, self.discreta.pairing = self.summary_now, self.pairing_now
+            self.discreta.pairing = self.pairing_now
         # o estado da Condessa comum a todas as telas (palco, Modo Discreto, overlay): condessa_estado
         self.fonte_condessa = condessa_estado.Fonte("hud")
         self.estado_condessa = condessa_estado.Estado()
@@ -411,10 +378,8 @@ class WiredUI:
             capturas = Capturas().start()
         self.ventoinha, self.reinicio, self.capturas = ventoinha, reinicio, capturas
 
-    def screen(self, view: str) -> MainScreen | StandbyScreen | LearningScreen:
-        self.mascot.layout = "idle" if view == "idle" else "main"  # learning: retrato do painel
-        if view == "learning":
-            return self.learning
+    def screen(self, view: str) -> MainScreen | StandbyScreen:
+        self.mascot.layout = "idle" if view == "idle" else "main"
         if view == "idle":
             return self.discreta or self.standby
         return self.main
@@ -684,7 +649,6 @@ class WiredUI:
         self.snap.claude_online = self.claude_alive()
         self.snap.news = list(self.news)
         self.snap.claude = self.claude.view if self.claude is not None else None
-        self.snap.lm_on = bool(getattr(self.learning.info, "mode_on", False))
         self._react(time.monotonic())
         return self.snap
 
@@ -897,10 +861,7 @@ class WiredUI:
 
     # ---------------------------------------------------------------- cliques
 
-    # ---------------------------------------------------------------- cartão LAST SESSION (LM4.6)
-
-    def _lm_now(self) -> float:
-        return getattr(self.learning.info, "clock", time.monotonic)()
+    # ---------------------------------------------------------------- cartão de pareamento
 
     def pairing_now(self, now: float | None = None) -> dict | None:
         """Cartão do código de pareamento visível agora (Y6.6c), senão None."""
@@ -912,36 +873,9 @@ class WiredUI:
     def pairing_close(self) -> None:
         self.pairing_card.close()
 
-    def summary_now(self, now: float | None = None) -> dict | None:
-        """Resumo da última sessão se o cartão está visível agora (``visible(now)``), senão None."""
-        return self.summary_card.current(self.learning.info, self._lm_now() if now is None else now)
-
-    def summary_mode(self, on: bool, now: float | None = None) -> None:
-        """``lm_mode`` confirmado: ``off`` marca o instante (descarte do resumo > 10 s); ``on``
-        esconde o cartão."""
-        self.summary_card.mode(on, self._lm_now() if now is None else now)
-
-    def summary_close(self) -> None:
-        """Clique no cartão: fecha (só este resumo)."""
-        self.summary_card.close(getattr(self.learning.info, "summary_at", None))
-
-    def summary_deadline(self, now: float | None = None) -> float | None:
-        """Instante (monotônico) em que o cartão visível some sozinho; None sem cartão."""
-        if self.summary_now(now) is None:
-            return None
-        return self.summary_card.deadline(getattr(self.learning.info, "summary_at", None))
-
     def hit(self, pos: QPoint | QPointF, size: QSize, view: str, detail: str | None = None) -> str | None:
         """Alvo do clique: "led", "prev"/"playpause"/"next", "card:cpu|gpu|ram", "detail" (fecha
-        o painel aberto), "face" (mascote → push-to-talk), "lm_summary" (cartão LAST SESSION,
-        LM4.6: fecha), "learning" (LM1.7: o HUD pede ``lm_mode``; o botão LEARNING do topo da tela pixel e o
-        ``[ LEARNING ]`` da espera antiga), "learning_rodape" (2026-12-06: o "LEARNING · " antes do META+M no
-        rodapé do santuário, da tela pixel e do Modo Discreto; o mesmo pedido, com o tcham) ou None. Na view
-        learning só os alvos
-        da ``LearningScreen`` (END SESSION → "learning"): o retrato não é push-to-talk lá; os
-        eventos de mouse dessa view vão por ``learning_mouse``."""
-        if view == "learning":
-            return self.learning.hit_test(pos, size)
+        o painel aberto), "face" (mascote → push-to-talk), "pairing" (cartão do código: fecha) ou None."""
         scr = self.screen(view)
         s = scr.scale(size)
         pt = QPointF(pos.x() / s, pos.y() / s)
@@ -950,21 +884,11 @@ class WiredUI:
         i = scr.tip_hit(pos, size)  # ✗ do hover do medidor: por cima de tudo
         if i is not None:
             return f"{SEM_SENTIDO}{i}"
-        if scr.SUMMARY_RECT.contains(pt) and self.pairing_now() is not None:
+        if scr.CARTAO_RECT.contains(pt) and self.pairing_now() is not None:
             return "pairing"  # cartão do código de pareamento: clique fecha (Y6.6c)
-        if scr.SUMMARY_RECT.contains(pt) and self.summary_now() is not None:
-            return "lm_summary"  # cartão LAST SESSION: clique fecha (LM4.6)
         if scr.MASCOT_RECT.contains(pt):
             return "face"
         return scr.hit_test(pos, size)
-
-    def learning_mouse(self, kind: str, pos: QPoint | QPointF, size: QSize,
-                       delta: float = 0.0) -> str | None:
-        """Despachante único do mouse na view learning (LM1.6): press/move/release/double/wheel
-        em pixels do widget → ``LearningScreen.mouse`` em coordenadas lógicas. Devolve o alvo de
-        um clique (``"learning"``) ou ``None``. Duplo clique nunca fecha nada (só seleção, LM2.2)."""
-        s = self.learning.scale(size)
-        return self.learning.mouse(kind, (pos.x() / s, pos.y() / s), delta)
 
     def player(self, target: str) -> bool:
         """Controles do Spotify (MPRIS). True se `target` era um deles."""
@@ -1027,5 +951,5 @@ class WiredUI:
         p.restore()
 
 
-__all__ = ["CARD_DETAIL", "DETAIL_RECT", "LM_RETURN_VIEWS", "NA", "PLAYER", "WiredUI", "build_snapshot",
+__all__ = ["CARD_DETAIL", "DETAIL_RECT", "NA", "PLAYER", "WiredUI", "build_snapshot",
            "learning_toggle", "rgb_hex", "short_gpu"]

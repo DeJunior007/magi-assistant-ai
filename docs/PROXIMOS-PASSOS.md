@@ -1,5 +1,7 @@
 # Próximos passos
 
+> **2026-12-30:** o Learning Mode saiu (o `assist-learn` substitui); os itens dele abaixo são histórico.
+
 O MVP está implementado (ver [`README.md`](../README.md)). Na rodada de 2026-10-10/12 entraram a vida
 da Condessa (placar e jogo), o overlay, o audiolivro (removido em 2026-10-29), a espera viva e o learning imersivo (entrevista
 por vaga + roleplay), e ficou pronto o SDD da Ayanami central; isto é o que falta, cada item com

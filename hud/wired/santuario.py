@@ -7,7 +7,7 @@ do monitor DP-1 (2560×1440, ``REF``), e pintadas nesta ordem (de trás para a f
 2. **ambiente** (``ambiente.webp``, com alfa): a varanda de dois andares, a escada, o quiosque. É o
    **plano da Condessa**: ela, os pets (a gata e o Pikachu) e as peças do plano dela andam por ele;
 3. **molduras** (``molduras.webp``, com alfa): as caixas dos textos, o card da rádio. Ficam paradas. O livro
-   do antigo botão LEARNING sai delas na carga (``tampar_livro``): a moldura é do clima do topo agora.
+   pintado na do topo sai na carga (``tampar_livro``): a moldura é do clima do topo.
 
 Entre o ambiente e as molduras entram as partes vivas (a Condessa, os pets, o cenário): quem pinta é a
 tela (``paint_fundo`` → partes vivas → ``paint_molduras``).
@@ -222,7 +222,7 @@ def _compor(nome: str, m: pecas.Montagem, h: luz.Hora) -> QImage | None:
     return out
 
 
-#: (2026-12-06) o livro pintado do antigo botão LEARNING, nas molduras de hoje e nas do night-city (a arte e a
+#: (2026-12-06) o livro pintado nas molduras de hoje e nas do night-city (a arte e a
 #: fita), em células da arte (480 × 270): (c0, r0, c1, r1), c1/r1 exclusivos. O clima do topo mora ali agora
 #: (``santuario_clima_topo``): o livro sai das molduras na carga, antes de reamostrar.
 LIVRO = (311, 9, 326, 19)

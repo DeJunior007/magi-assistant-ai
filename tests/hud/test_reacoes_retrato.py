@@ -162,12 +162,6 @@ def test_hover_entra_parado_e_sai(hud):
     assert ctx["rosto_parado"] is None
 
 
-def test_hover_fora_do_wired_e_learning_nao_conta(hud):
-    hud.view = "learning"
-    _mover(hud, _rosto(hud))
-    assert _gestos(hud) == []
-
-
 # ------------------------------------------------------------------ detector puro
 
 

@@ -101,7 +101,7 @@ _M, _V = 10, 6  # espessura do metal e do vidro (px QHD): "soft otimizado", as b
 NIGHT_CITY: tuple[Moldura, ...] = (
     Moldura("cabecalho", 12, 6, 924, 148, METAL, _M, True),
     Moldura("centro", 938, 6, 1612, 148, METAL, _M, True),
-    Moldura("learning", 1626, 6, 2030, 148, METAL, _M, True),
+    Moldura("clima", 1626, 6, 2030, 148, METAL, _M, True),
     Moldura("relogio", 2044, 6, 2548, 148, METAL, _M, True),
     Moldura("magi", 16, 188, 742, 278, METAL, _M, True),
     Moldura("melchior", 16, 284, 742, 422, METAL, _M),

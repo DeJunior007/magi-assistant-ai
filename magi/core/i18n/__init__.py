@@ -9,8 +9,6 @@ Algoritmo de ``tr``: com ``pt-br`` devolve igual. Senão tenta o texto inteiro (
 frases seguidas que casar, da esquerda para a direita. ``{nome}`` de um template casa qualquer
 trecho e volta igual, ou traduzido se estiver em ``values``. Frase sem tradução volta igual e vai
 ao log uma vez. Texto que já veio em inglês (resposta do agente) simplesmente não casa.
-
-``configure_aula`` (voz sintetizada): com a aula aberta o idioma é o dela, e fora dela, o do config.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -110,22 +107,8 @@ def configure(lang: str | None) -> None:
     _language = lang
 
 
-AULA = "en-gb"
-_em_aula: Callable[[], bool] | None = None
-
-
-def configure_aula(em_aula: Callable[[], bool] | None) -> None:
-    """``em_aula()`` verdadeiro: ela fala ``AULA`` e entende qualquer idioma. ``None`` = só o config vale."""
-    global _em_aula
-    _em_aula = em_aula
-
-
-def _na_aula() -> bool:
-    return _em_aula is not None and _em_aula()
-
-
 def language() -> str:
-    return AULA if _na_aula() else _language
+    return _language
 
 
 _listen = "pt"
@@ -139,7 +122,7 @@ def configure_listen(listen: str | None) -> None:
 
 
 def listen_language() -> str:
-    return "auto" if _listen == "pt" and _na_aula() else _listen
+    return _listen
 
 
 def language_name() -> str:

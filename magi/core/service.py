@@ -23,7 +23,6 @@ import logging
 import signal
 from collections.abc import AsyncIterable, Mapping
 from pathlib import Path
-from typing import Any
 
 from wyoming.event import Event, async_read_event, async_write_event
 
@@ -41,7 +40,7 @@ from magi.common.contracts import (
     SatelliteLink,
 )
 from magi.common.events import EventDecodeError, audio_chunk, audio_start, from_event, to_event
-from magi.core.assemble import Core, assemble, aula_mudou
+from magi.core.assemble import Core, assemble
 from magi.core.hud_client import HudServer, NullHud
 from magi.core.turn import (
     CONFIRM_GRACE_MS,
@@ -277,9 +276,6 @@ async def run(
     followup_ms = followup_ms_from_config(config.raw if config is not None else None)
     service = CoreService(deps, hud, host=host, port=port, followup_ms=followup_ms)
     hud.on_command = service.on_hud_command
-    runtime = _learning_runtime(config)
-    runtime.boot()  # container órfão de um núcleo que caiu: parado já na partida
-    learning = _install_learning(config, core, hud, service, runtime=runtime)
     try:
         await hud.start()
     except OSError as e:
@@ -301,154 +297,10 @@ async def run(
             watch.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await watch
-        if learning is not None:
-            await learning.aclose()
-        else:
-            await runtime.stop()
         await service.stop()
         await hud.stop()
         if core is not None:
             await core.aclose()
-
-
-def _learning_runtime(config: Config | None) -> Any:
-    """Container local das observações (``[learning] local_container``; ``magi.learning.runtime``).
-    Montado mesmo com ``[learning] enabled = false``: a partida garante o container parado.
-    Sem config, config inválida ou ``local_container`` vazio = ``NullRuntime`` (nada a ligar)."""
-    from magi.learning.config import learning_config
-    from magi.learning.runtime import NullRuntime, make_runtime
-
-    if config is None:
-        return NullRuntime()
-    try:
-        return make_runtime(learning_config(config))
-    except ConfigError as e:
-        log.warning("learning: config inválida (%s); sem container local", e)
-        return NullRuntime()
-
-
-def _install_learning(
-    config: Config | None, core: Core | None, hud: HudServer, service: CoreService, *,
-    runtime: Any = None,
-) -> Any:
-    """Learning Mode (LM1.3): registra ``magi.learning.wiring`` só com ``[learning] enabled``;
-    desligado, devolve ``None`` e nada muda. Usa a conexão do núcleo (a mesma dos repositórios)
-    e monta o ``LearningEngine`` (ações e observações, LM3.3/LM4.1) com ``_learning_engine``.
-    ``runtime`` (container local) vem de ``_learning_runtime``; o wiring o liga e desliga com a
-    sessão."""
-    if config is None:
-        return None
-    from magi.learning.wiring import install, speak_via
-
-    if runtime is None:
-        runtime = _learning_runtime(config)
-
-    repos = core.repos if core is not None else None
-    conn = getattr(repos, "conn", None)
-    budget = _learning_budget(config, core)
-    try:
-        found = install(config, hud, service.pipeline, conn=conn,
-                       speak=speak_via(lambda: service.satellites.values()),
-                       engine_factory=lambda cfg, repo: _learning_engine(config, core, service, cfg, repo,
-                                                                         runtime=runtime, budget=budget),
-                       runtime=runtime,
-                       job_model=_learning_job_model(config, core, budget))
-        if found is not None and core is not None:
-            found.session.ao_mudar = lambda ativa: aula_mudou(core, ativa)  # a voz da aula (T5)
-        return found
-    except Exception:
-        log.exception("learning: falha ao ligar o Learning Mode; seguindo sem ele")
-        return None
-
-
-#: Folga do prazo do engine sobre o ``timeout_s`` da tarefa: o ``OpenAIModel`` corta primeiro
-#: (``ModelTimeout``) e o engine só segura um provedor que não respeitou o prazo.
-LEARNING_TIMEOUT_MARGIN_S = 2.0
-
-
-def _learning_budget(config: Config, core: Core | None) -> Any:
-    """Orçamento do Learning Mode sobre o do núcleo, um só para o engine e o modelo da vaga
-    (LI2.5). ``None`` sem núcleo ou com ``[learning]`` inválido (o engine monta o seu)."""
-    if core is None:
-        return None
-    from magi.learning.budget import LearningBudget
-    from magi.learning.config import learning_config
-
-    try:
-        return LearningBudget.from_config(core.budget, learning_config(config))
-    except Exception as e:  # noqa: BLE001 - o install loga e desliga o modo com config inválida
-        log.debug("learning: orçamento não montado (%s)", e)
-        return None
-
-
-def _learning_job_model(config: Config, core: Core | None, budget: Any) -> Any:
-    """Modelo da extração da vaga e do retorno (LI1.1/LI2.3, D8) com ``registry=core.providers``
-    (provedor real em produção). ``None``: o ``install`` cai no modelo de ações do engine."""
-    if core is None or budget is None:
-        return None
-    from magi.learning.interview.extract import build_job_model
-
-    try:
-        return build_job_model(config, budget=budget, registry=core.providers)
-    except Exception as e:  # noqa: BLE001 - sem modelo a vaga responde error = "model"
-        log.warning("learning: modelo da vaga indisponível (%s); usa o das ações", e)
-        return None
-
-
-def _learning_engine(
-    config: Config, core: Core | None, service: CoreService, cfg: Any, repo: Any, *, runtime: Any = None,
-    budget: Any = None,
-) -> Any:
-    """``LearningEngine`` de produção: modelo de ``[tasks] learning_actions`` e, com
-    ``[learning] observe``, de ``learning_observe``; orçamento sobre o do núcleo; gate de estado
-    pelos satélites. Sem núcleo, sem tarefa ou sem chave: loga e devolve ``None`` (ações
-    respondem ``error = "model"``, como antes); só a observação falhando não impede as ações.
-    Com ``runtime``, o gate também fecha enquanto o container sobe (teto: ``local_start_timeout_s``;
-    depois disso a observação vai e falha quieta, ou o wiring já a descarta)."""
-    if core is None:
-        log.warning("learning: sem núcleo montado; ações e observações desligadas")
-        return None
-    from magi.learning.analyzers import PromptOptions
-    from magi.learning.budget import LearningBudget, LearningCostTask
-    from magi.learning.config import learning_tasks
-    from magi.learning.engine import LearningEngine, state_gate
-    from magi.learning.model import build_model
-
-    if budget is None:
-        budget = LearningBudget.from_config(core.budget, cfg)
-    tasks = learning_tasks(config)
-    try:
-        model = build_model(config, LearningCostTask.ACTIONS, budget=budget, registry=core.providers)
-    except Exception as e:
-        log.warning("learning: modelo de ações indisponível (%s); seguindo sem engine", e)
-        return None
-    observe_model = None
-    if cfg.observe and tasks.observe is not None:
-        try:
-            observe_model = build_model(config, LearningCostTask.OBSERVE, budget=budget,
-                                        registry=core.providers)
-        except Exception as e:
-            log.warning("learning: modelo de observação indisponível (%s); sem observações", e)
-    elif cfg.observe:
-        log.info("learning: [tasks] learning_observe ausente; sem observações")
-    actions_s = tasks.actions.timeout_s if tasks.actions is not None else None
-    observe_s = tasks.observe.timeout_s if tasks.observe is not None else None
-    return LearningEngine(
-        model, repo,
-        budget=budget,
-        options=PromptOptions.from_config(cfg),
-        timeout_s=actions_s + LEARNING_TIMEOUT_MARGIN_S if actions_s else None,
-        observe_model=observe_model,
-        observe_timeout_s=observe_s + LEARNING_TIMEOUT_MARGIN_S if observe_s else None,
-        gate=_runtime_gate(state_gate(lambda: [m.state for m in service.satellites.values()]), runtime),
-    )
-
-
-def _runtime_gate(gate: Any, runtime: Any) -> Any:
-    """Gate de estado + container: fechado enquanto o ``runtime`` está subindo."""
-    if runtime is None or not runtime.configured:
-        return gate
-    return lambda: not runtime.starting and gate()
 
 
 def _watch_config(

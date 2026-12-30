@@ -4,7 +4,7 @@
   mesmo ``link.play``. ``on_sentence`` leva um quarto valor, ``ritmo``: com ele a tela segue a mesma lista.
 - Muda, ou depois de ``LIMITE`` caracteres (R10), a frase sai em silêncio com a mesma duração: a boca e o
   texto continuam iguais.
-- ``VozRoteada``: celular desligado → nada; aula aberta → a voz de IA; o resto, o sintetizador.
+- ``VozRoteada``: celular desligado → nada; celular → a voz de IA; o resto, o sintetizador.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from magi.common import fala_texto
 from magi.common.contracts import PcmFormat, SatelliteLink, Speaker
 from magi.core.compose import sentences
 from magi.core.sintese.altura import emocao, notas
-from magi.core.sintese.config import IA, OFF, SINTETIZADOR, VozCfg
+from magi.core.sintese.config import OFF, SINTETIZADOR, VozCfg
 from magi.core.sintese.timbre import CAUDA_S, TAXA, VOCAL_75, frase_pcm
 from magi.core.tts import _chunks, _Playhead
 
@@ -106,8 +106,8 @@ class SinteseSpeaker:
 class VozRoteada:
     """``Speaker`` que escolhe a voz a cada fala. ``ia`` é o ``PhraseSpeaker`` (ou ``None``, sem TTS)."""
 
-    def __init__(self, cfg: VozCfg, ia: Speaker | None, em_aula: Callable[[], bool] = lambda: False) -> None:
-        self.cfg, self.ia, self.em_aula = cfg, ia, em_aula
+    def __init__(self, cfg: VozCfg, ia: Speaker | None) -> None:
+        self.cfg, self.ia = cfg, ia
         self.sintese = SinteseSpeaker(cfg)
 
     def escolher(self, link: Any) -> Any:
@@ -116,8 +116,6 @@ class VozRoteada:
         if celular and self.cfg.celular == OFF:
             return None
         if self.cfg.modo != SINTETIZADOR or celular:
-            return self.ia
-        if self.cfg.aula == IA and self.ia is not None and self.em_aula():
             return self.ia
         return self.sintese
 

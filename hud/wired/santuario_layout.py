@@ -403,9 +403,8 @@ RADIO_VAZIO = (_t("radio", 2134, 706, 2, "NENHUMA"), _t("radio", 2134, 734, 2, "
 # cabeçalho, centro, CLIMA, MAGI SYSTEM e LED
 # ====================================================================
 
-# (2026-12-06) a moldura do antigo botão LEARNING é do clima agora (``santuario_clima_topo``): o ícone no
-# lugar do livro (que sai da arte), a condição e a temperatura em cima, a chuva embaixo. O botão volta depois,
-# noutro lugar; o Learning Mode abre pela voz ("modo aula") e pelo ``[ LEARNING ]`` da tela de espera.
+# (2026-12-06) a moldura à direita do centro é do clima (``santuario_clima_topo``): o ícone no lugar do livro
+# (que sai da arte), a condição e a temperatura em cima, a chuva embaixo.
 _C += [
     _cx("cabecalho", 166, 12, 880, 148),
     Caixa("centro", 622, 22, 1043, 86),
@@ -441,8 +440,7 @@ _T += [
     _t("rodape", 128, 1416, 2, "MAGI"),
     _t("rodape", 190, 1416, 2, "// MULTI AGENT GUIDANCE INTERFACE", cor="mu"),
     _t("rodape-meio", 1350, 1416, 2, chave="eventos", alinha="c"),
-    # (2026-12-06) "LEARNING · " antes do META+M: o clique do Learning Mode (``learning_rodape``)
-    _t("rodape", 2512, 1416, 2, chave="rodape.direita", cor="mu", alinha="r"),
+    _t("rodape", 2512, 1416, 2, RODAPE_DIREITA, cor="mu", alinha="r"),
 ]
 
 

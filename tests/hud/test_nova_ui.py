@@ -53,8 +53,9 @@ def test_cards_nao_se_sobrepoem_e_ficam_entre_topo_e_rodape():
     for name, r in ms.CARDS.items():
         assert r.top() > top and r.bottom() < foot, name
         assert r.left() >= 0 and r.right() <= ms.W
-    assert ms.LEARN_BTN.bottom() < top and ms.HEADER_CLOCK.bottom() < top
-    assert not ms.LEARN_BTN.intersects(ms.HEADER_CLOCK)
+    frase = ms.mq(*ms.B_FRASE)
+    assert frase.bottom() < top and ms.HEADER_CLOCK.bottom() < top
+    assert not frase.intersects(ms.HEADER_CLOCK)
 
 
 def test_pecas_dentro_dos_cards():

@@ -12,8 +12,6 @@ from magi.common import fala_texto
 from magi.common.config import ConfigError
 from magi.common.contracts import PcmFormat, SatelliteHello, SpeechMsg
 from magi.common.events import audio_start, decode_hud, encode_hud, from_event
-from magi.core import assemble as asm
-from magi.core import i18n
 from magi.core.assemble import _wire_sintese
 from magi.core.sintese import speaker as sp
 from magi.core.sintese.config import VozCfg
@@ -145,15 +143,13 @@ async def test_a_ironia_passa_das_reticencias():
 
 
 async def test_quem_fala():
-    ia, aula = Ia(), [False]
-    v = sp.VozRoteada(VozCfg(modo="sintetizador", celular="off"), ia, lambda: aula[0])
+    ia = Ia()
+    v = sp.VozRoteada(VozCfg(modo="sintetizador", celular="off"), ia)
     pc, cel = Link(), Link("celular")
     await v.say("Boa noite.", pc, personal=True, expression="happy")
     assert ia.ditas == [] and pc.pcm[0] == sp.sintetizar("Boa noite.", v.cfg, "happy")
-    aula[0] = True
-    await v.say("Good evening.", pc, personal=True, on_sentence=print, expression="happy")
-    await v.say_stream(textos("One.", "Two."), pc, personal=True)
-    assert ia.ditas == ["Good evening.", "One.", "Two."] and len(pc.pcm) == 1
+    await v.say_stream(textos("Um.", "Dois."), pc, personal=True)
+    assert ia.ditas == [] and len(pc.pcm) == 2
     consumidas: list[str] = []
 
     async def gera():
@@ -161,9 +157,9 @@ async def test_quem_fala():
             consumidas.append(t)
             yield t
 
-    await v.say_stream(gera(), cel, personal=True)  # R19b: nem na aula; e o turno termina
+    await v.say_stream(gera(), cel, personal=True)  # R19b: nada no celular; e o turno termina
     await v.say("Oi.", cel, personal=True)
-    assert cel.pcm == [b"", b""] and consumidas == ["Um.", "Dois."] and len(ia.ditas) == 3
+    assert cel.pcm == [b"", b""] and consumidas == ["Um.", "Dois."] and ia.ditas == []
     v.invalidate()
     await v.aclose()
     assert ia.invalidada and ia.fechada
@@ -177,11 +173,11 @@ async def test_com_ia_so_o_celular_desligado_muda():
     await v.say("Oi.", cel, personal=True)
     assert ia.ditas == ["Oi."] and cel.pcm == [b""]
     assert sp.VozRoteada(LIGADA, ia).escolher(cel) is ia  # celular = "ia": como hoje
-    assert isinstance(sp.VozRoteada(LIGADA, None, lambda: True).escolher(Link()), sp.SinteseSpeaker)
+    assert isinstance(sp.VozRoteada(LIGADA, None).escolher(Link()), sp.SinteseSpeaker)
 
 
 def nucleo(ia) -> NS:
-    return NS(deps=NS(speaker=ia, learning=None), providers=None, warn=lambda m: None)
+    return NS(deps=NS(speaker=ia), providers=None, warn=lambda m: None)
 
 
 def test_o_nucleo_so_muda_com_a_chave(tmp_path):
@@ -195,7 +191,7 @@ def test_o_nucleo_so_muda_com_a_chave(tmp_path):
     assert c.deps.speaker is None
     _wire_sintese(c, NS(raw={"voz": {"modo": "sintetizador"}}))  # não precisa de TTS
     v = c.deps.speaker
-    assert isinstance(v, sp.VozRoteada) and v.ia is None and not v.em_aula()
+    assert isinstance(v, sp.VozRoteada) and v.ia is None
     _wire_sintese(c, NS(raw={"voz": {"modo": "sintetizador"}}))
     assert c.deps.speaker is v
 
@@ -216,50 +212,23 @@ class Provedores:
         self.feito.append(("warm", tts))
         return 1
 
-    def unload_tts(self) -> None:
-        self.feito.append("unload")
+
+async def test_o_modelo_da_voz_de_ia_so_carrega_se_o_celular_fala_com_ela():
+    for celular, tts in (("off", False), ("ia", True)):
+        c = nucleo(Ia())
+        c.providers = Provedores()
+        _wire_sintese(c, NS(raw={"voz": {"modo": "sintetizador", "celular": celular}}))
+        await c.deps.prewarm()
+        assert c.providers.feito == [("warm", tts)]
 
 
-@pytest.fixture
-def sem_aula():
-    yield
-    i18n.configure_aula(None)
+def test_config_antigo_com_aula_continua_valendo():
+    """``[voz] aula`` (do Learning Mode, removido em 2026-12-30) num config antigo é só ignorada."""
+    assert VozCfg.from_raw({"modo": "sintetizador", "aula": "ia"}) == VozCfg(modo="sintetizador")
 
 
-async def test_a_aula_fala_ingles_com_a_voz_de_ia_e_so_ela_carrega_o_modelo(sem_aula, monkeypatch):
-    aberta = [False]
-    monkeypatch.setattr(asm.learning_voice, "session_active", lambda deps: aberta[0])
-    monkeypatch.setattr(asm, "AULA_SOLTA_S", 0.01)
-    i18n.configure("pt-br")
-    i18n.configure_listen(None)
+async def test_com_a_voz_de_ia_o_aquecimento_e_o_de_sempre():
     c = nucleo(Ia())
-    c.providers, c.tasks = Provedores(), []
-    _wire_sintese(c, NS(raw={"voz": {"modo": "sintetizador", "celular": "off"}}))
-    await c.deps.prewarm()
-    assert c.providers.feito == [("warm", False)]
-    assert (i18n.language(), i18n.listen_language(), i18n.tr("Pronto.")) == ("pt-br", "pt", "Pronto.")
-    aberta[0] = True
-    asm.aula_mudou(c, True)
-    await asyncio.gather(*c.tasks)
-    assert c.providers.feito[-1] == ("warm", True)
-    assert (i18n.language(), i18n.listen_language()) == ("en-gb", "auto")
-    assert "britânico" in i18n.language_name()
-    await c.deps.prewarm()
-    assert c.providers.feito[-1] == ("warm", True)
-    asm.aula_mudou(c, False)
-    await asyncio.sleep(0.05)
-    assert "unload" not in c.providers.feito  # reabriu antes do prazo
-    aberta[0] = False
-    asm.aula_mudou(c, False)
-    await asyncio.sleep(0.05)
-    assert c.providers.feito[-1] == "unload" and i18n.language() == "pt-br"
-
-
-async def test_com_a_voz_de_ia_a_aula_nao_mexe_em_nada(sem_aula):
-    c = nucleo(Ia())
-    c.providers, c.tasks, c.deps.prewarm = Provedores(), [], "o de sempre"
+    c.providers, c.deps.prewarm = Provedores(), "o de sempre"
     _wire_sintese(c, NS(raw={"voz": {"celular": "off"}}))
-    asm.aula_mudou(c, True)
-    asm.aula_mudou(c, False)
-    assert c.deps.prewarm == "o de sempre" and not c.providers.feito and not c.tasks
-    assert i18n._em_aula is None
+    assert c.deps.prewarm == "o de sempre" and not c.providers.feito
