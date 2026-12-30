@@ -3,7 +3,7 @@ tema: estilo-por-jogo
 projeto: magi-assistant-ai
 tamanho: completo
 modo: direto
-estado: em execução
+estado: quase pronto (falta T5b, ver tasks.md)
 atualizado: 2026-12-29
 ---
 # Estilo por jogo: luz que não se desliga, Ayanami por jogo, acessórios e enfeites de todos os gêneros

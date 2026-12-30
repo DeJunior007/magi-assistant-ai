@@ -90,7 +90,7 @@ class Vaga:
 VAGAS: dict[str, Vaga] = {v.nome: v for v in (
     Vaga("ceu-alto", (800, 185, 1190, 255), "livre", "atras",
          "o céu de cima, só nas aberturas: o que passa ao longe (o dragão do RPG)"),
-    Vaga("teto", (1080, 188, 380, 145), "pendurada", "atras",
+    Vaga("teto", (1080, 174, 380, 159), "pendurada", "atras",
          "pendurado na viga de cima, entre as duas lanternas; acima da cabeça dela na varanda"),
     Vaga("pano", (1715, 190, 150, 200), "pendurada", "atras",
          "um pano ou quadro pendurado à direita do estandarte do gato, acima do corrimão"),
