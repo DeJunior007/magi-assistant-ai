@@ -621,6 +621,26 @@ def test_cartao_pinta_repinta_so_o_sujo_e_arrasta(fabrica, monkeypatch):
     assert w.gestos._press is not None and w.gestos._press[3] is True
 
 
+def test_cartao_mexe_a_boca_com_a_voz(fabrica, monkeypatch):
+    from wired import tela_base
+    if not tela_base.ok("cartao"):
+        pytest.skip("sem a arte das telas")
+    w = fabrica(Config(estilo="cartao"))
+    w.iniciar()
+    w.on_state("speaking")
+    for _ in range(20):  # a passagem para a pose de falar termina
+        w.relogio[0] += 0.2
+        w.quadro()
+    pedidos = []
+    monkeypatch.setattr(w, "update", lambda *a: pedidos.append(a))
+    w.bridge.mouth.emit(0.9)
+    assert w.viva.c.condessa.boca > 0
+    assert pedidos and all(len(a) == 1 and a[0].width() < w.width() for a in pedidos)  # só o rosto
+    w.on_state("listening")
+    w.bridge.mouth.emit(0.9)  # parou de falar: o som que sobra não abre a boca
+    assert w.viva.c.condessa.boca == 0
+
+
 def test_cartao_sem_arte_cai_no_card(fabrica, monkeypatch):
     monkeypatch.setattr(co, "_cartao_vivo", lambda clock: None)
     w = fabrica(Config(estilo="cartao"))

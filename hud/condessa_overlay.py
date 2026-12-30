@@ -693,6 +693,9 @@ class OverlayWindow(QWidget):
     def _boca(self, v: float) -> None:
         self.mouth_level = v
         self.portrait.set_level(v)
+        if self.viva is not None and hasattr(self.viva, "boca"):  # o Discreto não tem boca
+            for r in self.viva.boca(v):
+                self.update(r)
 
     def on_speech(self, texto: str, _dur: float, _i: int, ritmo: float = -1.0) -> None:
         """Voz sintetizada (``ritmo`` > 0): a boca segue as sílabas da lista, não o volume do som."""
