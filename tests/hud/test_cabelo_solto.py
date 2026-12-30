@@ -154,6 +154,18 @@ def test_o_mapa_so_muda_o_cabelo_de_lugar():
                 assert (o[fixo] == a[fixo]).all()
 
 
+def test_parada_a_ponta_nao_chega_no_vizinho():
+    """Nas poses paradas o cabelo passa no máximo 4 px do desenho: metade da folga até a gata."""
+    m = montagem()
+    for tag in ("idle", "costas2:costas", "costas2:digitando", "fogueira:sentada", "terreno:parapeito",
+                "fogueira:dormindo-deitada"):
+        for q in quadros(tag):
+            c = np.nonzero(base(q)[..., 3].any(0))[0]
+            for n in set(q.cabelo):
+                o = np.nonzero(m.quadros.mapas.aplicar(base(q), n, q.espelho)[..., 3].any(0))[0]
+                assert c[0] - o[0] <= 4 and o[-1] - c[-1] <= 4, (tag, n)
+
+
 def test_o_laco_fecha():
     m = montagem()
     for nome in m.loops:
