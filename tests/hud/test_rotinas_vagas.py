@@ -173,7 +173,8 @@ def test_gata_da_licenca_levantando_e_andando_ate_1791(loop):
               "gato:chegar-d", "gato:em-pe-d", "gato:virar", "gato:em-pe", "gato:sentar", "gato:sentado"]
     i = tags.index("gato:levantar")
     assert [x for x in tags[i:] if x not in ("gato:em-pe-l",)] == espera  # nada de dissolve nem salto
-    pesos = g.marcha.pesos["andar"]  # o x anda por quadro; num tick de ``DT`` podem caber dois (os de 45 ms do rig)
+    # o x anda por quadro; num tick de ``DT`` podem caber dois (os de 45 ms do rig)
+    pesos = g.marcha.pesos["andar"]
     cabem = math.ceil(DT * 1000 / min(g.folha.quadros[i].dur for i in g.folha.tags["gato:andar"].sequencia()))
     passo = 1.1 * sp.base(max(sum((pesos * 2)[i:i + cabem]) for i in range(len(pesos))))
     assert all(abs(b - a) <= passo for (_, a), (_, b) in itertools.pairwise(vistos))
