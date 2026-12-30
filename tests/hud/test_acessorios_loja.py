@@ -7,7 +7,6 @@ import time
 import urllib.parse
 
 import pytest
-
 from wired.acessorio_loja import DESLIGAR, Loja, buscar, caminho_cache, caminho_correcoes, ler_correcoes
 from wired.acessorio_regra import Info
 

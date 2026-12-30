@@ -252,15 +252,15 @@ app: WorkManager 6 h / ao abrir ─▶ GET /v1/app/versao ─▶ versionCode > a
    ─▶ GET /v1/app/apk (Range, retoma) ─▶ cacheDir ─▶ sha256 confere?
    ─▶ getPackageArchiveInfo(GET_SIGNING_CERTIFICATES): mesmo certificado e mesmo pacote?
    ─▶ espera DORMINDO ─▶ PackageInstaller.Session (MODE_FULL_INSTALL)
-       API 31+: setRequireUserAction(USER_ACTION_NOT_REQUIRED); API 34+: setRequestUpdateOwnership(true)
+       API 31+: setRequireUserAction(USER_ACTION_NOT_REQUIRED)
    ─▶ STATUS_PENDING_USER_ACTION → notificação "toque para atualizar" → Intent de confirmação
 ```
 
 - `versao.json`: `{"versionCode":12,"versionName":"0.3.0","sha256":"…","bytes":n,"minimo":10,
   "notas":"…","publicado":"…Z","cert_sha256":"…"}`. A Ayanami só lê e serve (rotas na §9).
 - Instalação silenciosa só vale quando o próprio app é o "instalador de registro"; a 1ª instalação
-  vem do navegador, então a 1ª atualização pede um toque, e as seguintes podem ser silenciosas (com
-  `setRequestUpdateOwnership` no 14+). Em qualquer caso o Android recusa um APK com assinatura
+  vem do navegador, então a 1ª atualização pede um toque, e as seguintes podem ser silenciosas
+  (sem `setRequestUpdateOwnership`: em atualização o Android ignora; tirado em 2026-12-22). Em qualquer caso o Android recusa um APK com assinatura
   diferente — a checagem própria é defesa extra (e evita baixar/instalar lixo).
 - `versionCode` = número da execução do CI (monotônico); `versionName` da tag. O CI falha se o
   `versionCode` não for maior que o publicado.

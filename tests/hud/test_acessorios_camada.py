@@ -185,14 +185,15 @@ def test_cabeca_torta_gira_so_a_peca_da_cabeca(tmp_path, monkeypatch):
     tocar(a, "idle", 3)
     an = _ancora_fixa(monkeypatch, a, inclina_cabeca=90)
     cab, pes = a.pecas_visiveis()
-    assert (cab[0].width(), cab[0].height()) == (8, 12)          # o chapéu deitado de lado, como a ``inclina``
+    assert (cab[0].width(), cab[0].height()) == (8, 12)  # o chapéu deitado de lado, como a ``inclina``
     assert (cab[1], cab[2]) == (an.cabeca[0], an.cabeca[1] - 6)
     assert (pes[0].width(), pes[0].height()) == (4, 2)            # o lenço segue reto
     assert (pes[1] + 2, pes[2]) == an.pescoco
 
 
 def test_ancora_do_pc_traz_a_cabeca_torta():
-    """Sentada no PC a cabeça é desenhada −6° (``CABECA_TORTA``): a âncora do ator traz o giro só da cabeça."""
+    """Sentada no PC a cabeça é desenhada −6° (``CABECA_TORTA``): a âncora do ator traz o giro só da
+    cabeça."""
     a = ator()
     an = a.camada_acessorio.ancoras
     t = a.folha.tags["pcsentada:teclar"]
@@ -204,8 +205,8 @@ def test_ancora_do_pc_traz_a_cabeca_torta():
 
 
 def test_giro_pixel_sem_cor_nova_e_no_lugar_do_qt():
-    """O RotSprite (``girar_pixel``): o tamanho do ``QImage.transformed``, nenhuma cor nova, e no ângulo reto é
-    o mesmo giro do vizinho mais próximo."""
+    """O RotSprite (``girar_pixel``): o tamanho do ``QImage.transformed``, nenhuma cor nova, e no ângulo reto
+    é o mesmo giro do vizinho mais próximo."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QTransform
     im = QImage(13, 9, QImage.Format.Format_ARGB32_Premultiplied)

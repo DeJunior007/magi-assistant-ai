@@ -691,7 +691,7 @@ Critérios de sucesso 1–8 (ao vivo): F.3 (2, 3, 5), F.1 (6, 7), F.4 (todos).
   `Grafo`; sessões ONNX no `ligarEscuta`): medir no F.
   (6) **Lint, CI vermelho:** `:app:lintDebug` falha só em `update/Instalador.kt:39` (`setRequestUpdateOwnership`
   pede `ENFORCE_UPDATE_OWNERSHIP`), da A5.1 e anterior a esta tarefa; `android.yml` roda `lintDebug`, então o
-  CI do APK cai aí até alguém resolver (fora do *Escreve*). Sem erro de lint nos arquivos desta tarefa.
+  CI do APK cai aí até alguém resolver (fora do *Escreve*). Resolvido em 2026-12-22: a chamada saiu. Sem erro de lint nos arquivos desta tarefa.
 
 - **A4.3**: CA-M8 e CA-M9 verdes em JVM puro, **sem Compose UI test** (`android-all` fora do cache offline):
   `ControleTvTest` 11 (CA-M8 com Ayanami falsa que conta `casaAcao`; teclas de volume; vol ± a 200 ms em tempo

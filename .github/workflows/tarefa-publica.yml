@@ -1,0 +1,46 @@
+name: Tarefa (publica o /tarefa)
+
+# O /tarefa do Telegram (bot no node2, ayanami-harness) sobe o branch ayanami/<id>, e a CI roda no push. Quando a CI
+# desse branch termina, o .github/ayanami/publicar.sh mescla na main e publica (verde) ou só avisa (vermelha). O aviso
+# é a tag ayanami-fim/<id>, que o bot lê e apaga. Desenho: sdd/tarefa-publica-sozinha.md do ayanami-harness.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: ["ayanami/**"]
+
+# Uma publicação por vez: duas tarefas não brigam pela main nem pelo deploy.
+concurrency:
+  group: tarefa-publica
+  cancel-in-progress: false
+
+permissions:
+  contents: write # o squash na main, a tag do aviso e apagar o branch
+  actions: write # disparar os deploys (push com o GITHUB_TOKEN não dispara workflow) e repetir a CI instável
+  statuses: read # os status externos do commit novo (a Vercel)
+
+jobs:
+  publicar:
+    name: mescla e publica (ou avisa)
+    # Só a CI de um push neste próprio repo: a de um PR (de fork, inclusive) nunca publica.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # Um runner que fique ligado com o PC desligado.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RAMO: ${{ github.event.workflow_run.head_branch }}
+      SHA_RAMO: ${{ github.event.workflow_run.head_sha }}
+      CONCLUSAO: ${{ github.event.workflow_run.conclusion }}
+      RUN_CI: ${{ github.event.workflow_run.html_url }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      TENTATIVA: ${{ github.event.workflow_run.run_attempt }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: bash .github/ayanami/publicar.sh

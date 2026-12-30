@@ -1,8 +1,18 @@
 """J1: o jogo, a regra e o debounce dos acessórios da Condessa (sem Qt, sem rede)."""
 import pytest
-
-from wired.acessorio_regra import (ACESSORIOS, DESLIGAR, HUMOR, Debounce, Escolha, Info, Jogo, Seletor,
-                                   escolher, jogos_do_estado, normalizar)
+from wired.acessorio_regra import (
+    ACESSORIOS,
+    DESLIGAR,
+    HUMOR,
+    Debounce,
+    Escolha,
+    Info,
+    Jogo,
+    Seletor,
+    escolher,
+    jogos_do_estado,
+    normalizar,
+)
 from wired.emulador import Emulacao
 
 
@@ -39,7 +49,8 @@ def test_lego_pelo_comeco_do_nome():
 
 def test_palworld_sobrevivencia_e_stardew_fazenda():
     palworld = Info(("Action", "Adventure", "RPG", "Indie", "Early Access"),
-                    ("Open World Survival Craft", "Multiplayer", "Survival", "Open World", "Creature Collector"))
+                    ("Open World Survival Craft", "Multiplayer", "Survival", "Open World",
+                     "Creature Collector"))
     assert escolher(steam("9000001", "PALWORLD"), palworld) == "sobrevivencia"
     stardew = Info(("Indie", "RPG", "Simulation"),
                    ("Farming Sim", "Pixel Graphics", "Multiplayer", "Relaxing", "Life Sim", "Story Rich"))
@@ -104,7 +115,9 @@ def test_correcao_local_forca_e_desliga():
 
 
 def test_sem_arte_desce_um_nivel():
-    sem_especificos = lambda id_: id_ not in {"cyberpunk", "witcher", "rdr2", "sonserina", "lego"}
+    def sem_especificos(id_):
+        return id_ not in {"cyberpunk", "witcher", "rdr2", "sonserina", "lego"}
+
     assert escolher(steam("1091500", "CYBERPUNK 2077"), Info(("Action", "RPG"), ("Open World",)),
                     sem_especificos) == "rpg"
     assert escolher(steam("1091500", "CYBERPUNK 2077"), None, sem_especificos) is None

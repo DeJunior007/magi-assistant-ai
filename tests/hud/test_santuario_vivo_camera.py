@@ -5,6 +5,7 @@ câmera segue e volta 2 s depois que ele sai; nunca passa da folga; ≤ 10 passo
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 
@@ -37,11 +38,11 @@ def _sim(cam: sc.Camera, t0: float, t1: float, dela=None, passo: float = 1 / FPS
 
 def _passos_ok(passos: list[tuple], anterior: tuple[int, int]) -> None:
     """Cada passo é de 1 px por eixo, e há ≤ 10 por segundo."""
-    for t, dx, dy in passos:
+    for _t, dx, dy in passos:
         assert abs(dx - anterior[0]) <= 1 and abs(dy - anterior[1]) <= 1
         anterior = (dx, dy)
     ts_ = [p[0] for p in passos]
-    for a, b in zip(ts_, ts_[1:]):
+    for a, b in itertools.pairwise(ts_):
         assert b - a >= 1 / sc.PASSOS_POR_S - 1e-9
 
 

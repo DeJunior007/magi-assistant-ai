@@ -67,7 +67,8 @@ def test_entrar_pontilhado_e_fases():
     assert m.nivel(10.0) == 0 and m.nivel(10.99) == 0
     assert 0 < m.nivel(11.6) < mg.NIVEIS
     assert m.nivel(12.25) == mg.NIVEIS and m.nivel(13.0) == mg.NIVEIS
-    assert m.nivel_roupa(10.6) == 0 and 0 < m.nivel_roupa(11.1) < mg.NIVEIS and m.nivel_roupa(11.7) == mg.NIVEIS
+    assert m.nivel_roupa(10.6) == 0 and 0 < m.nivel_roupa(11.1) < mg.NIVEIS
+    assert m.nivel_roupa(11.7) == mg.NIVEIS
     assert m.estrela(10.3) is not None and m.estrela(10.65) is None
     assert m.estrela(10.0)[0] == 0 and m.estrela(10.6)[0] == 4      # 1 px → 9 px (braço 4)
     assert not m.estrela(10.1)[1] and m.estrela(10.5)[1]            # + e depois × (girou 45°)

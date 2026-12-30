@@ -505,7 +505,7 @@ conectada): `GET /v1/feed?n=10` e notifica `tarefa`/`noticia` novos.
 `cert_sha256`; `versionCode` do arquivo = anunciado. Qualquer diferença → apaga, log local
 (`update_recusado:<motivo>`), não instala, tenta de novo só na próxima versão. Passou → espera
 `DORMINDO` (R8.5) → `PackageInstaller.Session` `MODE_FULL_INSTALL`, API 31+
-`setRequireUserAction(USER_ACTION_NOT_REQUIRED)`, API 34+ `setRequestUpdateOwnership(true)`;
+`setRequireUserAction(USER_ACTION_NOT_REQUIRED)`;
 `STATUS_PENDING_USER_ACTION` → notificação "Atualização pronta — toque para instalar" (canal `update`)
 com o `Intent` de confirmação. Sem permissão `canRequestPackageInstalls()` → pede uma vez com
 explicação; recusada → faixa nos Ajustes "atualização disponível" + botão. `minimo > instalado` →

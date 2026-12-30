@@ -1,5 +1,5 @@
-"""Onda 0 do andar dos pets (condessa-pets, ``ANDAR-2026-12-02``): rampa, passo casado ao quadro (a entrada das
-folhas de 8 fases), espelho no meio do corpo, saídas dos loops, tiros depois do dissolve e a vida parada.
+"""Onda 0 do andar dos pets (condessa-pets, ``ANDAR-2026-12-02``): rampa, passo casado ao quadro (a entrada
+das folhas de 8 fases), espelho no meio do corpo, saídas dos loops, tiros depois do dissolve e a vida parada.
 Desenhos sintéticos: nada de arte de terceiros."""
 
 from __future__ import annotations
@@ -39,7 +39,8 @@ def _folha(pasta, pre, poses, avanco=None, dur=80):
         for _ in range(n):
             a = np.zeros((H, W, 4), np.uint8)
             a[4:22, 6:34] = (200, 160 + len(imgs), 30, 255)
-            frames.append({"frame": {"x": len(imgs) * W, "y": 0, "w": W, "h": H}, "duration": dur, "ref": [REF, H]})
+            frames.append({"frame": {"x": len(imgs) * W, "y": 0, "w": W, "h": H}, "duration": dur,
+                           "ref": [REF, H]})
             imgs.append(a)
     Image.fromarray(np.concatenate(imgs, 1)).save(pasta / f"{pre}.png")
     meta = {"image": f"{pre}.png", "frameTags": tags}
@@ -96,7 +97,8 @@ def test_licenca_pedida_solta_o_tiro_que_esperava(tmp_path):
 
 @pytest.mark.parametrize("avanco", [[5] * 8, [3, 4, 5, 5, 3, 4, 5, 5]])
 def test_folha_de_8_fases_anda_casada_ao_quadro(tmp_path, avanco):
-    """O contrato da arte nova: 8 quadros e ``meta.magi.avanco``. O pé apoiado não escorrega e ela para no alvo."""
+    """O contrato da arte nova: 8 quadros e ``meta.magi.avanco``. O pé apoiado não escorrega e ela para no
+    alvo."""
     js = _folha(tmp_path, "pk", {**CHAO, "andar": 8}, avanco)
     pk = pikachu.Pikachu(Ator(), None, json_path=js, rng=random.Random(3), geo=SANT)
     r = _rodar(pk, 20.0)
@@ -139,7 +141,8 @@ def _gata_de_4(tmp_path, avanco=None):
     giro."""
     d = json.loads(cp.GATO_JSON.read_text(encoding="utf-8"))
     de = {t["name"]: t["from"] for t in d["meta"]["frameTags"]}
-    tags = [t for t in d["meta"]["frameTags"] if t["name"].split("-")[1] not in ("em", "andar", "partir", "parar", "virar")]
+    tags = [t for t in d["meta"]["frameTags"]
+            if t["name"].split("-")[1] not in ("em", "andar", "partir", "parar", "virar")]
     pe, outro = d["frames"][de["gato-em-pe"]], d["frames"][de["gato-sentado"]]
     for nome, fs in (("comecar", [pe, pe]), ("", [outro, pe, outro, pe]), ("parar", [pe, pe, pe])):
         n = len(d["frames"])
@@ -208,8 +211,8 @@ def test_gata_com_avanco_anda_para_e_da_meia_volta(tmp_path):
 
 # ---------------------------------------------------------------- a marcha (partir, parar e giro desenhados)
 
-LOBO8 = {"em-pe": 1, "sentado": 1, "deitado": 1, "dormindo": 2, "andar": 8, "uivar": 3, "partir": 3, "parar": 4,
-         "virar": 5, "sentar": 2, "deitar": 2}
+LOBO8 = {"em-pe": 1, "sentado": 1, "deitado": 1, "dormindo": 2, "andar": 8, "uivar": 3, "partir": 3,
+         "parar": 4, "virar": 5, "sentar": 2, "deitar": 2}
 PESOS = {"lb-andar": [6, 5, 6, 7, 6, 5, 6, 7], "lb-partir": [5, 5, 0], "lb-parar": [0, 5, 5, 4]}
 
 
@@ -267,7 +270,8 @@ def test_marcha_da_licenca_levanta_parte_e_some_na_borda(lobo):
     lobo.pedir_licenca("braseiro")
     r = _rodar(lobo, t + 14.0, t)
     assert _ordem(r)[:6] == ["lb:sentado>em-pe", "lb:em-pe", "lb:partir", "lb:andar", "lb:parar", "lb:em-pe"]
-    assert lobo.x == pytest.approx(SANT.pontos_do_pet("lobo")["braseiro"][0]) and lobo.licenca_livre("braseiro")
+    assert lobo.x == pytest.approx(SANT.pontos_do_pet("lobo")["braseiro"][0])
+    assert lobo.licenca_livre("braseiro")
     assert all(0.6 < d / p < 1.5 for d, p in _casado(r, PESOS, "lb") if p)
     lobo.cancelar_licenca()
     lobo.ator.acessorio, t = None, r[-1][0] + DT
@@ -311,7 +315,8 @@ def test_marcha_alvo_perto_nao_faz_virar_so_a_licenca(lobo):
 
 
 def test_adormecer_e_uivar_desenhados_so_com_a_folha_nova(tmp_path):
-    """Com ``lb-adormecer`` e ``desenhados``, os quadros são os da folha, na ida e na volta; sem eles, dissolve."""
+    """Com ``lb-adormecer`` e ``desenhados``, os quadros são os da folha, na ida e na volta; sem eles,
+    dissolve."""
     (tmp_path / "velha").mkdir()
     velha = pikachu._folha(_folha(tmp_path / "velha", "lb", LOBO8), "lb", extras=("uivar",))
     js = _folha(tmp_path, "lb", {**LOBO8, "uivar": 7, "adormecer": 2})
@@ -326,7 +331,8 @@ def test_adormecer_e_uivar_desenhados_so_com_a_folha_nova(tmp_path):
     for tag in ("lb:deitado>dormindo", "lb:dormindo>deitado"):
         assert any(q.mistura for q in quadros(velha, tag))
         assert len(quadros(nova, tag)) == 2 and not any(q.mistura for q in quadros(nova, tag))
-    ida, volta = ([(q.x, q.y) for q in quadros(nova, t)] for t in ("lb:deitado>dormindo", "lb:dormindo>deitado"))
+    ida, volta = ([(q.x, q.y) for q in quadros(nova, t)]
+                  for t in ("lb:deitado>dormindo", "lb:dormindo>deitado"))
     assert ida == volta[::-1] and ida[0] != ida[1]
     assert len(quadros(velha, "lb:uivar")) == 3 + 2 * pikachu.PONTE_PASSOS
     assert len(quadros(nova, "lb:uivar")) == 7 and not any(q.mistura for q in quadros(nova, "lb:uivar"))

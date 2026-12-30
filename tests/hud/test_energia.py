@@ -444,7 +444,8 @@ def test_linha_cabe_sem_cortar_nem_encolher(larg, lt):
         regs = ST.desenhar(p, larg / 1920, dados, {"rede"})
         p.end()
         y = max(r.rect.top() for r in regs if r.tipo == "texto")
-        linha = sorted((r for r in regs if r.tipo == "texto" and r.rect.top() >= y - 4), key=lambda r: r.rect.x())
+        linha = sorted((r for r in regs if r.tipo == "texto" and r.rect.top() >= y - 4),
+                       key=lambda r: r.rect.x())
         assert [r.texto for r in linha] == [r.pedido for r in linha]  # nada cortado com "…"
         assert {r.px for r in linha} == {L.px_fonte(2, larg)}  # e nada encolhido
         for a, b in zip(linha, linha[1:], strict=False):

@@ -1,12 +1,14 @@
 package br.com.dekasis.condessa.voz.android
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -50,6 +52,7 @@ interface SaidaFala {
  * [nivel] é lido a ~60 Hz pela posição do player (já corrigida pelo `AudioTrack.getTimestamp`).
  * Chamar na thread principal; [escopo] = `Dispatchers.Main`. dono: A3.2.
  */
+@OptIn(UnstableApi::class)
 class Tocador(
     private val context: Context,
     private val http: Call.Factory,

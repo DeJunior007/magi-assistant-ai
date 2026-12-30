@@ -429,7 +429,8 @@ def test_fila_do_jogo_liga_antes_do_primeiro_sample(tmp_path, monkeypatch):
     class Emu:
         emulador, pokemon, letsgo, jogo, dados = "Ryujinx", True, False, None, None
 
-    monkeypatch.setattr(gamerhud, "load_settings", lambda: {"view": "full", "transition": False, "ui": "wired"})
+    monkeypatch.setattr(gamerhud, "load_settings",
+                        lambda: {"view": "full", "transition": False, "ui": "wired"})
     monkeypatch.setattr(gamerhud.orgb, "board_color", lambda: None)
     monkeypatch.setattr(gamerhud, "steam_game", lambda: None)
     monkeypatch.setattr(gamerhud, "steam_app", lambda: None)

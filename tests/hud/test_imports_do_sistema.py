@@ -1,9 +1,11 @@
-"""O HUD roda com o python do **sistema** (``/usr/bin/python3``), que não tem o que o ``.venv`` tem: um ``import scipy``
-em ``hud/wired`` passa em todos os testes e o HUD não abre (2026-12-02). Aqui só se leem os imports (``ast``), a partir
-dos programas do HUD e de todos os módulos de ``hud/wired``; o python do sistema não precisa estar na máquina.
+"""O HUD roda com o python do **sistema** (``/usr/bin/python3``), que não tem o que o ``.venv`` tem: um
+``import scipy`` em ``hud/wired`` passa em todos os testes e o HUD não abre (2026-12-02). Aqui só se leem os
+imports (``ast``), a partir dos programas do HUD e de todos os módulos de ``hud/wired``; o python do sistema
+não precisa estar na máquina.
 
-Vale: a biblioteca padrão, ``SISTEMA`` e os módulos do próprio HUD. ``hud/tools`` pode usar o que quiser, mas o HUD não
-importa de lá. Import opcional (dentro de ``try`` que pega o ``ImportError``) ou só de tipos (``TYPE_CHECKING``) não conta.
+Vale: a biblioteca padrão, ``SISTEMA`` e os módulos do próprio HUD. ``hud/tools`` pode usar o que quiser, mas
+o HUD não importa de lá. Import opcional (dentro de ``try`` que pega o ``ImportError``) ou só de tipos
+(``TYPE_CHECKING``) não conta.
 """
 
 import ast
@@ -14,7 +16,7 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 HUD = RAIZ / "hud"
-SISTEMA = {"PySide6", "numpy"}       # instalados no sistema; não acrescente sem conferir com o /usr/bin/python3
+SISTEMA = {"PySide6", "numpy"}  # instalados no sistema; não acrescente sem conferir com o /usr/bin/python3
 PROGRAMAS = ("gamerhud.py", "condessa_overlay.py", "magi_tray.py", "gamerhud-watch.py", "magi-view.py")
 PEGA = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
 
@@ -110,5 +112,6 @@ def test_a_analise_pega_os_casos():
     assert fora_do_sistema("try:\n    import scipy\nexcept ValueError:\n    pass")
     assert not fora_do_sistema("try:\n    import scipy\nexcept ImportError:\n    scipy = None")
     assert fora_do_sistema("try:\n    import json\nexcept ImportError:\n    import scipy")
-    assert not fora_do_sistema("import os, numpy as np\nfrom PySide6.QtGui import QImage\nfrom . import palco")
+    assert not fora_do_sistema("import os, numpy as np\nfrom PySide6.QtGui import QImage\n"
+                               "from . import palco")
     assert not fora_do_sistema("if TYPE_CHECKING:\n    from scipy import ndimage")

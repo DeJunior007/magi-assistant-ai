@@ -46,7 +46,8 @@ def _silhueta(a, i):
 
 def _sem_salto(c):
     """Nada seco: dentro da tag, sempre o quadro vizinho; de uma tag para outra, a silhueta muda no máximo
-    ``JUNTA_MAX`` px (a pressa pode cortar num quadro idêntico ao de um loop, ou sair do meio da respiração)."""
+    ``JUNTA_MAX`` px (a pressa pode cortar num quadro idêntico ao de um loop, ou sair do meio da
+    respiração)."""
     f, pior = c.a.folha, (0,)
     for (_, ta, pa), (_, tb, pb) in zip(c.quadros, c.quadros[1:], strict=False):
         if not tb.startswith(rv.PS) and not ta.startswith(rv.PS):
@@ -99,7 +100,8 @@ def test_visita_inteira():
     assert c.d.iniciar_rotina("pc")
     assert c.rodar(420, lambda c: c.d.rotina is None and not c.a.ocupado)
     t = c.tags
-    ordem = [t.index(rv.PS + x) for x in ("entrar", "em-pe", "sentar", "sentada", "teclar", "levantar", "sair")]
+    ordem = [t.index(rv.PS + x)
+             for x in ("entrar", "em-pe", "sentar", "sentada", "teclar", "levantar", "sair")]
     assert ordem == sorted(ordem) and c.a.lugar == "casa"
     _sem_salto(c)
     print("visita", round(c.t), "s", [x for _, x in c.d.log_rotinas if x.startswith("pc:")])
@@ -159,14 +161,15 @@ def test_giro_espelhado_usa_a_ancora_e_o_brinco_da_costas2():
         e, o = (anc.do_indice(t[n].sequencia()[j]) for n, j in (("pcsentada:entrar", k + 1),
                                                                ("costas2:virar-costas", k)))
         assert e.espelho and not o.espelho and e.vista == o.vista
-        assert (158 - e.cabeca[0], e.cabeca[1]) == o.cabeca and (158 - e.pescoco[0], e.pescoco[1]) == o.pescoco
+        assert (158 - e.cabeca[0], e.cabeca[1]) == o.cabeca
+        assert (158 - e.pescoco[0], e.pescoco[1]) == o.pescoco
         m, x, y = o.ofuda
         assert e.ofuda == (m, 158 - x - masc[m][2], y), k
 
 
 def test_recolor_da_sentada():
-    """Nenhum verde nem quase-preto só dela sobra no casaco do Pokémon, e a mão tem a luva sem dedos em todo quadro em
-    que aparece; as cores de ``IGUAIS`` não existem em folha nenhuma além desta."""
+    """Nenhum verde nem quase-preto só dela sobra no casaco do Pokémon, e a mão tem a luva sem dedos em todo
+    quadro em que aparece; as cores de ``IGUAIS`` não existem em folha nenhuma além desta."""
     from wired import visual_recolor as vr
     luva = {vr._h(h) for h in vr.VISUAIS["pokemon"]["luvas"]}
     cores = {vr._h(h) for h in vr.IGUAIS}

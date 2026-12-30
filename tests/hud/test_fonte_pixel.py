@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from PySide6.QtGui import QFont, QFontMetrics, QRawFont
+from PySide6.QtGui import QFont, QRawFont, QTextLayout
 from wired import fonts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud" / "tools"))
@@ -25,6 +25,15 @@ def raw() -> QRawFont:
 
 def _sem_glifo(raw: QRawFont, chars: set[str]) -> str:
     return "".join(sorted(ch for ch in chars if not raw.supportsCharacter(ord(ch))))
+
+
+def _desenhado_com(texto: str, f: QFont) -> set[str]:
+    """As famílias que o Qt usa de verdade para desenhar o texto (com os fallbacks)."""
+    lay = QTextLayout(texto, f)
+    lay.beginLayout()
+    lay.createLine()
+    lay.endLayout()
+    return {g.rawFont().familyName() for g in lay.glyphRuns()}
 
 
 def test_lista_gravada_tem_glifo(raw):
@@ -52,8 +61,8 @@ def test_carrega_pelo_fonts_py():
     assert f.families()[0] == "MAGI Pixel"
     assert f.pixelSize() == 26
     assert f.hintingPreference() == QFont.HintingPreference.PreferFullHinting
-    fm = QFontMetrics(f)
-    assert fm.inFont("曜") and fm.inFont("ç")
+    # não o ``QFontMetrics.inFont``: ele responde pelas fontes do sistema (falso num PC sem Noto CJK)
+    assert _desenhado_com("曜", f) == _desenhado_com("ç", f) == {"MAGI Pixel"}
 
 
 def test_grade_casa_com_13px(raw):
