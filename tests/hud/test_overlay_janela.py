@@ -859,3 +859,45 @@ def test_cartao_a_gata_chega_e_sai_andando(fabrica):
     assert w._t_prazo.interval() == round(pa.prazo() * 1000)
     _ate_o_fim(w, overlay_magia.SAIDA_S)
     assert w.trava is None
+
+
+# ---------------------------------------------------------------- fora da tela no login (2026-12-30)
+
+
+def test_posicao_velha_do_kwin_aplicada_tarde_volta_a_ancora(fabrica):
+    """O defeito de todo login: a regra do KWin punha o cartão em x 2772 (conta de um tamanho antigo) depois da
+    única reafirmação. Agora a conferência das várias rodadas e a de 5 s devolvem a janela à âncora."""
+    w = fabrica(Config(estilo="card"), xcb=True)
+    w.iniciar()
+    certo = _ponto("sup_dir", w.cfg)
+    assert w.isVisible() and w.pos() == certo
+    assert len(co.REAFIRMA_MS) >= 3 and sum(co.REAFIRMA_MS) >= 3000
+    w._reafirma_fila = list(co.REAFIRMA_MS)
+    for _ in co.REAFIRMA_MS:
+        w.move(certo.x() + 356, certo.y())
+        w._reafirmar()
+        assert w.pos() == certo
+    assert w._reafirma_fila == []
+    w.move(certo.x() + 356, certo.y())
+    w.checar_lugar()
+    assert w.pos() == certo
+    assert not w.conferir_posicao()
+
+
+def test_conferir_nao_briga_com_o_arraste_nem_com_o_jogo(fabrica):
+    w = fabrica(Config(estilo="card"), xcb=True)
+    w.iniciar()
+    w._movendo = True
+    w.move(50, 60)
+    assert not w.conferir_posicao() and w.pos() == QPoint(50, 60)
+    w._movendo = False
+    w._lugar = Lugar(True, QGuiApplication.primaryScreen().name(), "jogo_oposto")
+    assert w.conferir_posicao() and w.pos() == _ponto("sup_dir", w.cfg)
+
+
+def test_monitor_mudou_de_lugar_recoloca(fabrica, monkeypatch):
+    w = fabrica(Config(estilo="card"), xcb=True)
+    w.iniciar()
+    monkeypatch.setattr(w, "posicao_ancora", lambda tela, nome: QPoint(300, 40))
+    w._telas_mudaram()
+    assert w.pos() == QPoint(300, 40)

@@ -95,11 +95,17 @@ skiptaskbar=true
 skiptaskbarrule=2
 noborder=true
 noborderrule=2
-positionrule=4
 EOF
-    # position só na regra nova: reinstalar não apaga a posição lembrada pelo KWin (positionrule=4)
-    if [ "$nova" = 1 ]; then
-        kwriteconfig6 --file "$F" --group "$RULE" --key position "$(overlay_posicao)"
+    # posição: no XWayland (padrão) quem sabe o lugar é o overlay (âncora), e uma posição lembrada só atrapalha: a de
+    # um tamanho antigo jogou o cartão 332 px para fora do monitor em todo login. No Wayland nativo é a regra que lembra.
+    if grep -qE '^ *plataforma *= *"wayland"' "$HOME/.config/magi/overlay.toml" 2>/dev/null; then
+        kwriteconfig6 --file "$F" --group "$RULE" --key positionrule 4
+        if [ "$nova" = 1 ]; then
+            kwriteconfig6 --file "$F" --group "$RULE" --key position "$(overlay_posicao)"
+        fi
+    else
+        kwriteconfig6 --file "$F" --group "$RULE" --key positionrule --delete
+        kwriteconfig6 --file "$F" --group "$RULE" --key position --delete
     fi
 }
 

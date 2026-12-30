@@ -75,6 +75,8 @@ GLITCH_MS = 2000  # núcleo caiu: interferência por 2 s
 ROSTO_Y = 0.32  # centro do rosto (fração da altura do quadro): acima = "alto" (arrasto)
 TAMANHO_PASSO = 20
 TAMANHO_MIN, TAMANHO_MAX = 120, 480
+REAFIRMA_MS = (250, 750, 2000)  # conferências da posição depois do show (somadas: 0,25, 1 e 3 s)
+TELAS_MS = 200  # espera os monitores assentarem antes de conferir a posição
 CANTO_REDIM = 28  # px do canto de baixo à direita onde Shift+arraste redimensiona o cartão
 PASSO_CARTAO = 1.05  # Ctrl+roda / menu: ±5 % na largura do cartão
 POS_SALVAR_MS = 600  # sem release depois do startSystemMove: grava quando a janela parar
@@ -325,6 +327,14 @@ class OverlayWindow(QWidget):
         self._t_pos = self._timer(True, self._fim_movimento, POS_SALVAR_MS)
         self._t_anim = self._timer(False, self._passo_anim, ANIM_MS)
         self._t_reafirma = self._timer(True, self._reafirmar, 0)
+        self._reafirma_fila: list[int] = []  # as próximas conferências depois do show (ms)
+        self._t_telas = self._timer(True, self._telas_mudaram, TELAS_MS)
+        app = QGuiApplication.instance()
+        if app is not None:  # monitor ligado, desligado ou rearrumado (no login ainda mudam de lugar)
+            app.screenAdded.connect(self._vigiar_tela)
+            app.screenRemoved.connect(lambda *_: self._t_telas.start())
+            for s in QGuiApplication.screens():
+                self._vigiar_tela(s)
         self._t_magia = self._timer(False, self._passo_magia, MAGIA_MS)
         self._t_prazo = self._timer(True, self._fim_forcado)
 
@@ -462,6 +472,7 @@ class OverlayWindow(QWidget):
         lugar = decidir_lugar(cfg, telas, prim.name() if prim else None, self.gaming,
                               self._hud_visto)
         self.aplicar(lugar)
+        self.conferir_posicao()
         return lugar
 
     def checar_hud(self, *_: Any) -> bool:
@@ -612,10 +623,41 @@ class OverlayWindow(QWidget):
         self._alvo = QPoint(pos)
         self.move(pos)
 
+    def _alvo_certo(self) -> QPoint | None:
+        """Onde a janela tem de estar agora: a âncora no monitor do ``Lugar`` (None = a dela)."""
+        if not self.encaixe or self._lugar is None:
+            return self._alvo
+        tela = self._lugar.tela if self._lugar.motivo == "jogo_oposto" else self.ancora[0]
+        return self.posicao_ancora(tela, self.ancora[1])
+
+    def conferir_posicao(self) -> bool:
+        """A janela saiu da âncora sem o Pedro mexer (a regra do KWin aplicou uma posição velha no login, o
+        monitor mudou de lugar)? Volta para ela. True se corrigiu."""
+        if (not self.encaixe or self._anim is not None or self._movendo or self._redim is not None
+                or self._passagem is not None or not self.isVisible()):
+            return False
+        alvo = self._alvo_certo()
+        if alvo is None or self.pos() == alvo:
+            return False
+        log.info("fora do lugar: estava em %d,%d e volta para %d,%d", self.x(), self.y(), alvo.x(), alvo.y())
+        self._mover_ja(alvo)
+        return True
+
     def _reafirmar(self) -> None:
-        """Depois do show: a regra do KWin (posição lembrada) não ganha da âncora (XWayland)."""
+        """Depois do show: a regra do KWin (posição lembrada) não ganha da âncora (XWayland). No login o KWin
+        pode aplicar a regra bem depois do show, então confere de novo algumas vezes (``REAFIRMA_MS``)."""
         if self.encaixe and self._alvo is not None and self._anim is None and not self._movendo:
             self.move(self._alvo)
+        if self._reafirma_fila:
+            self._t_reafirma.start(self._reafirma_fila.pop(0))
+
+    def _vigiar_tela(self, tela: Any) -> None:
+        for sinal in (tela.geometryChanged, tela.availableGeometryChanged):
+            sinal.connect(lambda *_: self._t_telas.start())
+        self._t_telas.start()
+
+    def _telas_mudaram(self) -> None:
+        self.conferir_posicao()
 
     # -- ponte ------------------------------------------------------------------------------
 
@@ -759,7 +801,8 @@ class OverlayWindow(QWidget):
         super().showEvent(ev)
         self.remascarar(forcar=True)
         if self.encaixe:
-            self._t_reafirma.start()
+            self._reafirma_fila = list(REAFIRMA_MS)
+            self._t_reafirma.start(0)
 
     def resizeEvent(self, ev) -> None:  # noqa: N802
         super().resizeEvent(ev)
@@ -836,7 +879,10 @@ class OverlayWindow(QWidget):
         h = self.windowHandle()
         if h is None:
             return False
-        return bool(h.startSystemMove())
+        if not h.startSystemMove():
+            return False
+        self._movendo = True  # é o Pedro mexendo: quando parar, encaixa e grava (e ninguém o puxa de volta)
+        return True
 
     def arrastar(self) -> None:
         """Começa um arraste do usuário (chamado dentro do press/move do mouse).
@@ -1123,7 +1169,7 @@ class OverlayWindow(QWidget):
             self.sair()
             return
         for t in (self._t_quadro, self._t_laco, self._t_lugar, self._t_pausa, self._t_glitch, self._t_gesto,
-                  self._t_pos, self._t_anim, self._t_reafirma, self._t_magia, self._t_prazo):
+                  self._t_pos, self._t_anim, self._t_reafirma, self._t_telas, self._t_magia, self._t_prazo):
             t.stop()
         self._passagem = None
         self.bridge.stop()
