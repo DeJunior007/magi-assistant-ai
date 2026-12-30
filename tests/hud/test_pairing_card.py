@@ -71,7 +71,7 @@ def render(w: WiredUI, view: str) -> QImage:
 def test_tela_pinta_o_cartao_e_clique_fecha(view):
     w = WiredUI()
     scr = w.screen(view)
-    region = scr.SUMMARY_RECT.toAlignedRect().adjusted(-2, -2, 2, 2)
+    region = scr.CARTAO_RECT.toAlignedRect().adjusted(-2, -2, 2, 2)
     before = render(w, view).copy(region)
     k0 = scr.group_key("pairing", w.snap, NOW)
     w.on_card(dict(CARD))
@@ -83,7 +83,7 @@ def test_tela_pinta_o_cartao_e_clique_fecha(view):
     if out := os.environ.get("PAIRING_CAPTURE"):
         Path(out).mkdir(parents=True, exist_ok=True)
         img.save(str(Path(out) / f"pairing_{view}.png"))
-    c = scr.SUMMARY_RECT.center()
+    c = scr.CARTAO_RECT.center()
     assert w.hit(QPoint(round(c.x()), round(c.y())), BASE, view) == "pairing"
     w.pairing_close()
     assert w.pairing_now() is None

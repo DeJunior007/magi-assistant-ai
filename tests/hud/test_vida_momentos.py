@@ -13,9 +13,9 @@ LINHAS = [
     (M.JOGANDO, {"jogo": "fifa"}),
     (M.ESPERANDO, {"claude_esperando": True}),
     (M.NO_FLOW, {"claude_rodando": True, "musica_nota": 0}),
-    (M.NO_FLOW, {"lm_on": True, "musica_nota": 2}),
+    (M.NO_FLOW, {"estudando": True, "musica_nota": 2}),
     (M.TRABALHANDO_JUNTO, {"claude_rodando": True}),
-    (M.ESTUDANDO, {"lm_on": True}),
+    (M.ESTUDANDO, {"estudando": True}),
     (M.CURTINDO, {"musica_nota": 1}),
     (M.ATURANDO, {"musica_nota": -1}),
     (M.OUVINDO, {"musica_nota": 0}),
@@ -38,13 +38,13 @@ def test_uma_linha_da_tabela(esperado, ctx):
         (M.ALERTA, {"alerta": "popup", "jogo": "x", "claude_esperando": True}),
         (M.JOGANDO, {"jogo": "x", "claude_esperando": True, "musica_nota": 2}),
         (M.ESPERANDO, {"claude_esperando": True, "claude_rodando": True}),
-        (M.NO_FLOW, {"claude_rodando": True, "lm_on": True, "musica_nota": 1}),
+        (M.NO_FLOW, {"claude_rodando": True, "estudando": True, "musica_nota": 1}),
         (M.ATURANDO, {"claude_rodando": True, "musica_nota": -1}),
-        (M.TRABALHANDO_JUNTO, {"claude_rodando": True, "lm_on": True}),
+        (M.TRABALHANDO_JUNTO, {"claude_rodando": True, "estudando": True}),
         (M.CURTINDO, {"musica_nota": 2, "pedro_inativo_s": 9999}),
         (M.PEDRO_SUMIU, {"pedro_inativo_s": 700, "sem_musica_ha_s": 9999}),
         (M.A_TOA, {"turno_pedro_ha_s": 120, "sem_musica_ha_s": 100}),
-        (M.A_TOA, {"claude_rodando": False, "lm_on": False}),
+        (M.A_TOA, {"claude_rodando": False, "estudando": False}),
     ],
 )
 def test_desempates_pela_prioridade(esperado, ctx):
@@ -187,7 +187,7 @@ def test_filtros_tiram_zoeira_e_negativa():
 
 def test_sinais_do_reactor():
     s = m.sinais(
-        1000.0, parado_s=30.0, ultimo_turno_pedro=900.0, ultima_musica=None, lm_on=True,
+        1000.0, parado_s=30.0, ultimo_turno_pedro=900.0, ultima_musica=None, estudando=True,
         claude_rodando=True, alerta=None, faixa_agua="ok",
     )
     assert s["pedro_inativo_s"] == 30.0 and s["turno_pedro_ha_s"] == 100.0

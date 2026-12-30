@@ -700,7 +700,7 @@ class Reactor:
             now, parado_s=parado, ultimo_turno_pedro=turno[1] if turno else None,
             ultima_musica=self._ultima_musica, magui_ativa=getattr(snap, "magui_state", PARADA) != PARADA,
             musica_nota=v.note if v is not None else None,
-            lm_on=bool(getattr(snap, "lm_on", False)),  # Learning Mode (a integration põe no snap)
+            estudando=bool(getattr(snap, "estudando", False)),
             claude_rodando=bool(getattr(snap.claude, "running", 0)),
             alerta="quente" if self._hot and not snap.gaming else None)
         sin.pop("musica_nota")  # o ctx segue com 0 sem música (os detectores); humor.sinais converte

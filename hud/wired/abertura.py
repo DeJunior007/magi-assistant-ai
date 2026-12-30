@@ -46,7 +46,7 @@ TEXTO_ABRIR, TEXTO_FECHAR = "MAGI  //  INICIANDO", "MAGI  //  ENCERRANDO"
 
 #: os painéis na ordem da cascata (unidades 1920×1080, as de ``tela_santuario.CAIXAS_RECT`` com a moldura)
 PAINEIS = (
-    QRectF(0, 0, 1920, 122),  # cabeçalho: título, fala, learning, relógio
+    QRectF(0, 0, 1920, 122),  # cabeçalho: título, fala, clima, relógio
     QRectF(14, 146, 544, 412),  # MAGI SYSTEM: MELCHIOR, BALTHASAR, CASPER
     QRectF(1560, 148, 348, 292),  # NOW PLAYING
     QRectF(28, 566, 530, 178),  # SYSTEM ACTIVITY

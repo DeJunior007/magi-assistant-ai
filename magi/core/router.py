@@ -590,7 +590,6 @@ class LocalRouter:
     # -- Router -----------------------------------------------------------
 
     def route(self, text: str, ctx: TurnContext | None = None) -> RouteResult:
-        # ``best(text)``: o Learning embrulha ``best`` com 1 argumento (``intent_action``)
         best = self.best(text)
         if best is None or best.score < self.ask_score:
             return RouteResult(RouteKind.AGENT, text, best.score if best else 0.0)

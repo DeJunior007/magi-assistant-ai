@@ -17,7 +17,7 @@ O sprite da Condessa (``self.palco.ator``, o ``condessa_ator``) anima à parte:
 `paintEvent`, passe `region=event.rect()` para `paint`: o fundo sai do cache e só os grupos tocados
 são redesenhados.
 
-`hit_test(pos, size)` devolve "learning" (botão do topo), "led", "prev", "playpause", "next",
+`hit_test(pos, size)` devolve "led", "prev", "playpause", "next",
 "card:cpu", "card:gpu", "card:ram" (as unidades MELCHIOR/BALTHASAR/CASPER) ou None (pos em pixels
 do dispositivo). O espaço dela no palco (``MASCOT_RECT``) é o "face" do ``WiredUI.hit``.
 """
@@ -47,8 +47,6 @@ from PySide6.QtGui import (
 )
 
 from . import fonts, kit, palco, scene, sky
-from . import learning_rodape as LR
-from . import learning_summary as lsum
 from . import pairing_card as pcard
 from .caption_scroll import CaptionScroll
 from .mascot import Mascot
@@ -64,7 +62,6 @@ from .theme import (
     PX_BG_FOOT,
     PX_BLUE,
     PX_BORDER,
-    PX_BORDER_HI,
     PX_DIM,
     PX_DIM2,
     PX_GOLD,
@@ -189,7 +186,7 @@ class Snapshot:
     expressoes: tuple = ()  # até 3, a mais nova por último: (texto, há quantos s) — alvos do ✗
     news: list[tuple[str, str]] = field(default_factory=list)  # Rádio Ayanami: (HH:MM, manchete), novas 1º
     claude: Any = None  # data.ClaudeView: consumo e sessões do Claude Code; None = sem dado
-    lm_on: bool = False  # Learning Mode ligado (``LearningModel.mode_on``; momento Estudando/No flow)
+    estudando: bool = False  # estudando agora (momento Estudando/No flow); sem fonte até o assist-learn dar o sinal
     self_usage: Any = None  # data.SelfView: cpu/ram/gpu/vram dos processos da Condessa; None = sem dado
     # extras da nova UI (data.SysExtra, data.net_info, data.GitStatus); None = sem dado
     cpu_mhz: float | None = None
@@ -660,36 +657,11 @@ class Screen:
         self._keys: dict[str, tuple] = {}
         self._snap: Snapshot | None = None
         self.hover: str | None = None  # área sob o ponteiro (``hover_rects``), ex.: "mood"
-        self.learning = LR.Realce()  # (2026-12-06) o LEARNING do rodapé: o hover e o tcham do clique
-        self._learning_sujos: list[QRect] = []  # os do último ``_learning_tick``
 
     def hover_rects(self) -> dict[str, QRectF]:
-        """Áreas com hover: o medidor mostra as 3 últimas causas (acordo §6); o LEARNING do rodapé acende."""
+        """Áreas com hover: o medidor mostra as 3 últimas causas (acordo §6)."""
         mood = self.groups().get("mood")
-        out = {"mood": mood[0]} if mood else {}
-        r = self.learning_rect()
-        if r is not None:
-            out[LR.ALVO] = r
-        return out
-
-    def learning_rect(self) -> QRectF | None:
-        """(2026-12-06) O LEARNING do rodapé (base 1920), o alvo ``learning_rodape``; None = sem ele."""
-        return None
-
-    def learning_apertado(self, mono: float) -> None:
-        """O clique no LEARNING do rodapé: o tcham (quem pede o ``lm_mode`` é o HUD)."""
-        self.learning.apertar(mono)
-
-    def _learning_tick(self, mono: float, size: QSize) -> tuple[list[QRect], float]:
-        """O hover e o tcham do LEARNING do rodapé: (o retângulo dele, se mudou; o próximo prazo). Com jogo
-        aberto o hover acende direto."""
-        r = self.learning_rect()
-        if r is None:
-            return [], math.inf
-        quieto = self._snap is not None and self._snap.gaming
-        sujo, prazo = self.learning.tick(mono, quieto)
-        self._learning_sujos = [dev_rect(r, self.scale(size))] if sujo else []
-        return self._learning_sujos, prazo
+        return {"mood": mood[0]} if mood else {}
 
     TIP_F = 1.0  # escala do espaço de pintura do hover para a base 1920 (a principal pinta em F)
 
@@ -731,11 +703,9 @@ class Screen:
             draw_tip(p, self.tip_box(snap), snap)
 
     def set_hover(self, name: str | None) -> bool:
-        """Muda a área em hover; True se mudou (quem chama pede repintura pelo ``dirty_regions`` e o
-        ``scene_tick`` anda a rampa do LEARNING do rodapé)."""
+        """Muda a área em hover; True se mudou (quem chama pede repintura pelo ``dirty_regions``)."""
         changed = name != self.hover
         self.hover = name
-        self.learning.hover(name == LR.ALVO)
         return changed
 
     def tip_key(self, snap: Snapshot) -> tuple:
@@ -930,7 +900,7 @@ M_LILAC = "#b49af0"  # cursor da fala, ✗ do hover, chip falando
 M_GREEN = PX_GREEN
 M_SPARK = PX_DIM
 M_OFF = "#2c1b4a"  # barra apagada
-M_DARK = "#4a3a6e"  # LED/LEARNING apagados, borda do chip parado
+M_DARK = "#4a3a6e"  # LED apagado, borda do chip parado
 M_OK_LINE = "#3a2a5e"
 LH = {"mono": 1.32, "cond": 1.2, "jp": 1.448, "mincho": 1.448}  # line-height "normal" (em)
 
@@ -964,10 +934,7 @@ CAM = SCENE  # nome antigo
 
 # topo
 B_LOGO = (25.0, 14.0, 22 * 3.35, 21 * 3.35)  # gato 22×21 células
-B_FRASE = (608, 19, 442, 78)
-B_LEARN = (1074, 19, 244, 68)
-LEARN_BTN = mq(*B_LEARN)
-LEARN_W = LEARN_BTN.width()
+B_FRASE = (608, 19, 694, 78)  # até perto do relógio (2026-12-30: ocupa também o lugar do antigo botão)
 B_CLOCK = (1340, 22, 322, 66)  # data + relógio
 HEADER_CLOCK = mq(*B_CLOCK)
 LOGO_PATH = palco.IMAGES / "gato-logo.png"
@@ -1014,10 +981,10 @@ B_GAUGE = (630.0, 222.0, 12.0, 56.0)  # régua do humor, sob o ◆ do balão
 MOOD_MAIN = mq(*B_GAUGE)
 _TIP = tip_rect(QRectF(*B_GAUGE))
 TIP_MAIN = mq(_TIP.x(), _TIP.y(), _TIP.width(), _TIP.height())
-# cartão LAST SESSION (LM4.6, P13) e código de pareamento: por cima do topo do UNIT SPEC
-SUMMARY_PX = 11
-B_SUMMARY = (B_SPEC[0], B_SPEC[1], B_SPEC[2], lsum.card_height(SUMMARY_PX))
-SUMMARY_RECT = mq(*B_SUMMARY)
+# cartão do código de pareamento: por cima do topo do UNIT SPEC
+CARTAO_PX = 11
+B_CARTAO = (B_SPEC[0], B_SPEC[1], B_SPEC[2], pcard.card_height(CARTAO_PX))
+CARTAO_RECT = mq(*B_CARTAO)
 
 # NOW PLAYING
 B_COVER = (1381.0, 187.0, 87.0, 88.0)
@@ -1042,7 +1009,7 @@ FOOTER = mq(420, 908, 960, 22)
 FOOT_Y = 925.0  # linha de base do rodapé
 FOOT_LEFT = "MULTI AGENT GUIDANCE INTERFACE"
 FOOT_RIGHT = "META+M · CONDESSA · PIXEL EDITION"
-FOOT_COR, FOOT_ACESO = "#a776af", "#f6e6ff"  # o rodapé da direita; o LEARNING com o ponteiro em cima
+
 
 
 # ====================================================================== texto (coordenadas do mockup)
@@ -1318,45 +1285,6 @@ def main_chip(snap: Snapshot) -> tuple[str, str, str, bool]:
 # ====================================================================== desenhos pequenos
 
 
-def draw_learning_btn(p: QPainter, x: float, y: float, *, px: float = 12, color_=TEXT) -> float:
-    """``[ LEARNING // 学習 ]`` com a linha de base em ``y`` (tela de espera, LM1.7); devolve a
-    largura. Só texto: os colchetes fazem o papel da borda, como o rodapé."""
-    x0 = x
-    for t, jp in (("[ learning // ", False), ("学習", True), (" ]", False)):
-        if jp:
-            x += text(p, x, y, t, key="jp", px=px, color_=color_).width()
-        else:
-            x += label(p, x, y, t, px=px, color_=color_).width()
-    return x - x0
-
-
-def _livro(p: QPainter, x: float, y: float, c) -> None:
-    """Ícone do livro aberto do botão LEARNING (31×26 no mockup), em traços de pixel."""
-    col = color(c)
-    p.save()
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-    for rx, ry, rw, rh in ((0, 4, 2, 20), (29, 4, 2, 20), (2, 22, 12, 2), (17, 22, 12, 2), (14, 24, 3, 2),
-                           (2, 2, 4, 2), (6, 0, 7, 2), (13, 2, 2, 20), (16, 2, 2, 20), (18, 0, 7, 2),
-                           (25, 2, 4, 2), (5, 7, 6, 2), (5, 12, 6, 2), (20, 7, 6, 2), (20, 12, 6, 2)):
-        p.fillRect(QRectF(x + rx, y + ry, rw, rh), col)
-    p.restore()
-
-
-def draw_learning_box(p: QPainter, r: QRectF, active: bool = False, sub: str = "ENGLISH · B2") -> None:
-    """Botão LEARNING do topo do painel (LM1.7): livro, LEARNING 学習 e a linha de baixo, numa caixa
-    com a moldura da nova UI. ``r`` na base 1920; desenhado nas medidas do mockup (244×68)."""
-    p.save()
-    p.translate(r.left(), r.top())
-    p.scale(r.width() / B_LEARN[2], r.height() / B_LEARN[3])
-    kit.moldura(p, QRectF(0, 0, B_LEARN[2], B_LEARN[3]), fill="#2a174c" if active else "#130c26",
-                border=PX_BORDER_HI if active else PX_BORDER, chamfer=4)
-    _livro(p, 22, 21, "#f0e2fb" if not active else PX_PINK)
-    tx(p, 70, 30, "LEARNING", key="cond", px=18, weight=600, c="#fae8fe")
-    tx(p, 147, 31, "学習", key="jp", px=14, c="#bc9ddc")
-    tx(p, 70, 53, sub, px=12, c="#b998d2")
-    p.restore()
-
-
 def _icon(p: QPainter, r: QRectF, kind: str, c) -> None:
     """Ícones do player em blocos de pixel (⏮ ▶ ⏭ e pausa), centrados em ``r``."""
     col = color(c)
@@ -1424,28 +1352,6 @@ def talk_lines(snap: Snapshot) -> tuple[list[str], str]:
 # ====================================================================== tela
 
 
-def learning_rodape_caixa(resto: str, base: float) -> tuple[float, QRectF]:
-    """(2026-12-06) O "LEARNING · " antes do ``resto`` do rodapé (alinhado à direita em x 1640, linha de base
-    ``base``; espaço do mockup): (o x onde o ``resto`` começa, a caixa do LEARNING com uma folga para o
-    clique)."""
-    xr = 1640 - tw(resto, px=12, ls=0.02)
-    ws, wl = tw(LR.SEP, px=12, ls=0.02), tw(LR.ROTULO, px=12, ls=0.02)
-    return xr, QRectF(xr - ws - wl - 4, base - 15, wl + 8, 21)
-
-
-def draw_learning_rodape(p: QPainter, resto: str, base: float, cor: str) -> None:
-    """"LEARNING · " antes do ``resto`` (que já está na camada estática), na fonte e na cor do rodapé; a
-    palavra na ``cor`` (a do hover e do tcham)."""
-    xr, _ = learning_rodape_caixa(resto, base)
-    tx(p, xr, base, LR.SEP, px=12, ls=0.02, c=FOOT_COR, align=R)
-    tx(p, xr - tw(LR.SEP, px=12, ls=0.02), base, LR.ROTULO, px=12, ls=0.02, c=cor, align=R)
-
-
-def learning_rodape_cor(realce: LR.Realce, mono: float) -> str:
-    """A cor do LEARNING do rodapé das telas pixel: a do rodapé, acesa no hover, rosa no tcham."""
-    return realce.cor(FOOT_COR, FOOT_ACESO, PX_PINK, mono)
-
-
 class MainScreen(Screen):
     """Painel completo (nova UI pixel, docs/design/nova-ui/PIXEL.md)."""
 
@@ -1453,8 +1359,7 @@ class MainScreen(Screen):
     MASCOT_DIRTY = MASCOT_MAIN
     TIP_F = F  # o hover pinta no espaço do mockup (``p.scale(F, F)``)
     CAPTION_RECT = CAPTION_RECT
-    SUMMARY_RECT = SUMMARY_RECT
-    summary = None  # () -> dict | None: resumo visível agora (o WiredUI liga, LM4.6)
+    CARTAO_RECT = CARTAO_RECT
     pairing = None  # () -> dict | None: card do código de pareamento visível agora (Y6.6c)
 
     def __init__(self, *a, **kw):
@@ -1523,13 +1428,11 @@ class MainScreen(Screen):
         mono = time.monotonic() if mono is None else mono
         self.palco.sky = getattr(self, "sky", None)
         moved, nxt = self.palco.tick(mono)
-        learn, prazo = self._learning_tick(mono, size)  # o LEARNING do rodapé acendendo (hover, tcham)
-        nxt = min(nxt, prazo)
         if not moved:
-            return learn, nxt
+            return [], nxt
         s = self.scale(size)
         full = QRect(0, 0, size.width(), size.height())
-        return [dev_rect(r, s).intersected(full) for r in self.palco.sujos()] + learn, nxt
+        return [dev_rect(r, s).intersected(full) for r in self.palco.sujos()], nxt
 
     def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
         self.palco.paint(p, mono, self._clip_palco)
@@ -1546,7 +1449,6 @@ class MainScreen(Screen):
         self._static_cards(p)
         self._static_rodape(p)
         p.restore()
-        draw_learning_box(p, LEARN_BTN)  # Learning Mode (LM1.7)
 
     def _static_topo(self, p: QPainter) -> None:
         logo = pixel_pixmap(str(LOGO_PATH))
@@ -1554,7 +1456,7 @@ class MainScreen(Screen):
             kit.pixmap_nitido(p, QRectF(*B_LOGO), logo)
         tx(p, 126, 53.5, "汎用監視システム", key="jp", px=36, weight=500, c="#f7e5fd")
         tx(p, 126, 81, "MAGI GAMER // GENERAL PURPOSE MONITORING SYSTEM", px=13, c="#cbb1e1")
-        for cx in (588.5, 1066.5):
+        for cx in (588.5, 1318.5):
             kit.coluna_losangos(p, cx, 39.5, PX_PINK_ORN, "#5a1438")
         kit.moldura(p, QRectF(*B_FRASE), fill="#130c26", border=PX_BORDER, chamfer=4)
         cx = B_FRASE[0] + B_FRASE[2] / 2
@@ -1668,9 +1570,7 @@ class MainScreen(Screen):
             "player": [mq(1372, 140, 278, 232)],
             "radio": [mq(1372, RADIO_LIST_TOP - 15, 278, RADIO_LINES * RADIO_ITEM_H + 12)],
             "footer": [FOOTER],
-            "learning_rodape": [self.learning_rect()],  # (2026-12-06) o clique do Learning Mode no rodapé
-            "lm_summary": [SUMMARY_RECT],  # por último: sobrepõe o SPEC (LM4.6)
-            "pairing": [SUMMARY_RECT],  # código de pareamento (Y6.6c): por cima do LAST SESSION
+            "pairing": [CARTAO_RECT],  # código de pareamento (Y6.6c): sobrepõe o SPEC
             "mood_tip": [TIP_MAIN],  # hover do medidor: por cima de tudo
         }
 
@@ -1712,12 +1612,8 @@ class MainScreen(Screen):
                     t.cover.cacheKey() if t.cover is not None else None)
         if name == "radio":
             return tuple(sn.news[:RADIO_LINES])
-        if name == "learning_rodape":
-            return (learning_rodape_cor(self.learning, self.learning.ultimo),)
         if name == "footer":
             return tuple(sn.events)
-        if name == "lm_summary":
-            return lsum.card_key(self.summary() if self.summary else None)
         if name == "pairing":
             return pcard.card_key(self.pairing() if self.pairing else None)
         return ()
@@ -2065,19 +1961,7 @@ class MainScreen(Screen):
     def _g_pairing(self, p, snap, now, s):
         cur = self.pairing() if self.pairing else None
         if cur is not None:
-            pcard.paint_card(p, QRectF(*B_SUMMARY), cur, px=SUMMARY_PX)
-
-    def _g_lm_summary(self, p, snap, now, s):
-        cur = self.summary() if self.summary else None
-        if cur is not None:
-            lsum.paint_card(p, QRectF(*B_SUMMARY), cur, px=SUMMARY_PX)
-
-    def _g_learning_rodape(self, p, snap, now, s):
-        draw_learning_rodape(p, FOOT_RIGHT, FOOT_Y, learning_rodape_cor(self.learning, self.learning.ultimo))
-
-    def learning_rect(self) -> QRectF | None:
-        r = learning_rodape_caixa(FOOT_RIGHT, FOOT_Y)[1]
-        return mq(r.x(), r.y(), r.width(), r.height())
+            pcard.paint_card(p, QRectF(*B_CARTAO), cur, px=CARTAO_PX)
 
     def _g_footer(self, p, snap, now, s):
         """Log de eventos no meio do rodapé (o mockup deixa o espaço vazio; o log continua)."""
@@ -2088,12 +1972,10 @@ class MainScreen(Screen):
     # ---------------------------------------------------------------- cliques
 
     def hit_rects(self, snap: Snapshot | None = None) -> dict[str, QRectF]:
-        # unidades MAGI abrem o detalhe por processo; LEARNING no topo (LM1.7) e no rodapé (2026-12-06)
-        return {"learning": LEARN_BTN, "led": LED_BTN, **BTNS, "card:cpu": UNITS[0], "card:gpu": UNITS[1],
-                "card:ram": UNITS[2], LR.ALVO: self.learning_rect()}
+        # unidades MAGI abrem o detalhe por processo
+        return {"led": LED_BTN, **BTNS, "card:cpu": UNITS[0], "card:gpu": UNITS[1],
+                "card:ram": UNITS[2]}
 
 
-__all__ = ["CAM", "CARDS", "F", "LEARN_BTN", "LEARN_W", "MainScreen", "NA", "PALCO",
-           "Pilot", "Screen", "Snapshot", "Track", "accent", "draw_learning_box", "draw_learning_btn",
-           "draw_causas", "draw_learning_rodape", "draw_mood", "draw_mood_dela", "learning_rodape_caixa",
-           "learning_rodape_cor", "led_lit", "mood_color", "mood_dela_key", "mq", "tip_rect"]
+__all__ = ["CAM", "CARDS", "F", "MainScreen", "NA", "PALCO",
+           "Pilot", "Screen", "Snapshot", "Track", "accent", "draw_causas", "draw_mood", "draw_mood_dela", "led_lit", "mood_color", "mood_dela_key", "mq", "tip_rect"]

@@ -3,7 +3,7 @@
 Mesmo estilo da tela principal (nova UI pixel, ``docs/design/nova-ui/PIXEL.md``): JetBrains Mono 500
 nos textos, Barlow Condensed 600 nos nomes e no relógio, Zen Kaku no japonês, a paleta ``PX_*`` e os
 ornamentos do ``kit``. O topo (gato, "汎用監視システム", data e relógio) é o da tela principal sem a caixa
-da frase nem o botão LEARNING; o rodapé é o dela com "META+M · CONDESSA · LOW PROFILE", na altura do
+da frase; o rodapé é o dela com "META+M · CONDESSA · LOW PROFILE", na altura do
 mockup do Modo Discreto. Os retângulos dos textos da arte vêm dos JSONs (``textos_tela`` / ``textos``),
 em px do espaço 2560×1440.
 """
@@ -84,7 +84,7 @@ def topo(p: QPainter, largura: int) -> None:
     p.fillRect(QRectF(30, y + 1, 1615, 1), color(lo))
     kit.losango(p, 20.5, y + 1, 11, PX_PINK_ORN)
     kit.losango(p, 28.5, y + 1, 5, "#d070e0")
-    kit.losango(p, 1651.5, y + 1, 11, PX_PINK_ORN)  # sem o botão LEARNING (só no painel completo)
+    kit.losango(p, 1651.5, y + 1, 11, PX_PINK_ORN)
 
 
 def rodape(p: QPainter, largura: int, y: float = RODAPE_Y) -> None:

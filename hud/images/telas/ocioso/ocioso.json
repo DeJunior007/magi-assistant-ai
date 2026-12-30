@@ -354,7 +354,7 @@
     2560,
     159
    ],
-   "obs": "faixa do topo do HUD (logo, título, LEARNING, data, relógio), como na tela principal"
+   "obs": "faixa do topo do HUD (logo, título, data, relógio), como na tela principal"
   },
   "rodape": {
    "rect": [

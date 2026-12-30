@@ -171,9 +171,6 @@ class TurnDeps:
     - ``prewarm`` (1.23): disparado em segundo plano a cada ativação, abre as conexões HTTP dos
       provedores (STT/TTS/agente) enquanto o usuário ainda fala; erro é ignorado.
     - ``save_audio`` (1.26): ``[debug] save_audio``; grava cada fala enviada ao STT em WAV.
-    - ``learning`` (Learning Mode, LM1.3): chamado **depois** da entrega de um turno de voz com
-      ``(transcript, ctx, result)``; síncrono, só agenda (``magi.learning.wiring``). Só existe com
-      ``[learning] enabled``; ``None`` = nada muda.
     - ``espera`` (espera viva E2.3): frase de espera local em pedido demorado ao agente; ``None``
       ou ``[espera] frase = false`` = sem frase, como antes.
     - ``jogo`` (E5.1): nome do jogo aberto agora (``None`` = nenhum); vai no ``TurnContext.jogo``
@@ -195,7 +192,6 @@ class TurnDeps:
     mood: Any = None
     prewarm: Callable[[], Awaitable[Any]] | None = None
     save_audio: UtteranceSaver | None = None
-    learning: Callable[[Transcript, TurnContext, ActionResult], None] | None = None
     revive: Callable[[], Awaitable[bool]] | None = None
     espera: EsperaDeps | None = None
     jogo: Callable[[], str | None] | None = None
@@ -459,16 +455,6 @@ class TurnPipeline:
         if actions is None or not actions.handles(req.intent.id):
             return ActionResult(ok=False, speech=SAY_UNAVAILABLE, expression=Expression.CONFUSED)
         return await actions.run(req)
-
-    def after_delivery(self, transcript: Transcript, ctx: TurnContext, result: ActionResult) -> None:
-        """Gancho do Learning Mode (LM1.3) depois da entrega ao TTS/HUD. Nunca levanta."""
-        hook = self.deps.learning
-        if hook is None:
-            return
-        try:
-            hook(transcript, ctx, result)
-        except Exception:
-            log.exception("learning: falha no gancho do turno")
 
     def is_no(self, transcript: Transcript, ctx: TurnContext) -> bool:
         """A resposta é "não"/"cancela"? (pergunta proativa, 5.4)."""
@@ -911,7 +897,6 @@ class TurnMachine:
                 # Texto efetivo deste turno: o próximo turno o recebe em ``ctx.previous_text``.
                 self._last_text, self._last_at = text, ctx.started_at
             await self._deliver(result, early=early)
-            self.pipeline.after_delivery(transcript, ctx, result)
         finally:
             self._end_espera(cota)
             if early is not None:
@@ -1013,7 +998,6 @@ class TurnMachine:
             result = await self.pipeline.respond(transcript, ctx)
             self._last_text, self._last_at = result.redo_text or transcript.final, ctx.started_at
             await self._deliver(result)
-            self.pipeline.after_delivery(transcript, ctx, result)
             return
         if answer is not True and not self.pipeline.is_yes(transcript, ctx):
             if declined := pending.args.get(ARG_DECLINED):
@@ -1044,7 +1028,6 @@ class TurnMachine:
         result = await self.pipeline.respond(transcript, ctx)
         self._last_text, self._last_at = result.redo_text or transcript.final, ctx.started_at
         await self._deliver(result)
-        self.pipeline.after_delivery(transcript, ctx, result)
 
     async def _deliver(
         self, result: ActionResult, *, followup: bool = True, early: EarlySpeech | None = None

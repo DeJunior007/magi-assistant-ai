@@ -153,7 +153,7 @@ def test_paint_por_regiao_e_igual_ao_paint_inteiro():
     assert a == b
 
 
-def test_cliques_face_e_sem_botao_learning():
+def test_cliques_so_na_condessa():
     from wired.integration import WiredUI
     ui = WiredUI()
     scr = ui.screen("idle")
@@ -162,9 +162,7 @@ def test_cliques_face_e_sem_botao_learning():
     c = scr.cena.condessa.rect().center()
     assert ui.hit(c, SIZE, "idle") == "face"
     s = SIZE.width() / 1920
-    from wired.main_screen import LEARN_BTN
-    lb = LEARN_BTN.center()  # o topo do Modo Discreto não tem o botão LEARNING
-    assert ui.hit(QPoint(round(lb.x() * s), round(lb.y() * s)), SIZE, "idle") is None
+    assert ui.hit(QPoint(round(1373 * s), round(61 * s)), SIZE, "idle") is None  # o topo não é botão
     assert ui.hit(QPoint(600, 1000), SIZE, "idle") is None
 
 
@@ -188,35 +186,25 @@ def test_outro_tamanho_nao_quebra():
     assert prazo > 1001.0
 
 
-SUMARIO = {
-    "t": "lm_summary", "session_id": "LS-20261007-01", "n": 1,
-    "started_at": "2026-10-07T17:00:00", "ended_at": "2026-10-07T17:24:00", "duration_s": 1440,
-    "end_reason": "button", "n_msgs": 38, "n_you": 19, "obs_count": 6,
-    "practiced": ["Prepositions", "Past tense"], "new_words": ["repository", "deploy", "assistant"],
-    "saved": ["assistant"], "more_practiced": 0, "more_words": 2, "topics": ["free"],
-}
-
-
 @pytest.mark.parametrize("when", [TARDE, MEIA_NOITE])
-def test_cartao_last_session_aparece_sem_cobrir_ela_nem_o_texto(when, monkeypatch):
+def test_cartao_de_pareamento_aparece_sem_cobrir_ela_nem_o_texto(when):
     from wired.integration import WiredUI
     ui = WiredUI()
     scr = ui.screen("idle")
     antes = pintar(scr, when)
-    r = scr.SUMMARY_RECT
+    r = scr.CARTAO_RECT
     assert not r.intersects(scr.MASCOT_RECT)
     assert all(not r.intersects(g) for n, gs in scr.groups().items() if n in ("clock", "estado", "talk")
                for g in gs)
     assert r.bottom() * SIZE.width() / 1920 < 1316 - 8  # acima da regra do rodapé
-    monkeypatch.setattr(ui, "summary_now", lambda now=None: SUMARIO)
-    scr.summary = ui.summary_now
+    ui.on_card({"level": "alta", "title": "Código de pareamento 123 456", "url": "", "source": "pareamento"})
     depois = pintar(scr, when)
     box = r.toAlignedRect()
     s = SIZE.width() / 1920
     dev = QRect(round(box.x() * s), round(box.y() * s), round(box.width() * s), round(box.height() * s))
     assert depois.copy(dev) != antes.copy(dev)
     c = r.center()
-    assert ui.hit(QPoint(round(c.x() * s), round(c.y() * s)), SIZE, "idle") == "lm_summary"
+    assert ui.hit(QPoint(round(c.x() * s), round(c.y() * s)), SIZE, "idle") == "pairing"
 
 
 def test_textos_do_modo_discreto():

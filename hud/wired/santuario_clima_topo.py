@@ -1,6 +1,6 @@
-"""O clima no topo do santuário (pedido do Pedro, 2026-12-06): no lugar do botão LEARNING, o tempo de fora.
+"""O clima no topo do santuário (pedido do Pedro, 2026-12-06): o tempo de fora.
 
-A moldura do antigo LEARNING (o livro pintado sai da arte: ``santuario.tampar_livro``) mostra o ícone do
+A moldura à direita do centro (o livro pintado nela sai da arte: ``santuario.tampar_livro``) mostra o ícone do
 tempo, a condição, a temperatura e a linha da chuva. Os dados são os do ``santuario_clima`` (Open-Meteo, o
 mesmo pedido da chuva do quarto, com a temperatura e a chance a mais); a condição da chuva é a **da força**
 (``Chuva.forca``, a regra que o quarto usa: decisão "chuva pela força" do ``sol-e-lua``), então o topo e o
@@ -16,8 +16,7 @@ céu dizem a mesma coisa.
 - ``pintar(p, largura, mostra)``: o ícone em px de tela, na grade da arte (480 células na largura), nas cores
   do tema (``santuario_layout.cor``).
 
-Sem clique: o topo é só leitura (o Learning Mode abre pela voz, "modo aula", e pelo ``[ LEARNING ]`` da
-tela de espera).
+Sem clique: o topo é só leitura.
 """
 
 from __future__ import annotations

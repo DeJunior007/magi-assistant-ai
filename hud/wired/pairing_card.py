@@ -2,7 +2,7 @@
 
 O núcleo manda ``{"t":"card","level":"alta","title":"Código de pareamento 123 456",
 "url":"…/app/#/parear?c=123456","source":"pareamento"}`` (``AvisosAyanami.codigo_pareamento``).
-O HUD desenha um cartão próprio no lugar do ``LAST SESSION`` (por cima dele): o código grande,
+O HUD desenha um cartão próprio (``CARTAO_RECT`` de cada tela): o código grande,
 "vale 5 min" e o link. Some em ``SHOW_S`` (o código vale 5 min), ao ser clicado ou quando outro
 código chega. Sem QR: o HUD não tem gerador (sem dependência nova). Nada vai a disco nem a log.
 
@@ -56,6 +56,11 @@ class PairingCard:
         self.card = self.at = None
 
 
+def card_height(px: float = 11.0, line_h: float | None = None, pad: float = 10.0) -> float:
+    """A altura do cartão: quatro linhas de texto e a folga."""
+    return 2 * pad + 4 * (line_h or px * 1.55)
+
+
 def card_key(card: Mapping[str, Any] | None) -> tuple:
     return (None,) if card is None else (card.get("title"), card.get("url"))
 
@@ -102,5 +107,5 @@ def paint_card(p, rect, card: Mapping[str, Any], *, px: float = 11.0, pad: float
     p.restore()
 
 
-__all__ = ["HEADER", "SHOW_S", "SOURCE", "PairingCard", "card_key", "code_of", "is_pairing",
+__all__ = ["HEADER", "SHOW_S", "SOURCE", "PairingCard", "card_height", "card_key", "code_of", "is_pairing",
            "paint_card"]

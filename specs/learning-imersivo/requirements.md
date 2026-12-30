@@ -1,3 +1,5 @@
+> **Removido em 2026-12-30** (quarto-vivo): o app `assist-learn` substitui. Fica só como histórico.
+
 # Requisitos — Learning imersivo (entrevista pela vaga)
 
 Fonte: pedido do Pedro em `docs/PROXIMOS-PASSOS.md` §13 ("Learning Mode mais imersivo") e o SDD

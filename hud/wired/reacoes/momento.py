@@ -6,7 +6,7 @@ a partir do que o ``Reactor`` já tem.
 
 Sinais do ``ctx`` (todos opcionais; ausente = falso/sem):
 ``magui_ativa``, ``turno_pedro_ha_s``, ``alerta``, ``jogo``, ``claude_esperando``, ``claude_rodando``,
-``claude_demorando``, ``lm_on``, ``musica_nota`` (None = sem música), ``dancante``,
+``claude_demorando``, ``estudando``, ``musica_nota`` (None = sem música), ``dancante``,
 ``sem_musica_ha_s``, ``pedro_inativo_s``, ``hora`` (0–23 local), ``humor_pedro`` (0–4 do núcleo),
 ``animo``, ``energia``, ``momento_ha_s``, contadores (``franja_na_espera``, ``franja_na_faixa``,
 ``cantando_na_faixa``), a escada do Tédio (``encarando_feito``, ``ei_to_aqui_ha_s``,
@@ -81,7 +81,7 @@ def bruto(ctx: dict) -> Momento:
     """Primeira linha da tabela que bate (sem histerese)."""
     nota = ctx.get("musica_nota")
     rodando = bool(ctx.get("claude_rodando"))
-    lm = bool(ctx.get("lm_on"))
+    estudando = bool(ctx.get("estudando"))
     turno = ctx.get("turno_pedro_ha_s")
     inativo = ctx.get("pedro_inativo_s") or 0.0
     if ctx.get("magui_ativa") or (turno is not None and turno < limiar(ctx, "conversa_turno_s")):
@@ -92,11 +92,11 @@ def bruto(ctx: dict) -> Momento:
         return Momento.JOGANDO
     if ctx.get("claude_esperando"):
         return Momento.ESPERANDO
-    if (rodando or lm) and nota is not None and nota >= 0:
+    if (rodando or estudando) and nota is not None and nota >= 0:
         return Momento.NO_FLOW
     if rodando and nota is None:
         return Momento.TRABALHANDO_JUNTO
-    if lm and nota is None:
+    if estudando and nota is None:
         return Momento.ESTUDANDO
     if nota is not None and nota >= 1:
         return Momento.CURTINDO
@@ -106,7 +106,7 @@ def bruto(ctx: dict) -> Momento:
         return Momento.OUVINDO
     if inativo >= limiar(ctx, "pedro_sumiu_s"):
         return Momento.PEDRO_SUMIU
-    if not rodando and not lm and (ctx.get("sem_musica_ha_s") or 0.0) >= limiar(
+    if not rodando and not estudando and (ctx.get("sem_musica_ha_s") or 0.0) >= limiar(
         ctx, "tedio_sem_musica_s"
     ):
         return Momento.TEDIO
@@ -228,7 +228,7 @@ def sinais(  # noqa: PLR0913
     ultimo_turno_pedro: float | None,
     ultima_musica: float | None,
     magui_ativa: bool = False,
-    lm_on: bool = False,
+    estudando: bool = False,
     musica_nota: int | None = None,
     claude_esperando: bool = False,
     claude_rodando: bool = False,
@@ -247,7 +247,7 @@ def sinais(  # noqa: PLR0913
             else (float("inf") if ultima_musica is None else max(0.0, agora - ultima_musica))
         ),
         "magui_ativa": magui_ativa,
-        "lm_on": lm_on,
+        "estudando": estudando,
         "musica_nota": musica_nota,
         "claude_esperando": claude_esperando,
         "claude_rodando": claude_rodando,

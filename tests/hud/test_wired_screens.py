@@ -72,7 +72,6 @@ def test_hit_test_scale_4_3():
         return QPoint(round(r.center().x() * s), round(r.center().y() * s))
 
     assert sc.hit_test(at(ms.LED_BTN), SIZE) == "led"
-    assert sc.hit_test(at(ms.LEARN_BTN), SIZE) == "learning"
     for k in ("prev", "playpause", "next"):
         assert sc.hit_test(at(ms.BTNS[k]), SIZE) == k
         # controles do mockup: 36×32 → 41×37 na base 1920 (≈ 55×49 px no monitor 2)

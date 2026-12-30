@@ -1,3 +1,5 @@
+> **Removido em 2026-12-30** (quarto-vivo): o Learning Mode saiu do projeto. Fica só como histórico.
+
 # Latência do turno com o Learning Engine (tarefa LM4.2; CA-01, ENG-001, RNF-01)
 
 ## CA-01 automatizado: `tests/learning/test_latency.py`
