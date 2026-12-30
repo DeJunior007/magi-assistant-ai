@@ -643,6 +643,33 @@ def test_o_guarda_corpo_de_cima_nao_entra_na_camada_dela():
     assert not faixa[:, 1250 + 120 - gpu.TEX[0] :].any()
 
 
+def test_o_enfeite_da_frente_leva_a_marca_que_o_corrimao_respeita(tmp_path, monkeypatch):
+    """O plano "frente" pisa no corrimão, que na profundidade é mais perto: sem a marca no alfa, o shader
+    tampava a base dele (a sela sumia atrás da madeira). O de trás continua sem marca."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "hud" / "tools"))
+    import santuario_enfeites_check as ec
+    from wired import santuario_enfeites as se
+
+    ec.sintetico(tmp_path)
+    t = _tela()
+    t.palco.ator._x = 1700  # longe das duas peças
+    t.enfeites = se.Gerente(tmp_path, sincrono=True)
+    t.pedir_enfeites("party")
+    _pintar(t)
+    _ate(t, 0.0, 9.0)
+    alfa = gl._alfa(t.luz._camadas["ela"])
+    pecas = {e.d.plano: e for e in t.enfeites.elementos}
+    marca = gl.ALFA_FRENTE
+
+    def de(e) -> np.ndarray:
+        x, y, w, h = e.caixa(9.0).getRect()
+        return alfa[y - gpu.TEX[1] : y + h - gpu.TEX[1], x - gpu.TEX[0] : x + w - gpu.TEX[0]]
+
+    assert (de(pecas["frente"]) == marca).mean() > 0.3 and de(pecas["frente"]).max() == marca
+    assert (de(pecas["atras"]) == 255).any() and not (de(pecas["atras"]) == marca).any()
+    assert f"e.a * 255.0 - {marca}.0" in sh.CENA and "|| na_frente" in sh.CENA
+
+
 # ---------------------------------------------------------------- T5b: a sombra
 
 

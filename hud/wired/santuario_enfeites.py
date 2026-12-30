@@ -152,6 +152,7 @@ class Enfeite:
         self.p, self.d = peca, peca.d
         self.nome = f"enfeite:{self.d.nome}"
         self.camada = "cima" if self.d.plano == "frente" else "fundo"
+        self.na_frente = self.d.plano == "frente"  # na GPU, o corrimão não passa por cima dele
         self.noite = noite
         self.rng = rng or random.Random(zlib.crc32(self.d.nome.encode()))
         self.inicio = mono + atraso                    # quando começa a surgir

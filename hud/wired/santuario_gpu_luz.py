@@ -365,6 +365,9 @@ def ceus_do_tema(quer: tuple, torres: bool = False) -> dict[str, QImage] | None:
 #: com ele mesmo em tela por cima, nesta força: clareia sem estourar (o vermelho fica acima do verde: nada de
 #: limão)
 VIDRO_BRILHO = 0.5
+#: (2026-12-30) o alfa de quem fica na frente do corrimão, que o passe da cena reconhece (com 1 de folga), e
+#: a opacidade que dá nele: o Qt a guarda em 256 avos e trunca
+ALFA_FRENTE, OPACIDADE_FRENTE = 249, 250 / 256
 
 
 class LuzGpu:
@@ -1002,7 +1005,14 @@ class LuzGpu:
                 elif hasattr(e, "nivel_luz"):  # (I8) um elemento do tema: a luz dele é uma lâmpada do shader
                     na_ela(lambda p, e=e: e.paint(p, mono, pc.sky, com_luz=False))
                 elif hasattr(e, "paint_brilho"):  # as bandeiras: o pano recebe a luz; o clarão, não
-                    na_ela(lambda p, e=e: e.paint(p, mono, pc.sky, brilho=False))
+                    op = OPACIDADE_FRENTE if getattr(e, "na_frente", False) else 1.0
+
+                    def pano(p, e=e, op=op) -> None:
+                        p.setOpacity(op)
+                        e.paint(p, mono, pc.sky, brilho=False)
+                        p.setOpacity(1.0)
+
+                    na_ela(pano)
                     e.paint_brilho(ps["vivo"], mono)
                 else:
                     na_ela(lambda p, e=e: e.paint(p, mono, pc.sky))

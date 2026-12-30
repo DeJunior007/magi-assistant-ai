@@ -303,7 +303,12 @@ void main() {
     vec4 e = texture(ela, (p + M) / tt);
     // a sombra pintada dos itens é translúcida
     bool chao = achou == 1 && texture(prof, (q + M) / tt).b > 0.9;  // os pés podem passar da linha de 0.79
-    if (e.a > 0.0 && (d < 0.79 || chao)) { c = e.rgb + c * (1.0 - e.a); if (e.a > 0.85) d = DELA; }
+    // (2026-12-30) o enfeite de plano "frente" (no corrimão) vem com o alfa 249: nada do quarto o tampa
+    bool na_frente = abs(e.a * 255.0 - 249.0) < 1.5;
+    if (e.a > 0.0 && (d < 0.79 || chao || na_frente)) {
+        c = e.rgb + c * (1.0 - e.a);
+        if (e.a > 0.85) d = DELA;
+    }
     // o fundo diz à luz quanto é ar (as nuvens passam só ali, e não na frente dela)
     if (ceu && d < 0.1) d = (1.0 - AR_NUVEM * (1.0 - e.a)) * NAO_AR;
     col = vec4(c, d);
