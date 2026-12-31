@@ -25,13 +25,14 @@ from typing import Any
 
 from magi.common.contracts import ActionResult
 from magi.core.proactive.ayanami import AvisosAyanami
-from magi.core.proactive.sink import Offer
+from magi.core.proactive.sink import PERGUNTA_S, Offer
 from magi.elo.mensagens import Confirma, Envelope, Evento, Tipo
 
 log = logging.getLogger(__name__)
 
 PRAZO_PADRAO_S = 120.0
 SEQS_LEMBRADOS = 512
+SAY_EXPIROU = "Esse pedido já expirou."
 
 Enviar = Callable[..., Awaitable[Any]]
 Esperar = Callable[["asyncio.Future[bool]", float], Awaitable[bool]]
@@ -122,16 +123,19 @@ class EventosPc:
 
     async def _perguntar(self, env: Envelope, c: Confirma, fut: asyncio.Future[bool], prazo: float) -> None:
         async def aceitar() -> ActionResult:
-            if not fut.done():
-                fut.set_result(True)
+            if fut.done():  # o botão ou a voz chegaram depois do prazo
+                return ActionResult(ok=False, speech=SAY_EXPIROU)
+            fut.set_result(True)
             return ActionResult(ok=True, speech="Confirmado.")
 
         def recusar() -> None:
             if not fut.done():
                 fut.set_result(False)
 
+        offer = Offer(accept=aceitar, decline=recusar, sim="Confirmo", nao="Não",
+                      ttl_s=max(1.0, min(PERGUNTA_S, prazo)), perigosa=True)
         try:
-            await self.avisos.pergunta(c.descricao, Offer(accept=aceitar, decline=recusar))
+            await self.avisos.pergunta(c.descricao, offer)
             try:
                 resposta = await self._esperar(fut, prazo)
             except (TimeoutError, asyncio.CancelledError):
@@ -147,6 +151,8 @@ class EventosPc:
         except Exception:
             log.exception("ayanami: confirmação falhou")
         finally:
+            fut.cancel()  # já respondida, não muda nada; sem resposta, ninguém mais confirma
+            self.avisos.retirar(offer)
             if self._pendentes.get(c.pedido) is fut:
                 del self._pendentes[c.pedido]
 

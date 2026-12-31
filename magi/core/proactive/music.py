@@ -15,9 +15,10 @@ tocando no Spotify (MPRIS, só leitura) e não há call no Discord (a pergunta n
 
 A sugestão é uma fala curta da persona entregue pelo ``ProactiveSink`` com um
 :class:`~magi.core.proactive.sink.Offer`: o satélite abre a escuta curta de confirmação depois da
-fala (``TurnMachine.announce(offer=...)``). "sim/bora/pode" (intenção ``confirm.yes``) chama o
-``MusicPicker``, que já lê o jogo aberto do ``GameWatcher`` (``wish_for`` com as tags, R15.5);
-"não" registra a recusa; silêncio só volta a dormir.
+fala (``TurnMachine.announce(offer=...)``) e o HUD mostra os botões. "sim/bora/pode" (intenção
+``confirm.yes``) ou o "Quero" chama o ``MusicPicker``, que já lê o jogo aberto do ``GameWatcher``
+(``wish_for`` com as tags, R15.5); sem login do Spotify, dá play no que ele ouvia por último
+(``magi.core.music.retomar``, só MPRIS). "não" registra a recusa; silêncio só volta a dormir.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from enum import StrEnum
 from typing import Any
 
 from magi.common.contracts import ActionResult, Expression
+from magi.core.music.retomar import retomar
 from magi.core.proactive.sink import Offer, Outcome, Priority, ProactiveSink
 
 log = logging.getLogger(__name__)
@@ -190,7 +192,9 @@ class MusicSuggester:
             return False
 
     async def _accept(self) -> ActionResult:
-        return await self.picker.pick()
+        if self.player is None:
+            return await self.picker.pick()
+        return await self.picker.pick(sem_login=lambda: retomar(self.player))
 
     def _decline(self) -> None:
         self._declined_at = self._clock()

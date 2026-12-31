@@ -56,8 +56,10 @@ class FakePlayer:
 class FakePicker:
     def __init__(self) -> None:
         self.picks = 0
+        self.sem_login = None
 
-    async def pick(self) -> ActionResult:
+    async def pick(self, *, sem_login=None) -> ActionResult:
+        self.sem_login = sem_login
         self.picks += 1
         return ActionResult(ok=True, speech="Coloquei uma.")
 

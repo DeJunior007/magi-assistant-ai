@@ -179,6 +179,19 @@ def _m_detail(d: dict[str, Any]) -> dict[str, Any]:
     return {"t": "detail", "v": _choice(d, "v", DETAIL_TARGETS)}
 
 
+def _m_ask(d: dict[str, Any]) -> dict[str, Any]:
+    qid, text = _field(d, "id", str), _field(d, "text", str)
+    ttl = float(_field(d, "ttl", (int, float), 60.0))
+    if not qid or not text or not 0 < ttl <= 3600:
+        raise DecodeError(f"pergunta inválida: id={qid!r} ttl={ttl!r}")
+    return {"t": "ask", "id": qid, "text": text, "yes": _field(d, "yes", str, "Quero"),
+            "no": _field(d, "no", str, "Agora não"), "ttl": round(ttl, 1)}
+
+
+def _m_ask_end(d: dict[str, Any]) -> dict[str, Any]:
+    return {"t": "ask_end", "id": _field(d, "id", str)}
+
+
 _MIN_DECODERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "state": _m_state,
     "subtitle": _m_subtitle,
@@ -191,6 +204,8 @@ _MIN_DECODERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "card": _m_card,
     "cmd": _m_cmd,
     "detail": _m_detail,
+    "ask": _m_ask,
+    "ask_end": _m_ask_end,
 }
 
 
@@ -269,6 +284,8 @@ class HudBridge(QObject):
       vote(str, str)         veredito (pending/approved/denied) e rótulo da ação
       card(dict)             {"level","title","url"[,"source"]}
       detail(str)            painel de detalhe: cpu, gpu, memory ou none (fecha)
+      ask(dict)              ela perguntou: {"id","text","yes","no","ttl"} (responde com ``answer``)
+      askEnd(str)            a pergunta ``id`` já foi respondida ou perdeu o sentido
       connectedChanged(bool) conectou/caiu
     """
 
@@ -283,6 +300,8 @@ class HudBridge(QObject):
     vote = Signal(str, str)
     card = Signal(dict)
     detail = Signal(str)
+    ask = Signal(dict)
+    askEnd = Signal(str)
     connectedChanged = Signal(bool)
 
     def __init__(
@@ -325,6 +344,8 @@ class HudBridge(QObject):
             "vote": lambda m: self.vote.emit(m["verdict"], m.get("label") or ""),
             "card": lambda m: self.card.emit({k: v for k, v in m.items() if k != "t"}),
             "detail": lambda m: self.detail.emit(m["v"]),
+            "ask": lambda m: self.ask.emit({k: v for k, v in m.items() if k != "t"}),
+            "ask_end": lambda m: self.askEnd.emit(m["id"]),
         }
 
     # -- API ------------------------------------------------------------------------------

@@ -33,13 +33,14 @@ import re
 import time
 import unicodedata
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
+from keyring.errors import KeyringError
 
 from magi.common.contracts import (
     ActionHandler,
@@ -535,11 +536,21 @@ class MusicPicker:
         rest = [t for t in top if t.uri not in bad and norm(t.artist) not in last]
         return Choice(self._rng.choice(rest), "uma das suas mais ouvidas") if rest else None
 
-    async def pick(self, req: ActionRequest | None = None, text: str = "") -> ActionResult:
+    async def pick(
+        self,
+        req: ActionRequest | None = None,
+        text: str = "",
+        *,
+        sem_login: Callable[[], Awaitable[ActionResult]] | None = None,
+    ) -> ActionResult:
+        """``sem_login``: o que fazer sem conta do Spotify no Magi (padrão: pedir o login)."""
         confused = Expression.CONFUSED
         try:
             choice = await asyncio.wait_for(self.choose(text), PICK_TIMEOUT_S)
-        except SpotifyAuthError:
+        except (SpotifyAuthError, KeyringError) as e:  # sem conta, ou sem keyring para guardá-la
+            log.info("pick: sem login do Spotify (%s)", type(e).__name__)
+            if sem_login is not None:
+                return await sem_login()
             return ActionResult(ok=False, speech=SAY_LOGIN, expression=confused)
         except (TimeoutError, SpotifyApiError, httpx.HTTPError) as e:
             log.warning("pick: escolha falhou: %r", e)

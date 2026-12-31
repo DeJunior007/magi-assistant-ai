@@ -487,6 +487,12 @@ async def assemble(
 
     # Proatividade: fila de avisos e alertas (R15.1, R15.2); o monitor só roda em ``start_proactive``
     core.proactive = ProactiveSink(hud_sink)
+
+    async def executar(req: Any) -> Any:  # o "Confirmo" de um botão (leva 3, P1)
+        assert core.deps.actions is not None
+        return await core.deps.actions.run(req)
+
+    core.proactive.executar = executar
     try:
         alerts_cfg = AlertsConfig.from_raw(config.raw.get("alerts"))
     except ConfigError as e:

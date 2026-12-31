@@ -150,7 +150,7 @@ class IniciativaJogos:
             return ActionResult(ok=True, speech=f"Marquei {jogo.nome} como zerado.")
 
         texto = f"Vi a conquista {conquista.name} em {jogo.nome}. Zerou? Marco como zerado?"
-        return "zerado", jogo, texto, Offer(accept=aceitar)
+        return "zerado", jogo, texto, Offer(accept=aceitar, sim="Marca", nao="Ainda não")
 
     async def _lembrete_parado(self) -> tuple[str, Jogo, str, Offer] | None:
         escolha = await self._escolher_parado()
@@ -167,7 +167,7 @@ class IniciativaJogos:
             return await self._abrir(jogo)
 
         texto = f"{jogo.nome}: {gancho}. Bora voltar?"
-        return "parado", jogo, texto, Offer(accept=aceitar)
+        return "parado", jogo, texto, Offer(accept=aceitar, sim="Bora")
 
 
 def _e_final(a: Achievement) -> bool:
