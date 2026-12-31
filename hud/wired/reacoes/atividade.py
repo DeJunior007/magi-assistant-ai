@@ -1,14 +1,15 @@
 """Atividade do Pedro: "evento real", último uso e primeiro do dia (spec §5). Dono: R1.4.
 
 Evento real = clique no HUD, faixa nova, Claude Code passou a rodar, Magui ouvindo, jogo abriu.
-Estado em ``~/.local/state/magi/condessa-atividade.json``:
+Estado em ``~/.local/state/magi/condessa-presenca.json`` (até 2026-12 era o ``condessa-atividade.json``, que o
+``condessa_estado`` regrava a cada 4 s com outro formato: a data sumia e saía um bom dia por HUD aberto):
 
 - ``ultimo``: relógio de parede (epoch) do último evento real;
 - ``dia``: data local (``AAAA-MM-DD``) do último "primeiro evento do dia" (o que dispara o 57);
 - ``primeiro_do_dia``: o último evento foi o primeiro do dia depois das 05h.
 
 O caminho é injetável; com ``caminho=None`` vale o ``ESTADO_FILE`` do módulo, lido na hora (os
-testes o trocam). Arquivo ausente ou ruim = estado vazio; falha ao gravar não derruba o HUD.
+testes o trocam). Sem o arquivo novo, a data vem do antigo ou do último ``bom_dia`` do registro. Arquivo ausente ou ruim = estado vazio; falha ao gravar não derruba o HUD.
 """
 
 from __future__ import annotations
@@ -18,13 +19,46 @@ import os
 import time
 from pathlib import Path
 
-ESTADO_FILE = Path.home() / ".local/state/magi/condessa-atividade.json"
+ESTADO_FILE = Path.home() / ".local/state/magi/condessa-presenca.json"
+ANTIGO = "condessa-atividade.json"  # ao lado do novo: hoje é só do condessa_estado
+REGISTRO = "reacoes.jsonl"
 DIA_COMECA_H = 5  # antes das 05h ainda é "ontem" para o bom-dia
 
 
 def dia_local(agora: float) -> str:
     """Data local ``AAAA-MM-DD`` do relógio de parede ``agora``."""
     return time.strftime("%Y-%m-%d", time.localtime(agora))
+
+
+def _json(caminho: Path) -> dict:
+    try:
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return dados if isinstance(dados, dict) else {}
+
+
+def _migrar(pasta: Path, agora: float) -> dict:
+    """O que se sabe de antes da separação: o arquivo antigo, se ainda tem a ``dia``, ou o último bom dia
+    do registro (linha com data futura não vale)."""
+    antigo = _json(pasta / ANTIGO)
+    if isinstance(antigo.get("dia"), str):
+        return antigo
+    for nome in (REGISTRO, REGISTRO + ".1"):
+        try:
+            linhas = (pasta / nome).read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            continue
+        for linha in reversed(linhas):
+            if '"bom_dia"' not in linha:
+                continue
+            try:
+                t = float(json.loads(linha)["t"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            if t <= agora:
+                return {"dia": dia_local(t), "ultimo": t}
+    return {}
 
 
 class Atividade:
@@ -42,16 +76,13 @@ class Atividade:
     def caminho(self) -> Path:
         return self._caminho if self._caminho is not None else ESTADO_FILE
 
-    def _ler(self) -> None:
+    def _ler(self, agora: float) -> None:
         if self._lido:
             return
         self._lido = True
-        try:
-            dados = json.loads(self.caminho.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
-        if not isinstance(dados, dict):
-            return
+        dados = _json(self.caminho)
+        if not dados and self.caminho.name == ESTADO_FILE.name:
+            dados = _migrar(self.caminho.parent, agora)
         ultimo = dados.get("ultimo")
         self.ultimo = float(ultimo) if isinstance(ultimo, (int, float)) else None
         dia = dados.get("dia")
@@ -70,7 +101,7 @@ class Atividade:
 
     def evento(self, agora: float, motivo: str) -> bool:
         """Registra um evento real em ``agora`` (epoch). Devolve se foi o primeiro do dia (≥ 05h)."""
-        self._ler()
+        self._ler(agora)
         primeiro = time.localtime(agora).tm_hour >= DIA_COMECA_H and self.dia != dia_local(agora)
         if primeiro:
             self.dia = dia_local(agora)
@@ -82,7 +113,7 @@ class Atividade:
 
     def parado_s(self, agora: float) -> float | None:
         """Segundos desde o último evento real (None = nenhum ainda)."""
-        self._ler()
+        self._ler(agora)
         if self.ultimo is None:
             return None
         return max(0.0, agora - self.ultimo)

@@ -667,6 +667,18 @@ MINECRAFT = "MINECRAFT"
 _steam_names = {}
 
 
+def atalhos_steam(raiz=None):
+    """{appid: nome} dos jogos de fora da Steam (``shortcuts.vdf``, binário: o appid é um inteiro de 32 bits)."""
+    out = {}
+    for arq in glob.glob(os.path.join(raiz or STEAM_ROOT, "userdata", "*", "config", "shortcuts.vdf")):
+        for m in re.finditer(rb"\x02appid\x00(.{4})(?:(?!\x02appid\x00).)*?\x01appname\x00([^\x00]+)\x00",
+                             readb(arq) or b"", re.S | re.I):
+            nome = m.group(2).decode("utf-8", "replace").strip()
+            if nome:
+                out[str(int.from_bytes(m.group(1), "little"))] = nome
+    return out
+
+
 def steam_game_name(appid):
     if appid in _steam_names:
         return _steam_names[appid]
@@ -679,7 +691,9 @@ def steam_game_name(appid):
         if m:
             name = m.group(1).upper()
             break
-    _steam_names[appid] = name or f"APP {appid}"
+    if name is None:
+        name = atalhos_steam().get(str(appid), "").upper() or None
+    _steam_names[appid] = name or "Jogo"  # sem nome conhecido, não inventa
     return _steam_names[appid]
 
 
