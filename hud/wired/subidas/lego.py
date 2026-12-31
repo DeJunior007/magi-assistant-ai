@@ -268,6 +268,7 @@ def _solta(fatia: np.ndarray, alto: int, tampa: tuple[np.ndarray, int]) -> np.nd
 
 
 class Descida(Ato):
+    usa = ("torre",)
     CRESCE, PRONTA, PULA, EM_CIMA, ORGULHO, FIM = 0.15, 0.8, 0.85, 1.17, 1.55, 4.1
 
     def __init__(self, ctx, t0, recortes) -> None:

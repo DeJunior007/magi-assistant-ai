@@ -90,6 +90,8 @@ def _olhos(c: Corpo, aberto: float = 1.0) -> tuple[np.ndarray, int, int] | None:
 class _Breu(CenaLeve):
     """O lampião nas cordas, a luz, o escuro e os olhos."""
 
+    usa = ("lampiao",)
+
     def __init__(self, ctx: Ctx, t0: float, g: _Lampiao, **tempos) -> None:
         super().__init__(ctx, t0, **tempos)
         self.g, self.eu = g, Atriz(ctx)

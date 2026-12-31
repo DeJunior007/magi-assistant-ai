@@ -68,6 +68,7 @@ class _Esporte(p.CenaDela):
 
 
 class Subir(_Esporte):
+    usa = ("bola", "trofeu")
     ROLA, MONTA = 0.55, 0.85
     #: (começo, fim, altura, quanto do caminho de lado): os quiques; o último passa do guarda-corpo
     QUIQUES = ((0.95, 1.37, 80, 0.12), (1.49, 2.05, 205, 0.4))
@@ -216,6 +217,7 @@ class Subir(_Esporte):
 
 
 class Descer(_Esporte):
+    usa = ("bola",)
     BONC, PULA, PASSA, QUICA, JOELHO, PARA = 0.4, 1.0, 1.35, 1.8, 2.4, 3.0
 
     def __init__(self, ctx: Ctx, t0: float, a: _Arte) -> None:

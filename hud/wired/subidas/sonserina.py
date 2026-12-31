@@ -276,6 +276,7 @@ class Subida(_Flu):
 
 
 class Descida(_Flu):
+    leva = ("demiguise",)
     SOLTA, CHAO, CHEIA, CAI, SOME = 0.55, 0.75, 1.05, 1.2, 1.4
     ACESA, BICHO, CAIU, OLHA, OUTRA, ELA, FIM = 1.62, 1.85, 2.1, 2.35, 2.95, 3.22, 4.4
 

@@ -114,6 +114,8 @@ class _Arte:
 
 
 class _Party(p.CenaDela):
+    usa = ("baloes",)
+
     def __init__(self, ctx: Ctx, t0: float, a: _Arte, **tempos: float) -> None:
         super().__init__(ctx, t0, **tempos)
         self.arte = a

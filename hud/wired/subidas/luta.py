@@ -116,6 +116,7 @@ class _Luta(p.CenaDela):
 
 
 class Subir(_Luta):
+    usa = ("luvas", "placa-ko")
     CALCA, ABAIXA, SAI, SOBE, TRAVA, CAI = 0.5, 0.75, 1.25, 0.6, 0.2, 0.4
 
     def __init__(self, ctx: Ctx, t0: float, a: _Arte) -> None:
@@ -260,6 +261,7 @@ class Subir(_Luta):
 
 
 class Descer(_Luta):
+    usa = ("luvas", "cinturao")
     CALCA, ABAIXA, SALTA, TOPO, MERGULHA, QUEDA = 0.45, 0.65, 0.85, 1.25, 1.5, 0.36
 
     def __init__(self, ctx: Ctx, t0: float, a: _Arte) -> None:

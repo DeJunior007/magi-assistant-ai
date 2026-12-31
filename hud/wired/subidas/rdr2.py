@@ -48,6 +48,8 @@ class _Placa:
 
 
 class Procurada(p.CenaDela):
+    usa = ("wanted",)
+
     def __init__(self, ctx: Ctx, t0: float, placa: _Placa, **tempos: float) -> None:
         super().__init__(ctx, t0, **tempos)
         self.placa = placa

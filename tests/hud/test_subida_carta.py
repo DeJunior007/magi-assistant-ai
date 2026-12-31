@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -148,3 +149,39 @@ def test_pinta_dentro_do_retangulo_pedido(arte):
         r = a.rects()[-1]
         assert len(xs) and r.x() * s - 1 <= xs.min() and xs.max() <= r.right() * s + 1
         assert r.y() * s - 1 <= ys.min() and ys.max() <= r.bottom() * s + 1
+
+
+def _enfeite(nome="carta-coringa", livre=True):
+    img = QImage(60, 100, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(0xFF20C040)
+    e = SimpleNamespace(d=SimpleNamespace(nome=nome), p=SimpleNamespace(caixa=(1100, 1100, 60, 100)),
+                        bolso=None, ocupado_por=None if livre else "pet", no_lugar=lambda mono: True,
+                        agora=lambda mono: img)
+    e.guardar = lambda bolso: setattr(e, "bolso", bolso)
+    return e
+
+
+def test_a_carta_do_quarto_vai_para_o_bolso_e_volta(arte, monkeypatch):
+    a, e, outro = _ator(), _enfeite(), _enfeite("vela-e-caveira")
+    monkeypatch.setattr(a, "_enfeites_a_vista", lambda: [e, outro])
+    assert a.ir("varanda") and outro.bolso is None
+    assert e.bolso(0.0) == 1
+    t = _ate(a, 0.0, 2.0)
+    assert e.bolso(t) == 0
+    _ate(a, t, t + 8.0)
+    assert not a.teleportando and a.lugar == "varanda" and e.bolso(t + 8.0) is None
+
+
+def test_com_um_pet_no_enfeite_ela_vai_pela_escada(arte, monkeypatch):
+    a = _ator()
+    monkeypatch.setattr(a, "_enfeites_a_vista", lambda: [_enfeite(livre=False)])
+    assert a.ir("varanda") and not a.teleportando
+
+
+def test_a_sobrevivencia_so_de_noite(monkeypatch):
+    a, chamou = _ator(genero="sobrevivencia"), []
+    monkeypatch.setattr(subidas, "criar", lambda genero, ctx, t0: chamou.append(genero))
+    assert a.ir("varanda") and not chamou
+    b = _ator(genero="sobrevivencia")
+    b.escuro = lambda: True
+    assert b.ir("varanda") and chamou == ["sobrevivencia"]

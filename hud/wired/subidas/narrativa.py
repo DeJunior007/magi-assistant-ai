@@ -112,6 +112,8 @@ def _capa(q: list[np.ndarray]) -> Recorte:
 class _Pagina(CenaLeve):
     """O livro no chão, a tinta e ela entrando e saindo da página."""
 
+    usa = ("livros",)
+
     def __init__(self, ctx: Ctx, t0: float, g: _Livro, **tempos) -> None:
         super().__init__(ctx, t0, **tempos)
         self.g, self.eu = g, Atriz(ctx)
@@ -274,6 +276,8 @@ D_CHAO, D_FOLGA, D_FIM = 3.3, 3.85, 4.4
 
 
 class Engolida(_Pagina):
+    usa = ("livros", "diario-e-pena")
+
     def __init__(self, ctx: Ctx, t0: float, g: _Livro, capa: Recorte) -> None:
         super().__init__(ctx, t0, g, duracao=D_FIM, entra=D_SAI, some=CAI + 0.05, volta_ate=CAI)
         self.capa = capa

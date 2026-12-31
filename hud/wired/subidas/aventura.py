@@ -86,6 +86,8 @@ def _faisca(cor, r: int) -> np.ndarray:
 
 
 class _Pedestal(CenaLeve):
+    usa = ("idolo",)
+
     def __init__(self, ctx: Ctx, t0: float, g: _Templo, **tempos) -> None:
         super().__init__(ctx, t0, **tempos)
         self.g, self.eu = g, Atriz(ctx)

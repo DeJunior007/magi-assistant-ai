@@ -48,6 +48,8 @@ def _recortes(folha):
 
 
 class _Dado(Ato):
+    usa = ("dado-de-vinte",)
+
     def __init__(self, ctx: Ctx, t0: float, recortes, **tempos: float) -> None:
         super().__init__(ctx, t0, **tempos)
         self.dados, self.cores = recortes

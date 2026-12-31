@@ -147,6 +147,7 @@ class Salto:
     ``depois``: como ela aparece lá; ``a``/``b``: os pés lá e cá (px do quadro, na grade da tela ÷ k)."""
 
     por_tema = True
+    usa, leva = ("carta-coringa",), ()   # (``subidas.bolso``)
 
     def __init__(self, gesto: list[Passo], depois: Corpo, a: tuple[int, int], b: tuple[int, int],
                  carta: Carta, t0: float, semente: int = 0) -> None:

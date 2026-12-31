@@ -85,6 +85,8 @@ def _recortes(folha):
 
 
 class _Portal(Ato):
+    usa = ("lugar-de-poder",)
+
     def __init__(self, ctx: Ctx, t0: float, recortes, **tempos: float) -> None:
         super().__init__(ctx, t0, **tempos)
         self.pedra, self.runas, self.cores, self.escuro, self.terra = recortes

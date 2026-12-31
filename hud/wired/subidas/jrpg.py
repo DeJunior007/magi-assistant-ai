@@ -98,6 +98,8 @@ def _ave(folha):
 
 
 class _Save(Ato):
+    usa = ("cristal-de-save",)
+
     def __init__(self, ctx: Ctx, t0: float, recortes, ave, **tempos: float) -> None:
         super().__init__(ctx, t0, **tempos)
         self.pequeno, self.grande, self.casca, self.cores, pedacos = recortes
@@ -218,6 +220,7 @@ class Subida(_Save):
 
 
 class Descida(_Save):
+    leva = ("pintinho-e-cachecol",)
     CHEIO, AVE, DESCE, CHAO, PARTE = 0.7, 1.0, 1.15, 2.45, 2.65
 
     def __init__(self, ctx, t0, recortes, ave) -> None:

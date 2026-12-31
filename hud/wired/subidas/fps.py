@@ -77,6 +77,7 @@ class _Fps(p.CenaDela):
 
 
 class Subir(_Fps):
+    usa = ("alvo",)
     PLANTA, CARREGA, BUM, SOBE, CAI = 0.3, 1.1, 1.35, 0.75, 0.3
     MIRA, TIRO, SEGURA, CHEGA = 2.35, 2.6, 2.85, 0.3
 
@@ -285,6 +286,7 @@ class Subir(_Fps):
 
 
 class Descer(_Fps):
+    usa = ("dog-tags",)
     CORDA, PULA, AGARRA, SOLTA = 0.3, 0.7, 1.15, 2.5
     TRANCOS = ((1.25, 1.6, 0.36), (1.68, 2.03, 0.34), (2.11, 2.45, 0.30))
 

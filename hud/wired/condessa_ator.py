@@ -104,7 +104,7 @@ import random
 import time
 from collections import OrderedDict
 from dataclasses import replace
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 
 import numpy as np
@@ -769,6 +769,7 @@ class CondessaAtor:
                                Geometria, str] | None = None
         #: (a subida por tema) () -> o gênero do jogo aberto no quarto padrão (a tela põe o dela)
         self.genero = lambda: None
+        self.escuro = lambda: False   # é noite no quarto? (quem manda é a tela)
         #: () -> os temas do cenário da tela (o tema e os que ele herda); a tela do santuário põe o dela
         #: (``TelaSantuario.cenario_temas``). Sem tela, nenhum: ela sempre anda
         self.cenario_temas = tuple
@@ -1133,6 +1134,8 @@ class CondessaAtor:
             return False
         try:
             genero = self.genero() or ""
+            if genero in subidas.SO_DE_NOITE and not self.escuro():
+                return False
             if self.quieto() or self.em_night_city() \
                     or self.rng_troca.random() >= subidas.SUBIDAS.get(genero, 0.0):
                 return False
@@ -1146,20 +1149,56 @@ class CondessaAtor:
 
             a, b = pes(self._x, self._piso), pes(x, piso)
             semente = hash((ponto, round(mono * 10))) & 0xffff
+            ctx = subidas.Ctx(a, b, self._corpo_inteiro(self.player.indice), self._corpo_da_tag,
+                              np.random.default_rng(semente), -1 if x <= self._x else 1, b[1] < a[1])
             if genero == "cartas":
                 tp = self._salto_na_carta(x, a, b, mono, semente)
             else:
-                tp = subidas.criar(genero, subidas.Ctx(
-                    a, b, self._corpo_inteiro(self.player.indice), self._corpo_da_tag,
-                    np.random.default_rng(semente), -1 if x <= self._x else 1, b[1] < a[1]), mono)
+                tp = subidas.criar(genero, ctx, mono)
             if tp is None:
                 return False
+            usados = [e for e in self._enfeites_a_vista() if e.d.nome in tp.usa + tp.leva]
+            if any(e.ocupado_por is not None or not e.no_lugar(mono) for e in usados):
+                return False   # um pet está nele, ou ele ainda está chegando: sem cópia, ela vai pela escada
+            if usados:
+                tp = subidas.NoBolso(tp, ctx, mono, [self._objeto(e, mono) for e in usados if e.d.nome in tp.usa],
+                                     [e.d.nome for e in usados if e.d.nome in tp.leva], self._mao_aberta)
         except Exception:  # noqa: BLE001 - na dúvida, a escada
             log.exception("condessa: a subida por tema falhou; ela vai pela escada")
             return False
         self._teleporte = (tp, ponto, s, o, self.geo, self._piso)
         self._plano = []   # ocupada e fora de qualquer ponto até chegar
+        for e in usados:
+            e.guardar(partial(self._no_bolso, tp, e.d.nome))
         return True
+
+    def _no_bolso(self, tp, nome: str, mono: float) -> float | None:
+        """Quanto do enfeite está no lugar; ``None`` quando a subida acabou (ou foi largada no meio)."""
+        return tp.nivel(nome, mono) if self._teleporte is not None and self._teleporte[0] is tp else None
+
+    def _enfeites_a_vista(self) -> list:
+        convivio = getattr(self.diretor, "enfeites", None)
+        return [] if convivio is None else list(convivio.vivos())
+
+    def _objeto(self, e, mono: float) -> subidas.Objeto:
+        """O enfeite na grade dela (px do quadro, 1 a cada célula do sprite)."""
+        s, o = self._escala, self._origem
+        k = self.escala_inteira(s)
+        x, y, w, h = e.p.caixa
+        (x0, y0), (x1, y1) = (pontos.disp(sp.base(u), sp.base(v), s, o)
+                              for u, v in ((x, y), (x + w, y + h)))
+        img = e.agora(mono).scaled(max(1, round((x1 - x0) / k)), max(1, round((y1 - y0) / k)))
+        return subidas.Objeto(e.d.nome, magia._np(img), round((x0 - round(o[0])) / k),
+                              round((y0 - round(o[1])) / k))
+
+    def _mao_aberta(self, lado: int) -> list[carta.Corpo]:
+        """Ela se vira para o lado (-1 = esquerda) e abre a mão: o gesto da carta, sem a carta."""
+        q = self.folha.tags.get(JOGAR if lado < 0 else JOGAR + "~")
+        if q is None:
+            return []
+        seq = q.sequencia()
+        vira = seq[:len(seq) - 1 - len(CARTA_NOS_DEDOS) - PONTE_PASSOS]
+        return [self._corpo_inteiro(i) for i in (*vira, seq[-1])]
 
     def _corpo_da_tag(self, tag: str, i: int) -> carta.Corpo:
         """O quadro ``i`` da animação ``tag`` (para as ``subidas``); ``KeyError`` sem a folha."""

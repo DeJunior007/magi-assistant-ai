@@ -77,6 +77,10 @@ class Cena:
     ``volta_ate``: interrompida antes disto, desfaz e ela fica; depois, corre até chegar. ``entra``: daqui em
     diante ela já é do outro piso. ``some``: de quando a ``entra`` ela não faz sombra."""
 
+    #: os enfeites que ela usa (vão para o bolso se estão no quarto) e os bichos que vêm sozinhos: ``bolso``
+    usa: tuple[str, ...] = ()
+    leva: tuple[str, ...] = ()
+
     por_tema = True
 
     def __init__(self, ctx: Ctx, t0: float, *, duracao: float, entra: float, some: float,

@@ -145,6 +145,8 @@ def _bate(t: float, fase: float, hz: float = BATE_HZ) -> float:
 class _Bando(CenaLeve):
     """O que a subida e a descida têm em comum: as galinhas, as penas e o pó."""
 
+    leva = ("galinha",)
+
     def __init__(self, ctx: Ctx, t0: float, g: _Galinha, **tempos) -> None:
         super().__init__(ctx, t0, **tempos)
         self.g, self.eu = g, Atriz(ctx)
@@ -534,6 +536,8 @@ def _fio(cor, n: int, cai: int) -> np.ndarray:
 
 class Troca(CenaLeve):
     """Ela pisca, puf: é o espantalho. Ele tomba, o chapéu voa até lá em cima e cai na cabeça dela."""
+
+    usa = ("espantalho",)
 
     def __init__(self, ctx: Ctx, t0: float, e: _Espantalho) -> None:
         super().__init__(ctx, t0, duracao=K_FIM, entra=K_CHEGA, some=K_PUF, volta_ate=K_PUF - 0.06)
