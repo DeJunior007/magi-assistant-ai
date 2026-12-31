@@ -7,7 +7,7 @@
 | A3 | baralho sem repetição, teto por situação, corte, registro (s1, s3 a s6, b9) e as 298 falas do levantamento | | espera vaga |
 | A4 | motor da conversa, vínculo por dias, saídas, validador e simulador de cena | | em execução |
 | A5 | caixa da conversa no quarto, com prévia | A4 (contrato) | espera vaga |
-| C1 | Conselho: lei da voz dos três jeitos, saídas, reações novas, roteiro do capítulo 1 | | em execução |
+| C1 | Conselho: lei da voz dos três jeitos, saídas, reações novas, roteiro do capítulo 1 | | feita (acordo 3 a 0; 49 reações novas, 12 cenas) |
 | P1 | cena piloto escrita e jogável no HUD | A1 a A5, C1 | |
 | Q1 | painéis e quarto (h1 a h9, h11, q1 a q10) | A2, A3 | |
 | V1 | Claude e git (v1 a v22) | A1, A3 | |

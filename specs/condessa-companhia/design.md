@@ -49,10 +49,9 @@ Enquanto a peça do outro não existe, use um dublê no teste. Gancho em arquivo
 - Cena curta: 4 a 6 passos, caminhos que se separam e se juntam, marcas que ficam. Nada de árvore pura.
 - Toda tela tem saída. A saída é a última opção, sempre visível, e fechar por fora vale o mesmo.
 - Sair **nunca** baixa confiança, nunca gera cobrança, nunca pede "tem certeza?". Ela pode lembrar com graça, uma vez.
-- Interrompida (jogo, chamada, tela apagada): guarda o passo e oferece continuar no máximo uma vez, até 3 dias.
-- Ignorada 45 s: uma fala curta e fecha sozinha.
-- O jeito muda aos poucos: média das escolhas dos últimos 7 dias, no máximo uma troca por dia, e volta ao normal
-  sozinho sem conversa. Aviso sério, pergunta do Claude e comando saem sempre no tom normal.
+- (Conselho, 2026-12-31) Interrompida, fechada ou ignorada por 90 s: sem fala. O lugar fica guardado 7 dias e só ele retoma.
+- (Conselho) O jeito: 1 ponto por opção escolhida, até 3 por jeito por dia, teto 8, meia-vida de 2 dias; entra com 4 e 2 de vantagem, sai
+  abaixo de 1,5; troca na virada da noite. `Vinculo.jeito()` é `None` no normal. Aviso sério, pergunta do Claude e comando saem no tom normal.
 - Convite dela: balão que se pode ignorar; no máximo 1 por dia; nunca em jogo, chamada, foco ou noite.
 
 ## Dados pessoais
