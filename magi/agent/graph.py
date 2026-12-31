@@ -309,6 +309,7 @@ class GraphAgent:
                 history=history,
                 persona=self._persona,
                 about=about,
+                now=ctx.started_at,
             )
             return prompt.with_user(text)
 

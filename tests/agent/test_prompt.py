@@ -274,3 +274,11 @@ def test_eval_persona_tem_10_perguntas():
     for caso in casos:
         assert caso["pergunta"] and caso["esperado"]
         assert MOOD_MIN <= caso.get("humor", 2) <= MOOD_MAX
+
+
+def test_a_data_e_a_hora_vao_no_prompt():
+    from datetime import datetime
+
+    system = build_prompt(mood=50, persona="p", now=datetime(2026, 12, 31, 14, 7)).messages[0].content
+    assert "Agora: quinta, 31/12/2026, 14:07." in system
+    assert "Agora:" not in build_prompt(mood=50, persona="p").messages[0].content

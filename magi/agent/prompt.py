@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 
@@ -255,6 +256,13 @@ def _fit[T](
 # ---------------------------------------------------------------------------------------------
 
 
+_DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+
+
+def now_section(now: datetime | None) -> str:
+    return f"Agora: {_DIAS[now.weekday()]}, {now:%d/%m/%Y, %H:%M}." if now is not None else ""
+
+
 def build_prompt(
     *,
     mood: int,
@@ -264,16 +272,18 @@ def build_prompt(
     history: Sequence[ChatMessage] = (),
     persona: str | None = None,
     about: str | None = None,
+    now: datetime | None = None,
     max_tokens: int = MAX_PROMPT_TOKENS,
 ) -> Prompt:
     """Monta o prompt do agente sem passar de ``max_tokens`` estimados (R11.3).
 
     ``memories`` vem da busca por similaridade; ``history`` são as mensagens anteriores em ordem
     cronológica (sem a fala atual). ``persona`` substitui ``persona.md`` (testes). ``about``: seção
-    "Sobre você" da ficha viva (``SelfModel.about_section``).
+    "Sobre você" da ficha viva (``SelfModel.about_section``). ``now``: data e hora da fala; sem elas o
+    modelo inventa.
     """
     persona_text = (persona if persona is not None else load_persona()).strip()
-    fixed = [persona_text, self_section(about), mood_section(mood), game_section(game)]
+    fixed = [persona_text, self_section(about), mood_section(mood), game_section(game), now_section(now)]
 
     mems = _prepare_memories(memories)
     turns = _prepare_turns(history)
