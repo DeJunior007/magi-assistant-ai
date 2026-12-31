@@ -607,7 +607,7 @@ def _santuario() -> Geometria:
 
 #: rotina do diretor → ponto, no santuário (D4, D5). ``onigiri`` em casa; ``petala`` na varanda de cima
 ROTINAS_SANTUARIO: Mapping[str, str] = MappingProxyType(
-    {"pc": "terminal", "parapeito": "parapeito", "petala": "varanda", "onigiri": "casa",
+    {"pc": "terminal", "parapeito": "corrimao", "petala": "varanda", "onigiri": "casa",
      "cha": "braseiro", "noite": "braseiro"})
 
 #: ajustes da C2 às medidas da M1 (px QHD), vistos nas prévias (``hud/tools/santuario_condessa_check.py``):
@@ -616,13 +616,18 @@ ROTINAS_SANTUARIO: Mapping[str, str] = MappingProxyType(
 #: (C4) o pé e o topo da escada: onde ela fica em pé antes/depois da escada, tirados da folha ``escada``
 #: (``meta.magi``: ``dc`` = +30, de costas 30 px à direita do centro da escada; ``dt`` = −22, em pé lá em
 #: cima 22 px à esquerda dele) com k = 1 no QHD: assim o centro da escada da folha cai em ``ESCADA_X``
+#: (2026-12-31, Pedro: "ela tá se apoiando no nada, e às vezes tem coisa atrás dela") o ``corrimao`` tomou o
+#: lugar do ``parapeito`` no quarto padrão: ela olha a cidade **de costas**, entre o poste do meio e o
+#: quiosque, o único trecho do guarda-corpo sem vaso, braseiro nem vaga de enfeite no chão. O ``parapeito``
+#: (debruçada de lado) fica para o tema que põe o seu (``geometria_tema``)
 AJUSTES_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
-    "parapeito": (1000, "baixo"), "escada-pe": (sp.ESCADA_X + 30, "baixo"),
+    "parapeito": (1000, "baixo"), "corrimao": (1572, "baixo"), "escada-pe": (sp.ESCADA_X + 30, "baixo"),
     "escada-topo": (sp.ESCADA_X - 22, "cima")})
 #: (C4) subindo, ela sai de trás do vaso grande da direita (px QHD) antes de parar, se interrompida
 ESCADA_SAIDA_X = 1720
 #: (vagas, V2) a gata do parapeito voltou para ``GATA_PONTOS`` (à esquerda dela, 890): nada a ajustar
-AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({})
+#: no ``corrimao`` ela fica à direita do quiosque, como no ``teclado``: em casa (1562) estaria embaixo dela
+AJUSTES_GATA_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({"corrimao": (1791, "baixo")})
 
 #: o braseiro: (ponto dela, ponto da gata ao lado), x em px QHD e piso.
 #: Decidido (Pedro, 2026-11-27): andar de baixo, perto da casa (lá em cima ela sumia atrás do guarda-corpo).
@@ -636,7 +641,8 @@ BRASEIRO_SANTUARIO: tuple[tuple[float, str], tuple[float, str]] = (sp.PONTOS["br
 #: Na casa 1315 (não 1330) e no terminal 1450: deitado ele vai 57 px à direita e precisa dos 8 px de folga
 PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
     "casa": (1315, "baixo"), "terminal": (1450, "baixo"), "teclado": (1430, "baixo"),
-    "parapeito": (1290, "baixo"), "escada-pe": (1560, "baixo"), "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
+    "parapeito": (1290, "baixo"), "corrimao": (1425, "baixo"), "escada-pe": (1560, "baixo"),
+    "escada-topo": (1630, "cima"), "varanda": (1380, "cima"),
     "braseiro": (1000, "baixo")})  # (C3) do outro lado do fogo: à direita ficam ela e a gata
 
 #: (vagas, Q1) quanto o sprite opaco vai para a esquerda e para a direita do x de cada um (px QHD), na pose
@@ -646,6 +652,7 @@ PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
 #: deitada e dormindo; o Pikachu nas quatro poses paradas)
 LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingProxyType({
     "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 88),
+            "corrimao": (79, 68),
             "teclado": (92, 118)},  # medido na folha ``pcsentada`` (sentada, teclar e espreguicar)
     "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
     "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)
@@ -659,12 +666,12 @@ LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingPro
 #: lá em cima. Nunca no palco junto com o Pikachu
 PETS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, str]]] = MappingProxyType({
     "lobo": {"casa": (1270, "baixo"), "terminal": (1430, "baixo"), "teclado": (1410, "baixo"),
-             "parapeito": (1290, "baixo"), "escada-pe": (1530, "baixo"), "escada-topo": (1530, "baixo"),
-             "varanda": (1530, "baixo"),
+             "parapeito": (1290, "baixo"), "corrimao": (1405, "baixo"), "escada-pe": (1530, "baixo"),
+             "escada-topo": (1530, "baixo"), "varanda": (1530, "baixo"),
              "braseiro": (990, "baixo")},
     "corvo": {"casa": (1050, "baixo"), "terminal": (1050, "baixo"), "teclado": (1050, "baixo"),
-              "parapeito": (990, "cima"), "escada-pe": (1050, "baixo"), "escada-topo": (1500, "cima"),
-              "varanda": (990, "cima"),
+              "parapeito": (990, "cima"), "corrimao": (1050, "baixo"), "escada-pe": (1050, "baixo"),
+              "escada-topo": (1500, "cima"), "varanda": (990, "cima"),
               "braseiro": (910, "baixo")},
 })
 #: (vagas, Q1) os itens fixos no chão (px QHD): x esquerdo, x direito e pisos. Nenhum pet para ali
@@ -673,9 +680,11 @@ OCUPADOS_SANTUARIO: Mapping[str, tuple[float, float, tuple[str, ...]]] = Mapping
     "quiosque": (sp.QUIOSQUE[0], sp.QUIOSQUE[0] + sp.QUIOSQUE[2], ("baixo",)),
     "escada": (sp.ESCADA_TRILHOS[0][0], sp.ESCADA_TRILHOS[1][1], ("baixo", "cima")),
 })
-#: (vagas) as sobreposições de propósito: ela digitando no quiosque, sentada junto do braseiro, na escada
+#: (vagas) as sobreposições de propósito: ela digitando no quiosque (e de costas ao lado dele: a ponta do
+#: cabelo), sentada junto do braseiro, na escada
 SOBREPOSICOES_OK_SANTUARIO = frozenset({
-    ("terminal", "ela", "quiosque"), ("teclado", "ela", "quiosque"), ("braseiro", "ela", "braseiro"),
+    ("terminal", "ela", "quiosque"), ("teclado", "ela", "quiosque"), ("corrimao", "ela", "quiosque"),
+    ("braseiro", "ela", "braseiro"),
     ("escada-pe", "ela", "escada"), ("escada-topo", "ela", "escada")})
 #: (V4) o vão mínimo entre dois ocupantes do mesmo ponto (px QHD)
 FOLGA_VAGAS = 8

@@ -868,6 +868,8 @@ class LuzGpu:
                 out.append((*u, sombra_na_parede(u[0][0], pe, receita)) if solto else u)
 
         a = pc.ator
+        if getattr(a, "sem_sombra", False):
+            a = None  # virou cartas no meio da troca de piso (``subida_carta``)
         if getattr(a, "altura_ninho", 0) >= 8:
             a = None  # em cima do ninho (``santuario_ninho``): a sombra dela no piso ficaria embaixo dele
         if a is not None and hasattr(a, "rect_dispositivo") and geo is not None:
