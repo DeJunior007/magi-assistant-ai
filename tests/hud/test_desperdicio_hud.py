@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import gc
 import importlib.util
 import os
 import subprocess
 import sys
 import threading
 import time
+import weakref
 from pathlib import Path
 
 import pytest
@@ -301,3 +303,52 @@ def test_vigia_le_o_proc_uma_vez_por_volta(monkeypatch, tmp_path):
     monkeypatch.setattr(vigia, "cmdlines", lambda: iter([(3, java)]))
     assert vigia.jogo_agora() == "minecraft"  # a segunda busca vê a mesma lista
     assert vigia.steam_game() is None and vigia.minecraft_game() == "minecraft"  # fora da volta, lê o /proc
+
+
+# ---------------------------------------------------------------- ciclos: sem reler tudo a cada 30 s
+
+class _No:
+    pass
+
+
+def _ciclo() -> weakref.ref:
+    a = _No()
+    a.eu = a
+    return weakref.ref(a)
+
+
+@pytest.fixture
+def coletor():
+    import gamerhud
+
+    t = gamerhud.coleta_na_thread_da_interface()
+    t.stop()  # aqui quem dá o tique é o teste
+    yield gamerhud, lambda n: [t.timeout.emit() for _ in range(n)]
+    gc.unfreeze()
+    gc.enable()
+
+
+def test_coleta_cheia_so_olha_o_que_nasceu_depois(coletor):
+    g, tiques = coletor
+    velhos = [[] for _ in range(50_000)]  # o que o HUD guarda desde a abertura
+    assert gc.get_freeze_count() < 5_000
+    tiques(g.COLETA_CHEIA_A_CADA)
+    assert gc.get_freeze_count() >= len(velhos)
+    r = _ciclo()
+    tiques(g.COLETA_CHEIA_A_CADA)
+    assert r() is None  # o lixo novo continua saindo
+    assert gc.get_freeze_count() >= len(velhos)
+    assert len(gc.get_objects()) < len(velhos)  # antes: a completa repassava todos eles
+
+
+def test_ciclo_congelado_sai_na_volta_dos_congelados(coletor):
+    g, tiques = coletor
+    a = _No()
+    a.eu = a
+    r = weakref.ref(a)
+    tiques(g.COLETA_CHEIA_A_CADA)  # congelado ainda em uso (o cenário do tema que vai sair)
+    del a
+    tiques(g.COLETA_CHEIA_A_CADA * (g.DESCONGELA_A_CADA - 1))
+    assert r() is not None
+    tiques(g.COLETA_CHEIA_A_CADA)
+    assert r() is None
