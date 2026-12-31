@@ -17,7 +17,7 @@ from .base import Cena, Ctx, Peca, arte
 BOLA, TACA = (44, 78), (44, 60)
 VISTA = 172  # dali para cima o painel tampa
 CORRIMAO = 98  # px do piso até o alto do corrimão
-MAO = (57, -227)  # o punho de cima do ``pulinho``, dos pés
+MAO = (57, -210)  # o punho do ``pulinho``, dos pés: a base da taça fica atrás dele
 PULO = 13  # px que os pés já sobem no quadro do ``pulinho``
 AMASSA = 12  # px que a bola afunda com ela em cima
 
@@ -209,8 +209,8 @@ class Subir(_Esporte):
     def pecas(self, t: float) -> list[Peca]:
         return [
             *self._bola(t),
-            *self._ela(t),
             *self.taca(self.ctx.b, t, self.ganha, self.fim - 0.1),
+            *self._ela(t),
             *p.graos(self.graos, t),
         ]
 
