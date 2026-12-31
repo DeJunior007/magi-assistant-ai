@@ -186,7 +186,7 @@ def test_reactor_do_overlay_reage_aos_cliques_e_registra(tmp_path):
     for t in (30.0, 31.0, 32.0):  # três cutucadas no rosto em 5 s = rajada (64)
         gestos.press(50, 50, False, t)
         gestos.release(t + 0.05)
-        gestos.tick(t + 0.4)
+        gestos.tick(t + 0.5)
     assert cliques == ["face", "face", "face"]
     for t in (32.5, 33.5, 34.5, 35.5):  # o diretor junta os disparos por 3 s
         r.observe(snap, t, 12)
