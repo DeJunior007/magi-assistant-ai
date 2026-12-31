@@ -852,21 +852,29 @@ class CardLevel(StrEnum):
     LINK = "link"
 
 
+#: ``source`` dos cards que vão para o quadro da Rádio Ayanami
+RADIO_SOURCE = "radio"
+
+
 @dataclass(frozen=True, slots=True)
 class CardMsg(_HudMsg):
     """núcleo -> HUD ``{"t":"card","level":"alta","title":"…","url":"…"}``: card de notícia ou
-    link de fonte (R10.3, R19.5, R19.6, R20.1). ``source`` opcional (nome da fonte)."""
+    link de fonte (R10.3, R19.5, R19.6, R20.1). ``source`` opcional (nome da fonte); ``at`` opcional, a
+    hora da notícia (epoch): quem recebe depois mostra a hora dela, não a da chegada."""
 
     T: ClassVar[str] = "card"
     level: CardLevel
     title: str
     url: str = ""
     source: str | None = None
+    at: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"t": self.T, "level": self.level.value, "title": self.title, "url": self.url}
         if self.source is not None:
             d["source"] = self.source
+        if self.at is not None:
+            d["at"] = round(self.at)
         return d
 
 

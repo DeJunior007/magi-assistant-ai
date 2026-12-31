@@ -12,11 +12,12 @@ tema novo, sem depender do QWidget, para dar para testar com fontes falsas:
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from collections import deque
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
+from PySide6.QtCore import QPoint, QPointF, QRect, QSize
 from PySide6.QtGui import QPainter
 
 from . import (
@@ -29,13 +30,13 @@ from . import (
     fila_jogo,
     geometria,
     graficos_estado,
-    kit,
     pokemon_vigia,
     santuario_generos,
     santuario_jogo,
     santuario_telas,
     sons_bichos,
     tela_santuario,
+    unidade_visao,
 )
 from . import data as _data
 from .companhia import corpo
@@ -55,16 +56,11 @@ from .main_screen import (
     NA,
     PROJECT_CWD,
     SCENE,
-    C,
     MainScreen,
     Pilot,
-    R,
     Snapshot,
     Track,
     dev_rect,
-    heading,
-    label,
-    text,
 )
 from .mascot import EXPRESSIONS, Mascot
 from .pairing_card import PairingCard, is_pairing
@@ -75,7 +71,6 @@ from .reactions import Reactor
 from .standby_screen import StandbyScreen
 from .steam_estado import SteamEstado
 from .tela_discreta import criar as criar_tela_discreta
-from .theme import CPU, GPU, LINE, PANEL, RAM, TEXT, TEXT_DIM, alpha, color
 
 # dados novos do painel (data.py da nova UI); ausentes = campos None no Snapshot
 SysExtra = getattr(_data, "SysExtra", None)
@@ -93,11 +88,6 @@ ALERT_LEVELS = ("bomba", "alta")  # cards da ponte que viram aviso no rodapé
 IDLE_STATES = ("sleeping",)  # parada: as reações do HUD aparecem no rosto (ouvindo, nunca: ela está atenta)
 RADIO_SOURCE = "radio"  # cards das notícias contadas no modo rádio (Rádio Ayanami)
 DETAIL_RECT = SCENE.adjusted(1, 1, -1, -1)  # painel de detalhes cobre o "cam 01"
-DETAIL_INFO = {
-    "cpu": ("Melchior", "詳細解析 · cpu por aplicativo", CPU),
-    "gpu": ("Balthasar", "詳細解析 · gpu por aplicativo", GPU),
-    "mem": ("Casper", "詳細解析 · ram (pss) e vram", RAM),
-}
 
 
 # o Pikachu no palco (acordo do Conselho 2026-11-26, ``persona/conselho/atas/2026-11-26-pikachu/``)
@@ -347,6 +337,7 @@ class WiredUI:
         self._pk_fala: tuple[str | None, float] | None = None  # (linha, quando) depois do rosto
         self._track: tuple | None = None
         self._led_warned = False
+        self.unidade, self.unidade_t0 = unidade_visao.Lista(), -math.inf  # o painel de uma unidade
         self.news: deque[tuple[str, str]] = deque(maxlen=8)  # Rádio Ayanami: (HH:MM, manchete)
         self.claude = claude  # ClaudeStats (consumo do Claude Code); None = painel sem dado
         self.self_usage = self_usage or SelfUsage()  # o que a própria Condessa gasta (linha no MAGI)
@@ -913,7 +904,9 @@ class WiredUI:
             self.pairing_card.set(card, time.monotonic() if now is None else now)
             return
         if card.get("source") == RADIO_SOURCE and title:
-            hhmm = time.strftime("%H:%M", time.localtime(time.time() if wall is None else wall))
+            agora = time.time() if wall is None else wall
+            em = time.localtime(card.get("at") or agora)  # a do núcleo traz a hora dela
+            hhmm = time.strftime("%H:%M" if em[:3] == time.localtime(agora)[:3] else "%d/%m", em)
             if not self.news or self.news[0][1] != title:  # "conta mais" repete o card: não duplica
                 self.news.appendleft((hhmm, title))
             self.snap.news = list(self.news)
@@ -984,41 +977,20 @@ class WiredUI:
                 pintar(p, size, region)
             return
         dev = self.detail_rect(size)
-        if not region.intersects(dev):
+        if kind not in unidade_visao.NOMES or not region.intersects(dev):
             return
-        name, sub, base = DETAIL_INFO.get(kind, DETAIL_INFO["cpu"])
-        col = color(self.led_rgb) if (self.led_on and self.led_rgb) else color(base)
-        s = size.width() / 1920.0
-        r = DETAIL_RECT
         p.save()
         p.setClipRect(region.intersected(dev))
-        p.scale(s, s)
-        p.fillRect(r, color(PANEL))
-        p.fillRect(r, alpha(col, 14))
-        x0, x1 = r.left() + 22, r.right() - 22
-        heading(p, x0, r.top() + 42, name, px=26, color_=col)
-        label(p, x0, r.top() + 64, sub, upper=False)
-        label(p, x1, r.top() + 42, "✕ fechar · 閉じる", color_=TEXT, align=R)
-        p.fillRect(QRectF(x0, r.top() + 78, x1 - x0, 1), color(LINE))
-        if not rows:
-            text(p, r.center().x(), r.center().y(), "解析中 · analisando", key="jp", px=16, color_=TEXT_DIM,
-                 align=C)
-            p.restore()
-            return
-        scale = max(rows[0][1], 2.0 if kind == "mem" else 10.0)
-        row_h = min(46.0, (r.bottom() - 18 - (r.top() + 90)) / max(8, len(rows)))
-        for i, (app, val, extra) in enumerate(rows[:8]):
-            y = r.top() + 90 + i * row_h
-            cy = y + row_h / 2
-            if i % 2 == 0:
-                p.fillRect(QRectF(x0 - 8, y, x1 - x0 + 16, row_h - 2), alpha(col, 10))
-            label(p, x0, cy + 4.5, f"{i + 1:02d}", color_=col)
-            text(p, x0 + 30, cy + 5, app, px=13, max_w=160)
-            kit.segments(p, QRectF(x0 + 200, cy - 5, 120, 10), 20, min(100.0, 100.0 * val / scale), col)
-            label(p, x0 + 400, cy + 4.5, extra or "", px=11, upper=False, align=R)
-            main = f"{val:.1f} GB" if kind == "mem" else f"{val:.1f}%"
-            text(p, x1, cy + 5, main, px=14, color_=TEXT, align=R)
+        unidade_visao.pintar(p, dev, kind, self.unidade.linhas, self.snap, time.monotonic() - self.unidade_t0,
+                             size.width())
         p.restore()
+
+    def abrir_unidade(self, mono: float) -> None:
+        """Clicou no MELCHIOR, BALTHASAR ou CASPER: a lista começa do zero e o painel entra animado."""
+        self.unidade, self.unidade_t0 = unidade_visao.Lista(), mono
+
+    def unidade_animando(self, mono: float) -> bool:
+        return unidade_visao.animando(mono - self.unidade_t0)
 
 
 __all__ = ["CARD_DETAIL", "DETAIL_RECT", "NA", "PLAYER", "WiredUI", "build_snapshot",

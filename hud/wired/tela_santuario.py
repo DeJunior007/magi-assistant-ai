@@ -1424,7 +1424,11 @@ class TelaSantuario(MainScreen):
         self._radio_pags = radio_dial.paginas(self.gym.ultima() if self.gym is not None else None,
                                               list(snap.news), datetime.now().date(),
                                               self.learn.ultima() if self.learn is not None else None)
-        sujo, prazo = self.dial.tick(tuple(self._radio_pags), mono, self.hover == "radio", quieto,
+        no_ar = tuple(self._radio_pags)
+        for est, ligada in (("estudos", self.learn is not None), ("academia", self.gym is not None),
+                            ("noticias", True)):  # a roda para nelas também (a troca sozinha, não)
+            self._radio_pags.setdefault(est, radio_dial.fora_do_ar(est, ligada))
+        sujo, prazo = self.dial.tick(no_ar, mono, self.hover == "radio", quieto,
                                      self._radio_pags)
         self.cartaz.pecas.lacre = self.dial.atual is not None  # (D14) ela assina o que está no ar
         self._radio_vis = self.dial.mostra(mono)

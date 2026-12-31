@@ -309,3 +309,19 @@ async def test_proxima_noticia_no_meio_do_radio_nao_repete_cabecalho(tmp_path):
     again = await h.run(replace(NEWS_REQ, text="próxima notícia"))
     assert again.speech.startswith("Saiu Notícia 2")
     assert again.then is not None
+
+
+async def test_manchete_do_quadro_nao_marca_como_contada(tmp_path):
+    q, repo = query([item(1, "Silksong recebe patch 1.1", "Hollow Knight: Silksong", priority=0.9)], tmp_path)
+    assert await q.manchete() is None  # repo sem ``fresh``: nada, sem erro
+    pedidos = []
+
+    async def fresh(levels, since, limit=1):
+        pedidos.append(since)
+        return repo.items[:limit]
+
+    repo.fresh = fresh
+    card = await q.manchete()
+    assert card.source == "radio" and card.title.startswith("Silksong") and repo.delivered == []
+    assert pedidos == [NOW - timedelta(hours=24)]
+    assert await q.manchete() is card  # a mesma notícia não é narrada outra vez

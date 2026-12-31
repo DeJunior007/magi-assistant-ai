@@ -6,7 +6,8 @@ Sem Qt: só o tempo e o estado. Quem pinta é ``santuario_textos._Tela.radio``.
 - Três estações numa escala embaixo do quadro: ESTUDOS, ACADEMIA e NOTÍCIAS. Só fica **no ar** a estação
   que tem o que mostrar: os ESTUDOS com o ``/ayanami/hoje`` do assist-learn (``learn_hoje``), a ACADEMIA
   com o do assist-gym (``gym_hoje``) e as NOTÍCIAS com manchete. Fora do ar, o nome fica apagado na escala e
-  o ponteiro não para nela.
+  a troca sozinha pula ela; a roda do mouse para em todas, e a fora do ar diz o que falta (``fora_do_ar``;
+  Pedro, 2026-12-31: com uma estação só no ar, a roda parecia travada).
 - A página troca sozinha a cada ``TROCA_S``. O mouse em cima pausa (e mostra o ❚❚ ao lado do título), e a
   roda do mouse passa de página na mão.
 - A troca: o ponteiro desliza com um leve impulso no fim; a página sai tremendo na estática, o chiado
@@ -71,6 +72,7 @@ class Dial:
         self._t0 = -math.inf
         self._fim_troca = -math.inf  # quando o tcham termina
         self._proxima = math.inf
+        self._mao_ate = -math.inf  # até quando fica na estação fora do ar que a roda escolheu
         self._visto: Visual | None = None
         self._pags: dict[str, tuple] = {}  # as páginas do último passo
         self._antiga: tuple | None = None  # a página que está saindo
@@ -94,14 +96,19 @@ class Dial:
         i = self.no_ar.index(self.atual)
         return self.no_ar[(i + passo) % len(self.no_ar)]
 
+    def _andando(self, mono: float) -> bool:
+        """O ponteiro ainda não chegou (o tcham do fim não segura a roda)."""
+        return self._de is not None and mono < self._t0 + TROCA_DUR
+
     def roda(self, passos: float, mono: float, quieto: bool = False) -> bool:
-        """A roda do mouse em cima da rádio: para baixo vai à próxima, para cima volta. True se trocou."""
-        if not passos or len(self.no_ar) < 2 or self.trocando(mono):
+        """A roda do mouse em cima da rádio: para baixo vai à próxima, para cima volta, passando também pelas
+        fora do ar. True se trocou."""
+        if not passos or self._andando(mono):
             return False
-        alvo = self._vizinha(-1 if passos > 0 else 1)
-        if alvo is None or alvo == self.atual:
-            return False
+        i = ESTACOES.index(self.atual) if self.atual in ESTACOES else (0 if passos > 0 else -1)
+        alvo = ESTACOES[(i + (-1 if passos > 0 else 1)) % len(ESTACOES)]
         self._trocar(alvo, mono, quieto)
+        self._mao_ate = mono + TROCA_S
         return True
 
     def tick(self, no_ar: tuple[str, ...], mono: float, pausado: bool = False,
@@ -115,7 +122,10 @@ class Dial:
             self.pausado = pausado
             if not pausado:
                 self._proxima = max(self._proxima, mono + RETOMA_S)
-        if self.atual not in no_ar:  # a estação saiu do ar (ou é a primeira vez)
+        if pausado and self._mao_ate > -math.inf:
+            self._mao_ate = max(self._mao_ate, mono + RETOMA_S)
+        na_mao = self.atual is not None and self.atual not in no_ar and mono < self._mao_ate
+        if self.atual not in no_ar and not na_mao:  # a estação saiu do ar (ou é a primeira vez)
             if no_ar:
                 self._trocar(no_ar[0], mono, quieto)
             elif self.atual is not None:
@@ -125,7 +135,7 @@ class Dial:
             self._trocar(self.atual, mono, quieto)
         elif self.pausado:
             self._proxima = max(self._proxima, mono + RETOMA_S)
-        elif len(no_ar) > 1 and mono >= self._proxima and not self.trocando(mono):
+        elif len(no_ar) > 1 and not na_mao and mono >= self._proxima and not self.trocando(mono):
             self._trocar(self._vizinha(1) or no_ar[0], mono, quieto)
         if len(no_ar) < 2:
             self._proxima = math.inf
@@ -138,7 +148,7 @@ class Dial:
         if mono < self._fim_troca:
             prazo = mono + QUADRO_S
         else:
-            prazo = self._proxima
+            prazo = min(self._proxima, self._mao_ate) if na_mao else self._proxima
         return sujo, prazo
 
     def trocando(self, mono: float) -> bool:
@@ -279,6 +289,15 @@ def paginas(gym=None, news=(), hoje=None, learn=None) -> dict[str, tuple]:
     if news:
         out["noticias"] = pagina_noticias(news)
     return out
+
+
+def fora_do_ar(estacao: str, ligada: bool = True) -> tuple:
+    """A página de uma estação sem conteúdo: o que falta. ``ligada``: tem o token (ESTUDOS e ACADEMIA)."""
+    if estacao == "noticias":
+        meio = "Nenhuma manchete por enquanto"
+    else:
+        meio = "Sem sinal, tentando de novo" if ligada else "Falta ligar com o código do app"
+    return ((ROTULOS[estacao], "ay"), ("@bloco", meio))
 
 
 def parado(no_ar: tuple[str, ...]) -> Visual:

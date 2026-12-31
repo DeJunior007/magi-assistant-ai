@@ -56,6 +56,22 @@ def test_duplo_clique_abre_o_menu_perto_dela(hud, conv):  # noqa: F811
     assert not c.corpo().contains(QPointF(dela[0] + dela[2] / 2, dela[1] + 5).toPoint())
 
 
+def test_botao_direito_nela_abre_o_menu_e_de_novo_fecha(hud, conv):  # noqa: F811
+    pos = na_tela(hud, 60, 190)
+    clicar(hud, pos, Qt.MouseButton.RightButton)
+    assert conv.aberta and conv.conversa is None
+    clicar(hud, pos, Qt.MouseButton.RightButton)
+    assert not conv.aberta
+
+
+def test_botao_direito_enquanto_ela_fala_cala(hud, conv, monkeypatch):  # noqa: F811
+    cmds = []
+    monkeypatch.setattr(hud.bridge, "send_cmd", lambda nome, *a: cmds.append(nome) or True)
+    hud.on_face_state("speaking")
+    clicar(hud, na_tela(hud, 60, 190), Qt.MouseButton.RightButton)
+    assert cmds == ["stop"] and not conv.aberta
+
+
 def test_duplo_abre_o_menu_depois_de_uma_resposta_por_voz(hud, conv):  # noqa: F811
     """31/12: ela disse "Não peguei, repete?" e a legenda, já lida, calava o clique e o menu."""
     hud.on_face_state("thinking")

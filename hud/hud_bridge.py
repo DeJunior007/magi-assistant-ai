@@ -164,7 +164,7 @@ def _m_card(d: dict[str, Any]) -> dict[str, Any]:
         "title": _field(d, "title", str),
         "url": _field(d, "url", str, ""),
     }
-    return _opt(out, source=_field(d, "source", str, None))
+    return _opt(out, source=_field(d, "source", str, None), at=_field(d, "at", (int, float), None))
 
 
 def _m_cmd(d: dict[str, Any]) -> dict[str, Any]:

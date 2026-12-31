@@ -81,6 +81,32 @@ def test_mouse_em_cima_pausa_e_a_roda_passa_de_pagina():
     assert d.atual == "noticias"  # saiu o mouse: espera um pouco antes de voltar a trocar
 
 
+def test_a_roda_para_tambem_na_estacao_fora_do_ar():
+    """31/12: com a ACADEMIA sozinha no ar, a roda não fazia nada ("fica travado")."""
+    d, no_ar = RD.Dial(), ("academia",)
+    pags = {e: RD.fora_do_ar(e, e != "estudos") for e in RD.ESTACOES}
+    d.tick(no_ar, 0.0, pags=pags)
+    assert d.roda(-1, 5.0) and d.atual == "noticias"
+    assert not d.roda(-1, 5.0 + RD.TROCA_DUR / 2)  # o ponteiro ainda anda
+    assert d.roda(-1, 5.0 + RD.TROCA_DUR + 0.01) and d.atual == "estudos"  # o tcham não segura a roda
+    d.tick(no_ar, 30.0, pags=pags)
+    assert d.atual == "academia"  # sem o mouse, o tempo dela acabou
+    d.roda(1, 40.0)
+    for t in range(40, 80):  # com o mouse em cima, ela fica
+        _, prazo = d.tick(no_ar, float(t), pausado=True, pags=pags)
+    assert d.atual == "estudos" and prazo < float("inf")
+    d.tick(no_ar, 79.0 + RD.RETOMA_S + 0.1, pags=pags)
+    assert d.atual == "academia"
+
+
+@pytest.mark.parametrize("est", RD.ESTACOES)
+def test_pagina_fora_do_ar_dentro_da_caixa(est):
+    d = T.dados_exemplo()
+    d["radio_paginas"] = {est: RD.fora_do_ar(est, False)}
+    d["radio_vis"] = RD.parado(("academia",))._replace(atual=est, agulha=float(RD.ESTACOES.index(est)))
+    assert santuario_check.conferir(2560, 1440, d) == []
+
+
 def test_quieto_troca_seca():
     d = RD.Dial()
     d.tick(("academia", "noticias"), 0.0, quieto=True)

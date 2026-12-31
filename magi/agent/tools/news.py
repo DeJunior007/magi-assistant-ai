@@ -35,6 +35,7 @@ from magi.common.contracts import (
     ARG_ALSO_YES,
     ARG_DECLINED,
     ARG_QUIET,
+    RADIO_SOURCE,
     ActionRequest,
     ActionResult,
     CardLevel,
@@ -96,13 +97,14 @@ BOLETIM = 5
 ARG_LEFT = "left"
 ARG_FILA = "fila"
 #: Cards do rádio vão para o painel "Rádio Ayanami" do HUD, com a 1ª frase da narração como manchete.
-RADIO_SOURCE = "radio"
 HEADLINE_CHARS = 140
 #: Também valem "sim" para o "Quer ouvir mais?" (sem acento; "próxima" não vira música).
 RADIO_ALSO_YES = (
     "proxima", "outra", "manda outra", "manda", "pode mandar", "passa", "pode passar", "bora",
     "proxima noticia", "proxima novidade", "outra noticia", "outra novidade", "mais uma",
 )
+#: O quadro da Rádio Ayanami: a manchete de quando ninguém pediu notícia, das últimas horas.
+QUADRO_H = 24
 #: Rádio em andamento: "próxima notícia" dentro deste tempo continua sem o "Tem N novidades".
 RADIO_SESSION = timedelta(minutes=10)
 #: "Conta mais dessa": quantas fontes abrir e o mínimo de texto de uma página para não usar o feed.
@@ -207,6 +209,7 @@ class NewsQuery:
         self._ahead: tuple[int, asyncio.Task[str]] | None = None  # próxima já em narração
         self.last: tuple[NewsItem, Shown] | None = None  # última notícia falada ("conta mais")
         self._last_at: datetime | None = None  # quando o rádio falou a última
+        self._quadro: tuple[int | None, CardMsg] | None = None  # a última manchete feita para o quadro
 
     async def _show(self, items: Sequence[NewsItem]) -> list[Shown]:
         ids = [i.id for i in items if i.id is not None]
@@ -234,6 +237,25 @@ class NewsQuery:
                 if i.id is not None:
                     await self.repo.mark_delivered(i.id, at)
         return render(shown, items)
+
+    async def manchete(self) -> CardMsg | None:
+        """A notícia mais importante das últimas ``QUADRO_H`` horas, em português, para o quadro do HUD. Não
+        marca como entregue: ela ainda conta quando ele pedir. ``None``: nenhuma nova."""
+        fresh = getattr(self.repo, "fresh", None)
+        if fresh is None:
+            return None
+        items = await fresh(WHATS_NEW_LEVELS, self.now() - timedelta(hours=QUADRO_H), limit=1)
+        if not items:
+            return None
+        item = items[0]
+        if self._quadro is None or self._quadro[0] != item.id:
+            [shown] = await self._show([item])
+            link = shown.links[0] if shown.links else ""
+            text = _headline(await self._narrate(shown))
+            seen = item.first_seen.timestamp() if item.first_seen is not None else None
+            level = CardLevel.LINK if link else _card_level(item)
+            self._quadro = item.id, CardMsg(level=level, title=text, url=link, source=RADIO_SOURCE, at=seen)
+        return self._quadro[1]
 
     async def radio(self, ctx: TurnContext, *, first: bool = True, left: int = BOLETIM) -> ActionResult:
         """Uma notícia narrada; faltando ``left`` > 1, a próxima emenda sozinha. Na última do boletim, se

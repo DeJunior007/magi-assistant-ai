@@ -26,25 +26,39 @@ from collections import deque
 
 from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage,
-                           QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap, QPolygonF, QRegion, QTransform)
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QGuiApplication,
+    QIcon,
+    QImage,
+    QKeySequence,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QRegion,
+    QTransform,
+)
 from PySide6.QtWidgets import QApplication, QWidget
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import orgb  # noqa: E402
 import hud_bridge  # noqa: E402
+import orgb  # noqa: E402
 from face import Face  # noqa: E402
 from speech_caption import SpeechCaption, atraso_da_voz  # noqa: E402
 from turn_phase import TurnPhase  # noqa: E402
 from wired import abertura as wabertura  # noqa: E402
 from wired import fila_jogo as wfila  # noqa: E402
 from wired import pre_carga  # noqa: E402
+from wired import reactions as wreactions  # noqa: E402
 from wired import santuario_gato as wgato  # noqa: E402
 from wired import santuario_pecas as wpecas  # noqa: E402
 from wired import sono_hud as wsono  # noqa: E402
-from wired import reactions as wreactions  # noqa: E402
 from wired.companhia import cliques as wcliques  # noqa: E402
 from wired.conversa_quarto import ConversaQuarto  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
@@ -1343,6 +1357,9 @@ class HUD(QWidget):
                 if self.detail == "academia" and getattr(screen, "visao_suja", False):
                     screen.visao_suja = False   # um quadro da visão geral da academia (a animação dela)
                     rects = [self.wired.detail_rect(self.size())]
+                elif self.detail in self.DETAIL_KINDS and self.wired.unidade_animando(now):
+                    rects = [self.wired.detail_rect(self.size())]
+                    scene_deadline = min(scene_deadline, now + 1 / 30)
             if not self.trans and self.isVisible() and estado != wsono.DORMINDO:
                 for r in ([rect] if rect is not None else []) + rects:
                     self.update(r)
@@ -1642,7 +1659,7 @@ class HUD(QWidget):
                     self.detail_closed()
                     return
             elif self.detail != "academia" and (self.wired or self.sample_count % 2 == 0):
-                self.detail_rows = self.procs.poll(self.detail) or self.detail_rows
+                self.detail_ler()
         d = self.sensors.data
         self.hist["fps"].append(self.fpsrc.fps or 0.0)
         self.hist["gpu"].append(d["gpu"])
@@ -1779,15 +1796,31 @@ class HUD(QWidget):
             else:
                 self.procs.reset()
                 self.detail_rows = self.procs.poll(kind)   # cpu/gpu precisam de 2 leituras
+                if self.wired:
+                    self.wired.abrir_unidade(time.monotonic())
+                    self.wired.unidade.ler(self.detail_rows)
+                    if self.detail_rows is None:
+                        QTimer.singleShot(300, self.detail_ler)   # a 2ª já, sem esperar o próximo segundo
         self.detail_until = time.monotonic() + 45
         if self.detail is None and self.detail_return:
             self.detail_closed()
             return
         if self.wired:
             self.update(self.wired.detail_rect(self.size()))
+            self.face_tick()   # agenda os quadros da entrada
             return
         self.render_caches()
         self.update()
+
+    def detail_ler(self):
+        """Uma leitura dos processos para o painel aberto."""
+        if self.detail not in self.DETAIL_KINDS:
+            return
+        rows = self.procs.poll(self.detail)
+        self.detail_rows = rows or self.detail_rows
+        if self.wired:
+            self.wired.unidade.ler(rows)
+            self.update(self.wired.detail_rect(self.size()))
 
     def clickable(self, pos):
         """Clique simples tem ação aqui (rosto, botão de sync, linhas do MAGI, painel aberto)."""
@@ -1824,7 +1857,7 @@ class HUD(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.RightButton:
-            self.balao_direito(e.position())
+            self.clique_direito(e.position())
             return
         if e.button() != Qt.LeftButton:
             return
@@ -2052,6 +2085,17 @@ class HUD(QWidget):
         if (alvo is not None) != (self.cursor().shape() == Qt.PointingHandCursor):
             self.setCursor(Qt.PointingHandCursor) if alvo is not None else self.unsetCursor()
         return alvo
+
+    def clique_direito(self, pos):
+        """Botão direito: nela, a conversa (Pedro, 2026-12-31); no balão, "isso foi sem sentido"; com a caixa
+        aberta, fecha."""
+        if self.caixa() is not None:
+            self.caixa_resposta("fechar")
+        elif self.wired and self.wired.screen(self.view).caption_hit(pos, self.size()):
+            self.balao_direito(pos)
+        elif self.wired and self.clickable(pos) == "face" and not self.calar():
+            self.face_pulso()
+            self.responder(self.cliques.duplo(self.situacao()), "clique:direito")
 
     def balao_direito(self, pos):
         """Botão direito no balão (h10): "isso foi sem sentido"."""

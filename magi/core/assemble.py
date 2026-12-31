@@ -331,6 +331,7 @@ class Core:
     news_feedback: Any = None  # magi.news.feedback.NewsFeedback (6.11): ``cfg`` trocada na recarga (1.22)
     autofix: Any = None  # magi.maintenance.autofix.Autofix: autoconserto com o Claude Code
     casa: Any = None  # magi.core.actions.tv.TvActions (C2.2): aquece o elo em ``start_proactive``
+    quadro: Any = None  # corrotina que mantém a manchete do quadro da Rádio Ayanami (HUD)
     ayanami: Any = None  # magi.elo.pc.NoPc (ayanami-central Y6.2): só com ``[ayanami]``
     jogos: Any = None  # magi.games.servico.ServicoJogos (ideias-assistente IL6.6): só com ``[games]``
     _brain_args: tuple | None = None  # (config, catalog, agent) para ``revive``
@@ -379,6 +380,8 @@ class Core:
             self.tasks.append(self.game_task)
         if self.casa is not None:  # catálogo das TVs para o roteador (C2.2); nunca levanta
             self.tasks.append(asyncio.create_task(self.casa.aquecer(), name="casa-aquecer"))
+        if self.quadro is not None:
+            self.tasks.append(asyncio.create_task(self.quadro(), name="noticias-quadro"))
         if self.deps.prewarm is not None:  # clientes HTTP prontos já na subida (1.23)
             self.tasks.append(asyncio.create_task(self.deps.prewarm(), name="prewarm"))
 
@@ -555,6 +558,7 @@ async def assemble(
     found = _wire_memory_store(core, found)
     found = _wire_mood(core, config, hud_sink, found)
     found = _wire_news_query(core, found)
+    core.quadro = lambda: _quadro_loop(core.news_query, hud_sink)
     found = _wire_jogos(core, config, found)  # biblioteca de jogos (ideias-assistente IL6.6)
     if core.autofix is not None:
         from magi.maintenance.autofix import AutofixHandler
@@ -687,6 +691,7 @@ async def _wire_brain(core: Core, config: Config, catalog: GameCatalog, agent: A
 
 
 SPOTIFY_CHECK_TTL_S = 60.0
+QUADRO_CADA_S = 3600.0  # de quanto em quanto tempo o quadro da Rádio Ayanami busca a manchete
 REVIVE_EVERY_S = 30.0  # releitura do keyring quando a voz/agente ficou de fora na subida
 
 
@@ -837,6 +842,21 @@ def _wire_news_query(core: Core, found: list[ActionHandler]) -> list[ActionHandl
     if any(IntentId.NEWS_WHATS_NEW.value in h.intents for h in found):
         return found
     return [*found, WhatsNewHandler(core.news_query)]
+
+
+async def _quadro_loop(query: Any, hud: HudSink, cada_s: float = QUADRO_CADA_S) -> None:
+    """A estação NOTÍCIAS do HUD sempre com uma manchete: antes ela só enchia quando ele pedia notícias, e
+    esvaziava ao reabrir o HUD."""
+    ultima = None
+    while True:
+        try:
+            card = await query.manchete()
+            if card is not None and card != ultima:
+                await hud.send(card)
+                ultima = card
+        except Exception as e:  # noqa: BLE001 - o quadro é enfeite: nunca derruba o núcleo
+            log.warning("quadro de notícias: %s", type(e).__name__)
+        await asyncio.sleep(cada_s)
 
 
 def _news_narrator(core: Core) -> None:

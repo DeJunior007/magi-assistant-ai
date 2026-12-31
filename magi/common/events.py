@@ -352,6 +352,7 @@ def _hud_card(d: Mapping[str, Any]) -> CardMsg:
         title=_h(d, "title", str),
         url=_h(d, "url", str, ""),
         source=_h(d, "source", str, None),
+        at=_h(d, "at", (int, float), None),
     )
 
 

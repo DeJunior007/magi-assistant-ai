@@ -1,7 +1,7 @@
 """A conversa com escolhas no quarto (condessa-companhia, A6): liga a caixa (``santuario_dialogo``), a cena
 (``companhia.dialogo``) e o corpo dela.
 
-- **Ele puxa**: o clique duplo abre o menu ("Conversar", "Só passei pra dar oi",
+- **Ele puxa**: o botão direito nela (ou o clique duplo) abre o menu ("Conversar", "Só passei pra dar oi",
   "Nada, esquece").
 - **Ela puxa**: no máximo um convite por dia, num balão; clicar nela ou no balão aceita, não clicar não
   é nada.

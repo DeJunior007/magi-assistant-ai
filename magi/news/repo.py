@@ -250,6 +250,16 @@ class PgNewsRepo:
         )
         return [_item(r) for r in await cur.fetchall()]
 
+    async def fresh(self, levels: Sequence[NewsLevel], since: datetime, limit: int = 1) -> list[NewsItem]:
+        """As mais importantes ainda não contadas, só as que chegaram depois de ``since``."""
+        cur = await self.conn.execute(
+            f"SELECT {_ITEM_COLS} FROM news_items WHERE delivered_at IS NULL AND level = ANY(%s)"
+            " AND first_seen >= %s"
+            " ORDER BY (level = 'bomba') DESC, priority DESC NULLS LAST, first_seen DESC, id LIMIT %s",
+            [[lv.value for lv in levels], since, limit],
+        )
+        return [_item(r) for r in await cur.fetchall()]
+
     async def mark_delivered(self, item_id: int, at: datetime) -> None:
         """Idempotente: só grava a primeira entrega."""
         await self.conn.execute(

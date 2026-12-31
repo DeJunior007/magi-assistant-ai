@@ -4,7 +4,8 @@ O núcleo é o **servidor** do socket Unix (``hud_socket_path()``); cada HUD con
 ``HudServer`` implementa ``HudSink``: ``send`` manda uma linha JSON a todos os HUDs conectados e
 nunca levanta (HUD fechado = mensagem descartada). Um HUD que conecta depois recebe o último
 ``state`` para mostrar a expressão certa e a pergunta que ainda espera resposta (``AskMsg``), com o tempo que
-sobra: o HUD que abre junto com o jogo não perde o "quer um som?". Linhas vindas do HUD (``cmd``) vão para
+sobra: o HUD que abre junto com o jogo não perde o "quer um som?". Recebe também a última manchete da Rádio
+Ayanami, para o quadro não abrir vazio. Linhas vindas do HUD (``cmd``) vão para
 ``on_command``.
 """
 
@@ -23,8 +24,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from magi.common.contracts import (
+    RADIO_SOURCE,
     AskEndMsg,
     AskMsg,
+    CardMsg,
     CmdMsg,
     HudCommandHandler,
     HudMessage,
@@ -77,6 +80,7 @@ class HudServer:
         self._clients: set[asyncio.StreamWriter] = set()
         self._handlers: set[asyncio.Task[None]] = set()
         self._last_state: bytes | None = None
+        self._radio: bytes | None = None  # a última manchete da Rádio Ayanami: o HUD que reabre recebe
         self._clock = clock
         self._ask: tuple[AskMsg, float] | None = None  # a pergunta no ar e até quando ela vale
 
@@ -114,9 +118,13 @@ class HudServer:
 
     async def send(self, msg: HudMessage) -> None:
         """Manda ``msg`` a todos os HUDs. Nunca levanta; HUD com erro ou lento é desconectado."""
+        if isinstance(msg, CardMsg) and msg.source == RADIO_SOURCE and msg.at is None:
+            msg = replace(msg, at=time.time())
         line = encode_hud_line(msg)
         if isinstance(msg, StateMsg):
             self._last_state = line
+        elif isinstance(msg, CardMsg) and msg.source == RADIO_SOURCE:
+            self._radio = line
         elif isinstance(msg, AskMsg):
             self._ask = msg, self._clock() + msg.ttl
         elif isinstance(msg, AskEndMsg) and self._ask is not None and self._ask[0].id == msg.id:
@@ -148,6 +156,8 @@ class HudServer:
             if self._last_state is not None and not await self._write(writer, self._last_state):
                 return
             self._clients.add(writer)
+            if self._radio is not None and not await self._write(writer, self._radio):
+                return
             if (ask := self._ask_agora()) is not None and not await self._write(writer, encode_hud_line(ask)):
                 return
             while line := await reader.readline():
