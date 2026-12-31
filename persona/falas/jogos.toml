@@ -1,0 +1,76 @@
+[j1]
+nome = "Pokémon: ciúme com placar"
+gesto = "emburrada"
+abrir = ["Vai lá capturar bicho. Eu não caibo em bola."]
+fechar = ["Voltou. Eu sabia que ganhava do roedor."]
+semana = ["Uma semana sem eles. Não que eu conte."]
+
+[j2]
+nome = "FC 27: a técnica na beira do campo"
+gesto = "pulinho"
+numeros = ["fechar"]
+abrir = ["Escala direito. Eu tô vendo da beira do campo."]
+fechar = ["Fim de papo. Coletiva de imprensa em cinco minutos."]
+terceira = ["Mais uma? O elenco pediu água."]
+
+[j3]
+nome = "Abriu e fechou"
+gesto = "confused"
+padrao = ["Não abriu, né? Me chama que eu olho o log."]
+segunda = ["Segunda tentativa. Minha tese: não é culpa sua."]
+
+[j4]
+nome = "Fim de partida com opinião"
+gesto = "orgulhosa"
+limpa = ["Sem uma queda de FPS. Meu trabalho, claro."]
+travou = ["{travadas} travadas. Eu avisei na primeira."]
+longa = ["{horas} horas. Só mais uma, né?"]
+
+[j6]
+nome = "Cyberpunk 2077: a cidade dela"
+gesto = "piscadinha"
+abrir = ["Night City. Aqui até eu ando na linha."]
+ficou = ["Ficou! Achei que era só visita."]
+curta = ["Só veio ver as luzes? Justo."]
+
+[j7]
+nome = "BioShock Infinite: maratona"
+gesto = "thinking"
+terminou = ["História fechada. Gosto de quem termina o que começa."]
+fechar = ["{horas} horas lá em cima. Bem-vindo ao chão."]
+
+[j8]
+nome = "Baldur’s Gate 3: a mesa parada"
+gesto = "orgulhosa"
+abrir = ["Role os dados. Eu finjo que não torço."]
+parado = ["Seu grupo está acampado há {semanas} semanas."]
+
+[j9]
+nome = "The Witcher 3: contrato noturno"
+gesto = "sentada"
+tarde = ["Eu vigio o fogo. Mais um e cama."]
+padrao = ["Paga o bruxo. A torcida foi por minha conta."]
+
+[j10]
+nome = "Silver Palace: a desconfiada"
+gesto = "emburrada"
+numeros = ["terceiro"]
+abrir = ["Palácio? Eu já tenho um. Só dizendo."]
+terceiro = ["Terceiro dia. Te fisgou, admita."]
+
+[j11]
+nome = "Jogo parado, com resposta em um clique"
+gesto = "pensando"
+mes = ["Aquele ali está parado há um mês. Só dizendo."]
+padrao = ["Zerou ou desistiu? Seja honesto."]
+
+[j12]
+nome = "Marcos de horas"
+gesto = "pulinho"
+cyberpunk = ["{horas} horas de Night City. Você vota lá?"]
+padrao = ["{horas} horas. Já pode receber correspondência."]
+
+[j13]
+nome = "Primeira vez de um jogo"
+gesto = "surpresa"
+padrao = ["Amostra nova. Ninguém encosta.", "Nunca vi esse. Finge que eu sabia."]

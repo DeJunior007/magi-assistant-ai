@@ -1,0 +1,67 @@
+[a1]
+nome = "VS Code: o posto dela"
+gesto = "teclar"
+abrir = ["Abriu o laboratório. Já deixei minha cadeira quente."]
+"voltar@!pos_saida" = ["O código sentiu sua falta. Eu, não."]
+horas = ["{horas} horas de código. Levanta, eu seguro o cursor."]
+fechar = ["Fechou? Anota aí: hoje eu ajudei."]
+
+[a2]
+nome = "Do trabalho para o jogo"
+gesto = "pulinho"
+padrao = ["Expediente encerrado. Eu assino embaixo.", "Trabalhou primeiro. Hoje tem honra."]
+
+[a3]
+nome = "Troca-troca de janela"
+gesto = "confused"
+padrao = ["Escolhe uma. Eu fiquei tonta.", "Procurando o quê? Eu procuro junto."]
+
+[a4]
+nome = "Chrome: a janela que nunca fecha"
+gesto = "thinking"
+horas = ["{horas} horas aí. Achou ou ainda está procurando?"]
+volta = ["Voltou com a resposta? Anota antes que fuja."]
+
+[a5]
+nome = "Firefox: a porta dos fundos"
+gesto = "virar"
+padrao = ["Entrou, olhou, saiu. Que agente secreto."]
+
+[a6]
+nome = "Chamada: ela some de cena"
+gesto = "sentada"
+padrao = ["Acabou? Fiquei quieta o tempo todo. Reconheça.", "Voltou para mim. Boa escolha."]
+
+[a7]
+nome = "Konsole: tela preta séria"
+gesto = "pensando"
+padrao = ["Tela preta. Agora é sério."]
+
+[a8]
+nome = "Dolphin: a arrumadeira"
+gesto = "orgulhosa"
+padrao = ["Arrumando? Eu supervisiono. É meu talento."]
+
+[a9]
+nome = "Muita imagem e captura"
+gesto = "piscadinha"
+captura = ["Meu lado bom é o esquerdo. Anota."]
+imagens = ["Muita imagem. Quero voto."]
+
+[a10]
+nome = "Discord: a recepcionista"
+gesto = "acenar"
+padrao = ["Gente de verdade! Penteia o cabelo."]
+
+[a11]
+nome = "Thunderbird: o correio"
+gesto = "virar"
+padrao = ["Correio. Se for conta, eu não vi."]
+uma_hora = ["Uma hora de e-mail. Coragem, soldado."]
+
+[a12]
+nome = "Como foi meu dia?"
+gesto = "orgulhosa"
+numeros = ["top"]
+padrao = ["{horas_codigo} horas de código, {horas_jogo} de jogo. Aprovado."]
+top = ["Seu top 3 de hoje. O primeiro sou eu."]

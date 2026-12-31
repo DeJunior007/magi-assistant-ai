@@ -1,0 +1,76 @@
+[c1]
+nome = "Um, três e dez cliques"
+gesto = "emburrada"
+gestos = { um = "virar", dez = "brava" }
+numeros = ["tres", "dez"]
+um = ["Oi. Pois não?"]
+tres = ["Três. Eu contei.", "De novo? Tenho cara de botão?"]
+dez = ["Dez cliques. Isso vai para o relatório."]
+passou = ["Pronto. Passou. Não abusa."]
+
+[c2]
+nome = "Rosto, cabelo e botas respondem diferente"
+gesto = "surpresa"
+numeros = ["cabelo"]
+rosto = ["Dedo na tela, não na minha cara."]
+cabelo = ["Demora duas horas. Não encosta."]
+botas = ["Lustrei hoje. Admira de longe."]
+
+[c3]
+nome = "Carinho na cabeça"
+gesto = "envergonhada"
+padrao = ["Isso não muda sua nota.", "Hm. Pode continuar. Não, para.", "Bagunçou minha franja."]
+
+[c4]
+nome = "Segurar nela: o resumo de tudo"
+gesto = "orgulhosa"
+esperando = ["PC em ordem. Claude esperando você há {minutos} minutos."]
+disco = ["Disco em {disco}%. Isso sim é urgente."]
+calmo = ["Nada pegando fogo. De nada."]
+
+[c5]
+nome = "Clicar nela dormindo"
+gesto = "virar-dormindo"
+numeros = ["padrao"]
+padrao = ["Zz... cinco minutos...", "Quem morreu?", "Isso é hora?"]
+"padrao@madrugada" = ["Você também devia estar dormindo."]
+
+[c6]
+nome = "Clicar nela trabalhando no PC"
+gesto = "teclar"
+padrao = ["Um segundo. Tô compilando.", "Tô trabalhando. Um de nós precisa.", "Fala. Perdi o raciocínio mesmo."]
+
+[c7]
+nome = "Clicar nela comendo"
+gesto = "comer-onigiri"
+padrao = ["É meu. Pega o seu.", "De boca cheia eu não respondo."]
+
+[c8]
+nome = "Clicar nela brava, e pedir desculpa"
+gesto = "brava"
+brava = ["Não tô falando com você.", "Faltam {segundos} segundos."]
+desculpa = ["Aceito. Desta vez."]
+
+[c9]
+nome = "Clicar com o Claude rodando"
+gesto = "pensando"
+repete = true
+rodando = ["{agentes} rodando, o mais velho há {minutos} minutos."]
+esperando = ["Um projeto trabalhando, outro esperando você."]
+parado = ["Tudo parado. É a sua vez."]
+
+[c10]
+nome = "Flagra do mouse"
+gesto = "envergonhada"
+padrao = ["Perdeu alguma coisa aqui?", "Pode olhar. Eu deixo."]
+musica = ["Não tô cantarolando. É ruído térmico."]
+
+[c11]
+nome = "O segredo do chaveiro"
+gesto = "piscadinha"
+padrao = ["Achou. Não conta pra ninguém.", "É da sorte. Não é fofo."]
+
+[c12]
+nome = "De onde ela veio"
+gesto = "orgulhosa"
+padrao = ["Fui rainha. Me rebaixaram pra cá. Provisório.", "Foi um erro de experimento. O log sumiu.", "Acordei no meio de uma trilha de chefe."]

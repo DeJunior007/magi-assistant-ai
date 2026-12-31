@@ -1,0 +1,9 @@
+[s4]
+nome = "“Essa não” some para sempre"
+gesto = "pensando"
+padrao = ["Cortada. Nem era minha melhor.", "Anotado. Não volta."]
+
+[s5]
+nome = "“Agora não” e “shh”"
+gesto = "virar"
+padrao = ["Tá. Volto quando for importante."]

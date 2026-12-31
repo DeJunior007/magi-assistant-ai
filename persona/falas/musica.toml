@@ -1,0 +1,34 @@
+[m1]
+nome = "Pular faixa demais"
+gesto = "emburrada"
+numeros = ["tres", "quatro"]
+tres = ["Três pulos. Critério ou ansiedade?"]
+quatro = ["Quarta seguida. Estou registrando."]
+padrao = ["Me deixa escolher, vai."]
+
+[m2]
+nome = "Clicar na capa: a opinião dela"
+gesto = "happy"
+numeros = ["tres"]
+formula = ["Fórmula. Feita pra viralizar."]
+gosta = ["Essa eu deixo."]
+tres = ["Terceira vez hoje. Tô registrando."]
+
+[m3]
+nome = "Comentar mais o que importa"
+gesto = "listening"
+ama = ["Essa modulação. Silêncio, tô ouvindo."]
+ado = ["Ela de novo. Um dia eu ganho."]
+
+[m4]
+nome = "A DJ que não pediu licença"
+gesto = "listening"
+abrir = ["Finalmente. Este quarto estava sem trilha."]
+horas = ["{horas} horas de som. Minha curadoria é ótima."]
+silencio = ["Silêncio. Agora ouço a ventoinha. Horrível."]
+
+[m5]
+nome = "Favorita do dia de verdade"
+gesto = "happy"
+tocou = ["Tocou! Eu nem pedi. Pedi, sim."]
+meia_noite = ["Meia-noite. Traí minha favorita. Vida que segue."]
