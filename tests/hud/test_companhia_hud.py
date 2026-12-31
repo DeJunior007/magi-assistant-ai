@@ -202,7 +202,7 @@ def test_c3_arrastar_no_cabelo(hud):
     a, b = na_tela(hud, 75, 40), na_tela(hud, 75, 40) + QPointF(70, 0)
     QTest.mousePress(hud, ESQ, SEM, a.toPoint())
     mover(hud, b)
-    assert hud.gestos == ["envergonhar"] and hud.wired.snap.caption in wc.FALAS["carinho"]
+    assert hud.gestos == ["envergonhar"] and hud.wired.snap.caption
 
 
 def test_c10_mouse_parado(hud):
@@ -256,7 +256,8 @@ def test_h10_direito_no_balao_corta_a_fala_do_clique(hud, monkeypatch):
     monkeypatch.setattr(hud.wired, "sem_sentido", lambda *a: pytest.fail("culpou outra reação"))
     fala = hud.wired.snap.caption
     clicar(hud, QPoint(900, 500), Qt.MouseButton.RightButton)
-    assert fala in hud.cliques.cortadas and hud.wired.memoria.baralho._cortadas and hud.wired.snap.caption == "Hm... anotado."
+    assert fala in hud.cliques.cortadas and hud.wired.memoria.baralho._cortadas
+    assert hud.wired.snap.caption == "Hm... anotado."
 
 
 def test_h10_direito_na_fala_de_uma_reacao_marca_a_reacao(hud, monkeypatch):

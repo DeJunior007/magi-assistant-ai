@@ -2089,7 +2089,14 @@ class HUD(QWidget):
             self.face_tick()
             return
         self.face_ptt_timer.start(self.FACE_DBL_MS)
-        self.responder(self.cliques.clique(self.face_parte, self.situacao()), "clique")
+        sit = self.situacao()
+        r = self.cliques.clique(self.face_parte, sit)
+        if sit.modo == "acordada" and not self.cliques.brava:   # as do Conselho (n5, n31, n38, n40)
+            a = self.wired.main.palco.ator
+            nova = self.wired.reacao_na_hora("clique", t=self.mono(), ponto=getattr(a, "lugar", None),
+                                             andando=bool(getattr(a, "andando", False)))
+            r = wcliques.Resposta(*nova) if nova is not None else r
+        self.responder(r, "clique")
 
     def face_ptt(self):
         """Ninguém clicou de novo em ``FACE_DBL_MS``: clique simples = cutucada (só reação)."""

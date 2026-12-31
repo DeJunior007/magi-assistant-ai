@@ -8,6 +8,8 @@ as piscadas, que saem às centenas por dia).
 
 from __future__ import annotations
 
+from ..reacoes.catalogo import GESTO_NOVAS
+
 COMUM, IMPORTANTE = 1, 2
 
 #: gesto → tags da folha, da preferida à vizinha (sem a folha ``expr2``, cai para uma da folha base)
@@ -103,6 +105,9 @@ REACOES: dict[str, tuple[str, int]] = {
     "truque/aplaudido": ("envergonhar", IMPORTANTE),
     "truque/ignorado": ("emburrar", COMUM),
 }
+
+
+REACOES.update({c: (g, COMUM) for c, g in GESTO_NOVAS.items()})  # as 49 do Conselho
 
 
 def gesto_da(chave: str, variante: str | None = None) -> tuple[str, int] | None:

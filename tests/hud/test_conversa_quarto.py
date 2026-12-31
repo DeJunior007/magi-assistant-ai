@@ -6,9 +6,10 @@ import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
-from .test_companhia_hud import ESQ, SEM, SIZE, clicar, hud, mover, na_tela, quadro  # noqa: F401
 from wired import conversa_quarto as cq
 from wired import santuario_dialogo as sd
+
+from .test_companhia_hud import ESQ, SEM, SIZE, clicar, hud, mover, na_tela, quadro  # noqa: F401
 
 
 @pytest.fixture
@@ -51,7 +52,8 @@ def test_duplo_clique_abre_o_menu_perto_dela(hud, conv):  # noqa: F811
     c = hud.wired.main.caixa
     assert conv.aberta and conv.conversa is None and len(c._planta.teclas) == len(sd.MENU)
     dela = hud.wired.main._corpo_dela()
-    assert dela and dela[2] > 50 and not c.corpo().contains(QPointF(dela[0] + dela[2] / 2, dela[1] + 5).toPoint())
+    assert dela and dela[2] > 50
+    assert not c.corpo().contains(QPointF(dela[0] + dela[2] / 2, dela[1] + 5).toPoint())
 
 
 def test_conversar_ate_o_fim_so_com_o_mouse(hud, conv):  # noqa: F811
@@ -216,3 +218,24 @@ def test_gestos_da_cena_existem_no_corpo():
     assert set(cq.GESTO.values()) <= set(corpo.GESTOS)
     fora = cena.GESTOS - set(cq.GESTO) - set(cq.ROTINA)
     assert fora == {"desvirar", "fogueira", "casa", "sentar", "cochilar", "deitar"}  # ainda sem gesto no HUD
+
+
+def test_reacao_nova_no_clique_vai_no_lugar_da_resposta(hud, conv, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(hud.wired, "reacao_na_hora", lambda nome, **d: ("rir", f"{nome}!"))
+    clicar(hud, na_tela(hud, 60, 190))
+    assert hud.wired.snap.caption == "clique!" and hud.gestos == ["rir"]
+
+
+def test_o_jeito_novo_so_e_comentado_acordada(hud, monkeypatch):  # noqa: F811
+    w, jeito = hud.wired, ["normal"]
+    monkeypatch.setattr(w.memoria.vinculo, "jeito", lambda: None if jeito[0] == "normal" else jeito[0])
+    d = w.condessa_diretor
+    d.atividade = lambda: "acordada"
+    w._jeito_dito = "normal"
+    jeito[0], d.loop = "trilha", "dormindo"
+    w._jeito_tick()
+    assert "eventos_novos" not in w.reactor.ctx
+    d.loop = "idle"
+    w._jeito_tick()
+    w._jeito_tick()
+    assert w.reactor.ctx["eventos_novos"] == [("jeito", {"para": "trilha"})]

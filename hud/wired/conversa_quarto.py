@@ -1,8 +1,10 @@
 """A conversa com escolhas no quarto (condessa-companhia, A6): liga a caixa (``santuario_dialogo``), a cena
 (``companhia.dialogo``) e o corpo dela.
 
-- **Ele puxa**: o clique duplo abre o menu ("Conversar", "Só passei pra dar oi", "Nada, esquece").
-- **Ela puxa**: no máximo um convite por dia, num balão; clicar nela ou no balão aceita, não clicar não é nada.
+- **Ele puxa**: o clique duplo abre o menu ("Conversar", "Só passei pra dar oi",
+  "Nada, esquece").
+- **Ela puxa**: no máximo um convite por dia, num balão; clicar nela ou no balão aceita, não clicar não
+  é nada.
 - **Sair**: a última opção, o X, Esc, clicar fora, um jogo abrindo, ela sendo chamada por voz ou 90 s sem
   resposta. Só o "tchau" clicado tem despedida, e ela sai no balão.
 
@@ -17,7 +19,7 @@ import random
 import time
 
 from . import santuario_dialogo as sd
-from .companhia.dialogo.escolha import convidar, conversar
+from .companhia.dialogo.escolha import conversar, convidar
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +41,8 @@ ROTINA = {"cha": "cha", "digitar": "pc", "pc": "pc", "parapeito": "parapeito", "
 
 OI = ("Oi. Anotei a visita.", "Oi! Volta quando quiser, eu moro aqui.", "Oi. Era isso? Adorei.",
       "Visita curta, nota alta.")
-SEM_ASSUNTO = ("Hoje eu já contei tudo. Amanhã eu invento mais.", "Acabou meu assunto. O seu eu escuto outro dia.")
+SEM_ASSUNTO = (
+    "Hoje eu já contei tudo. Amanhã eu invento mais.", "Acabou meu assunto. O seu eu escuto outro dia.")
 
 
 class ConversaQuarto:
@@ -107,7 +110,7 @@ class ConversaQuarto:
         self._fechar()
 
     def tick(self, mono: float) -> None:
-        """De vez em quando (≤ 1 s): o tempo sem resposta, o que interrompe, a rotina que espera e o convite."""
+        """A cada segundo: o tempo sem resposta, o que interrompe, a rotina que espera e o convite."""
         if self.aberta:
             if self._ocupada():
                 self.sair("interrompida")
@@ -220,8 +223,8 @@ class ConversaQuarto:
             return
         d = w.condessa_diretor
         situacao = w.reactor._situacao(TIPO_CONVITE)
-        if d is None or not d.livre or d.noite or d.noite_dormir or any(POR_HORA.get(s) == 0 for s in situacao) \
-                or not m.teto.pode(TIPO_CONVITE, situacao):
+        if (d is None or not d.livre or d.noite or d.noite_dormir
+                or any(POR_HORA.get(s) == 0 for s in situacao) or not m.teto.pode(TIPO_CONVITE, situacao)):
             return
         convite = convidar(m.cenas.values(), m.vinculo, (), m.saidas, self.rng)
         if convite is None:

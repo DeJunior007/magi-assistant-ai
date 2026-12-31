@@ -70,6 +70,7 @@ from .mascot import EXPRESSIONS, Mascot
 from .pairing_card import PairingCard, is_pairing
 from .pikachu_rotina import Rotina as PikachuRotina
 from .portrait import make_mascot
+from .reacoes import det_novas_eventos
 from .reactions import Reactor
 from .standby_screen import StandbyScreen
 from .steam_estado import SteamEstado
@@ -359,8 +360,9 @@ class WiredUI:
         self.steaminfo: dict = {}
         self.gitinfo: dict = {}
         self.snap = Snapshot()
+        self._jeito_dito: str | None = None
         self.memoria = Memoria()  # falas, teto, vínculo e cenas dela (condessa-companhia)
-        self.reactor = Reactor(baralho=self.memoria.baralho, teto=self.memoria.teto)  # reações dela ao HUD, à música e aos cliques (só rosto/texto)
+        self.reactor = Reactor(baralho=self.memoria.baralho, teto=self.memoria.teto)
         self.reactor.condicoes = self.memoria.condicoes
         self.reactor.diretor.exige_corpo = True  # o truque só vale se o sprite o mostrou
         self._alvos: list[dict] = []  # expressões do hover, na ordem de ``snap.expressoes`` (alvos do ✗)
@@ -649,6 +651,9 @@ class WiredUI:
         self.snap.fan = getattr(self.ventoinha, "atual", None)
         self.snap.reinicio = getattr(self.reinicio, "atual", None)
         self.snap.captura = getattr(self.capturas, "atual", None)
+        clima = getattr(self.main, "clima", None)  # as reações novas leem o tempo de fora e o jogo
+        self.snap.clima = clima.tempo() if clima is not None else None
+        self.snap.jogo_nome = self._game
         self.snap.project = self.project_cwd
         self.snap.claude_online = self.claude_alive()
         self.snap.news = list(self.news)
@@ -658,6 +663,7 @@ class WiredUI:
 
     def _react(self, mono: float) -> None:
         r = self.reactor
+        self._jeito_tick()
         r.observe(self.snap, mono)
         if self.magui_state not in IDLE_STATES:
             r.cancel()
@@ -671,6 +677,26 @@ class WiredUI:
         self._hover_dados()
         if self.caption is None and self.magui_state in IDLE_STATES:
             self.snap.caption = r.caption(mono)  # a fala dela (texto, sem voz)
+
+    def _jeito_tick(self) -> None:
+        """O jeito dela vira de madrugada, dormindo; ela só comenta (n28, n29) depois de acordar."""
+        d = self.condessa_diretor
+        if d is None or d.no_sono or d.noite_dormir:
+            return
+        jeito = self.memoria.vinculo.jeito() or "normal"
+        if self._jeito_dito not in (None, jeito):
+            self.reactor.ctx.setdefault("eventos_novos", []).append(("jeito", {"para": jeito}))
+        self._jeito_dito = jeito
+
+    def reacao_na_hora(self, nome: str, **dados) -> tuple[str | None, str] | None:
+        """(gesto, fala) da reação nova ao gesto dele (``reacoes.det_novas_eventos``), ou ``None``."""
+        r = self.reactor
+        for disparo in det_novas_eventos.ao_evento(nome, dados, r.ctx):
+            d = r.defs.get(disparo.chave)
+            fala = r.pick(d.fala, disparo.variante, **disparo.fmt) if d is not None and d.fala else None
+            if fala:
+                return (corpo.gesto_da(disparo.chave) or (None,))[0], fala
+        return None
 
     def _corpo_tick(self) -> None:
         """As reações deste tick viram gesto do sprite, e o que ele já mostrou volta para o ``Reactor``."""
