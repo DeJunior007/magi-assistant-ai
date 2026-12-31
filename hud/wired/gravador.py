@@ -1,8 +1,9 @@
 """Grava os arquivos pequenos de estado sem parar a interface.
 
-Com o disco cheio de trabalho, só o ``open()`` de um arquivo novo já parou a thread da interface do HUD por
-4,9 s (2026-12-30, btrfs, amostrando o processo vivo). Os gráficos e a conta da energia são gravados a cada
-minuto; ``depois`` deixa isso com uma thread própria, que dorme até ter o que gravar:
+Com o disco cheio de trabalho, só o ``open()`` de arquivos novos deixou a thread da interface do HUD parada
+por 4,9 s dentro de 40 s (2026-12-30, btrfs, amostrando o processo vivo). Os gráficos e a
+conta da energia são gravados a cada minuto; ``depois`` deixa isso com uma thread própria, que dorme até ter
+o que gravar:
 
 - ``depois(caminho, texto)``: enfileira e volta na hora; se já havia um texto esperando para o mesmo caminho,
   vale o mais novo;
