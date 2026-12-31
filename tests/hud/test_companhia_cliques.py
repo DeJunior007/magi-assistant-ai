@@ -157,18 +157,20 @@ def view(*sessoes, ev=None):
 
 def test_c9_resumo_sem_nome_de_projeto_de_fora():
     um = view(("segredo", True, 0), ev=(TARDE - 60, "notify", "outro"))
-    assert C.resumo_claude(um, TARDE) == "Um projeto trabalhando, outro esperando você."
+    assert C.resumo_claude(um, TARDE) == "Tem um Claude trabalhando, e outro está esperando você."
     dele = frozenset({"segredo"})
-    assert C.resumo_claude(um, TARDE, dele) == "segredo trabalhando, outro esperando você."
+    assert C.resumo_claude(um, TARDE, dele) == "Tem um Claude trabalhando em segredo, e outro está esperando você."
+    assert C.resumo_claude(um, TARDE, frozenset({"outro"})) == (
+        "Tem um Claude trabalhando, e o de outro está esperando você.")
     tres = view(("a", True, 0), ("b", True, 0), ("c", True, 0))
-    assert C.resumo_claude(tres, TARDE) == "Três rodando."
-    assert C.resumo_claude(view(("a", False, 9)), TARDE) == "Tudo parado. É a sua vez."
+    assert C.resumo_claude(tres, TARDE) == "Tem três Claudes trabalhando."
+    assert C.resumo_claude(view(("a", False, 9)), TARDE) == "O Claude está parado. É a sua vez."
 
 
 def test_c9_primeiro_clique_resumo_segundo_cutucada(m):
     s = sit(snap=NS(claude=view(("a", True, 0))))
     a, b = clicar(m, 2, s)
-    assert (a.gesto, a.fala) == ("pensar", "Um projeto trabalhando. Só esse.")
+    assert (a.gesto, a.fala) == ("pensar", "Tem um Claude trabalhando. Só esse.")
     assert b.fala == C.FALAS["dois"][0]
 
 

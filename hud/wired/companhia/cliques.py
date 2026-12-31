@@ -160,16 +160,21 @@ def resumo_claude(view, agora: float, dele=frozenset()) -> str:
     rodando = [p for p, r, _ in getattr(view, "sessions", None) or () if r]
     n = max(int(getattr(view, "running", 0) or 0), len(rodando))
     esp = esperando(view, agora)
+    # sempre com o sujeito: "Dois rodando." o Pedro leu e não entendeu (2026-12-31)
     if not n:
-        return "Tudo parado. É a sua vez."
+        return "O Claude está parado. É a sua vez."
+
+    def em(projeto) -> str:
+        nome = _nome(projeto, dele)
+        return "" if nome == "um projeto" else f" em {nome}"
+
     if n == 1:
-        a = _nome(rodando[0], dele) if rodando else "um projeto"
-        a = a[0].upper() + a[1:] if a == "um projeto" else a
+        a = em(rodando[0]) if rodando else ""
         if esp is None:
-            return f"{a} trabalhando. Só esse."
-        b = _nome(esp[0], dele)
-        return f"{a} trabalhando, {'outro' if b == 'um projeto' else b} esperando você."
-    fala = f"{por_extenso(n).capitalize()} rodando"
+            return f"Tem um Claude trabalhando{a}. Só esse."
+        b = em(esp[0]).replace(" em ", " de ", 1)
+        return f"Tem um Claude trabalhando{a}, e o{b or 'utro'} está esperando você."
+    fala = f"Tem {por_extenso(n)} Claudes trabalhando"
     return fala + (f", e um esperando você há {_minutos(esp[1])}." if esp is not None else ".")
 
 
