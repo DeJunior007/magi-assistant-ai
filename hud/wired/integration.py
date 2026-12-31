@@ -38,6 +38,7 @@ from . import (
     tela_santuario,
 )
 from . import data as _data
+from .companhia import corpo
 from .data import (
     ClaudeStats,
     EventLog,
@@ -358,6 +359,7 @@ class WiredUI:
         self.gitinfo: dict = {}
         self.snap = Snapshot()
         self.reactor = Reactor()  # reações dela ao HUD, à música e aos cliques (só rosto/texto)
+        self.reactor.diretor.exige_corpo = True  # o truque só vale se o sprite o mostrou
         self._alvos: list[dict] = []  # expressões do hover, na ordem de ``snap.expressoes`` (alvos do ✗)
         # volume do PipeWire (R2.D): thread de 1 s com wpctl; MAGI_NO_VOLUME=1 desliga (testes)
         if volume is None and Volume is not None and os.environ.get("MAGI_NO_VOLUME") != "1":
@@ -656,6 +658,7 @@ class WiredUI:
         r.observe(self.snap, mono)
         if self.magui_state not in IDLE_STATES:
             r.cancel()
+        self._corpo_tick()
         self.mascot.react(r.active(mono), r.until)
         set_rest = getattr(self.mascot, "set_rest", None)  # o rosto parado pela faixa/momento
         if set_rest is not None and r.repouso is not None:
@@ -665,6 +668,36 @@ class WiredUI:
         self._hover_dados()
         if self.caption is None and self.magui_state in IDLE_STATES:
             self.snap.caption = r.caption(mono)  # a fala dela (texto, sem voz)
+
+    def _corpo_tick(self) -> None:
+        """As reações deste tick viram gesto do sprite, e o que ele já mostrou volta para o ``Reactor``."""
+        r, d = self.reactor, self.condessa_diretor
+        while d is not None and d.mostrou:
+            r.corpo_mostrou(d.mostrou.popleft())
+        while r.para_o_corpo:
+            chave, variante, _ = r.para_o_corpo.popleft()
+            g = corpo.gesto_da(chave, variante)
+            if g is not None:
+                self.gesto(g[0], f"reacao:{chave}", prio=g[1])
+
+    def gesto(self, nome: str, causa: str, *, prio: int = 1) -> bool:
+        """Pede um gesto (``companhia.corpo.GESTOS``) ao sprite; ``False`` = não cabe agora. ``causa``
+        ``"clique…"`` responde na hora; ``prio`` ≥ 2 corta a rotina (``diretor.Diretor.pedir``)."""
+        d = self.condessa_diretor
+        return d is not None and self.magui_state in IDLE_STATES and d.pedir(nome, causa, prio)
+
+    def dizer(self, texto: str, *, prio: int = 2, secs: float | None = None) -> bool:
+        """Uma fala em texto, sem voz, por ``secs``; ``False`` = não cabe agora (ela está falando, falas
+        desligadas ou outra há pouco). ``prio`` ≥ 3 é resposta direta a ele: não espera o intervalo."""
+        if self.magui_state not in IDLE_STATES or self.caption is not None or self._falando:
+            return False
+        mono, r = time.monotonic(), self.reactor
+        if not r.dizer(texto, mono, prio, direta=prio >= 3):
+            return False
+        if secs is not None:
+            r.line_until = mono + secs
+        self.snap.caption = texto
+        return True
 
     def _hover_dados(self) -> None:
         """Hover do medidor (acordo-pj §3–§4): placar, "ajustes: N" e as 3 últimas expressões."""
@@ -711,6 +744,11 @@ class WiredUI:
         """Mouse no retrato (R2.A): ``in``/``move``/``out`` e gestos ``dbl``/``long``/``arrasto``;
         a reação sai no próximo tick pelo ``det_entrada``."""
         self.reactor.on_hover(evento, time.monotonic() if mono is None else mono)
+
+    def presenca(self, ocioso: bool | None, ocioso_s: float = 0.0) -> None:
+        """O sinal do ``magi-ocioso`` (``sono_hud``), a cada mudança: sem mouse/teclado há ``ocioso_s``
+        (``True``), em uso (``False``) ou sem o programa (``None``: presença só pelos eventos do HUD)."""
+        self.reactor.presenca(ocioso, ocioso_s)
 
     # ---------------------------------------------------------------- LED (RGB Sync)
 

@@ -23,6 +23,7 @@ import re
 import time
 import tomllib
 import unicodedata
+from collections import deque
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -398,6 +399,8 @@ class Reactor:
         self.detectores = DETECTORES if detectores is None else tuple(detectores)
         self.sortear = sortear or passivas.sortear
         self.defs = defs if defs is not None else {k: DEFS[k] for k in ATIVAS}
+        #: expressões que saíram, para o corpo: (chave, variante, causa); quem tem o sprite esvazia
+        self.para_o_corpo: deque[tuple[str, str | None, str]] = deque(maxlen=8)
         self.registro_file = registro_file  # None = registro.REGISTRO_FILE (lido na hora)
         self.atividade = atividade if atividade is not None else Atividade()
         self.estado = governador.Estado()  # histórico do governador, o mesmo entre ticks
@@ -485,9 +488,12 @@ class Reactor:
                         Classe.MUSICA in d.classes)
         return self._passo(now)
 
-    def dizer(self, line: str | None, now: float, prio: int = 2) -> bool:
+    def dizer(self, line: str | None, now: float, prio: int = 2, direta: bool = False) -> bool:
         """Uma fala avulsa na legenda (sem voz), respeitando o intervalo entre falas; ``prio`` maior que a
-        da última fala passa por cima dela (o Pikachu sobre a ``game_on``, acordo 2026-11-26 §2.1)."""
+        da última fala passa por cima dela (o Pikachu sobre a ``game_on``, acordo 2026-11-26 §2.1).
+        ``direta``: resposta a ele, sem intervalo."""
+        if direta:
+            self._last_line = -1e9
         return self._falar(line, now, prio, False)
 
     def rosto(self, chave: str, seq: str, now: float, motivo: str, mood: str = "calm") -> bool:
@@ -554,11 +560,7 @@ class Reactor:
         try:  # clique no HUD é evento real: o det_tempo decide a volta (57/62/20) no próximo tick
             relogio = self.clock()
             parado = self.atividade.parado_s(relogio)
-            primeiro = self.atividade.evento(relogio, "clique")
-            antes = self.ctx.get("volta_clique")
-            if antes is not None:  # 2º clique antes do tick: vale a medida do 1º
-                primeiro, parado = antes[0] or primeiro, antes[1]
-            self.ctx["volta_clique"] = (primeiro, parado)
+            self._voltou(self.atividade.evento(relogio, "clique"), parado, "clique")
         except Exception:  # noqa: BLE001 — arquivo de estado ilegível não derruba o clique
             pass
         if target == "led":  # o LED é reação (ativa solta): passa pelo diretor no próximo tick
@@ -574,6 +576,21 @@ class Reactor:
         elif target.startswith("card:"):
             card = target[5:]
             self._click(card if card in LOOK_DIRS["main"] else "magi", now)
+
+    def _voltou(self, primeiro: bool, parado: float | None, motivo: str) -> None:
+        """Deixa a volta para o ``det_tempo`` (2ª antes do tick: vale a medida da 1ª)."""
+        antes = self.ctx.get("volta_clique")
+        if antes is not None:
+            primeiro, parado = antes[0] or primeiro, antes[1]
+        else:
+            self.ctx["volta_motivo"] = motivo
+        self.ctx["volta_clique"] = (primeiro, parado)
+
+    def presenca(self, ocioso: bool | None, ocioso_s: float = 0.0) -> None:
+        """Mouse/teclado parados há ``ocioso_s`` (``True``), em uso (``False``) ou sem o sinal (``None``)."""
+        volta = self.atividade.mexendo(self.clock(), None if ocioso is None else not ocioso, ocioso_s)
+        if volta is not None:
+            self._voltou(*volta, "mexeu")
 
     def on_hover(self, evento: str, now: float) -> None:
         """Mouse no retrato (sinal A, R2.A): ``"in"``/``"move"``/``"out"`` e os gestos ``"dbl"``,
@@ -984,6 +1001,11 @@ class Reactor:
             self.diretor.causas["placar:virada"] = rel  # a negativa dele tem culpado: o ponto
         return p
 
+    def corpo_mostrou(self, causa: str) -> None:
+        """O sprite fez mesmo o gesto da ``causa``: o truque passa a valer (placar b10)."""
+        if causa == "reacao:truque":
+            self.diretor.truque_visto = True
+
     def _placar_truque(self, lado: str, agora: float) -> None:
         """Gancho do diretor no fim da janela do truque (aplaudido → ela; ignorado → ele)."""
         fonte = "ela_truque_aplaudido" if lado == "aplaudido" else "ele_truque_ignorado"
@@ -1011,7 +1033,9 @@ class Reactor:
                 self._pontuar("ela_pulo_nota2", origem, rel)
             if m.get("especial") and m.get("ate_fim"):
                 self._pontuar("ela_favorita_ado", origem, rel)
-        if float(ctx.get("inatividade_s") or 0.0) < ATIVO_S:
+        trabalho = ctx.get("claude") or ctx.get("estudando")
+        lazer = (ctx.get("jogo") or self._track is not None) and not trabalho
+        if lazer and float(ctx.get("inatividade_s") or 0.0) < ATIVO_S:  # trabalho nunca conta
             self._ponto(self.placar.ativo(rel, self._ref("ativo", rel)), rel)
         return disparos
 
@@ -1170,6 +1194,9 @@ class Reactor:
                   "faixa": str(ctx.get("faixa_humor") or ""), "animo": round(h.animo, 3),
                   "energia": round(h.energia, 3), "causa": causa}
         caminho = self.registro_file or registro.REGISTRO_FILE
+        if tipo in ("gesto", "cena", "ativa"):  # a olhada para um painel é só do rosto
+            self.para_o_corpo.append((d.chave if d is not None else chave,
+                                      disp.variante if disp is not None else None, causa or motivo))
         if tipo in EXPRESSOES:  # alvo do "sem sentido" (a linha de origem, como foi gravada)
             self._expressoes = [*self._expressoes[-(EXPRESSOES_N - 1):], {
                 "t": self.clock(), "chave": d.chave if d is not None else chave,

@@ -157,7 +157,7 @@ def _volta(anterior: Any, snap: Any, ctx: dict, relogio: float) -> list[Disparo]
         return []
     if clique is not None:
         primeiro, parado = clique
-        evs = ["clique", *evs]
+        evs = [ctx.pop("volta_motivo", "clique"), *evs]
         if len(evs) > 1:
             ativ.evento(relogio, evs[1])
     else:

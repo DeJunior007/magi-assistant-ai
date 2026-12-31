@@ -14,7 +14,8 @@ Dono: R1.5 (cond. C: R2.C).
 - 54 `claude_erro` / 55 `claude_espera` (sinal C, R2.C): ``snap.claude.last_event`` =
   ``(epoch, "fail"|"notify", proj)`` vindo do hook (``hud/tools/claude_hook.py``). Cada evento reage
   1× (``_claude_ev_t``) e só se tiver ≤ ``EVENTO_S`` pelo ``ctx["relogio"]``; ``stop`` não reage
-  (o 53 já sai da transição rodando → parado).
+  (o 53 já sai da transição rodando → parado). O ``fail`` só vira reação repetido (``ERRO_N`` no mesmo
+  projeto em ``ERRO_S``): um comando com erro no meio do trabalho não é notícia.
 
 Estado próprio no ``ctx`` (chaves ``_claude_*``): ``_claude_desde`` (monotônico do início da
 rodada ou None), ``_claude_feitos`` (set do que já saiu nesta rodada), ``_claude_cpu_desde``
@@ -34,6 +35,8 @@ CPU_PESADO = 70.0  # 90
 CPU_PESADO_S = 30.0  # 90: CPU alta contínua
 EVENTO_S = 120.0  # 54/55: evento do hook mais velho que isso é ignorado (ClaudeStats lê a cada 15 s)
 ESPERA_MAX_S = 30 * 60.0  # esperando há mais que isso = o Pedro saiu, não é mais espera
+ERRO_N, ERRO_S = 3, 10 * 60.0  # 54: um comando com erro é normal; 3 no mesmo projeto em 10 min, não
+ERRO_DESCANSO_S = 30 * 60.0  # 54: depois de reagir, o projeto fica esse tempo sem contar
 _POR_EVENTO = {"fail": "claude_erro", "notify": "claude_espera"}
 
 
@@ -65,7 +68,22 @@ def _hook(snap: Any, ctx: dict) -> list[Disparo]:
     if chave is None or (relogio is not None and relogio - t > EVENTO_S):
         return []
     proj = ev[2] if len(ev) > 2 and ev[2] else "?"
+    if nome == "fail" and not _erro_repetido(ctx, proj, float(t)):
+        return []
     return [Disparo(chave, f"hook {nome} ({proj})", fmt={"proj": proj})]
+
+
+def _erro_repetido(ctx: dict, proj: str, t: float) -> bool:
+    """O ``ERRO_N``-ésimo erro de ``proj`` em ``ERRO_S`` (e fora do descanso)? Conta este."""
+    erros, calado = ctx.setdefault("_claude_erros", {}), ctx.setdefault("_claude_erro_calado", {})
+    if t < calado.get(proj, 0.0):
+        return False
+    erros[proj] = [x for x in erros.get(proj, []) if t - x <= ERRO_S] + [t]
+    if len(erros[proj]) < ERRO_N:
+        return False
+    del erros[proj]
+    calado[proj] = t + ERRO_DESCANSO_S
+    return True
 
 
 def _terminou(snap: Any, ctx: dict, agora: float) -> list[Disparo]:

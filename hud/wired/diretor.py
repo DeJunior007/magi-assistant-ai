@@ -64,6 +64,11 @@ pedido em cima do outro.
 ``comemorar()`` (vitória pequena = final de Copa, persona): ``pulinho``, a não ser com o humor
 baixo (termômetro ≤ ``humor_contido``, "pega leve"): aí ``orgulhosa``, que comemora sem pular.
 
+``pedir(nome, causa, prio)`` (condessa-companhia b1): qualquer gesto de ``companhia.corpo.GESTOS``. O comum
+(``prio`` 1) não corta a rotina: espera ela acabar por ``validade_gesto`` e some; o importante (2) e o clique
+dele cortam. Uma vaga só, um gesto de reação a cada ``ENTRE_REACOES_S`` (o clique não espera); falando ou
+dormindo, nada. ``mostrou`` guarda as causas dos gestos que chegaram ao corpo.
+
 **Rotinas** (2026-11-11; só com ``rotinas=`` não vazio, o que o ator passa conforme as folhas
 carregadas: ``CondessaAtor.rotinas_disponiveis()``; sem isso o diretor é o de antes). A hora do dia vem
 de ``hora()`` (minutos desde a meia-noite, hora local; ``fogo_aceso``/``noite``/``dia``/``tarde``):
@@ -102,9 +107,11 @@ Pedidos novos: ``("ir", ponto)`` e ``("tocar", tag, False)`` (sem pressa: passo 
 from __future__ import annotations
 
 import random
+from collections import deque
 
 from . import enfeites_uso as eu
 from . import rotinas_vida as rv
+from .companhia import corpo as cc
 from .geometria import CASA_PIXEL, ROTINAS_PIXEL, TrocaEscada
 
 Pedido = tuple  # ("tocar", tag) | ("loop", tag) | ("boca", nivel) | ("boca_fim",)
@@ -125,6 +132,7 @@ RESPIRO_S = 25.0
 DORMIR_APOS_S: float | None = 180.0
 GUARDA_S = 0.2
 VALIDADE_GESTO_S = 8.0
+ENTRE_REACOES_S = 25.0  # entre dois gestos de reação (o clique dele não espera)
 HUMOR_CONTIDO = 1  # termômetro ≤ isto: comemora sem pular
 
 # ---- rotinas (com os temas da onda 2)
@@ -230,6 +238,11 @@ class Diretor:
         self._parada_desde: float | None = None
         self._reacao: str | None = None  # expressão do estado esperando a vez
         self._comando: tuple[str, float | None] | None = None  # (tag, pedido em); tempo vem no tick
+        self._causa: str | None = None  # de quem é o ``_comando`` (só os de ``pedir``)
+        #: gesto comum esperando a rotina: (tag, causa, prio, pedido em)
+        self._espera: tuple[str, str, int, float] | None = None
+        self._gesto_em = float("-inf")  # último gesto de ``pedir`` que saiu
+        self.mostrou: deque[str] = deque(maxlen=8)
         self._humor: int | None = None
         self._falando = False
         self._nivel = 0.0
@@ -323,7 +336,51 @@ class Diretor:
         return tag
 
     def _pedir_gesto(self, tag: str) -> None:
-        self._comando = (tag, None)
+        self._comando, self._causa = (tag, None), None
+
+    def pedir(self, nome: str, causa: str, prio: int = cc.COMUM) -> bool:
+        """Pede um gesto ao corpo (``companhia.corpo.GESTOS``). ``False`` = não cabe agora."""
+        clique = cc.de_clique(causa)
+        tag = cc.folha_do_gesto(nome, self._tem)
+        if tag is None or self._falando or self.estado_atual != PARADA or self._no_sono_ou_indo(clique):
+            return False
+        if not clique:
+            if self._agora - self._gesto_em < ENTRE_REACOES_S or self._comando is not None:
+                return False
+            if self._espera is not None and self._espera[2] > prio:
+                return False
+        if clique or prio >= cc.IMPORTANTE:
+            self._comando, self._causa, self._espera = (tag, None), causa, None
+        else:
+            self._espera = (tag, causa, prio, self._agora)
+        return True
+
+    def _tem(self, tag: str) -> bool:
+        """A folha tem a tag? As ``expr2:`` pelas rotinas; as da folha base, pelo ator (sem ator, sim)."""
+        if tag.startswith("expr2:") and "expr2" not in self.rotinas:
+            return False
+        tags = getattr(getattr(self.corpo, "folha", None), "tags", None)
+        return tags is None or tag in tags
+
+    def _no_sono_ou_indo(self, clique: bool = False) -> bool:
+        """Dormindo ou cochilando; para uma reação, também a noite junto do fogo e a hora de ir dormir."""
+        if self.no_sono or clique:
+            return self.no_sono
+        return (self._rotina_nome == "noite" and self._rotina is not None
+                or "fogueira" in self.rotinas and self.noite_dormir
+                or self.atividade is not None and self.atividade() != "acordada" and not self.em_vigilia)
+
+    def _espera_tick(self, agora: float, ocupado: bool) -> None:
+        """O gesto comum sai quando ela fica livre, de pé e sem rotina; passou a validade, some."""
+        if self._espera is None:
+            return
+        tag, causa, _, em = self._espera
+        if (agora - em > self.validade_gesto or self._falando or self.estado_atual != PARADA
+                or self._no_sono_ou_indo()):
+            self._espera = None
+        elif (self._rotina is None and self.loop in LOOPS_FRENTE and self._comando is None
+              and not ocupado and agora >= self._guarda_ate):
+            self._comando, self._causa, self._espera = (tag, None), causa, None
 
     # ---------------------------------------------------------------- consulta
 
@@ -389,6 +446,8 @@ class Diretor:
             self._prox_rotina = agora + self.rng.uniform(*self.rotina_s)
             self._prox_noite = agora + self.rng.uniform(*self.noite_espera)
             self._abrir_dormindo()
+        self._agora = agora
+        self._espera_tick(agora, ocupado)
         if self.rotinas:
             if self.vida:
                 self._vigilia_tick(agora)
@@ -457,7 +516,7 @@ class Diretor:
 
         out: list[Pedido] = []
         if self._comando is not None and agora - self._comando[1] > self.validade_gesto:
-            self._comando = None
+            self._comando = self._causa = None
 
         # 1) fala
         if self._falando:
@@ -507,6 +566,13 @@ class Diretor:
                 tag = self._variar(tag)
             else:
                 self._comando = None
+                if self._causa is not None:
+                    self.mostrou.append(self._causa)
+                    self._gesto_em, self._causa = agora, None
+                if tag == "virar":  # "olhar": a volta é a do gesto ocioso
+                    self._olhar_ate = None
+                    self._adiar_gesto(agora)
+                    return self._transicao(out, agora, "virar", "idle-virada")
             return self._tocar(out, agora, tag)
 
         # 3) ocioso
