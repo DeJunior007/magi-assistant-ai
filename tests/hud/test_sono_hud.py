@@ -281,3 +281,17 @@ def test_condessa_nao_pula_de_lugar_na_volta(hud_sono):
         w.sono.coberto(False)   # aqui sai a primeira pintura
         volta = passos(60)
         assert volta and max(volta) <= max(normal) + 1
+
+
+@pytest.mark.parametrize("estado, ocioso, sai", [
+    (None, True, (None, 0.0)), ("NotRunning", True, (None, 0.0)),
+    ("Running", True, (True, 300.0)), ("Running", False, (False, 0.0)),
+])
+def test_presenca_so_vale_com_o_magi_ocioso_vivo(estado, ocioso, sai):
+    from types import SimpleNamespace as NS
+
+    from wired.sono_hud import SonoHud
+
+    est = NS(Running="Running", NotRunning="NotRunning")
+    proc = None if estado is None else NS(state=lambda: estado, ProcessState=est)
+    assert SonoHud.presenca(NS(_proc=proc, ocioso=ocioso, ocioso_s=300.0)) == sai

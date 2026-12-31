@@ -1214,6 +1214,7 @@ class HUD(QWidget):
 
     def wired_poll(self):
         d = self.sensors.data
+        self.wired.presenca(*self.sono.presenca())   # b5: ele está no PC? (só a mudança grava)
         self.wired.poll(d, self.fpsrc.fps, self.steam_game or self.fpsrc.name)
         self.wired.set_jogo(self.steam_app, self.emulacao)   # I1: acessório da Condessa pelo jogo
         self.wired.set_emulacao(self.emulacao)   # depois: a fila do jogo (set_jogo) já andou

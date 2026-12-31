@@ -337,6 +337,14 @@ class SonoHud:
             self.ultimo = e
         return e
 
+    def presenca(self) -> tuple[bool | None, float]:
+        """(sem mouse/teclado?, há quantos segundos). ``None`` = o ``magi-ocioso`` não está rodando:
+        parado ele não avisa a volta, e o último valor valeria para sempre."""
+        p = self._proc
+        if p is None or p.state() != p.ProcessState.Running:
+            return None, 0.0
+        return self.ocioso, self.ocioso_s if self.ocioso else 0.0
+
     def espera(self) -> float:
         """Dormindo, em quanto tempo olhar os sinais de novo: só o monitor apagado precisa ser perguntado."""
         return DORMINDO_S if self._monitor else DPMS_APAGADO_S
