@@ -87,6 +87,7 @@ from magi.core.compose import compose, subtitle
 from magi.core.early import EARLY_SPEECH, THINK_HUD, EarlySpeech
 from magi.core.espera import Catalogo, Cota, EsperaCfg, demorado, desabafo, escolher, topico
 from magi.core.i18n import tr_result
+from magi.core.proactive.sink import SAY_DECLINED
 from magi.core.utterance import UtteranceSaver, normalize_pcm16
 
 if TYPE_CHECKING:
@@ -101,8 +102,6 @@ _RECORDING_STATES = frozenset({TurnState.LISTENING, TurnState.CONFIRMING, TurnSt
 SAY_NOT_HEARD = "Não peguei, repete?"
 #: Confirmação negada ou expirada (R5.4).
 SAY_CANCELLED = "Cancelado."
-#: Resposta a um "não" para uma pergunta proativa (5.4).
-SAY_DECLINED = "Beleza."
 #: Nada atende o pedido (ação ou agente ainda não plugados).
 SAY_UNAVAILABLE = "Ainda não sei fazer isso."
 #: "Você quis dizer X?" quando o roteador não traz a frase pronta (R4.2).
@@ -138,6 +137,13 @@ _DISMISS_EXTRA = frozenset({"magui", "magi", "maggie", "condessa", "ei", "hey", 
 _YES_WORDS = frozenset({"confirma", "confirmo", "confirmado", "sim"})
 #: Palavras que vetam a confirmação mesmo junto de "confirma" ("não confirma").
 _NO_WORDS = frozenset({"nao", "cancela", "cancelar", "para"})
+#: Também é "sim" para uma pergunta proativa (a fala inteira): o que o botão dela diz e o jeito comum de
+#: aceitar uma oferta. Não vale para confirmar ação perigosa (R5.4).
+_OFFER_YES = frozenset({
+    "quero", "quero sim", "eu quero", "claro", "bora", "vai", "vai la", "coloca", "coloca ai", "toca",
+    "toca ai", "aceito", "por favor", "ok", "beleza", "pode ser",
+})
+_OFFER_NO = frozenset({"agora nao", "nao quero", "nao obrigado", "hoje nao", "depois", "ainda nao"})
 #: Vocativos ignorados ao comparar com ``ARG_ALSO_YES`` ("Condessa, próxima").
 _WAKE_WORDS = frozenset({"condessa", "magui", "hey", "oi", "ei"})
 
@@ -432,6 +438,15 @@ class TurnPipeline:
             return route.intent.id == IntentId.CONFIRM_YES
         return None
 
+    def offer_answer(self, transcript: Transcript, ctx: TurnContext, offer: Offer) -> bool | None:
+        """A fala inteira é um "sim" ou um "não" à pergunta proativa ``offer``? ``None`` = outra coisa."""
+        fala = " ".join(w for w in _normalize(transcript.final).split() if w not in _WAKE_WORDS)
+        if fala in _OFFER_YES and not offer.perigosa:
+            return True
+        if fala in _OFFER_NO:
+            return False
+        return self.confirm_answer(transcript, ctx)
+
     async def _dispatch(self, text: str, route: RouteResult, ctx: TurnContext) -> ActionResult:
         if route.kind is RouteKind.LOCAL:
             assert route.intent is not None
@@ -537,6 +552,8 @@ class TurnMachine:
         # confirmação interrompida/expirada e quando (``STALE_CONFIRM_S``)
         self._stale: tuple[ActionRequest, float] | None = None
         self._offer: Offer | None = None  # pergunta proativa esperando resposta (5.4)
+        # a que a escuta curta não respondeu: enquanto os botões dela estão no HUD, a voz também vale
+        self._offer_velha: Offer | None = None
         self._ctx: TurnContext | None = None
         self._vote_open = False
         self._in_call = False
@@ -667,6 +684,20 @@ class TurnMachine:
                                 **self._captions(speaker.say, expression)))
         return True
 
+    async def largar_oferta(self, offer: Offer) -> None:
+        """A pergunta ``offer`` foi respondida no HUD: a voz se cala, no meio da pergunta ou da escuta."""
+        if self._offer_velha is offer:
+            self._offer_velha = None
+        if self._offer is not offer:
+            return
+        falando = self._state is TurnState.SPEAKING
+        await self._cancel_work()
+        self._offer_velha = None
+        if falando:
+            await self.link.send(StopPlayback())
+        if self._state is not TurnState.SLEEPING:
+            await self._go(TurnState.SLEEPING)
+
     async def close(self) -> None:
         """Satélite desconectado: cancela tudo e dorme (§9)."""
         await self._cancel_work()
@@ -755,6 +786,7 @@ class TurnMachine:
         ctx = self._ctx or self._make_ctx(end.tone)
         if offer is not None:
             if silent:
+                self._offer_velha = offer
                 await self._drop_stream()
                 await self._go(TurnState.SLEEPING)
                 return
@@ -779,6 +811,8 @@ class TurnMachine:
         if self._pending is not None or self._offer is not None:
             await self._go(TurnState.CONFIRMING)
             await self.link.send(ListenRequest(timeout_ms=self.confirm_timeout_ms))
+            if self._state is not TurnState.CONFIRMING:  # respondida no HUD neste instante
+                return
             self._timer = asyncio.create_task(self._confirm_deadline())
             return
         if followup and self.followup_ms and not self._in_call and self._state is not TurnState.CONFIRMING:
@@ -816,7 +850,7 @@ class TurnMachine:
         self._keep_stale(pending)
         log.info("%s: confirmação expirou", self.satellite)
         if self._offer is not None or _quiet(pending):  # sem resposta: dorme calado
-            self._offer = None
+            self._offer_velha, self._offer = self._offer, None
             await self._go(TurnState.SLEEPING)
             return
         self._start(self._deliver(await self._cancelled(), followup=False))
@@ -881,6 +915,12 @@ class TurnMachine:
                 say = str(stale.args.get(ARG_DECLINED) or SAY_CANCELLED)
                 await self._deliver(ActionResult(ok=True, speech=say))
             return
+        velha, self._offer_velha = self._offer_velha, None
+        if velha is not None and velha.vale is not None and velha.vale():
+            sim = self.pipeline.offer_answer(transcript, ctx, velha)
+            if sim is not None:  # os botões da pergunta ainda estão no HUD
+                await self._responder_oferta(velha, sim)
+                return
         early = self._early_speech()
         self._lotes(early, transcript.final)
         token = EARLY_SPEECH.set(early)
@@ -1013,21 +1053,34 @@ class TurnMachine:
         self, audio: bytes, fmt: PcmFormat, offer: Offer, ctx: TurnContext, *, stream: Any = None
     ) -> None:
         transcript = await self.pipeline.transcribe(audio, fmt, ctx, stream=stream)
-        if self.pipeline.is_yes(transcript, ctx):
-            await self._deliver(await offer.accept())
+        sim = self.pipeline.offer_answer(transcript, ctx, offer)
+        if sim or (sim is None and self.pipeline.is_yes(transcript, ctx)):
+            await self._responder_oferta(offer, True)
             return
         if transcript.is_empty:  # ruído: como silêncio, dorme calado
+            self._offer_velha = offer
             await self._go(TurnState.SLEEPING)
             return
-        if self.pipeline.is_no(transcript, ctx):
-            if offer.decline is not None:
-                offer.decline()
-            await self._deliver(ActionResult(ok=True, speech=SAY_DECLINED), followup=False)
+        if sim is False or self.pipeline.is_no(transcript, ctx):
+            await self._responder_oferta(offer, False)
             return
         # Outra coisa ("qual a temperatura da GPU?"): turno normal.
         result = await self.pipeline.respond(transcript, ctx)
         self._last_text, self._last_at = result.redo_text or transcript.final, ctx.started_at
         await self._deliver(result)
+
+    async def _responder_oferta(self, offer: Offer, sim: bool) -> None:
+        """O "sim" ou "não" falado, se o botão do HUD não respondeu antes."""
+        if offer.tomar is not None and not offer.tomar():
+            log.info("%s: a pergunta já foi respondida no HUD", self.satellite)
+            await self._go(TurnState.SLEEPING)
+            return
+        if sim:
+            await self._deliver(await offer.accept())
+            return
+        if offer.decline is not None:
+            offer.decline()
+        await self._deliver(ActionResult(ok=True, speech=SAY_DECLINED), followup=False)
 
     async def _deliver(
         self, result: ActionResult, *, followup: bool = True, early: EarlySpeech | None = None
@@ -1116,5 +1169,6 @@ class TurnMachine:
         await self._drop_stream()
         self._keep_stale(self._pending)
         self._pending = None
-        self._offer = None
+        if self._offer is not None:
+            self._offer_velha, self._offer = self._offer, None
         await self._close_vote(Verdict.DENIED)

@@ -30,6 +30,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .companhia import claude_ci, claude_projetos, claude_sessoes
+
 log = logging.getLogger(__name__)
 
 BUS_NAME = "org.mpris.MediaPlayer2.spotify"
@@ -586,8 +588,14 @@ class ClaudeView:
     # último evento novo dos hooks (``hud/tools/claude_hook.py``): (epoch, "fail"|"notify"|"stop",
     # projeto); None = nenhum desde que o HUD abriu
     last_event: tuple | None = None
+    # a fila inteira (``claude_sessoes.Evento``, ``n`` crescente): quem lê guarda o último ``n`` que viu
+    eventos: tuple = ()
+    window_end_t: float | None = None  # ``window_end`` em epoch
 
 
+EVENTOS_A_CADA_S = 2.0  # um ``stat`` do arquivo de eventos (µs); o consumo continua a cada ``every``
+FILA_MAX = 4000
+HISTORICO_S = 86400.0  # ao abrir, as últimas 24 h remontam o estado (evento velho não reage)
 LEITURA_PESADA_S = 0.3  # a leitura de 15 em 15 s leva ~10 ms; a do dia inteiro, segundos
 
 
@@ -608,9 +616,10 @@ class ClaudeStats:
     ``every`` s: a 1ª leitura dos registros leva ~1 s e não pode travar o HUD. ``view`` é o último
     resultado (troca atômica de referência).
 
-    Também lê as linhas **novas** de ``events_file`` (gravadas pelo hook, spec §6 C): a 1ª leitura
-    só marca o fim do arquivo (o passado não reage); arquivo menor que a posição = girou, relê do
-    começo. ``last_event`` guarda o último evento válido visto."""
+    Também lê as linhas **novas** de ``events_file`` (gravadas pelo hook, spec §6 C), a cada
+    ``EVENTOS_A_CADA_S``: todas vão para a fila (``view.eventos``). A 1ª leitura traz as últimas 24 h, só
+    para o estado das sessões; arquivo menor que a posição = girou, relê do começo. ``last_event`` é o
+    último ``fail``/``notify``/``stop`` **novo**, das reações antigas. Um push novo acorda a ``ci``."""
 
     def __init__(self, every: float = 15.0, autofix_state: Path = AUTOFIX_STATE, reader=None,
                  events_file: Path = CLAUDE_EVENTS, atraso: float = 0.0):
@@ -622,6 +631,10 @@ class ClaudeStats:
         self._reader = reader
         self._ev_pos: int | None = None
         self._last_event: tuple | None = None
+        self._fila: deque = deque(maxlen=FILA_MAX)
+        self._n = 0
+        self._trava = threading.Lock()  # a thread da CI também põe na fila
+        self.ci = None  # ``claude_ci.VigiaCI``, criada no ``start``
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -633,39 +646,62 @@ class ClaudeStats:
         return UsageReader()
 
     def events(self) -> tuple | None:
-        """Lê as linhas novas do arquivo de eventos; devolve o último evento visto (ou None)."""
+        """Lê as linhas novas do arquivo de eventos para a fila; devolve o ``last_event``."""
+        primeira = self._ev_pos is None
         try:
             size = self.events_file.stat().st_size
         except OSError:
-            if self._ev_pos is None:
-                self._ev_pos = 0  # ainda não existe: o que vier depois é novo
+            self._ev_pos = self._ev_pos or 0  # ainda não existe: o que vier depois é novo
             return self._last_event
-        if self._ev_pos is None:
-            self._ev_pos = size
-            return self._last_event
-        if size < self._ev_pos:
+        if primeira:
+            self._ev_pos = 0
+            self._por(self._linhas(self.events_file.with_name(self.events_file.name + ".1"), 0)[0], True)
+        elif size < self._ev_pos:
             self._ev_pos = 0  # girou
-        if size == self._ev_pos:
-            return self._last_event
-        try:
-            with self.events_file.open("rb") as f:
-                f.seek(self._ev_pos)
-                bloco = f.read(size - self._ev_pos)
-        except OSError:
-            return self._last_event
-        fim = bloco.rfind(b"\n")
-        if fim < 0:
-            return self._last_event  # linha ainda pela metade
-        self._ev_pos += fim + 1
-        for raw in bloco[:fim].splitlines():
-            try:
-                d = json.loads(raw)
-                ev = (float(d["t"]), str(d["ev"]), str(d.get("proj") or ""))
-            except (ValueError, TypeError, KeyError):
-                continue
-            if ev[1] in ("fail", "notify", "stop"):
-                self._last_event = ev
+        if size != self._ev_pos:
+            linhas, lido = self._linhas(self.events_file, self._ev_pos)
+            self._ev_pos += lido
+            self._por(linhas, primeira)
         return self._last_event
+
+    @staticmethod
+    def _linhas(arquivo: Path, pos: int) -> tuple[list[bytes], int]:
+        """As linhas inteiras a partir de ``pos`` e quantos bytes elas ocupam."""
+        try:
+            with arquivo.open("rb") as f:
+                f.seek(pos)
+                bloco = f.read()
+        except OSError:
+            return [], 0
+        fim = bloco.rfind(b"\n") + 1  # a última pode estar pela metade
+        return bloco[:fim].splitlines(), fim
+
+    def _por(self, linhas: list[bytes], passado: bool) -> None:
+        novos, corte = [], time.time() - HISTORICO_S
+        for raw in linhas:
+            ev = claude_sessoes.ler(raw)
+            if ev is None or (passado and ev.t < corte):
+                continue
+            novos.append(ev)
+            if not passado and ev.ev in ("fail", "notify", "stop"):
+                self._last_event = (ev.t, ev.ev, ev.proj)
+        self._enfileirar(novos)
+        if self.ci is not None and not passado:
+            for ev in novos:
+                if ev.ev == "ok" and "push" in ev.cl:
+                    self.ci.empurrou(ev.proj, ev.t)
+
+    def _enfileirar(self, novos: list) -> None:
+        if not novos:
+            return
+        with self._trava:
+            for ev in novos:
+                self._n += 1
+                self._fila.append(replace(ev, n=self._n))
+            self.view = replace(self.view, eventos=tuple(self._fila), last_event=self._last_event)
+
+    def _ci_acabou(self, proj: str, resultado: str) -> None:
+        self._enfileirar([claude_sessoes.Evento(0, time.time(), "ci", proj, cl=(resultado,))])
 
     def refresh(self, now: datetime | None = None) -> ClaudeView:
         last = self.events()
@@ -674,15 +710,19 @@ class ClaudeStats:
         try:
             s = self._reader.summary()
         except Exception:
-            if self.view.last_event != last:
-                self.view = replace(self.view, last_event=last)
+            with self._trava:
+                if self.view.last_event != last:
+                    self.view = replace(self.view, last_event=last)
             raise
         now = now or datetime.now(UTC)
         sessions = [(x.project, x.running, max(0, int((now - x.last).total_seconds() // 60)))
                     for x in s.active[:4] if x.last is not None]
         end = s.window_end.astimezone().strftime("%H:%M") if s.window_end is not None else None
-        self.view = ClaudeView(s.tokens.fresh, s.tokens.output, s.tokens.replies, sessions, s.running,
-                               self._autofix(), end, s.window.fresh, s.window.cache_read, last)
+        autofix = self._autofix()
+        with self._trava:
+            self.view = ClaudeView(s.tokens.fresh, s.tokens.output, s.tokens.replies, sessions, s.running,
+                                   autofix, end, s.window.fresh, s.window.cache_read, last, self.view.eventos,
+                                   s.window_end.timestamp() if s.window_end is not None else None)
         return self.view
 
     def _autofix(self) -> str | None:
@@ -695,6 +735,9 @@ class ClaudeStats:
     def start(self) -> None:
         if self._thread is not None:
             return
+        projetos = claude_projetos.Projetos()
+        self.ci = claude_ci.VigiaCI(self._ci_acabou, parar=self._stop,
+                                    achar=lambda proj: claude_ci.achar_pasta(proj, projetos.raizes()))
 
         def loop():
             if self.atraso > 0:
@@ -707,7 +750,12 @@ class ClaudeStats:
                     log.debug("claude: leitura falhou: %s", e)
                 if time.monotonic() - inicio >= LEITURA_PESADA_S:  # ao abrir e na virada do dia
                     devolver_memoria()
-                self._stop.wait(self.every)
+                passo = min(EVENTOS_A_CADA_S, self.every)
+                while not self._stop.wait(passo) and time.monotonic() - inicio < self.every:
+                    try:
+                        self.events()
+                    except Exception as e:  # uma linha estranha não derruba a leitura
+                        log.debug("claude: eventos: %s", e)
 
         self._thread = threading.Thread(target=loop, name="claude-stats", daemon=True)
         self._thread.start()

@@ -177,6 +177,18 @@ async def test_opens_and_retries_when_closed(env):
     assert fake.player.calls == ["Next"]
 
 
+async def test_retomar_abre_da_play_e_confere(env):
+    """A oferta de som sem login (leva 3, P2), do Spotify fechado até ler ``Playing``."""
+    from magi.core.music import retomar as rt
+
+    fake, mpris = env
+    r = await rt.retomar(mpris)
+    assert fake.launches == 1 and fake.player.calls == ["Play"]
+    assert r.ok and r.speech == "Pronto, tá tocando Numb, de Linkin Park."
+    r = await rt.retomar(mpris)  # já tocando: nem pede de novo
+    assert r.ok and fake.player.calls == ["Play"]
+
+
 async def test_timeout_when_never_appears(env):
     fake, mpris = env
     fake.start_on_launch = False

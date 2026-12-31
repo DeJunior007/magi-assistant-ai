@@ -1,0 +1,34 @@
+[k1]
+nome = "PC sofrendo, e o alívio"
+gesto = "alert"
+repete = true
+gestos = { passou = "orgulhosa" }
+calor = ["{temp} graus. Abre uma janela."]
+passou = ["Passou. Fui eu."]
+
+[k2]
+nome = "Menos aviso de manutenção"
+gesto = "confused"
+repete = true
+backup = ["Backup falhou de novo. Só tô registrando."]
+
+[k3]
+nome = "Notificação chegou"
+gesto = "virar"
+repete = true
+padrao = ["Tem gente te chamando."]
+
+[k4]
+nome = "Servidor com problema"
+gesto = "alert"
+repete = true
+gestos = { voltou = "orgulhosa" }
+caiu = ["Tem coisa caída no servidor. Não fui eu."]
+voltou = ["Voltou. De nada."]
+
+[k5]
+nome = "A tarefa do Telegram terminou"
+gesto = "happy"
+repete = true
+terminou = ["A Ayanami terminou. Sem graça, mas terminou."]
+falhou = ["Falhou. Ela não vai admitir, eu admito."]

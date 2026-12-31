@@ -1,0 +1,67 @@
+[h1]
+nome = "CPU, GPU e RAM: ela aponta o culpado"
+gesto = "pensando"
+navegador = ["Navegador com {gb} GB. Eu avisei das abas."]
+gpu = ["GPU a {temp} graus. Aguenta, mas tô olhando."]
+calmo = ["Tudo calmo. Clicou só pra me ver?"]
+
+[h2]
+nome = "Ela olha para onde você clicou"
+gesto = "virar"
+ram = ["Memória de novo? Eu avisei."]
+musica = ["Vai trocar? Eu estava gostando."]
+
+[h3]
+nome = "FPS: o laudo da partida"
+gesto = "orgulhosa"
+engasgo = ["Média {fps}, mínimo {fps_min}. Teve engasgo."]
+estavel = ["Estável. Agora a culpa é sua."]
+sem_jogo = ["Sem jogo, sem laudo."]
+
+[h4]
+nome = "Relógio: há quanto tempo você está aqui"
+gesto = "bocejo"
+horas = ["{horas} horas direto. Levanta, vai."]
+madrugada = ["{hora}. Eu já dormia."]
+cedo = ["Cedo. Suspeito."]
+
+[h5]
+nome = "Clima, céu e lua"
+gesto = "virar"
+chuva = ["{chuva}% de chuva hoje. Leva guarda-chuva."]
+lua_cheia = ["Lua cheia. Minha iluminação natural."]
+ameno = ["{temp} graus. Perfeito pra não sair."]
+
+[h6]
+nome = "Rede: está lenta mesmo?"
+gesto = "alert"
+cheia = ["{mb} MB por segundo. Alguém tá baixando."]
+parada = ["Rede parada. O lag não é daqui."]
+
+[h7]
+nome = "Energia: quanto o PC gastou"
+gesto = "pensando"
+jogo = ["{watts} watts agora. Isso é o jogo, não eu."]
+dia = ["{kwh} kWh desde cedo. Anotado."]
+
+[h8]
+nome = "Controles: bateria antes de jogar"
+gesto = "alert"
+baixa = ["Controle em {bateria}%. Carrega agora."]
+cheia = ["Bateria cheia. Sem desculpa hoje."]
+
+[h9]
+nome = "Notícia: abrir a manchete"
+gesto = "pensando"
+padrao = ["Abri pra você. Depois me conta.", "Título grande. Vamos ver se cumpre."]
+
+[h10]
+nome = "Botão direito no balão: “isso foi sem sentido”"
+gesto = "confused"
+padrao = ["Hm... anotado."]
+
+[h11]
+nome = "Visita guiada"
+gesto = "orgulhosa"
+cpu = ["CPU em {cpu} por cento. Tédio."]
+rede = ["Rede boa. Culpa sua, então."]

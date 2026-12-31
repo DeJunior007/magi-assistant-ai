@@ -103,6 +103,10 @@ class Diretor:
         self.recolocar_em: float | None = None
         self.tirou_fone = False
         self.truque_em: float | None = None
+        #: o truque só vale se o corpo o mostrou (``exige_corpo``, o HUD com o sprite): sem isso, a janela
+        #: fecha calada, sem ponto, humor nem "vira a cara"
+        self.exige_corpo = False
+        self.truque_visto = True
         self.ganchos_truque: list[Callable[[str, float], None]] = []  # (lado, agora): placar (V1.7)
         self.voltas: list[float] = []  # voltas do Pedro (acordada) na janela de habituação
         self.log: list[tuple[float, str, str]] = []  # (em, tipo, chave/motivo)
@@ -306,7 +310,7 @@ class Diretor:
         if ac.tipo == "pedro_voltou":
             self.fila = None
         if ac.tipo == "truque":
-            self.truque_em = agora
+            self.truque_em, self.truque_visto = agora, not self.exige_corpo
         self.atual = (cena, agora + sum(p.ms for p in cena.passos) / 1000)
         self.log.append((agora, str(tipo), f"{cena.tipo}:{cena.ramo}"))
         self.prontas.append(cena)
@@ -374,6 +378,8 @@ class Diretor:
                     self._tocar(ac, agora)
         if self.truque_em is not None and agora - self.truque_em > self.vida["truque_aplauso_s"]:
             self.truque_em = None
+            if not self.truque_visto:
+                return
             self.causas["truque_ignorado"] = agora
             self.estado.humor.aplicar(Evento("truque_ignorado", "pedro", agora), agora)
             d = catalogo.CENAS[("truque", "ignorado")]  # continuação da cena (vira a cara), sem cota
@@ -415,7 +421,8 @@ class Diretor:
 
     def clique(self, agora: float) -> bool:
         """Clique no rosto: dentro de ``truque_aplauso_s`` do truque é aplauso (+0,20, ``B4 C6 rubor``)."""
-        if self.truque_em is None or agora - self.truque_em > self.vida["truque_aplauso_s"]:
+        if (self.truque_em is None or not self.truque_visto
+                or agora - self.truque_em > self.vida["truque_aplauso_s"]):
             return False
         self.truque_em = None
         self.estado.humor.aplicar(Evento("truque_aplauso", "pedro", agora), agora)

@@ -37,6 +37,10 @@ def _reacoes_isoladas(tmp_path, monkeypatch):
     """As reações da Condessa nunca leem nem gravam os arquivos reais (gosto, artistas, faxina)."""
     # o estado comum da Condessa: um arquivo por teste (um teste não lê o que o outro gravou)
     monkeypatch.setenv("MAGI_CONDESSA_ESTADO_FILE", str(tmp_path / "condessa-atividade.json"))
+    monkeypatch.setenv("MAGI_CLIQUES_ESTADO", str(tmp_path / "condessa-cliques.json"))  # o clique nela
+    monkeypatch.setenv("MAGI_COMPANHIA_ESTADO", str(tmp_path / "companhia"))  # falas, teto, vínculo
+    monkeypatch.setenv("MAGI_CONDESSA_VINCULO", str(tmp_path / "vinculo.json"))
+    monkeypatch.setenv("MAGI_PROJETOS_DELE", str(tmp_path / "projetos-dele.txt"))
     monkeypatch.setenv("MAGI_PIKACHU_ESTADO", str(tmp_path / "pikachu.json"))  # habituação do Pikachu
     monkeypatch.setenv("MAGI_HUD_GRAFICOS", str(tmp_path / "hud-graficos.json"))  # os gráficos do HUD
     monkeypatch.setenv("MAGI_ENERGIA_ESTADO", str(tmp_path / "energia.json"))  # a conta da energia

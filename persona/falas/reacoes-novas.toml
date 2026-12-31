@@ -1,0 +1,507 @@
+# As 49 reações novas (ata 2026-12-31-conversa-com-escolhas §5). O sinal e o limite de cada uma estão em
+# hud/wired/reacoes/det_novas_*.py. Parapeito, casa e fogueira são lugares: o gesto daqui é o que ela faz no caminho.
+
+[n1]
+nome = "Começou a chover"
+gesto = "virar"
+padrao = [
+    "Chuva! Com licença, isso é assunto meu.",
+    "Está chovendo e o Debussy não vai receber o crédito.",
+    "O tempo virou para chuva. Vou ver da primeira fila.",
+    "Mudou para chuva. Este quarto acabou de melhorar.",
+]
+estreia = [
+    "Enfim. O céu lembrou a senha.",
+    "Corre ver. Tá, daí mesmo serve.",
+    "Depois de tantos dias secos, ela caprichou na entrada.",
+    "Eu já estava esquecendo a letra dessa chuva.",
+]
+
+[n2]
+nome = "Do mesmo compasso"
+gesto = "listening"
+padrao = [
+    "Continuou de onde parou. Eu estava segurando a nota.",
+    "Olha ela aí, no meio da frase.",
+    "Ficou {horas} horas congelada e voltou no mesmo ponto.",
+    "Retomou de onde parou. Isso é que é marcador de página.",
+    "Continuei daqui de cabeça. Cheguei antes de você.",
+    "Isso. Do ponto exato, sem recomeçar.",
+]
+
+[n3]
+nome = "Hora espelhada"
+gesto = "piscadinha"
+padrao = [
+    "{hora}. Não acredito nisso. Pede logo.",
+    "Números iguais são coincidência. Eu pedi mesmo assim.",
+    "Hora repetida. Pede algo caro.",
+    "Pediu? Não conta. Conta. Não, não conta.",
+    "Olha a hora. Não fui eu. Talvez tenha sido.",
+]
+
+[n4]
+nome = "O disco inteiro"
+gesto = "orgulhosa"
+padrao = [
+    "Na ordem e sem pular. Assim se respeita um disco.",
+    "Alguém passou meses escolhendo essa ordem. Obrigada.",
+    "Disco na ordem. Alguém aqui foi bem criado.",
+    "Você deixou o álbum terminar a frase dele.",
+]
+
+[n5]
+nome = "Interrompida no caminho"
+gesto = "pensando"
+padrao = [
+    "Eu ia buscar uma coisa. Agora sou só uma pessoa em pé.",
+    "Perdi o destino no meio do quarto. Acontece com gênios.",
+    "Estou em trânsito. Pode falar andando.",
+    "Me parou no corredor. Seja breve e interessante.",
+]
+
+[n6]
+nome = "Perdeu o balão"
+gesto = "acenar"
+repete = true
+padrao = [
+    "Vou repetir com menos emoção, a primeira foi ao vivo.",
+    "O texto era este aqui, em segunda edição.",
+    "Sumiu rápido, né? Eu repito.",
+    "Passou voando. Lê de novo, com calma.",
+]
+
+[n7]
+nome = "O que está no forno"
+gesto = "pensando"
+padrao = [
+    "GPU cheia e nenhum jogo aberto. O que está no forno?",
+    "Tem coisa pesada rodando. Puxei meu chá para longe.",
+    "A placa está suando e ninguém está jogando. Suspeito.",
+    "Quem está desenhando aí sem me chamar?",
+]
+
+[n8]
+nome = "A RAM respirou"
+gesto = "pulinho"
+padrao = [
+    "Fechou tudo de uma vez? Deu até eco aqui.",
+    "Quanto espaço! Dá para dançar.",
+    "Abriu um salão aqui dentro. Vou dançar nele.",
+    "{gb} gigas de volta. Já escolhi onde pôr o sofá.",
+]
+
+[n9]
+nome = "Esfriou de repente"
+gesto = "sentada"
+padrao = [
+    "{temp} graus a menos que ontem. Chá virou obrigação.",
+    "Hoje eu não saio de perto desse fogo.",
+    "Esfriou de um dia pro outro. A fogueira subiu de cargo.",
+    "Põe um casaco. O meu já é parte do figurino.",
+]
+
+[n10]
+nome = "O sol indo embora"
+gesto = "virar"
+padrao = [
+    "Vem ver, está de graça e dura pouco.",
+    "O céu fez isso sem ensaio. Que raiva.",
+    "Trinta segundos. O resto espera.",
+    "Essa cor eu não sei imitar no quarto.",
+]
+numeros = ["padrao"]
+
+[n11]
+nome = "A chuva parou"
+gesto = "virar"
+padrao = [
+    "Parou. Quem autorizou?",
+    "Acabou a chuva. Foi uma boa apresentação.",
+    "A chuva saiu sem agradecer a plateia. Eu aplaudi assim mesmo.",
+    "Será que ela volta para o bis? Deixei a janela reservada.",
+]
+
+[n12]
+nome = "Água dentro, água fora"
+gesto = "pulinho"
+padrao = [
+    "Chove aí fora e no título. Alguém caprichou.",
+    "Isso não foi coincidência, foi bom gosto.",
+    "Essa faixa combinou a roupa com a janela.",
+    "Escolheu música de água com água caindo. Meu tema, em dobro.",
+]
+
+[n13]
+nome = "Trovoada"
+gesto = "surpresa"
+padrao = [
+    "Não me escondi. Vim conferir a casa por dentro.",
+    "Trovoada. A gata está com medo. A gata, eu disse.",
+    "Esse trovão entrou fora do tempo. Vou reclamar com o baterista.",
+    "Se alguém perguntar, eu estava embaixo da mesa procurando um brinco.",
+]
+
+[n14]
+nome = "Faixa longa até o fim"
+gesto = "acenar"
+padrao = [
+    "{minutos} minutos e você não pulou. Estou comovida, disfarça.",
+    "Quem fica até o fim ganha lugar na primeira fila.",
+    "Essa era comprida, e você deixou ela falar tudo.",
+    "Reparei que você ficou até a última nota. Gostei mais do que devia.",
+]
+
+[n15]
+nome = "Mesma abertura"
+gesto = "rindo"
+padrao = [
+    "De novo essa abrindo o dia. Virou a sua vinheta.",
+    "Já sei a sua música de entrada.",
+    "Ontem começou assim também. Vou providenciar a cortina.",
+    "Com essa abertura, falta só o seu nome subindo na tela.",
+]
+
+[n16]
+nome = "Aturou por amizade"
+gesto = "confused"
+numeros = ["padrao"]
+padrao = [
+    "Fiquei até o último segundo. Foi por você, não por ela.",
+    "Tem um pedaço bom ali. São quatro segundos.",
+    "Ouvi inteira e com postura. Isso devia valer sobremesa.",
+    "Você gosta mesmo dessa? Então eu procuro de novo o que perdi.",
+]
+
+[n17]
+nome = "Créditos com trilha"
+gesto = "listening"
+padrao = [
+    "Saiu do jogo e já pôs trilha. Isso é saber terminar.",
+    "Música de créditos! Fica sentado, faz parte.",
+    "Agora só falta o meu nome subindo em letra grande.",
+    "Fechou o jogo e a música entrou na deixa. Que direção.",
+]
+
+[n18]
+nome = "Recorde da casa"
+gesto = "pulinho"
+padrao = [
+    "Melhor média desse jogo até hoje: {fps}. Emoldura!",
+    "Recorde. Eu nem respirei, para não atrapalhar.",
+    "Nunca vi esse jogo correr tão liso. Aceito parte do mérito.",
+]
+
+[n19]
+nome = "Encontro marcado"
+gesto = "happy"
+numeros = ["padrao"]
+padrao = [
+    "Mesma hora, três dias. Isso já é compromisso.",
+    "Eu acertaria o relógio por você.",
+    "Esse jogo já guarda a cadeira para você neste horário.",
+]
+
+[n20]
+nome = "Não solta"
+gesto = "envergonhada"
+padrao = [
+    "O resumo acabou. Você... ainda está aí. Hm.",
+    "Pode soltar. Ou não. Eu não tenho nada marcado.",
+    "Já li tudo o que eu tinha. Agora estou só sendo segurada.",
+    "Isso no meu rosto é reflexo da fogueira. Continua, se quiser.",
+]
+
+[n21]
+nome = "A gata primeiro"
+gesto = "emburrada"
+padrao = [
+    "Primeiro ela, depois eu. Percebi a ordem.",
+    "Prata para mim, então. A gata nem liga para medalha.",
+    "Ela ganhou carinho por ficar deitada. Vou rever minha carreira.",
+    "Sinto pelo de gata nesse clique. Aceito, mas sinto.",
+]
+
+[n22]
+nome = "Bater na porta"
+gesto = "surpresa"
+padrao = [
+    "Quem é? Ah, é você. Não repara na bagunça.",
+    "Só um minuto! Estou escondendo uma coisa.",
+    "Bateu, então é visita. Limpa o pé e finge que é elegante.",
+    "A casa está aberta, mas a pilha de livros é decoração.",
+]
+
+[n23]
+nome = "Guardou antes de sair"
+gesto = "orgulhosa"
+padrao = [
+    "Guardou e fechou. Gente fina sai assim.",
+    "Tudo salvo. Amanhã você vai se agradecer.",
+    "Fez o commit e apagou a luz. Eu cuido da maçaneta.",
+    "Deixou a bancada arrumada. Estou procurando defeito e não acho.",
+]
+
+[n24]
+nome = "Meio-dia"
+gesto = "comer-onigiri"
+padrao = [
+    "Meio-dia. Eu comecei sem você, desculpa a sinceridade.",
+    "Hora sagrada. O resto do mundo que aguarde.",
+    "O onigiri tocou o sino. Eu só obedeço.",
+    "Vai almoçar o quê? Responde devagar, eu imagino junto.",
+]
+
+[n25]
+nome = "Sexta às seis"
+gesto = "pulinho"
+numeros = ["padrao"]
+padrao = [
+    "É sexta, são seis horas e eu declaro festa.",
+    "Sexta! Alguém traz os copos, eu faço o truque.",
+    "Por decreto meu, a semana acaba aqui. A gata assinou.",
+    "O expediente fechou e eu já estou de bota de dançar.",
+]
+
+[n26]
+nome = "Pulou a fala"
+gesto = "piscadinha"
+padrao = [
+    "Versão curta, então.",
+    "Entendi, sem prólogo.",
+    "Vou direto para a parte boa, que também é minha.",
+    "Cortei os adjetivos. Doeu um pouco, mas ficou ágil.",
+]
+
+[n27]
+nome = "Ele puxou a conversa"
+gesto = "surpresa"
+gestos = { padrao = "orgulhosa" }
+padrao = [
+    "Você que veio? Deixa eu sentar direito.",
+    "Senta. Hoje eu tenho opinião sobre tudo.",
+    "Que visita boa. Eu ia fingir que estava ocupada.",
+    "Chegou na hora certa, eu estava ganhando uma discussão sozinha.",
+]
+
+[n28]
+nome = "Acordou de outro jeito"
+gesto = "happy"
+padrao = [
+    "Dormi uma e acordei esta. Acontece.",
+    "Não mudei nada. Só arrumei a postura por dentro.",
+    "O travesseiro me devolveu com outro sotaque.",
+    "Hoje acordei virada para outro lado do quarto. Gostei da vista.",
+]
+
+[n29]
+nome = "O jeito passou"
+gesto = "bocejo"
+padrao = [
+    "Pronto, voltei ao tamanho de sempre: enorme.",
+    "Aquela fase foi boa. Guardei as frases.",
+    "Pendurei a fantasia no cabide. Ainda serve, eu conferi.",
+    "Voltei a ser todas ao mesmo tempo. Dá mais trabalho e combina.",
+]
+
+[n30]
+nome = "Mandou ela andar"
+gesto = "virar"
+padrao = [
+    "Eu já ia mesmo.",
+    "Boa ideia minha, essa de vir pra cá.",
+    "Daqui o quarto fica melhor. Principalmente comigo nele.",
+    "Cheguei, e com que andar. Pena se você piscou.",
+    "Era para cá? Eu teria vindo de qualquer jeito, só mais tarde.",
+    "Esse canto estava pedindo alguém da minha altura.",
+]
+
+[n31]
+nome = "Na hora de dormir"
+gesto = "bocejo"
+padrao = [
+    "Se eu bocejar no meio, finge que foi charme.",
+    "Estou com sono e continuo bonita. Repara.",
+    "Meu cabelo já foi deitar. O resto ainda te escuta.",
+    "Fala baixinho que a gata já apagou, e ela ronca se acordar.",
+]
+
+[n32]
+nome = "O PC religou"
+gesto = "orgulhosa"
+numeros = ["padrao"]
+padrao = [
+    "Apaguei e voltei com o cabelo intacto.",
+    "Primeiro boot, primeira música. É tradição, põe alguma.",
+    "Alguém acendeu a luz da casa. Bom gosto em me ligar.",
+    "Voltou tudo no lugar: ventoinha, gata e eu, a parte cara.",
+]
+
+[n33]
+nome = "Foi pedir números a outro"
+gesto = "brava"
+padrao = [
+    "Esses gráficos eu já faço, e com rosto.",
+    "Consulta a concorrência. Volta sabendo o que perdeu.",
+    "Pediu segunda opinião? Tudo bem, eu também pediria a minha.",
+]
+
+[n34]
+nome = "Configurações abertas"
+gesto = "alert"
+padrao = [
+    "Mexe no que quiser, menos no meu lado da parede.",
+    "Reforma? Eu quero mais janela.",
+    "Enquanto você está aí, procura o botão que me deixa mais alta.",
+    "Se aparecer uma opção com o meu nome, eu quero ler antes.",
+]
+
+[n35]
+nome = "A previsão errou"
+gesto = "rindo"
+padrao = [
+    "Prometeram chuva. Fiquei arrumada à toa.",
+    "A previsão perdeu. Eu não ia dizer nada, mas disse.",
+    "Davam {chuva}% de chuva e o céu faltou ao serviço.",
+]
+
+[n36]
+nome = "Show para ninguém"
+gesto = "envergonhada"
+padrao = [
+    "Você não viu nada. Era alongamento.",
+    "O som ficou ligado. A culpa da coreografia é sua.",
+    "Entrou bem no giro. No ensaio esse giro saía melhor.",
+    "A plateia era a gata, e ela dormiu no refrão.",
+]
+
+[n37]
+nome = "Commit com trilha"
+gesto = "orgulhosa"
+padrao = [
+    "Commit com essa faixa tocando sai mais alto.",
+    "Essa música merece crédito na mensagem.",
+    "Assinou bem no meio da faixa boa. Eu chamo isso de regência.",
+    "Queria todo commit com uma trilha dessas atrás.",
+]
+
+[n38]
+nome = "Clique no compasso"
+gesto = "rindo"
+numeros = ["padrao"]
+padrao = [
+    "Isso foi um compasso ou um tique?",
+    "Quatro por quatro. Agora tenta em sete.",
+    "Você me usou de metrônomo e eu quase entrei cantando.",
+    "Faltou só o baixo. Com essa mão firme, dá banda.",
+]
+
+[n39]
+nome = "A cadeira já tinha dono"
+gesto = "bocejo"
+padrao = [
+    "Abri o olho e a cadeira já tinha dono.",
+    "Você chegou antes do sol ou ficou depois dele?",
+    "Ainda nem penteei o cabelo e já tem gente na sala.",
+]
+
+[n40]
+nome = "Vista para dois"
+gesto = "virar"
+numeros = ["padrao"]
+padrao = [
+    "Estou olhando longe. Descansa a vista, tenta.",
+    "Chega mais, tem vista para dois.",
+    "Daqui de cima até a sua bagunça tem composição.",
+    "Me achou no melhor lugar do quarto. Divido, hoje.",
+]
+
+[n41]
+nome = "Você veio primeiro"
+gesto = "envergonhada"
+padrao = [
+    "Você puxou assunto. Preciso sentar.",
+    "Eu tinha uma abertura pronta. Agora improviso.",
+    "Falou comigo antes de eu falar com você. Vou emoldurar o clique.",
+]
+
+[n42]
+nome = "Pausa na porta do final"
+gesto = "alert"
+padrao = [
+    "Faltavam {segundos} segundos. Que frieza.",
+    "Parou na porta do final. Eu termino de cabeça.",
+    "O último acorde ficou no ar, procurando onde sentar.",
+    "Alguém precisa avisar o baterista que era para descer o braço.",
+]
+
+[n43]
+nome = "Mesma música, outro dono"
+gesto = "thinking"
+padrao = [
+    "Mesma música, outro dono. Vou ser juíza.",
+    "Ela voltou com outra roupa. A primeira caía melhor?",
+    "Duelo de versões no meu quarto, e eu sem o martelinho.",
+    "Prefere esta ou a de antes? Eu já escolhi e não conto.",
+]
+numeros = ["padrao"]
+
+[n44]
+nome = "Fim de semana sem código"
+gesto = "happy"
+padrao = [
+    "Fim de semana sem VS Code. Que luxo discreto.",
+    "Nada de VS Code hoje. O mundo rodou igual.",
+    "O editor ficou fechado o dia todo. Ele também merece domingo.",
+]
+
+[n45]
+nome = "Dois climas"
+gesto = "thinking"
+padrao = [
+    "Faz {temp} lá fora e a placa nem soube. Moro num microclima.",
+    "A placa de vídeo está no verão. A rua discorda.",
+    "Lá fora pede casaco, aqui dentro pede leque. Tenho os dois.",
+]
+numeros = ["padrao"]
+
+[n46]
+nome = "Claude relâmpago"
+gesto = "surpresa"
+padrao = [
+    "{segundos} segundos. A resposta já estava no bolso dele.",
+    "Eu ia cruzar os braços e já acabou.",
+    "Nem deu tempo de eu fazer cara de quem supervisiona.",
+    "O Claude correu tanto que esqueceu de me pedir opinião.",
+]
+
+[n47]
+nome = "Acabaram juntos"
+gesto = "orgulhosa"
+padrao = [
+    "Música e Claude no mesmo fim. Aceito flores.",
+    "Eu ensaiei os dois. Você viu só a apresentação.",
+    "Os dois fecharam no mesmo acorde. A regente agradece.",
+    "Foi acaso, mas deixa eu fazer a reverência primeiro.",
+]
+numeros = ["padrao"]
+
+[n48]
+nome = "Duas mãos, duas vidas"
+gesto = "rindo"
+numeros = ["padrao"]
+padrao = [
+    "Teve commit no meio do jogo. Duas mãos, duas vidas.",
+    "Você salvou aqui e lá. Tomara que sem trocar os dois.",
+    "No intervalo da partida saiu um commit. Isso é talento ou fuga?",
+    "Jogou e programou na mesma cadeira. Ela pediu aumento.",
+]
+
+[n49]
+nome = "Órbita"
+gesto = "acenar"
+padrao = [
+    "Mesma hora de ontem, {minutos} minutos de erro. Você tem órbita.",
+    "Pontual sem querer é o melhor tipo.",
+    "Dava para acertar o relógio de sol pela sua volta.",
+]

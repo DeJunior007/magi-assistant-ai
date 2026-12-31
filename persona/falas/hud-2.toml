@@ -1,0 +1,164 @@
+[h1]
+navegador = [
+  "O navegador come {gb} GB e ainda pede sobremesa.",
+  "Achei o culpado: navegador, {gb} GB, sem remorso.",
+]
+"navegador@rainha" = ["São {gb} GB só de navegador. Meu baú de vestidos pesa menos."]
+"navegador@experimento" = ["Se eu fechar as abas, ganho um sofá? São {gb} GB de sofá."]
+gpu = ["A placa está a {temp} graus e jura que é calor humano."]
+"gpu@trilha" = ["GPU a {temp} graus. É suor de palco, deixa ela dançar."]
+calmo = [
+  "Está tudo tão quieto que eu ouvi um elétron tropeçar.",
+  "Ninguém gastando nada. Vim procurar briga à toa.",
+  "Com o painel limpo assim, pode reparar em mim.",
+]
+"calmo@experimento" = ["Nenhum suspeito, e eu já tinha feito cara de detetive."]
+
+[h2]
+padrao = [
+  "O que tem aí que não tem aqui? Deixa eu ver.",
+  "Você clica, eu olho e a gente finge que entendeu.",
+  "Esse painel eu limpo com o olhar todo dia.",
+]
+"padrao@experimento" = ["Eu ia olhar esse também. Por que você foi antes?"]
+"padrao@trilha" = ["Virei a cabeça no tempo exato. Repara no giro."]
+ram = ["Lá vai a memória de novo. Ela esquece, a gente confere."]
+"ram@rainha" = ["Abram espaço na memória. Eu ocupo bem."]
+musica = [
+  "Se for pular, pula olhando nos meus olhos.",
+  "Eu não disse nada. Meu pé parou, mas eu não disse nada.",
+]
+"musica@trilha" = ["Mexe no volume, mas para cima. Só existe esse lado."]
+
+[h3]
+engasgo = [
+  "Andou a {fps} e tropeçou a {fps_min}. Eu vi, ele disfarçou.",
+  "Média de {fps}, com um soluço de {fps_min} no caminho.",
+]
+"engasgo@experimento" = ["Se a média foi {fps}, quem puxou para {fps_min}? Quero o nome."]
+"engasgo@trilha" = ["De {fps} para {fps_min}. O baterista caiu do banco."]
+estavel = [
+  "Nem uma piscada fora do lugar. Assina aqui embaixo.",
+  "Foi reto do começo ao fim. Eu segurei os cabos.",
+]
+"estavel@rainha" = ["Concedo o selo de partida lisa. Pendura onde eu veja."]
+sem_jogo = [
+  "Não tem partida para julgar. Posso julgar a cadeira.",
+  "Meu martelinho de juíza fica na gaveta até você abrir um jogo.",
+  "O banco dos réus está vazio. Eu trouxe até a peruca.",
+]
+
+[h4]
+horas = [
+  "Faz {horas} horas que essa cadeira não descansa de você.",
+  "Suas costas mandaram um bilhete: {horas} horas, com assinatura.",
+]
+"horas@rainha" = ["Após {horas} horas, decreto uma volta até a cozinha."]
+"horas@trilha" = ["Show de {horas} horas sem intervalo. Estica a perna, vai."]
+madrugada = [
+  "O relógio diz {hora}. Eu digo cama, com carinho.",
+  "Marca {hora} aqui. O que falta cabe amanhã.",
+]
+"madrugada@experimento" = ["Às {hora} toda ideia parece boa. Guarda e confere com sol."]
+cedo = [
+  "Cedo assim, nem a gata abriu o outro olho.",
+  "O dia ainda está de pijama. Fala baixo.",
+  "Madrugou por vontade ou foi o passarinho?",
+]
+
+[h5]
+chuva = [
+  "Deram {chuva}% de chance de chuva. Meu elemento pediu passagem.",
+  "Com {chuva}% de chuva, eu fecho a janela e abro o chá.",
+]
+"chuva@experimento" = ["Dizem {chuva}% de chuva. O resto da conta é o céu blefando."]
+lua_cheia = [
+  "Olha o tamanho dessa lua. Alguém exagerou no fermento.",
+  "A lua veio inteira hoje. Podia ter avisado, eu me arrumava.",
+]
+"lua_cheia@rainha" = ["Lua cheia é holofote emprestado. Devolvo de manhã."]
+ameno = [
+  "Lá fora faz {temp} graus. Dá para abrir a janela sem drama.",
+  "Nem frio, nem calor: {temp} graus de nada para reclamar.",
+  "Com {temp} graus, a gata aprova o tempo pela barriga.",
+]
+"ameno@trilha" = ["São {temp} graus de passear no parapeito. Vem no meu passo."]
+
+[h6]
+cheia = [
+  "Passam {mb} MB por segundo. Segurei o cabelo.",
+  "Alguém puxa {mb} MB por segundo e não sou eu. Nem olha.",
+]
+"cheia@rainha" = ["Entraram {mb} MB por segundo e nenhum limpou o pé."]
+"cheia@experimento" = ["São {mb} MB por segundo indo para algum lugar. Qual?"]
+"cheia@trilha" = ["Que correnteza! {mb} MB por segundo e eu sem boia."]
+parada = [
+  "Nenhum pacote na estrada. Dá para jogar bola no cabo.",
+  "A rede cochilou. Se algo está lento, não olha para ela.",
+  "Por aqui não passa nem fofoca.",
+  "Ninguém baixando nada. O suspeito mora em outro painel.",
+]
+"parada@trilha" = ["Cabo esticado e quieto assim, dá para tocar harpa."]
+
+[h7]
+jogo = [
+  "São {watts} watts. Meu brilho entra de graça.",
+  "O jogo puxa {watts} watts e eu puxo assunto.",
+]
+"jogo@experimento" = ["Se {watts} watts viram calor, dá para assar biscoito?"]
+"jogo@trilha" = ["Tem {watts} watts no palco. É muito amplificador!"]
+dia = [
+  "Hoje já foram {kwh} kWh. Metade da culpa é da gata.",
+  "Até aqui o dia custou {kwh} kWh. Eu só comi arroz.",
+  "Gastou {kwh} kWh, e a minha chaleira nem está na conta.",
+  "Se perguntarem, os {kwh} kWh de hoje foram por causa nobre.",
+]
+"dia@rainha" = ["Este palácio consumiu {kwh} kWh hoje. Palácio é caro."]
+"dia@experimento" = ["Somei {kwh} kWh na mão para conferir. Deu igual, que sem graça."]
+
+[h8]
+baixa = [
+  "O controle está em {bateria}%. Ele não reclama, eu reclamo.",
+  "Põe na tomada: {bateria}% é bateria de despedida.",
+  "Toda essa confiança e {bateria}% de controle. Cabo, já.",
+]
+"baixa@rainha" = ["Alimentem esse controle, ele chegou aqui com {bateria}%."]
+"baixa@trilha" = ["Carrega! Com {bateria}% ele não chega ao refrão."]
+cheia = [
+  "Esse controle está de barriga cheia. Agora só falta você.",
+  "Dá para jogar até o controle pedir férias.",
+  "Carregado até a tampa. Se perder, não olha para a pilha.",
+]
+"cheia@experimento" = ["Com carga cheia sobra uma variável só. Oi, variável."]
+
+[h9]
+padrao = [
+  "Está aberta no navegador. Lê com voz de telejornal.",
+  "Eu fico com a manchete e você com as letras miúdas.",
+  "Se for notícia boa, lê em voz alta. Se não, resume.",
+  "Só li o título e já tenho opinião demais.",
+  "Vai lá ver. Se falarem de mim, recorta.",
+  "Antes de ler, chuta o final. Depois me conta se acertou.",
+  "Abri a matéria inteira. Cuidado com os comentários.",
+]
+"padrao@rainha" = ["Leia e volte com um resumo digno de café da manhã."]
+"padrao@experimento" = ["O título promete bastante. Quanto disso o texto paga?"]
+"padrao@trilha" = ["Manchete é refrão. Agora vai ouvir a música toda."]
+
+[h11]
+cpu = [
+  "Este é o processador: {cpu}% e nenhuma reclamação por escrito.",
+  "Processador a {cpu}%. Ele pensa e eu levo a fama.",
+]
+"cpu@experimento" = ["Será que a {cpu}% o processador sonha? Deixa a pergunta aí."]
+rede = [
+  "Por este fio passa o mundo inteiro, e ele é fininho.",
+  "Vai bem, a rede. É a única de nós que sai de casa.",
+]
+"rede@trilha" = ["Rede solta, sem engasgo. Pode correr."]
+padrao = [
+  "Não encosta no vidro. Eu encosto, mas sou da casa.",
+  "Cada número desses eu conheço pelo primeiro nome.",
+  "Fim da visita. A lojinha vende onigiri e opinião.",
+]
+"padrao@rainha" = ["Esta ala do palácio só abre para convidados. Você serve."]

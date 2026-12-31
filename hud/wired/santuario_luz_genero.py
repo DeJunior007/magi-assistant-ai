@@ -16,7 +16,12 @@ from dataclasses import dataclass
 
 TRANSICAO_S = 2.5
 #: quanto do tom do ambiente chega em cada luz: o quarto inteiro, metade no piso e pouco nela (a pele e o cabelo)
-PESO = {"amb": 1.0, "piso": 0.5, "ela": 0.3}
+PESO = {"amb": 1.0, "piso": 0.9, "ela": 0.35}
+#: (Pedro, 2026-12-31: "não acho que esteja vendo a mudança") quanto o tom do ambiente é exagerado: com 1 a tela
+#: mudava 4 níveis em 255 de dia e 2 à noite, e ninguém via; com 3, perto de 11 e 5
+GANHO = 3.0
+PISO_COR = -0.75  # o desvio nunca apaga um canal inteiro
+FORCA_LANTERNA = 1.7  # idem para a cor das lanternas (o resultado para em 1)
 _LUM = (0.2126, 0.7152, 0.0722)
 _NADA = (0.0,) * 7
 
@@ -66,7 +71,8 @@ def _vetor(id_: str | None) -> tuple[float, ...]:
         return _NADA
     la, am = _rgb(t.lanterna), _rgb(t.ambiente)
     ll, lm = lum(la), lum(am)
-    return (t.forca, *(t.forca * v / ll for v in la), *(t.forca * (v / lm - 1) for v in am))
+    k = min(1.0, t.forca * FORCA_LANTERNA)
+    return (k, *(k * v / ll for v in la), *(max(PISO_COR, GANHO * t.forca * (v / lm - 1)) for v in am))
 
 
 class LuzGenero:

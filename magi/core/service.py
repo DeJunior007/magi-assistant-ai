@@ -21,7 +21,7 @@ import asyncio
 import contextlib
 import logging
 import signal
-from collections.abc import AsyncIterable, Mapping
+from collections.abc import AsyncIterable, Callable, Mapping
 from pathlib import Path
 
 from wyoming.event import Event, async_read_event, async_write_event
@@ -34,6 +34,7 @@ from magi.common.contracts import (
     AudioEnd,
     CmdMsg,
     CoreToSatellite,
+    HudCommand,
     HudSink,
     PcmFormat,
     SatelliteHello,
@@ -110,6 +111,8 @@ class CoreService:
         # então avisos proativos e o clique no rosto nunca vão para eles
         self._remotos: dict[str, TurnMachine] = {}
         self._conns: set[asyncio.Task[None]] = set()
+        #: ``ProactiveSink.responder``: o botão de uma pergunta dela no HUD (id, "yes" | "no" | "skip")
+        self.on_answer: Callable[[str, str], bool] | None = None
 
     @property
     def deps(self) -> TurnDeps:
@@ -178,7 +181,11 @@ class CoreService:
 
     async def on_hud_command(self, cmd: CmdMsg) -> None:
         """Comandos vindos do HUD (§6). ``push_to_talk`` (clique no rosto): o satélite do PC
-        (ou o único conectado) começa a ouvir sem wake word."""
+        (ou o único conectado) começa a ouvir sem wake word. ``answer``: o botão de uma pergunta."""
+        if cmd.name == HudCommand.ANSWER:
+            if self.on_answer is not None:
+                self.on_answer(str(cmd.args.get("id", "")), str(cmd.args.get("v", "")))
+            return
         if cmd.name == "push_to_talk":
             machine = self._machines.get("pc") or next(iter(self._machines.values()), None)
             if machine is None:
@@ -283,6 +290,8 @@ async def run(
     await service.start()
     if core is not None:
         core.start_proactive(lambda: list(service.satellites.values()))
+        if core.proactive is not None:
+            service.on_answer = core.proactive.responder
         if core.ayanami is not None:  # [ayanami]: turnos do celular pela Ayanami (Y6.2)
             core.ayanami.iniciar(service)
     stop = asyncio.Event()

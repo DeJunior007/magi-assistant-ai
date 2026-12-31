@@ -1,0 +1,56 @@
+[q1]
+nome = "Carinho na gata"
+gesto = "gato-espreguicar"
+padrao = ["Ela gosta mais de mim.", "Cuidado, ela morde. Mentira."]
+dormindo = ["Acordou a gata. Boa sorte."]
+
+[q3]
+nome = "Enfeites do jogo respondem"
+gesto = "rindo"
+numeros = ["dado"]
+dado = ["Vinte. Eu que rolei."]
+bau = ["Não é seu. Fecha."]
+
+[q4]
+nome = "Torre LEGO: quanto falta"
+gesto = "pensando"
+subindo = ["Nível {nivel}. Faltam {minutos} minutos de jogo."]
+completa = ["Completa. Eu supervisionei."]
+
+[q5]
+nome = "Pikachu, lobo e corvo"
+gesto = "emburrada"
+pokemon = ["O rato amarelo de novo."]
+lobo = ["Bom gosto, o seu lobo."]
+corvo = ["Ele te julga. Eu também."]
+
+[q6]
+nome = "A tela do PC dela: o que o Claude está fazendo"
+gesto = "teclar"
+esperando = ["{agentes} sessões rodando. Uma te espera."]
+falhou = ["Falhou há {minutos} minutos. Vai lá."]
+parado = ["Ninguém trabalhando. Nem você."]
+
+[q7]
+nome = "O gato do canto, clique curto"
+gesto = "piscadinha"
+padrao = ["Ele não faz nada. Juro.", "Insiste um pouco mais."]
+
+[q8]
+nome = "Braseiro"
+gesto = "sentada"
+aceso = ["Senta. Tem lugar."]
+apagado = ["Acende às {hora}. Paciência."]
+
+[q9]
+nome = "A implicância da semana"
+gesto = "brava"
+cadeira = ["Essa cadeira me olhou primeiro."]
+corvo = ["O corvo pousou no meu lado. De propósito."]
+paz = ["Tá. A cadeira pode ficar."]
+
+[q10]
+nome = "O bilhete esquecido"
+gesto = "envergonhada"
+numeros = ["padrao"]
+padrao = ["Plano para vencer a Ado, versão 14.", "Lista de quem respeito: 1) eu. 2) talvez ele."]

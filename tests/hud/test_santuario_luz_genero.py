@@ -42,7 +42,7 @@ def test_a_tabela_cobre_todo_genero_e_nenhum_tema_de_jogo():
 def test_a_hora_manda_so_a_cor_muda(id_, pesos):
     r = horas.misturar(horas.Alvo(pesos))
     n = _pronta(id_).aplicar(r, 10.0)
-    assert 0.02 < _dist(r, n) < 0.5
+    assert 0.05 < _dist(r, n) < 1.0  # com 0,02 passava uma mudança que ninguém via (2026-12-31)
     for c in CORES:
         assert lg.lum(n[c]) == pytest.approx(lg.lum(r[c]))
         assert min(n[c]) >= 0

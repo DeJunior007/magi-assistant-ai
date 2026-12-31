@@ -43,6 +43,11 @@ fixed:
   - "Bati o teto do mês, só comandos locais agora."
 
 lazy:
+  - "O Spotify não abriu, fico te devendo o som."
+  - "O Spotify abriu, mas não quis tocar nada."
+  - "Pronto, o som voltou de onde você parou."
+  - "Tentei e não consegui."
+  - "Esse pedido já expirou."
   # TV pela magi-casa (ayanami-central C2.1, spec §13.2): replies do intents.yaml e ``fala`` da
   # Ayanami em /v1/casa/acao (``SAY_TV_*`` da C2.2)
   - "Ligando a TV."

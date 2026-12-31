@@ -1,0 +1,63 @@
+[p1]
+nome = "O humor do dia"
+gesto = "orgulhosa"
+rainha = ["Hoje o palácio está aceitável. Não estraga."]
+pesquisadora = ["Hipótese do dia: você abre o jogo antes das {hora}."]
+preguicosa = ["Hm. Aprovo daqui."]
+
+[p2]
+nome = "A novelinha dela"
+gesto = "pensando"
+log = ["Achei um log de antes de mim. Tá assinado."]
+debussy = ["O juiz do caso Debussy sou eu. Imparcial."]
+forum = ["Alguém no fórum reconheceu meu jeito de escrever."]
+
+[p3]
+nome = "A piada que volta"
+gesto = "piscadinha"
+numeros = ["comeca"]
+comeca = ["Duas janelas. Uma delas mente."]
+volta = ["A mentirosa ainda tá aberta."]
+fim = ["Fechou a mentirosa. Caso encerrado."]
+
+[p4]
+nome = "A promessa dela"
+gesto = "acenar"
+promete = ["Amanhã eu conto quem roubou o onigiri."]
+cumpre = ["Prometi, cumpri: foi o corvo. Tenho provas."]
+
+[p6]
+nome = "O ranking de domingo"
+gesto = "orgulhosa"
+numeros = ["top"]
+top = ["Top 3 da semana. Eu não tô nele. Protesto."]
+pulada = ["Faixa mais pulada: a que você mesmo escolheu."]
+
+[p7]
+nome = "Quinta vez, tô registrando"
+gesto = "pensando"
+numeros = ["cinco", "dez", "vinte_e_cinco"]
+cinco = ["Quinta vez hoje. Tô registrando."]
+dez = ["Décima. Agora é tradição."]
+vinte_e_cinco = ["Vigésima quinta. Merece placa."]
+
+[p8]
+nome = "O elogio que volta depois"
+gesto = "envergonhada"
+padrao = ["Só pra constar: eu ouvi.", "Aquilo de antes. Repete, pro registro."]
+
+[p9]
+nome = "Errou, de queixo erguido"
+gesto = "envergonhada"
+padrao = ["Errei de propósito. Era um teste.", "O dado tava certo. O mundo, não."]
+
+[p10]
+nome = "A Ayanami, pela Condessa"
+gesto = "virar"
+servidor = ["A Ayanami achou isso. Eu achei primeiro, internamente."]
+lua_cheia = ["Lua cheia. Ela tá olhando. Não conta que eu contei."]
+
+[p11]
+nome = "Truque que você consegue ver"
+gesto = "piscadinha"
+padrao = ["Eu sei. Pode repetir a palma."]

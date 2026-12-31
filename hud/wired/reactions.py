@@ -23,6 +23,7 @@ import re
 import time
 import tomllib
 import unicodedata
+from collections import deque
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -68,13 +69,17 @@ SALVAR_S = 60.0  # Estado (humor, postura, contadores) no disco
 ORIGEM_MAX = 64
 CLAUDE_LONGO_S = 300.0  # acordo §1: "Claude terminou" só mexe no humor depois de > 5 min
 BOOT_FILE = Path("/proc/sys/kernel/random/boot_id")
+FALA_SERIA = frozenset({"hot", "fps_drop", "v2", "v4", "v11"})  # fura o teto e não sai muda
+FALA_DE_CLIQUE = frozenset({"led", "player", "card"})  # resposta a gesto dele: não conta no teto
+FALA_DE_ABERTURA = frozenset({"game_on", "pikachu"})  # na abertura do jogo, não durante
 NOTA_DE = {"music_love": 2, "music_like": 1, "music_ok": 0, "music_meh": -1, "music_tolerate": -1,
            "music_hate": -2}
 EVENTO_NOTA = {2: "faixa_nota2", 1: "faixa_nota1", -1: "faixa_nota_menos1", -2: "faixa_nota_menos2"}
 # disparo → acontecimento de humor (acordo §1); os de música saem do veredito da faixa
 EVENTO_DE = {"tsundere": ("tag_elogio", "pedro"), "gaguejando": ("tag_elogio", "pedro"),
              "cleanup": ("faxina", "sistema"), "game_on": ("jogo_abriu", "jogo"),
-             "ideia": ("commit", "claude"), "pulou_essa": ("birra", "musica"),
+             "ideia": ("commit", "claude"), "v1": ("claude_fim", "claude"), "v13": ("commit", "claude"),
+             "pulou_essa": ("birra", "musica"),
              "pedro_voltou": ("pedro_volta", "pedro")}
 # a volta orgulhosa aplica o Δ pelo degrau que o diretor escolheu (acordo-pj §2): 3ª = nada
 VOLTA_EVENTO = {"orgulhosa": "pedro_volta", "orgulhosa_longa": "pedro_volta", "cochilou": "pedro_volta",
@@ -83,7 +88,8 @@ VOLTA_EVENTO = {"orgulhosa": "pedro_volta", "orgulhosa_longa": "pedro_volta", "c
 POSITIVAS = frozenset({"sorriso_canto", "rindo_sozinha", "piscada_gato", "corando", "cantarolando",
                        "cantando_junto", "refrao", "piscadinha", "brilho_presilha", "music_love",
                        "music_like", "pedro_voltou", "bom_dia", "ideia", "commit", "musica_comecou",
-                       "cabeca_ritmo", "claude_terminou", "game_on", "truque", "duelo_ado", "torcida"})
+                       "cabeca_ritmo", "claude_terminou", "game_on", "truque", "duelo_ado", "torcida",
+                       "v1", "v7", "v8", "v10", "v13"})
 EXPRESSOES = frozenset({"gesto", "cena", "ativa", "atencao"})  # alvos do "isso foi sem sentido"
 POS_BATALHA = frozenset({"game_off", "eu_avisei", "desconfiada"})  # a linha vai na que já sai
 PARADA = "sleeping"  # = integration.IDLE_STATES: só parada ela toca reação nova (fila anda à parte)
@@ -364,7 +370,10 @@ class Reactor:
                  detectores=None, sortear=None, defs: dict | None = None,
                  registro_file: Path | None = None, atividade: Atividade | None = None,
                  estado_file: Path | None = None, boot_id: str | None = None,
-                 sem_sentido_file: Path | None = None):
+                 sem_sentido_file: Path | None = None, baralho=None, teto=None):
+        self.baralho, self.teto = baralho, teto  # None (overlay, testes) = sorteio antigo
+        self._carta_id = ""  # id da fala de ``pick``, para o registro
+        self.condicoes = dict  # () -> o que filtra as falas do baralho (``companhia.memoria``)
         self.taste = taste or Taste()
         self.cleanup_file = cleanup_file or CLEANUP_FILE
         self.seen_file = seen_file or SEEN_FILE
@@ -398,6 +407,8 @@ class Reactor:
         self.detectores = DETECTORES if detectores is None else tuple(detectores)
         self.sortear = sortear or passivas.sortear
         self.defs = defs if defs is not None else {k: DEFS[k] for k in ATIVAS}
+        #: expressões que saíram, para o corpo: (chave, variante, causa); quem tem o sprite esvazia
+        self.para_o_corpo: deque[tuple[str, str | None, str]] = deque(maxlen=8)
         self.registro_file = registro_file  # None = registro.REGISTRO_FILE (lido na hora)
         self.atividade = atividade if atividade is not None else Atividade()
         self.estado = governador.Estado()  # histórico do governador, o mesmo entre ticks
@@ -480,14 +491,18 @@ class Reactor:
         passos = passos if passos is not None else d.passos
         self.current, self._seq, self._seq_face = None, (d, passos, now), None
         self.until = now + max(1, sum(p.ms for p in passos)) / 1000.0
-        if d.fala:
-            self._falar(self.pick(d.fala, disparo.variante, **disparo.fmt), now, d.prio,
-                        Classe.MUSICA in d.classes)
+        musica = Classe.MUSICA in d.classes
+        fala = d.fala and disparo.fmt.get("fala", True)  # ``fala=False``: o detector quer só o gesto
+        if fala and self._cabe_fala(d.fala, now, d.prio, musica):
+            self._falar(self.pick(d.fala, disparo.variante, **disparo.fmt), now, d.prio, musica, d.fala)
         return self._passo(now)
 
-    def dizer(self, line: str | None, now: float, prio: int = 2) -> bool:
+    def dizer(self, line: str | None, now: float, prio: int = 2, direta: bool = False) -> bool:
         """Uma fala avulsa na legenda (sem voz), respeitando o intervalo entre falas; ``prio`` maior que a
-        da última fala passa por cima dela (o Pikachu sobre a ``game_on``, acordo 2026-11-26 §2.1)."""
+        da última fala passa por cima dela (o Pikachu sobre a ``game_on``, acordo 2026-11-26 §2.1).
+        ``direta``: resposta a ele, sem intervalo."""
+        if direta:
+            self._last_line = -1e9
         return self._falar(line, now, prio, False)
 
     def rosto(self, chave: str, seq: str, now: float, motivo: str, mood: str = "calm") -> bool:
@@ -515,6 +530,16 @@ class Reactor:
 
     def pick(self, key: str, variant: str | None = None, **fmt) -> str | None:
         table = self.taste.lines_for(key)
+        self._carta_id = ""
+        if self.baralho is not None and not self.taste.english:  # as falas novas são só em português
+            self.baralho.somar(key, table, repete=key in FALA_SERIA | FALA_DE_CLIQUE)
+            fmt = {"humor": str(self.humor.faixa(self._agora())),
+                   "pedro_mal": bool(self.ctx.get("pedro_mal")), **self.condicoes(), **fmt}
+            carta = self.baralho.tirar(key, variant, **fmt)
+            if carta is None:
+                return None
+            self._carta_id = carta.id
+            return carta.texto
         opts = (table.get(variant) if variant else None) or table.get("padrao") or []
         if not opts:
             return None
@@ -523,12 +548,43 @@ class Reactor:
         except (KeyError, IndexError, ValueError):
             return None
 
-    def _falar(self, line: str | None, now: float, prio: int, music: bool) -> bool:
-        """Põe ``line`` na legenda se as falas estão ligadas e o intervalo entre falas deixa."""
-        if not line or not self.taste.lines.get("musica" if music else "geral", True):
+    @staticmethod
+    def _tipo_fala(key: str) -> str:
+        return f"serio:{key}" if key in FALA_SERIA else f"clique:{key}" if key in FALA_DE_CLIQUE else key
+
+    def _situacao(self, key: str) -> tuple[str, ...]:
+        """Onde ele está, para o teto (vale a mais dura)."""
+        if key in FALA_DE_ABERTURA:
+            return ("a_toa",)
+        c = self.ctx
+        return tuple(n for n, sim in (
+            ("jogo", c.get("jogo")), ("chamada", c.get("chamada")),
+            ("foco", c.get("momento") == Momento.NO_FLOW or c.get("claude_foco")),
+            ("trabalho", c.get("claude")),
+            ("madrugada", c.get("madrugada"))) if sim) or ("a_toa",)
+
+    def _cabe_fala(self, key: str, now: float, prio: int, music: bool) -> bool:
+        """Cabe uma fala agora? Vem antes do ``pick``: carta tirada é carta gasta."""
+        if not self.taste.lines.get("musica" if music else "geral", True):
             return False
         gap_ok = now - self._last_line >= LINE_GAP or prio > self._last_line_prio
         if not gap_ok or (music and now - self._last_music_line < MUSIC_LINE_GAP):
+            return False
+        if self.teto is None or not key:
+            return True
+        motivo = self.teto.motivo(self._tipo_fala(key), self._situacao(key))
+        if motivo is not None:
+            self.teto.anotar(self._tipo_fala(key), key, False, motivo)
+        return motivo is None
+
+    def _falar(self, line: str | None, now: float, prio: int, music: bool, key: str = "") -> bool:
+        """Põe ``line`` na legenda se as falas estão ligadas e o intervalo entre falas deixa."""
+        if not self._cabe_fala("", now, prio, music):
+            return False
+        if self.teto is not None and key:
+            self.teto.anotar(self._tipo_fala(key), self._carta_id or key, bool(line),
+                             None if line else "sem_carta")
+        if not line:
             return False
         self.line, self.line_until, self._last_line = line, now + LINE_SECS, now
         self._last_line_prio = prio
@@ -554,11 +610,7 @@ class Reactor:
         try:  # clique no HUD é evento real: o det_tempo decide a volta (57/62/20) no próximo tick
             relogio = self.clock()
             parado = self.atividade.parado_s(relogio)
-            primeiro = self.atividade.evento(relogio, "clique")
-            antes = self.ctx.get("volta_clique")
-            if antes is not None:  # 2º clique antes do tick: vale a medida do 1º
-                primeiro, parado = antes[0] or primeiro, antes[1]
-            self.ctx["volta_clique"] = (primeiro, parado)
+            self._voltou(self.atividade.evento(relogio, "clique"), parado, "clique")
         except Exception:  # noqa: BLE001 — arquivo de estado ilegível não derruba o clique
             pass
         if target == "led":  # o LED é reação (ativa solta): passa pelo diretor no próximo tick
@@ -574,6 +626,21 @@ class Reactor:
         elif target.startswith("card:"):
             card = target[5:]
             self._click(card if card in LOOK_DIRS["main"] else "magi", now)
+
+    def _voltou(self, primeiro: bool, parado: float | None, motivo: str) -> None:
+        """Deixa a volta para o ``det_tempo`` (2ª antes do tick: vale a medida da 1ª)."""
+        antes = self.ctx.get("volta_clique")
+        if antes is not None:
+            primeiro, parado = antes[0] or primeiro, antes[1]
+        else:
+            self.ctx["volta_motivo"] = motivo
+        self.ctx["volta_clique"] = (primeiro, parado)
+
+    def presenca(self, ocioso: bool | None, ocioso_s: float = 0.0) -> None:
+        """Mouse/teclado parados há ``ocioso_s`` (``True``), em uso (``False``) ou sem o sinal (``None``)."""
+        volta = self.atividade.mexendo(self.clock(), None if ocioso is None else not ocioso, ocioso_s)
+        if volta is not None:
+            self._voltou(*volta, "mexeu")
 
     def on_hover(self, evento: str, now: float) -> None:
         """Mouse no retrato (sinal A, R2.A): ``"in"``/``"move"``/``"out"`` e os gestos ``"dbl"``,
@@ -596,9 +663,11 @@ class Reactor:
 
     def _click(self, card: str, now: float) -> None:
         """Clique comum: ela sempre olha (atenção); comenta só de vez em quando (1 em 4)."""
-        line = self.pick("player" if card == "player" else "card") if self.rng.random() < CLICK_TALK else None
+        key = "player" if card == "player" else "card"
+        fala = self.rng.random() < CLICK_TALK and self._cabe_fala(key, now, 1, False)
+        line = self.pick(key) if fala else None
         if self._olhar(card, now, "clique", CLICK_MS) and line:
-            self._falar(line, now, 1, False)
+            self._falar(line, now, 1, False, key)
 
     def observe(self, snap, now: float, hour: int | None = None) -> None:
         """Um tick (1 Hz, com o Snapshot novo): estado → momento → diretor → passivas → repouso.
@@ -984,6 +1053,11 @@ class Reactor:
             self.diretor.causas["placar:virada"] = rel  # a negativa dele tem culpado: o ponto
         return p
 
+    def corpo_mostrou(self, causa: str) -> None:
+        """O sprite fez mesmo o gesto da ``causa``: o truque passa a valer (placar b10)."""
+        if causa == "reacao:truque":
+            self.diretor.truque_visto = True
+
     def _placar_truque(self, lado: str, agora: float) -> None:
         """Gancho do diretor no fim da janela do truque (aplaudido → ela; ignorado → ele)."""
         fonte = "ela_truque_aplaudido" if lado == "aplaudido" else "ele_truque_ignorado"
@@ -1011,7 +1085,9 @@ class Reactor:
                 self._pontuar("ela_pulo_nota2", origem, rel)
             if m.get("especial") and m.get("ate_fim"):
                 self._pontuar("ela_favorita_ado", origem, rel)
-        if float(ctx.get("inatividade_s") or 0.0) < ATIVO_S:
+        trabalho = ctx.get("claude") or ctx.get("estudando")
+        lazer = (ctx.get("jogo") or self._track is not None) and not trabalho
+        if lazer and float(ctx.get("inatividade_s") or 0.0) < ATIVO_S:  # trabalho nunca conta
             self._ponto(self.placar.ativo(rel, self._ref("ativo", rel)), rel)
         return disparos
 
@@ -1170,6 +1246,9 @@ class Reactor:
                   "faixa": str(ctx.get("faixa_humor") or ""), "animo": round(h.animo, 3),
                   "energia": round(h.energia, 3), "causa": causa}
         caminho = self.registro_file or registro.REGISTRO_FILE
+        if tipo in ("gesto", "cena", "ativa"):  # a olhada para um painel é só do rosto
+            self.para_o_corpo.append((d.chave if d is not None else chave,
+                                      disp.variante if disp is not None else None, causa or motivo))
         if tipo in EXPRESSOES:  # alvo do "sem sentido" (a linha de origem, como foi gravada)
             self._expressoes = [*self._expressoes[-(EXPRESSOES_N - 1):], {
                 "t": self.clock(), "chave": d.chave if d is not None else chave,

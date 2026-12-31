@@ -77,12 +77,15 @@ import os
 import time
 import tomllib
 import weakref
+from collections import OrderedDict
 from dataclasses import fields, replace
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import (
+    QColor,
     QDesktopServices,
     QFontMetrics,
     QImage,
@@ -109,6 +112,7 @@ from . import (
     santuario_chuva_cpu,
     santuario_clima,
     santuario_clima_topo,
+    santuario_dialogo,
     santuario_enfeites,
     santuario_estado,
     santuario_gato,
@@ -136,6 +140,7 @@ from . import santuario_layout as L
 from . import santuario_pecas as PC
 from . import santuario_pontos as SP
 from . import santuario_textos as ST
+from .companhia import alvos
 from .main_screen import F, H, MainScreen, Snapshot, W, dev_rect, mq
 
 log = logging.getLogger(__name__)
@@ -275,6 +280,22 @@ def _itens_por_caixa() -> dict[str, tuple]:
 ITENS = _itens_por_caixa()
 
 
+PULSO_S = 0.35  # o contorno aceso de quem acabou de levar um clique
+
+
+def _rgba(img: QImage) -> np.ndarray:
+    q = img.convertToFormat(QImage.Format.Format_RGBA8888)
+    a = np.frombuffer(q.constBits(), np.uint8).reshape(q.height(), q.bytesPerLine() // 4, 4)
+    return a[:, :q.width()].copy()
+
+
+def _linha(m: np.ndarray) -> QImage:
+    """A máscara do contorno como imagem, na cor de lampião do quarto."""
+    a = np.zeros((*m.shape, 4), np.uint8)
+    a[m] = (255, 226, 170, 210)
+    return QImage(a.data, m.shape[1], m.shape[0], m.shape[1] * 4, QImage.Format.Format_RGBA8888).copy()
+
+
 def quebrar(txt: str, fm: QFontMetrics, larg: int) -> list[str]:
     """Quebra ``txt`` por palavras na largura ``larg`` (px); palavra maior que a linha é partida."""
     linhas: list[str] = []
@@ -362,6 +383,7 @@ class TelaSantuario(MainScreen):
         self.balao = santuario_balao.Balao()
         self.fala_inteira = ""  # a fala toda, quando já se sabe (o HUD põe por ``por_fala``)
         self._lida: str | None = None  # a legenda que o balão já recolheu (o núcleo não a limpa)
+        self._calada: str | None = None  # a fala que está na caixa da pergunta: o balão não a repete
         self._cap_vista: tuple[str, float] | None = None  # (legenda parada, até quando fica)
         self._fase_dela = ""
         self._balao_pintado: QRectF | None = None
@@ -447,6 +469,13 @@ class TelaSantuario(MainScreen):
         # (enfeites por gênero, 2026-12-08) o jogo aberto enfeita o quarto padrão (``santuario_enfeites``)
         self.enfeites = santuario_enfeites.Gerente()
         self.enfeites_pets = enfeites_pets.Reacoes()   # os pets notam o que chegou
+        # (condessa-companhia, A2) o clique nela: as partes do quadro e o brilho do que dá para clicar
+        self._partes: OrderedDict[int, np.ndarray] = OrderedDict()
+        self.brilho: str | None = None  # o alvo com o mouse em cima
+        self._brilho_em: tuple[QPointF, QSize] | None = None
+        self._pulso_ate = -math.inf  # o clique que ela acabou de sentir
+        self._contorno: tuple[tuple, QImage] | None = None
+        self.caixa = santuario_dialogo.CaixaDialogo()  # a conversa com escolhas (``conversa_quarto``)
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -1038,14 +1067,138 @@ class TelaSantuario(MainScreen):
             rs = a.rects()
             return QRectF(rs[-1]) if rs else QRectF()
 
+    # ---------------------------------------------------------------- o clique nela (companhia/alvos)
+
+    def _quadro_dela(self) -> tuple[int, QImage, QRect] | None:
+        """(índice, a imagem, onde ela cai na tela em px do dispositivo) do quadro atual; ``None`` sem ele ou
+        com a pose de um cenário no lugar do corpo."""
+        a = self.palco.ator
+        if a is None or getattr(a, "pose_ativa", False) or not hasattr(a, "quadros"):
+            return None
+        s, o = a.escala_atual
+        dx, dy = santuario.deslocamento()
+        r = a.rect_dispositivo(s, o).translated(round(dx - o[0]), round(dy - o[1]))
+        return a.player.indice, a.imagem_atual(), r
+
+    def _mapa_dela(self, i: int) -> np.ndarray:
+        m = self._partes.get(i)
+        if m is None:
+            from .condessa_ator import _ancoras
+
+            a = self.palco.ator
+            anc = _ancoras(a._ancora_json, *a._json_temas) if a._ancora_json is not None else None
+            m = alvos.classificar(_rgba(a.quadros.imagem(i)), anc.do_indice(i) if anc is not None else None)
+            self._partes[i] = m
+            if len(self._partes) > 12:
+                self._partes.popitem(last=False)
+        return m
+
+    def alvo_dela(self, pos: QPoint | QPointF, size: QSize) -> str | None:
+        """A parte dela no ponto (px do widget): "rosto", "cabelo", "botas", "chaveiro" ou "corpo"; ``None`` =
+        fora dela, também no transparente do quadro."""
+        s = self.scale(size)
+        if not self.MASCOT_RECT.contains(QPointF(pos.x() / s, pos.y() / s)):
+            return None
+        try:
+            q = self._quadro_dela()
+            if q is None:
+                return "corpo"
+            i, img, r = q
+            x = math.floor((pos.x() - r.x()) * img.width() / max(1, r.width()))
+            y = math.floor((pos.y() - r.y()) * img.height() / max(1, r.height()))
+            if not img.rect().contains(x, y) or not img.pixel(x, y) >> 24:
+                return None
+            m = self._mapa_dela(i)
+            if m[y, x] == 0 and self.palco.ator.quadros.imagem(i).pixel(x, y) >> 24:
+                return None  # os "z" do sono e o vapor do chá
+            return alvos.parte(m, x, y) or "cabelo"  # fora do quadro parado só o cabelo balança
+        except Exception:  # noqa: BLE001 - ator sem as peças: vale o retângulo
+            log.exception("santuário: falhou o alvo do clique nela")
+            return "corpo"
+
+    def _brilho_rect(self, alvo: str | None) -> QRectF | None:
+        if alvo == "face":
+            return self.MASCOT_RECT
+        return self.hit_rects().get(alvo) if alvo else None
+
+    def _brilho_sujo(self, alvo: str | None, s: float) -> list[QRect]:
+        r = self._brilho_rect(alvo)
+        return [] if r is None or r.isEmpty() else [dev_rect(r, s).adjusted(-3, -3, 3, 3)]
+
+    def realcar(self, alvo: str | None, pos: QPoint | QPointF | None, size: QSize) -> list[QRect]:
+        """O mouse está sobre ``alvo`` (o do ``hit``): o que repintar, só quando muda (c13)."""
+        self._brilho_em = None if pos is None else (QPointF(pos), QSize(size))
+        novo = alvo if self._brilho_rect(alvo) is not None else None
+        if novo == self.brilho:
+            return []
+        velho, self.brilho = self.brilho, novo
+        s = self.scale(size)
+        return self._brilho_sujo(velho, s) + self._brilho_sujo(novo, s)
+
+    def pulso(self, mono: float, size: QSize) -> list[QRect]:
+        """Ela sentiu o clique: o contorno acende na hora, antes de qualquer fala."""
+        self._pulso_ate = mono + PULSO_S
+        return self._brilho_sujo("face", self.scale(size))
+
+    def _brilho_tick(self, mono: float, s: float) -> tuple[list[QRect], float]:
+        """Apaga o pulso no prazo e o brilho dela quando ela sai de baixo do mouse parado."""
+        rects: list[QRect] = []
+        if self._pulso_ate > -math.inf and mono >= self._pulso_ate:
+            self._pulso_ate = -math.inf
+            rects = self._brilho_sujo("face", s)
+        if self.brilho == "face" and self._brilho_em is not None:
+            p = self._brilho_em[0]
+            if not self.MASCOT_RECT.contains(QPointF(p.x() / s, p.y() / s)):
+                self.brilho = None
+                rects = self._brilho_sujo("face", s)
+        return rects, self._pulso_ate if self._pulso_ate > -math.inf else math.inf
+
+    def _pintar_brilho(self, p: QPainter, s: float, dev: QRect, mono: float) -> None:
+        """O contorno dela ou a luz fraca no botão. Painter na escala da base."""
+        pulso = mono < self._pulso_ate
+        if self.brilho is None and not pulso:
+            return
+        p.save()
+        p.resetTransform()
+        if self.brilho not in (None, "face"):
+            r = dev_rect(self._brilho_rect(self.brilho) or QRectF(), s)
+            if dev.intersects(r):
+                p.fillRect(r, QColor(255, 226, 170, 16))
+                p.setPen(QColor(255, 226, 170, 90))
+                p.drawRect(r.adjusted(0, 0, -1, -1))
+        q = self._quadro_dela() if pulso or self.brilho == "face" else None
+        if q is not None and dev.intersects(q[2]):
+            i, img, r = q
+            chave = (i, img.cacheKey())
+            if self._contorno is None or self._contorno[0] != chave:
+                self._contorno = (chave, _linha(alvos.contorno(_rgba(img)[..., 3])))
+            p.setClipRect(dev.intersected(dev_rect(QUARTO, s)))
+            p.setOpacity(1.0 if pulso else 0.55)
+            p.drawImage(r, self._contorno[1])
+        p.restore()
+
     # ---------------------------------------------------------------- balão de fala (santuario_balao)
 
+    def falar_ja(self, snap: Snapshot) -> None:
+        """A fala de um clique acabou de entrar em ``snap.caption``: o próximo ``scene_tick`` já abre o balão,
+        mesmo se for igual à última que ele recolheu."""
+        self._snap, self.fala_inteira = snap, ""
+        self._lida = self._cap_vista = None
+
+    def calar_fala(self, texto: str) -> None:
+        """A fala ``texto`` vai na caixa, com botões (``pergunta_quarto``): o balão não a mostra também."""
+        self._calada = texto
+
     def _balao_quer(self, snap: Snapshot | None) -> str | None:
-        """"texto", "ouvindo", "pensando" ou ``None`` (calada)."""
+        """"texto", "ouvindo", "pensando" ou ``None`` (calada, ou com a caixa da conversa no ar)."""
+        if self.caixa.viva:
+            return None
         if snap is None:
             return None
         fase = snap.chip if snap.chip is not None else snap.magui_state
         if snap.caption is not None and (snap.caption != self._lida or fase == "speaking"):
+            if self._calada is not None and self._calada.startswith(snap.caption):
+                return None
             return "texto"
         return {"listening": "ouvindo", "thinking": "pensando"}.get(fase)
 
@@ -1094,6 +1247,26 @@ class TelaSantuario(MainScreen):
             return None
         s = self._larg / W
         return c[0] * s, c[1] * s, c[2] * s, c[3] * s
+
+    def _corpo_dela(self) -> tuple[float, float, float, float] | None:
+        """A silhueta dela em px do dispositivo, na tela."""
+        a = self.palco.ator
+        if a is None or not hasattr(a, "quadros"):
+            return None
+        img = a.quadros.imagem(a.player.indice)
+        from .condessa_ator import _faixa_de_cima
+
+        f = _faixa_de_cima(img, img.height())
+        if f is None:
+            return None
+        d, (dx, dy) = a.rect_dispositivo(self._larg / W), santuario.deslocamento()
+        kx, ky = d.width() / img.width(), d.height() / img.height()
+        return d.x() + f[0] * kx + dx, d.y() + f[1] * ky + dy, (f[2] - f[0]) * kx, (f[3] - f[1]) * ky
+
+    def caixa_situar(self) -> None:
+        """Onde ela está agora, para a caixa da conversa (antes de cada ``mostrar`` e a cada passo)."""
+        c, (dx, dy) = self._cabeca(), santuario.deslocamento()
+        self.caixa.situar(self._larg, c and (c[0] + dx, c[1] + dy, c[2], c[3]), self._corpo_dela())
 
     def _na_base(self, r: QRect) -> QRectF:
         s = self._larg / W
@@ -1181,6 +1354,8 @@ class TelaSantuario(MainScreen):
         tema, nxt = tema + fita, min(nxt, prazo)
         extra, prazo = self._gato_e_cartaz(mono, size)
         tema, nxt = tema + extra, min(nxt, prazo)
+        extra, prazo = self._brilho_tick(mono, s)
+        tema, nxt = tema + extra, min(nxt, prazo)
         if self._snap is not None:
             quieto = not self.player.animado or self._snap.gaming
             sujo, prazo = self.steam.tick(self._snap.steam, mono, quieto)
@@ -1200,6 +1375,12 @@ class TelaSantuario(MainScreen):
             sujo, prazo = self._radio_tick(self._snap, mono, quieto)
             tema, nxt = tema + ([dev_rect(CAIXAS_RECT["radio"], s)] if sujo else []), min(nxt, prazo)
         tema = tema + anim
+        if self.caixa.viva:  # antes da câmera, que devolve cedo; no relógio do passo (``mono``), o do mouse
+            self.caixa_situar()
+            if self.caixa.avancar(mono):
+                tema.append(self.caixa.area())
+                self._balao_deve = self._balao_deve or not self.caixa.viva  # sumiu: a vez é do balão
+            nxt = min(nxt, self.caixa.prazo(mono))
         so_gpu = False
         if self.luz is not None:
             da_luz, prazo, por_baixo = self.luz.tick(mono, size, self.palco.sujos())
@@ -1354,6 +1535,8 @@ class TelaSantuario(MainScreen):
         por_cima = [ms.CARTAO_RECT]  # o cartão de pareamento
         if self.balao.vivo or self._balao_pintado is not None:
             por_cima.append(self.balao_area())
+        if self.caixa.viva and dev.intersects(self.caixa.toda()):
+            return False
         return not any(dev.intersects(dev_rect(r, s)) for r in por_cima)
 
     def _pintar_fita(self, p: QPainter, dev: QRect, s: float, mono: float) -> None:
@@ -1868,6 +2051,7 @@ class TelaSantuario(MainScreen):
                 santuario_clima_topo.pintar(p, round(W * s), round(H * s), dados["clima"])
                 p.restore()
         self._player(p, dev, toca["cx:player"])
+        self._pintar_brilho(p, s, dev, mono)
         bp = self._balao_pintado
         if bp is not None and not self.balao.vivo and dev.contains(
                 dev_rect(bp, s).intersected(full)):
@@ -1877,6 +2061,11 @@ class TelaSantuario(MainScreen):
             p.save()
             p.resetTransform()
             self.balao.pintar(p)
+            p.restore()
+        if self.caixa.viva and dev.intersects(self.caixa.toda()):
+            p.save()
+            p.resetTransform()
+            self.caixa.pintar(p)
             p.restore()
         if toca["pairing"]:
             p.save()

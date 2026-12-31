@@ -1,0 +1,58 @@
+# As falas de fora das cenas (Conselho, 2026-12-31).
+# Condições que só existem aqui: comeco, meio, fim (onde ele estava) e curta (até 2 respostas), longa (4 ou mais).
+# Sair não custa nada: despedida não pergunta, não cobra e não pede para ficar.
+
+botao = [
+  "Tchau -> tchau",
+  "[meio fim] Vou nessa -> tchau",
+  "[fim] Até mais -> tchau",
+  "[comeco meio] Fica pra depois -> agora_nao",
+  "[comeco] Agora não -> agora_nao",
+]
+
+tchau = [
+  "Perfeito. O chá ainda está quente. @cha",
+  "Boa hora, eu ia começar a me repetir. @piscadinha",
+  "[comeco] Foi a nossa reunião mais eficiente até hoje. @acenar",
+  "[comeco] Vai lá. Hoje eu tenho uma gata para interrogar. @piscadinha",
+  "[comeco] Até! Eu também estava de saída, só que sentada. @sentar",
+  "[comeco rainha] Audiência encerrada com louvor. Pode levar o tapete. @orgulhosa",
+  "[comeco trilha] Entrou, tocou uma nota e saiu. Respeito um solo curto. @acenar",
+  "[meio] Paro aqui, então. É um bom lugar para parar. @acenar",
+  "[meio] Marquei a página com um grão de arroz. @piscadinha",
+  "[meio] Então a última palavra foi minha. Excelente. @orgulhosa",
+  "[meio experimento] Amostra pequena, resultado bom. Até. @pensando",
+  "[fim] Conversa encerrada com honras. Até. @orgulhosa",
+  "[fim] Gostei dessa. Vou pôr a chaleira no fogo. @cha",
+  "[fim] Isso rendeu, e eu assumo metade do mérito. @piscadinha",
+  "[meio longa] Bem na melhor parte! Que senso de drama. @rindo",
+  "[meio longa] Ficou bonito parado nesse ponto. Eu deixaria assim. @acenar",
+  "[meio longa rainha] Só gente importante sai no auge. @orgulhosa",
+  "[meio longa trilha] Cortou bem no refrão. Tem estilo. @piscadinha",
+]
+
+agora_nao = [
+  "Combinado. Vou fazer chá. @cha",
+  "Justo. A gata tem horário livre. @piscadinha",
+  "Tudo certo. Assunto meu não vence. @acenar",
+  "Volto para o meu projeto secreto, então. @digitar",
+  "[experimento] Resposta válida. Convite recolhido, xícara mantida. @cha",
+]
+
+# aqui ela não fala: só o gesto de quem segue a vida (em fechou e interrompida, pode nem ter)
+ignorou = ["@sentar", "@cha", "@digitar"]
+
+# ele abriu a conversa e tem marca-página
+volta = [
+  "A página continua marcada. Se quiser outra, eu desmarco.",
+  "Tenho assunto novo e assunto velho. O velho está mais macio.",
+  "[rainha] O salão está aberto e ninguém tirou nada do lugar. Escolhe por onde entra.",
+  "[experimento] Retomo do ponto ou jogo fora? Jogar fora também é ciência.",
+  "[trilha] Quer do refrão ou da introdução? Eu entro em qualquer um.",
+]
+
+# o balão dela, quando a cena não traz o próprio convite (até 70 letras)
+convite = [
+  "Tenho um assunto. Não é urgente, é só bom.",
+  "Se tiver um minuto, eu tenho uma história.",
+]

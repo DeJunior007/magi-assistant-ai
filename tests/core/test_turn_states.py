@@ -18,6 +18,8 @@ from magi.common.contracts import (
     ARG_QUIET,
     ActionRequest,
     ActionResult,
+    AskEndMsg,
+    AskMsg,
     AudioEnd,
     AudioEndReason,
     CmdMsg,
@@ -48,7 +50,7 @@ from magi.common.contracts import (
 )
 from magi.common.events import audio_chunk, audio_start, decode_hud, encode_hud_line, to_event
 from magi.core.hud_client import HudServer
-from magi.core.proactive.sink import Offer
+from magi.core.proactive.sink import Offer, ProactiveSink
 from magi.core.service import CoreService
 from magi.core.turn import SAY_CANCELLED, SAY_DECLINED, SAY_NOT_HEARD, SAY_UNAVAILABLE, TurnDeps, TurnPipeline
 
@@ -243,6 +245,12 @@ class Hud:
 
     async def states(self, n: int) -> list[Expression]:
         return [await self.state() for _ in range(n)]
+
+    async def um(self, kind: type) -> HudMessage:
+        """A próxima mensagem do tipo ``kind``."""
+        while not isinstance(msg := await self.next(), kind):
+            pass
+        return msg
 
     def of(self, kind: type) -> list[HudMessage]:
         return [m for m in self.seen if isinstance(m, kind)]
@@ -715,6 +723,126 @@ async def test_pergunta_proativa_silencio_dorme_calado(make_rig) -> None:
     await _until(lambda: rig.state is TurnState.SLEEPING)
     assert calls == []
     assert len(rig.speaker.said) == 1
+
+
+async def _perguntar(rig: Rig, ate: str = "escuta") -> tuple[ProactiveSink, list[str], str]:
+    """Uma oferta pelo ``ProactiveSink``, com os botões no HUD: (sink, o que foi chamado, id)."""
+    calls: list[str] = []
+
+    async def accept() -> ActionResult:
+        calls.append("accept")
+        return ActionResult(ok=True, speech="Coloquei uma.")
+
+    machine = rig.service.machine("pc")
+    sink = ProactiveSink(rig.hud_server, lambda: [machine], retry_s=0.01)
+    rig.service.on_answer = sink.responder
+    rig.hud_server.on_command = rig.service.on_hud_command
+    offer = Offer(accept=accept, decline=lambda: calls.append("no"))
+    await sink.deliver("music", "Quer um som?", offer=offer)
+    ask = await rig.hud.um(AskMsg)
+    assert (ask.text, ask.yes, ask.no, ask.ttl) == ("Quer um som?", "Quero", "Agora não", 60.0)
+    await rig.sat.hear()
+    if ate == "escuta":
+        await rig.sat.send(PlaybackDone())
+        await _until(lambda: rig.state is TurnState.CONFIRMING)
+        await rig.sat.expect(EventType.LISTEN)
+    return sink, calls, ask.id
+
+
+async def _botao(rig: Rig, qid: str, v: str) -> None:
+    rig.hud.writer.write(encode_hud_line(CmdMsg("answer", {"id": qid, "v": v})))
+    await rig.hud.writer.drain()
+
+
+@pytest.mark.parametrize("ate", ["fala", "escuta"])
+async def test_botao_quero_cala_a_escuta_e_faz(make_rig, ate) -> None:
+    rig = await make_rig()
+    sink, calls, qid = await _perguntar(rig, ate)
+    await _botao(rig, qid, "yes")
+    await _until(lambda: rig.speaker.said[-1] == "Coloquei uma.")
+    assert calls == ["accept"] and (await rig.hud.um(AskEndMsg)).id == qid
+    await _botao(rig, qid, "yes")  # o segundo clique é de uma pergunta velha
+    await asyncio.sleep(0.05)
+    assert calls == ["accept"] and len(rig.speaker.said) == 2
+    await sink.aclose()
+
+
+async def test_botao_agora_nao_e_o_x(make_rig) -> None:
+    rig = await make_rig()
+    sink, calls, qid = await _perguntar(rig)
+    await _botao(rig, qid, "no")
+    await _until(lambda: rig.speaker.said[-1] == SAY_DECLINED)
+    assert calls == ["no"]
+    await rig.sat.hear()
+    await rig.sat.send(PlaybackDone())
+    await _until(lambda: rig.state is TurnState.SLEEPING)
+    sink, calls, qid = await _perguntar(rig)
+    await _botao(rig, qid, "skip")
+    await _until(lambda: rig.state is TurnState.SLEEPING)
+    await asyncio.sleep(0.05)
+    assert calls == [] and rig.speaker.said[-1] == "Quer um som?"  # sem fala e sem contar como recusa
+    await sink.aclose()
+
+
+async def test_voz_ganha_e_o_botao_se_cala(make_rig) -> None:
+    rig = await make_rig()
+    sink, calls, qid = await _perguntar(rig)
+    await rig.sat.speak("quero")
+    await rig.sat.hear()
+    assert calls == ["accept"] and (await rig.hud.um(AskEndMsg)).id == qid
+    await _botao(rig, qid, "yes")
+    await asyncio.sleep(0.05)
+    assert calls == ["accept"]
+    await sink.aclose()
+
+
+async def test_depois_falado_e_um_nao(make_rig) -> None:
+    rig = await make_rig()
+    sink, calls, _ = await _perguntar(rig)
+    await rig.sat.speak("depois")
+    await rig.sat.hear()
+    assert calls == ["no"] and rig.speaker.said[-1] == SAY_DECLINED
+    await sink.aclose()
+
+
+async def test_botao_ganha_da_transcricao_em_curso(make_rig) -> None:
+    rig = await make_rig()
+    sink, calls, qid = await _perguntar(rig)
+    rig.stt.gate = asyncio.Event()
+    await rig.sat.speak("quero")
+    await _until(lambda: rig.state is TurnState.THINKING)
+    await _botao(rig, qid, "yes")
+    await _until(lambda: calls == ["accept"])
+    rig.stt.gate.set()
+    await _until(lambda: rig.speaker.said[-1] == "Coloquei uma.")
+    assert calls == ["accept"]  # o "quero" falado chegou depois: uma vez só
+    await sink.aclose()
+
+
+async def test_sim_pela_ativacao_com_os_botoes_ainda_no_hud(make_rig) -> None:
+    rig = await make_rig()
+    sink, calls, _ = await _perguntar(rig)
+    await rig.sat.speak("", AudioEndReason.NO_SPEECH)
+    await _until(lambda: rig.state is TurnState.SLEEPING)
+    await rig.sat.wake()
+    await rig.sat.speak("quero sim")
+    await rig.sat.hear()
+    assert calls == ["accept"]
+    await sink.aclose()
+
+
+async def test_hud_que_abre_depois_recebe_a_pergunta_com_o_tempo_que_sobra(sock_dir: Path) -> None:
+    agora = [100.0]
+    server = HudServer(sock_dir / "h.sock", clock=lambda: agora[0])
+    await server.start()
+    await server.send(AskMsg("a1", "Quer um som?"))
+    agora[0] += 20
+    reader, writer = await asyncio.open_unix_connection(str(server.path))
+    assert decode_hud(await reader.readline()) == AskMsg("a1", "Quer um som?", ttl=40.0)
+    await server.send(AskEndMsg("a1"))
+    assert decode_hud(await reader.readline()) == AskEndMsg("a1") and server._ask is None
+    writer.close()
+    await server.stop()
 
 
 # ---------------------------------------------------------------------------------------------

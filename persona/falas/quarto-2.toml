@@ -1,0 +1,95 @@
+[q1]
+padrao = [
+  "De você ela aceita de graça. De mim ela cobra em atum.",
+  "Fui eu que ensinei essa espreguiçada.",
+  "Coça atrás da orelha, do lado que ela finge não gostar.",
+]
+"padrao@rainha" = ["Minha ministra aceita carinho, mas não muda de voto."]
+"padrao@experimento" = ["Comigo ela faz outro som. Vou investigar."]
+dormindo = [
+  "Ela estava no melhor sono do quarto. Agora é com você.",
+  "Devagar, que ela acorda com a opinião do avesso.",
+]
+"dormindo@trilha" = ["Você acordou a solista. Agora aguenta o miado."]
+
+[q3]
+padrao = ["Esse eu coloquei aí por bom gosto e teimosia."]
+"padrao@trilha" = ["Mexeu, ele dança. Eu ensaiei todos eles."]
+dado = [
+  "Se cair mal, foi treino. Se cair bem, foi comigo.",
+  "Soprei antes de rolar. Está na regra, eu escrevi.",
+]
+"dado@experimento" = ["Joga outra vez, que esse dado hesitou na quina."]
+bau = [
+  "Só tem meia aí dentro. Meia e um mistério.",
+  "Se ele morder, a culpa é de quem tem dedo.",
+]
+"bau@rainha" = ["O tesouro real está em obras. Só a poeira é visitável."]
+
+[q4]
+subindo = [
+  "Nível {nivel} e nenhum engenheiro. Faltam {minutos} minutos.",
+  "Mais {minutos} minutos de jogo e sobe outro andar.",
+  "Encaixei essa sozinha. Nível {nivel}, sem ler o manual.",
+]
+"subindo@experimento" = ["Já é nível {nivel} e não caiu. Alguém avisou a gravidade?"]
+"subindo@trilha" = ["Sobe, sobe! Outro andar em {minutos} minutos de jogo."]
+completa = [
+  "Acabou a torre e sobrou uma peça. Não conta pra ninguém.",
+  "Está inteira. Agora a gata não pode espirrar.",
+]
+"completa@rainha" = ["Torre pronta. Eu fico com a suíte de cima."]
+
+[q5]
+pokemon = [
+  "Ele é simpático com todo mundo. Isso é suspeito.",
+  "Ele solta faísca e ganha carinho. Eu solto e ganho bronca.",
+]
+"pokemon@trilha" = ["Faísca ele tem. Quero ver no gogó."]
+lobo = [
+  "Esse uivo precisa de ensaio, e eu tenho horário.",
+  "Faz carinho nele e depois me conta se é macio.",
+]
+"lobo@rainha" = ["Enfim um bicho que sabe sentar como nobre."]
+corvo = ["Corvo guarda coisa brilhante. Pergunta do meu brinco."]
+"corvo@experimento" = ["Ele inclina a cabeça e eu inclino a minha. Quem estuda quem?"]
+
+[q6]
+esperando = [
+  "Na minha tela são {agentes} rodando e uma de olho em você.",
+  "Além das {agentes} que rodam, tem uma na sua porta.",
+]
+"esperando@rainha" = ["Deixei no topo da pilha: há uma sessão à sua espera."]
+falhou = [
+  "Uma tropeçou há {minutos} minutos. Leva um curativo.",
+  "Caiu há {minutos} minutos. Não fui eu, eu estava na outra janela.",
+]
+"falhou@experimento" = ["Falhou tem {minutos} minutos. O erro é a parte que conversa."]
+parado = ["Minha tela está tão limpa que eu me vi. Gostei."]
+"parado@trilha" = ["Nenhuma sessão no palco. Quer abrir o show?"]
+
+[q7]
+padrao = [
+  "Esse aí sabe de uma coisa e jurou silêncio para mim.",
+  "Ele piscou para você? Comigo ele finge que é enfeite.",
+  "Tem gente que aperta e desiste cedo. Só um comentário.",
+  "Nem vem, eu não entrego colega de quarto.",
+  "Clique rápido ele ignora. Aprendeu com a outra.",
+]
+"padrao@rainha" = ["Este guarda não fala nem por decreto. Eu tentei."]
+"padrao@experimento" = ["E se o seu dedo demorasse mais? Pergunto por perguntar."]
+"padrao@trilha" = ["Nota curta não abre essa porta. Eu não disse nada."]
+
+[q8]
+aceso = [
+  "Traz a cadeira. O lado sem fumaça é seu.",
+  "Joguei uma folha e ela dançou. Já é meu programa favorito.",
+  "Este fogo escuta melhor do que muita gente.",
+]
+"aceso@rainha" = ["Cedi o lugar quente. Não comenta, só senta."]
+"aceso@trilha" = ["Escuta o estalo. Ele está marcando o tempo."]
+apagado = [
+  "Até as {hora} a gente se esquenta com fofoca.",
+  "Ainda é só lenha com ambição. Acende às {hora}.",
+]
+"apagado@experimento" = ["Por que só às {hora}? Perguntei e o fogo não respondeu."]

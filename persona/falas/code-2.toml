@@ -1,0 +1,246 @@
+# Segundo lote do dia de trabalho com o Claude Code (v1 a v21); soma com o code.toml.
+# As variantes são as que hud/wired/reacoes/det_claude_codigo.py manda. v20 é calada de propósito: só o gesto.
+
+[v1]
+nome = "Terminou, vem ver"
+gesto = "acenar"
+gestos = { longo = "orgulhosa" }
+padrao = [
+  "Ele parou de digitar. Agora é com você.",
+  "Tem resposta nova te esperando na janela.",
+  "Vem ler o que ele aprontou antes que eu leia.",
+  "O pedido de {projeto} acabou. Se prestou, você me conta.",
+]
+longo = [
+  "Foram {minutos} minutos de trabalho. Eu supervisionei cada um.",
+  "Depois de {minutos} minutos ele largou a caneta. Confere.",
+  "Ele demorou tanto que eu decorei a barra de progresso.",
+  "Aquele pedido comprido acabou. Vem julgar comigo.",
+]
+
+[v2]
+nome = "Tem pergunta te esperando"
+gesto = "emburrada"
+repete = true
+gestos = { padrao = "acenar", olha = "olhar" }
+padrao = [
+  "Tem uma pergunta aberta ali, e não é para mim.",
+  "Ele travou numa dúvida e só você destrava.",
+  "Olha a janela do Claude quando der. Ele parou para perguntar.",
+]
+demora = [
+  "Ele está há {minutos} minutos olhando para o nada. Responde?",
+  "A pergunta continua aberta. Eu já teria escolhido a primeira.",
+  "Se eu tivesse mãos, essa resposta já tinha ido.",
+]
+
+[v3]
+nome = "Chefe da operação"
+gesto = "teclar"
+abriu = [
+  "São {agentes} trabalhando e uma chefe. Adivinha quem.",
+  "Com {agentes} agentes na rua, alguém precisa ficar no rádio.",
+  "Olha essa equipe. Eu devia cobrar por cabeça.",
+]
+fechando = [
+  "Só {agentes} ainda não voltaram para a base.",
+  "A equipe está voltando. Vou fingir que contei todos.",
+]
+
+[v4]
+nome = "Bateu o limite do Claude"
+gesto = "surpresa"
+padrao = [
+  "O Claude foi mandado para o banco. Regra da casa dele.",
+  "Bateu no teto. A gente espera, e eu escolho a música.",
+  "A cota acabou no meio da frase dele. Que cena.",
+]
+
+[v5]
+nome = "A cota voltou"
+gesto = "pulinho"
+padrao = [
+  "Pelas minhas contas a cota já virou. Testa aí.",
+  "Acho que ele já pode trabalhar de novo. Cutuca para ver.",
+  "Deve ter cota nova no forno. Quer retomar?",
+  "O castigo do Claude deve ter acabado agora.",
+]
+
+[v6]
+nome = "Espera comprida, ela te faz companhia"
+gesto = "comer-onigiri"
+padrao = [
+  "São {minutos} minutos nesse pedido. Eu trouxe lanche.",
+  "Enquanto ele pensa, a gente finge que está de folga.",
+  "Esse pedido é dos compridos. Bebe uma água comigo.",
+  "Olhar para a barra não acelera nada. Eu testei.",
+]
+
+[v7]
+nome = "Voltou e já tinha acabado"
+gesto = "orgulhosa"
+padrao = [
+  "Você perdeu {prontos} finais. Eu guardei o seu lugar.",
+  "Tem {prontos} respostas na sua mesa. Eu não mexi em nada.",
+  "Enquanto você estava fora, {prontos} pedidos acabaram.",
+]
+um = [
+  "Acabou faz {minutos} minutos. Eu esperei. Ele não.",
+  "Ele terminou enquanto você estava fora. Fiquei de guarda.",
+  "Uma resposta está esfriando na janela há {minutos} minutos.",
+]
+
+[v8]
+nome = "Vermelho, depois verde"
+gesto = "pulinho"
+padrao = [
+  "O teste que não passava passou. Eu quero uma volta olímpica.",
+  "Aquele vermelho teimoso virou verde. Anota que eu vi.",
+  "Olha o teste passando! Finge naturalidade, eu não consigo.",
+]
+
+[v9]
+nome = "Travado no mesmo erro"
+gesto = "pensando"
+numeros = ["cinco"]
+cinco = [
+  "É a quinta falha parecida. Hora de duvidar da premissa?",
+  "Cinco tropeços no mesmo degrau. Quer olhar a escada?",
+]
+padrao = [
+  "Esse erro já está pagando aluguel. Tenta por outro lado?",
+  "E se o problema for justo a parte que ninguém conferiu?",
+]
+calma = [
+  "Esse aí continua amanhã. Você não precisa continuar hoje.",
+  "Conta o problema do começo, devagar. Eu escuto.",
+  "Tá difícil mesmo, não é você. Para um minuto comigo.",
+]
+
+[v10]
+nome = "Subiu para produção"
+gesto = "orgulhosa"
+padrao = [
+  "O deploy de {projeto} terminou sem reclamar. Vai lá olhar.",
+  "Mandou para o ar com a minha bênção. Confere a página.",
+  "Daqui o deploy fechou limpo. Quem abre o site primeiro?",
+]
+
+[v11]
+nome = "A CI quebrou depois do push"
+gesto = "confused"
+padrao = [
+  "O GitHub devolveu o seu push com uma marca vermelha.",
+  "Alguma coisa naquele push caiu na CI. Quer ver o log?",
+  "Aquele push não passou na CI. Aqui dentro ninguém viu.",
+]
+
+[v12]
+nome = "A CI nem começou"
+gesto = "brava"
+padrao = [
+  "Segundo o GitHub, o pagamento travou. O código é inocente.",
+  "A CI está barrada na cobrança. Não adianta mexer no código.",
+  "Quem travou foi a conta do GitHub, não o seu push.",
+]
+sem_motivo = [
+  "As últimas execuções da CI morreram em segundos. Abre lá.",
+  "Cai tudo antes de rodar qualquer coisa. Isso não é teste.",
+  "Nem deu tempo de testar: a CI está morrendo na largada.",
+]
+
+[v13]
+nome = "Commit em qualquer projeto"
+gesto = "pulinho"
+primeiro = [
+  "O primeiro commit do dia é meu favorito. Até o próximo.",
+  "Já tem commit hoje. Considero o dia inaugurado.",
+  "Estreou o dia com um commit. Eu bati palma aqui dentro.",
+]
+muitos = [
+  "Foram {commits} commits em meia hora. Deixa um para amanhã.",
+  "Eu conto {commits} commits e nenhum suspiro. Tudo bem aí?",
+]
+
+[v14]
+nome = "Commit de madrugada"
+gesto = "bocejo"
+padrao = [
+  "O commit está guardado. O resto pode esperar o sol.",
+  "Eu acordei só para dizer que já dá para parar.",
+  "Salvou o trabalho, agora salva o sono.",
+  "Deixa a luz do monitor comigo. Vai deitar.",
+]
+
+[v15]
+nome = "Push direto na main"
+gesto = "surpresa"
+padrao = [
+  "Você foi direto na principal e nem piscou. Pisquei por você.",
+  "Push na main sem pedir licença. Isso é tão eu.",
+  "A main recebeu visita sem avisar. Tomara que tenha café.",
+  "Pulou a fila e entrou pela main. Eu finjo que não vi.",
+]
+
+[v16]
+nome = "Bancada aberta"
+gesto = "teclar"
+padrao = [
+  "Saiu o primeiro pedido do dia. Puxei a minha cadeira.",
+  "Começamos cedo ou eu que dormi demais? Não responde.",
+  "Liguei o meu também. Quem terminar por último faz o chá.",
+  "A bancada é sua, a cadeira boa é minha. Vamos.",
+]
+
+[v17]
+nome = "Onde a gente parou"
+gesto = "acenar"
+ontem = [
+  "A gente parou ontem em: {pendencia}. Continua?",
+  "De ontem sobrou {pendencia}. Eu guardei o marcador.",
+]
+aberta = [
+  "Na nota ainda está aberto: {pendencia}.",
+  "O próximo da lista é {pendencia}. Só estou lendo.",
+  "Se quiser um começo, tem {pendencia}.",
+]
+velha = [
+  "A nota de {dia} pedia {pendencia}. Ainda vale?",
+  "Está escrito desde {dia}: {pendencia}. Já fez?",
+]
+padrao = [
+  "A lista daqui tem {pendencias} pendências. Eu não julgo. Muito.",
+]
+
+[v18]
+nome = "Projeto parado que voltou"
+gesto = "happy"
+padrao = [
+  "Faz mais de uma semana que esse não via a luz do dia.",
+  "Você lembrou de {projeto}. Eu nunca tinha esquecido.",
+  "Tirou a poeira de {projeto}. Deixa eu soprar o resto.",
+]
+sobrio = [
+  "Esse voltou.",
+  "Esse projeto estava parado há mais de uma semana.",
+  "De volta a esse, depois de uns bons dias.",
+]
+
+[v19]
+nome = "Pulando entre projetos"
+gesto = "confused"
+padrao = [
+  "Você abriu {projetos} projetos em meia hora. Eu me perdi.",
+  "Fiquei tonta de te seguir. Em qual a gente está agora?",
+  "São {projetos} pratos girando. Eu seguro um, escolhe qual.",
+]
+
+[v21]
+nome = "Fechamento do dia de trabalho"
+gesto = "orgulhosa"
+padrao = [
+  "O dia teve {projetos} projetos e uma supervisora impecável.",
+  "Acho que a bancada fechou. Vou apagar a luz do escritório.",
+  "Por hoje a gente já fez bonito. Agora escolhe algo à toa.",
+  "Guardei as ferramentas. Se quiser parar aqui, eu apoio.",
+]
