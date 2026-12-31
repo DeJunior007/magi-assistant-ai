@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QSize, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter
 from PySide6.QtTest import QTest
 from wired import condessa_ator as ca
-from wired import santuario
+from wired import condessa_estado, santuario
 from wired.companhia import alvos
 from wired.companhia import cliques as wc
 from wired.data import NetRate
@@ -54,6 +54,8 @@ def hud(tmp_path, monkeypatch):
     monkeypatch.setattr(gamerhud, "save_settings", lambda d: None)
     monkeypatch.setattr(gamerhud.orgb, "board_color", lambda: None)
     monkeypatch.setattr(gamerhud, "WiredUI", lambda: WiredUI(net=Fake()))
+    # sem isto, na hora de um cochilo sorteado (ou à noite) ela nascia dormindo e os testes falhavam
+    monkeypatch.setattr(condessa_estado, "rotina", lambda *a, **k: "acordada")
     w = gamerhud.HUD({"seg": "Hack"}, bridge=hud_bridge.HudBridge(tmp_path / "hud.sock"))
     w.resize(SIZE)
     w.gestos = []

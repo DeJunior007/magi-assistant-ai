@@ -219,6 +219,7 @@ class Diretor:
         #: dormindo → a rotina da fogueira (sem fogueira: o loop ``dormindo``), cochilando → o cochilo
         #: (``adormecer`` → ``dormindo``), acordada → as rotinas de sempre (sem o cochilo por tempo parada)
         self.atividade = None
+        self._sem_cochilo_ate = float("-inf")  # ele a chamou para conversar: o cochilo da tarde espera
         #: o que as folhas permitem ("andar", "fogueira", "pc", "parapeito", "petala", "onigiri", "cha",
         #: "expr2"); vazio = o diretor de sempre
         self.rotinas = frozenset(rotinas or ())
@@ -655,7 +656,7 @@ class Diretor:
     def _quer_dormir(self, agora: float) -> bool:
         if self.atividade is not None:  # o estado comum decide (igual em todas as telas)
             a = self.atividade()
-            quer = a == "cochilando" or (a == "dormindo" and "fogueira" not in self.rotinas)
+            quer = (a == "cochilando" and agora >= self._sem_cochilo_ate) or (a == "dormindo" and "fogueira" not in self.rotinas)
             return quer and self.estado_atual == PARADA and self._comando is None
         return (self.estado_atual == PARADA and self.dormir_apos is not None and self._comando is None
                 and self._parada_desde is not None and agora - self._parada_desde >= self.dormir_apos)
@@ -713,6 +714,13 @@ class Diretor:
         """Nenhuma rotina nova pelos próximos ``s`` segundos (a conversa com escolhas está aberta)."""
         self._prox_rotina = max(self._prox_rotina, self._agora + s)
         self._prox_noite = max(self._prox_noite, self._agora + s)
+        self._sem_cochilo_ate = max(self._sem_cochilo_ate, self._agora + s)
+
+    @property
+    def chamada(self) -> bool:
+        """Num cochilo, mas ele a chamou para conversar: já conta como acordada (levanta no próximo tick)."""
+        return (self._agora < self._sem_cochilo_ate and self.loop == "dormindo"
+                and self.atividade is not None and self.atividade() == "cochilando")
 
     def pode_receber(self) -> bool:
         """De pé, livre e acordada: sem rotina, fala, aviso ou expressão na vez, nem hora de dormir."""

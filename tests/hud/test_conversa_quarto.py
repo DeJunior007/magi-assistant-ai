@@ -64,6 +64,18 @@ def test_botao_direito_nela_abre_o_menu_e_de_novo_fecha(hud, conv):  # noqa: F81
     assert not conv.aberta
 
 
+@pytest.mark.parametrize(("sono", "abre"), [("cochilando", True), ("dormindo", False)])
+def test_chamar_no_cochilo_acorda_e_a_noite_nao(hud, conv, sono, abre):  # noqa: F811
+    d = hud.wired.condessa_diretor
+    d.atividade, d.loop, d._agora = lambda: sono, "dormindo", time.monotonic()
+    clicar(hud, na_tela(hud, 60, 190), Qt.MouseButton.RightButton)
+    assert conv.aberta is abre
+    if abre:  # e não volta a cochilar com a caixa aberta
+        conv.tick(time.monotonic())
+        assert conv.aberta and not d._quer_dormir(d._agora + cq.SEGURA_S - 1)
+        assert d._quer_dormir(d._agora + cq.SEGURA_S + 1)
+
+
 def test_botao_direito_enquanto_ela_fala_cala(hud, conv, monkeypatch):  # noqa: F811
     cmds = []
     monkeypatch.setattr(hud.bridge, "send_cmd", lambda nome, *a: cmds.append(nome) or True)

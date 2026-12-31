@@ -151,7 +151,7 @@ class ConversaQuarto:
         w, d = self.hud.wired, self.hud.wired.condessa_diretor
         return (self.hud.tela() is None or self.hud.jogando() or not self.hud.a_vista()
                 or w.magui_state in ("listening", "thinking", "speaking") or w.caption is not None
-                or bool(d is not None and d.no_sono))
+                or bool(d is not None and d.no_sono and not d.chamada))
 
     def _mostrar(self, tela) -> bool:
         scr = self.hud.tela()

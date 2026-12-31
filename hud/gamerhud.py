@@ -60,7 +60,7 @@ from wired import santuario_gato as wgato  # noqa: E402
 from wired import santuario_pecas as wpecas  # noqa: E402
 from wired import sono_hud as wsono  # noqa: E402
 from wired.companhia import cliques as wcliques  # noqa: E402
-from wired.conversa_quarto import ConversaQuarto  # noqa: E402
+from wired.conversa_quarto import SEGURA_S, ConversaQuarto  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
 from wired.emulador import emulacao_atual  # noqa: E402
 from wired.integration import CARD_DETAIL, WiredUI, rgb_hex  # noqa: E402
@@ -1957,7 +1957,7 @@ class HUD(QWidget):
         tag = str(getattr(getattr(a, "player", None), "tag", "") or "")
         rotina = str(getattr(w.condessa_diretor, "rotina", None) or "")
         modo = "acordada"
-        if getattr(w.condessa_diretor, "no_sono", False):
+        if getattr(w.condessa_diretor, "no_sono", False) and not getattr(w.condessa_diretor, "chamada", False):
             modo = "dormindo"
         elif getattr(a, "atividade_pc", None) or tag.startswith(("pcsentada:", "costas2:")):
             modo = "pc"
@@ -2061,7 +2061,14 @@ class HUD(QWidget):
     def face_duplo(self):
         """Não veio o 3º clique: era mesmo um duplo."""
         if self.wired:
-            self.responder(self.cliques.duplo(self.situacao()), "clique:duplo")
+            self.chamar_conversa("clique:duplo")
+
+    def chamar_conversa(self, causa):
+        """O menu da conversa. Num cochilo da tarde ela acorda para isso; no sono da noite, continua dormindo."""
+        d = self.wired.condessa_diretor
+        if d is not None and hasattr(d, "segurar") and not self.jogando():
+            d.segurar(SEGURA_S)
+        self.responder(self.cliques.duplo(self.situacao()), causa)
 
     def face_segurou(self):
         """Segurou ``FACE_LONG_S`` sem arrastar: o resumo sai ainda com o botão apertado."""
@@ -2095,7 +2102,7 @@ class HUD(QWidget):
             self.balao_direito(pos)
         elif self.wired and self.clickable(pos) == "face" and not self.calar():
             self.face_pulso()
-            self.responder(self.cliques.duplo(self.situacao()), "clique:direito")
+            self.chamar_conversa("clique:direito")
 
     def balao_direito(self, pos):
         """Botão direito no balão (h10): "isso foi sem sentido"."""
