@@ -4,7 +4,8 @@
 monta o backend de cada provedor (OpenAI, Gemini ou outro registrado em ``BACKENDS``) e devolve
 objetos que já aplicam, nesta ordem:
 
-1. recusa de ``personal=True`` em provedor ``free_tier`` (``PersonalDataRefused``, R21.5);
+1. recusa de ``personal=True`` em provedor ``free_tier`` (``PersonalDataRefused``, R21.5), salvo na
+   tarefa em que o dono liberou: ``aceita_pessoal = true`` em ``[tasks.<t>]``;
 2. ``Budget.ensure_allowed(task)`` (só provedores pagos; ``BudgetExceeded`` sobe);
 3. rodízio no ``KeyPool``: recusa de chave (429/401/403) põe a chave em espera e tenta a próxima;
    sem chave disponível -> ``NoKeyAvailable`` (``FreeQuotaExhausted`` em cota gratuita);
@@ -43,7 +44,14 @@ from magi.common.contracts import (
 )
 from magi.providers.base import Backend, BackendFactory, CallCtx
 from magi.providers.gemini_provider import GeminiBackend
-from magi.providers.keypool import Clock, FreeQuotaExhausted, KeyRejected, RotatingKeyPool, SecretGetter
+from magi.providers.keypool import (
+    Clock,
+    FreeQuotaExhausted,
+    KeyRejected,
+    ProviderBusy,
+    RotatingKeyPool,
+    SecretGetter,
+)
 from magi.providers.kokoro_provider import KokoroBackend
 from magi.providers.openai_provider import OpenAIBackend
 
@@ -60,6 +68,8 @@ BACKENDS: dict[str, BackendFactory] = {
 
 _SENTENCE_END = re.compile(r"[.!?…;:\n]+[\"')\]»]*\s+")
 MAX_TTS_SEGMENT = 400
+#: Tentativas (cada uma com outra chave) quando o provedor responde 5xx.
+BUSY_TRIES = 3
 
 
 async def tts_segments(text: str | AsyncIterable[str]) -> AsyncIterator[str]:
@@ -105,7 +115,7 @@ class _Guarded:
         return f"<{type(self).__name__} {self.task}: {self.name}/{self.model}>"
 
     def _check_personal(self, personal: bool) -> None:
-        if personal and self.free_tier:
+        if personal and self.free_tier and self._ctx.options.get("aceita_pessoal") is not True:
             raise PersonalDataRefused(
                 f"{self.name} está em cota gratuita e não recebe dados pessoais (tarefa {self.task})"
             )
@@ -133,7 +143,9 @@ class _Guarded:
     def _failed(self, key: ApiKey, e: KeyRejected) -> None:
         """Cota zerada só deste modelo põe em espera o par (chave, modelo), não a chave (S3)."""
         if e.model_scoped and isinstance(self._pool, RotatingKeyPool):
-            self._pool.mark_failed(key, e.status, self.model)
+            self._pool.mark_failed(key, e.status, self.model, e.wait_s)
+        elif isinstance(self._pool, RotatingKeyPool):
+            self._pool.mark_failed(key, e.status, wait_s=e.wait_s)
         else:
             self._pool.mark_failed(key, e.status)
 
@@ -166,6 +178,7 @@ class _Guarded:
 
     async def _with_key(self, op: Callable[[ApiKey], Awaitable[T]]) -> T:
         last: KeyRejected | None = None
+        busy = 0
         for _ in range(max(1, self._available())):
             key = self._acquire()
             try:
@@ -173,6 +186,11 @@ class _Guarded:
             except KeyRejected as e:
                 self._failed(key, e)
                 last = e
+                continue
+            except ProviderBusy:
+                busy += 1
+                if busy >= BUSY_TRIES or self._available() < 2:
+                    raise
                 continue
             self._ok(key)
             return out

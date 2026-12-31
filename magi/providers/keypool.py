@@ -7,6 +7,10 @@ até 1 h. Sucesso zera a espera.
 Um 429 de cota zerada só para um modelo ("limit: 0", modelo sem cota gratuita) não tira a chave do
 rodízio: a espera vale só para o par (chave, modelo), e as outras tarefas seguem usando a chave
 (achado do S3). Os adaptadores marcam esse caso com ``KeyRejected(..., model_scoped=True)``.
+
+Quando o provedor diz quando a cota volta (``KeyRejected.wait_s``), vale esse prazo no lugar dos 60 s
+que dobram: é a mesma regra do revezamento do ``dekasis-ia`` (cota do minuto espera o ``retryDelay``;
+cota do dia espera a virada). ``ProviderBusy`` (5xx) não é culpa da chave: tenta a próxima sem espera.
 """
 
 from __future__ import annotations
@@ -43,11 +47,19 @@ class KeyRejected(ProviderError):
     O registro captura, chama ``KeyPool.mark_failed(key, status)`` e tenta a próxima chave.
     """
 
-    def __init__(self, status: int, message: str = "", *, model_scoped: bool = False) -> None:
+    def __init__(
+        self, status: int, message: str = "", *, model_scoped: bool = False, wait_s: float | None = None
+    ) -> None:
         super().__init__(message or f"chave recusada (HTTP {status})")
         self.status = status
         #: ``True`` quando a recusa vale só para o modelo pedido (429 com cota 0 daquele modelo).
         self.model_scoped = model_scoped
+        #: Em quanto tempo a cota volta, quando o provedor informa (``None`` = espera progressiva).
+        self.wait_s = wait_s
+
+
+class ProviderBusy(ProviderError):
+    """Provedor sobrecarregado (5xx): a chave segue boa e vale tentar já com a próxima."""
 
 
 def is_model_quota(status: int, text: str) -> bool:
@@ -143,8 +155,11 @@ class RotatingKeyPool:
         if model is not None:
             self._models.pop((key.name, model), None)
 
-    def mark_failed(self, key: ApiKey, status: int, model: str | None = None) -> None:
-        """Com ``model``, a espera vale só para (chave, modelo); sem, para a chave inteira."""
+    def mark_failed(
+        self, key: ApiKey, status: int, model: str | None = None, wait_s: float | None = None
+    ) -> None:
+        """Com ``model``, a espera vale só para (chave, modelo); sem, para a chave inteira.
+        ``wait_s``: prazo informado pelo provedor, no lugar da espera progressiva."""
         if status not in COOLDOWN_STATUSES:
             return
         slot = self._slot(key)
@@ -153,7 +168,7 @@ class RotatingKeyPool:
         if model is not None:
             slot = self._models.setdefault((key.name, model), _Slot(key))
         slot.strikes += 1
-        wait = self.cooldown_for(slot.strikes)
+        wait = self.cooldown_for(slot.strikes) if wait_s is None else max(1.0, wait_s)
         slot.until = self._clock() + wait
         where = f" para {model}" if model is not None else ""
         log.warning(

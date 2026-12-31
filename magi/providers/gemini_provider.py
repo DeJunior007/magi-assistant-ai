@@ -9,9 +9,12 @@ de funções (AFC) do SDK fica desligada: quem executa as ferramentas é o agent
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from magi.common.config import ProviderConfig
 from magi.common.contracts import (
@@ -36,21 +39,68 @@ from magi.providers.base import (
     timeout_s,
     with_timeout,
 )
-from magi.providers.keypool import COOLDOWN_STATUSES, KeyRejected, is_model_quota
+from magi.providers.keypool import COOLDOWN_STATUSES, KeyRejected, ProviderBusy, is_model_quota
 
 #: Saída de voz dos modelos TTS do Gemini: 24 kHz, 16 bits, mono.
 TTS_FORMAT = PcmFormat(rate=24_000, width=2, channels=1)
 DEFAULT_DIMENSIONS = 3072
 TTS_CHUNK = 4096
+#: Pedir ``tem_voz`` em JSON é o que segura a invenção: com "se não houver fala, responda vazio", um
+#: áudio só de ruído voltava como uma frase montada com a lista de nomes ("Condessa, ativar modo
+#: ocioso"), e ela obedecia. Medido em 2026-12-31: 11 de 11 frases e 7 de 7 ruídos certos.
 STT_PROMPT = (
-    "Transcreva literalmente o áudio (idioma: {language}). Responda só com o texto falado, "
-    "sem comentários. Se não houver fala, responda vazio."
+    "Transcreva literalmente o áudio, em {language}. Diga em tem_voz se há alguém falando, e em "
+    "texto só o que foi falado (vazio se ninguém fala)."
 )
+STT_NAMES = " Grafia de nomes próprios, caso apareçam: {names}"
+STT_LANGUAGES = {
+    "pt": "português do Brasil (pode ter palavras em inglês)",
+    "en": "inglês (pode ter frases em português do Brasil)",
+    "auto": "português do Brasil ou inglês",
+}
+STT_SCHEMA = {
+    "type": "object",
+    "properties": {"tem_voz": {"type": "boolean"}, "texto": {"type": "string"}},
+    "required": ["tem_voz", "texto"],
+}
+#: A cota diária do Gemini vira à meia-noite do Pacífico.
+QUOTA_TZ = ZoneInfo("America/Los_Angeles")
+_RETRY_DELAY = re.compile(r"retry_?delay['\"]?\s*[:=]\s*['\"]?([\d.]+)\s*s", re.IGNORECASE)
+
+_BAD_KEY = re.compile(r"API_KEY_INVALID|API key (?:not valid|expired)")
+
+
+def until_quota_reset_s(now: datetime | None = None) -> float:
+    """Segundos até a próxima virada da cota diária."""
+    now = (now or datetime.now(QUOTA_TZ)).astimezone(QUOTA_TZ)
+    reset = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(1.0, reset.timestamp() - now.timestamp())
+
+
+def _quota(text: str) -> tuple[bool, float | None]:
+    """(só deste modelo?, espera em s) de um 429, pelo ``quotaId`` e pelo ``retryDelay``."""
+    scoped = is_model_quota(429, text) or "PerModel" in text
+    if "PerDay" in text:
+        return scoped, until_quota_reset_s()
+    m = _RETRY_DELAY.search(text)
+    return scoped, float(m.group(1)) if m else None
+
+
+def _heard(text: str) -> str:
+    """O que foi falado, do JSON de ``STT_SCHEMA``; sem voz ou resposta fora do formato, vazio."""
+    try:
+        val = json.loads(text)
+    except ValueError:
+        return ""
+    if not isinstance(val, dict) or val.get("tem_voz") is not True:
+        return ""
+    return str(val.get("texto") or "").strip()
 
 
 @contextmanager
 def gemini_errors(provider: str) -> Iterator[None]:
-    """Traduz exceções do SDK: 429/401/403 -> ``KeyRejected``; o resto -> ``ProviderError``."""
+    """Traduz exceções do SDK: 429/401/403 e chave inválida -> ``KeyRejected``; 5xx ->
+    ``ProviderBusy``; o resto -> ``ProviderError``."""
     import httpx
     from google.genai import errors
 
@@ -59,8 +109,12 @@ def gemini_errors(provider: str) -> Iterator[None]:
     except errors.APIError as e:
         if e.code in COOLDOWN_STATUSES:
             # 429 "limit: 0" do modelo (ex.: grounding do Gemini 3.x) espera só por (chave, modelo).
-            scoped = is_model_quota(e.code, f"{e.message} {e.details}")
-            raise KeyRejected(e.code, f"{provider}: {e.message}", model_scoped=scoped) from e
+            scoped, wait = _quota(f"{e.message} {e.details}") if e.code == 429 else (False, None)
+            raise KeyRejected(e.code, f"{provider}: {e.message}", model_scoped=scoped, wait_s=wait) from e
+        if e.code == 400 and _BAD_KEY.search(f"{e.message} {e.details}"):
+            raise KeyRejected(401, f"{provider}: {e.message}") from e
+        if e.code >= 500:
+            raise ProviderBusy(f"{provider}: HTTP {e.code}: {e.message}") from e
         raise ProviderError(f"{provider}: HTTP {e.code}: {e.message}") from e
     except httpx.HTTPError as e:
         raise ProviderError(f"{provider}: {e}") from e
@@ -169,9 +223,9 @@ class GeminiBackend:
     async def transcribe(
         self, key: ApiKey, ctx: CallCtx, audio: bytes, fmt: PcmFormat, hint: str, language: str
     ) -> tuple[Transcript, Usage | None]:
-        prompt = STT_PROMPT.format(language=language)
-        if hint:
-            prompt += f"\nVocabulário provável: {hint}"
+        prompt = STT_PROMPT.format(language=STT_LANGUAGES.get(language, language))
+        if hint:  # só os nomes: a frase de contexto da dica faz o modelo "ouvir" o que não foi dito
+            prompt += STT_NAMES.format(names=re.split(r"Vocabul(?:ário|ary): ", hint)[-1])
         contents = [
             {
                 "role": "user",
@@ -181,10 +235,14 @@ class GeminiBackend:
                 ],
             }
         ]
-        resp = await self._generate(key, ctx, contents, {})
-        reply = _reply(resp, ctx)
+        config = {
+            "temperature": 0,
+            "response_mime_type": "application/json",
+            "response_json_schema": STT_SCHEMA,
+        }
+        reply = _reply(await self._generate(key, ctx, contents, config), ctx)
         usage = ctx.usage(audio_seconds(audio, fmt))
-        return Transcript.raw(reply.text.strip(), language), usage
+        return Transcript.raw(_heard(reply.text), language), usage
 
     # -- TTS -------------------------------------------------------------------------------
 
@@ -234,6 +292,8 @@ class GeminiBackend:
             # direto (``response_json_schema``; o ``response_schema`` só entende o subconjunto
             # OpenAPI, sem ``["string", "null"]``). ``title`` fica de fora: é o nome, não regra.
             config["response_json_schema"] = {k: v for k, v in json_schema.items() if k != "title"}
+        if "thinking_level" in ctx.options:
+            config["thinking_config"] = {"thinking_level": ctx.options["thinking_level"]}
         if "temperature" in ctx.options:
             config["temperature"] = ctx.options["temperature"]
         return _reply(await self._generate(key, ctx, contents, config), ctx)

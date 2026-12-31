@@ -7,6 +7,7 @@ import asyncio
 import dataclasses
 import os
 import time
+from datetime import UTC, datetime
 from types import SimpleNamespace as NS
 
 import httpx
@@ -22,7 +23,7 @@ from magi.common.contracts import (
     ToolCall,
     ToolSpec,
 )
-from magi.providers.gemini_provider import GeminiBackend
+from magi.providers.gemini_provider import GeminiBackend, until_quota_reset_s
 from magi.providers.keypool import FreeQuotaExhausted, KeyRejected
 from magi.providers.openai_provider import OpenAIBackend
 from magi.providers.registry import Registry
@@ -316,7 +317,7 @@ async def test_gemini_429_troca_e_500_vira_provider_error(gemini_env):
     fail.append(gerrors.ClientError(429, {"error": {"code": 429, "message": "quota"}}))
     res = await reg.search().search("x", personal=False)
     assert res.answer == "oi" and [c[0] for c in calls] == ["gemini-1", "gemini-2"]
-    fail.append(gerrors.ServerError(500, {"error": {"code": 500, "message": "boom"}}))
+    fail.extend(gerrors.ServerError(500, {"error": {"code": 500, "message": "boom"}}) for _ in range(3))
     with pytest.raises(ProviderError, match="500"):
         await reg.search().search("x", personal=False)
     assert reg.pool("gemini").available() == 1
@@ -349,6 +350,78 @@ async def test_gemini_tts_e_stt(make_config, budget, get_secret):
     t = await reg.stt().transcribe(b"\0" * 320, PcmFormat(), personal=False)
     assert t.heard == ""
     assert calls[1][2]["contents"][0]["parts"][1]["inline_data"]["mime_type"] == "audio/wav"
+
+
+@pytest.mark.parametrize(
+    ("resposta", "ouvido"),
+    [
+        ('{"tem_voz": true, "texto": " Que horas são? "}', "Que horas são?"),
+        ('{"tem_voz": false, "texto": "Condessa, ativar modo ocioso."}', ""),  # inventou no ruído
+        ('{"tem_voz": true}', ""),
+        ("Condessa, ativar modo ocioso.", ""),  # fora do formato não vira ordem
+        ("", ""),
+    ],
+)
+async def test_gemini_stt_so_vale_com_voz(make_config, budget, get_secret, resposta, ouvido):
+    calls: list = []
+    resp = _gresp([NS(text=resposta, function_call=None)])
+    reg = Registry(
+        make_config(tasks={"stt": {"provider": "gemini", "model": "g-stt", "aceita_pessoal": True}}),
+        budget,
+        backends={"gemini": lambda c: GeminiBackend(c, lambda k: FakeGemini(k, [], calls, resp))},
+        get_secret=get_secret,
+    )
+    hint = "Pedro fala em português. Vocabulário: Condessa, LEDs."
+    t = await reg.stt().transcribe(b"\0" * 320, PcmFormat(), hint=hint, personal=True)
+    assert t.heard == ouvido
+    prompt = calls[0][2]["contents"][0]["parts"][0]["text"]
+    assert "Condessa, LEDs." in prompt and "Pedro fala" not in prompt and "português do Brasil" in prompt
+
+
+def _g429(quota: str, *extra):
+    details = [{"violations": [{"quotaId": quota}]}, *extra]
+    return gerrors.ClientError(429, {"error": {"code": 429, "message": "quota", "details": details}})
+
+
+async def test_gemini_429_por_modelo_espera_o_prazo_do_google(make_config, budget, get_secret, clock):
+    calls: list = []
+    fail = [
+        _g429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", {"retryDelay": "7s"}),
+        _g429("GenerateRequestsPerDayPerProjectPerModel-FreeTier", {"retryDelay": "7s"}),
+    ]
+    resp = _gresp([NS(text="oi", function_call=None)])
+    reg = Registry(
+        make_config(), budget, clock=clock, get_secret=get_secret,
+        backends={"gemini": lambda c: GeminiBackend(c, lambda k: FakeGemini(k, fail, calls, resp))},
+    )
+    with pytest.raises(FreeQuotaExhausted):
+        await reg.search().search("x", personal=False)
+    pool = reg.pool("gemini")
+    assert pool.available("search-x") == 0 and pool.available("news-x") == 2
+    clock.advance(8)  # a do minuto voltou; a do dia, não
+    assert pool.available("search-x") == 1 and pool.acquire("search-x").name == "gemini-1"
+    clock.advance(25 * 3600)
+    assert pool.available("search-x") == 2
+
+
+def test_virada_da_cota_e_meia_noite_do_pacifico():
+    agora = datetime(2026, 12, 31, 17, 0, tzinfo=UTC)  # 09:00 no Pacífico
+    assert until_quota_reset_s(agora) == 15 * 3600
+
+
+async def test_gemini_503_tenta_outra_chave_sem_castigar(gemini_env):
+    reg, calls, fail, _ = gemini_env
+    fail.append(gerrors.ServerError(503, {"error": {"code": 503, "message": "high demand"}}))
+    assert (await reg.search().search("x", personal=False)).answer == "oi"
+    assert [c[0] for c in calls] == ["gemini-1", "gemini-2"] and reg.pool("gemini").available() == 2
+
+
+async def test_gemini_chave_invalida_sai_do_rodizio(gemini_env):
+    reg, calls, fail, _ = gemini_env
+    msg = "API key not valid. Please pass a valid API key."
+    fail.append(gerrors.ClientError(400, {"error": {"code": 400, "message": msg}}))
+    assert (await reg.search().search("x", personal=False)).answer == "oi"
+    assert reg.pool("gemini").available() == 1
 
 
 # -- correções do Spike S3 (3.1b) -------------------------------------------------------------

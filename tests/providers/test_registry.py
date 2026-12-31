@@ -211,6 +211,18 @@ async def test_bloqueia_tudo_que_e_pessoal_quando_o_provedor_e_gratuito(make_con
     assert log == []
 
 
+async def test_aceita_pessoal_libera_so_a_tarefa_marcada(make_config, budget, get_secret):
+    g = {"provider": "gemini", "model": "m"}
+    tasks = {"stt": {**g, "aceita_pessoal": True}, "agent": g, "vision": {**g, "aceita_pessoal": "sim"}}
+    cfg = make_config(tasks=tasks)
+    reg = Registry(cfg, budget, backends={"gemini": lambda c: FakeBackend(c, [])}, get_secret=get_secret)
+    await reg.stt().transcribe(b"\0\0", PcmFormat(), personal=True)
+    with pytest.raises(PersonalDataRefused):
+        await reg.chat().chat(_msgs(), personal=True)
+    with pytest.raises(PersonalDataRefused):  # só o ``true`` de verdade vale
+        await reg.vision().ask("o que é isso?", b"png", personal=True)
+
+
 async def test_ordem_ensure_allowed_chamada_record(env):
     await env.reg.chat().chat(_msgs(), personal=True)
     assert env.log == ["ensure:agent", "call:openai-1", "record:agent"]
