@@ -9,7 +9,7 @@ from wired.reacoes.contratos import CORPO, EFEITO, Classe
 
 _FAIXAS = {"B": 17, "C": 14, "F": 7, "V": 6, "D": 9, "P": 13}
 _N = set(range(1, 91)) | {f"I{i}" for i in range(1, 26)}  # V1.1: I21–I23; V1.2: I24–I25
-_SINAIS = {"A", "B", "C", "D", "E", "F", "fan", "restart", "capturas", "datas", "P13"}
+_SINAIS = {"A", "B", "C", "D", "E", "F", "fan", "restart", "capturas", "datas", "P13", "claude_inicio"}
 
 
 def _asset_ok(ident: str, letras: str) -> bool:
@@ -22,7 +22,7 @@ def _asset_ok(ident: str, letras: str) -> bool:
 
 def test_115_itens_chaves_unicas():
     assert len(catalogo.TODAS) == 115
-    assert len(catalogo.DEFS) == 115
+    assert len(catalogo.DEFS) == 115 + len(catalogo.NOVAS)
     assert {d.n for d in catalogo.TODAS} == _N
     for k, d in catalogo.DEFS.items():
         assert k == (d.chave if d.variante is None else (d.chave, d.variante))
@@ -42,7 +42,7 @@ def test_87_ativas_e_ca05():
 def test_passos_e_assets_validos():
     nomes_efeito = set(EFEITO.values())
     fixos = {c for c in CORPO if not c.endswith(":")}
-    for d in catalogo.TODAS:
+    for d in (*catalogo.TODAS, *catalogo.NOVAS):
         assert 1 <= len(d.passos) <= 4, d.chave
         assert d.classes and d.cooldown_s > 0
         for p in d.passos:

@@ -6,7 +6,7 @@ classe do detector (spec §5), sinais condicionados do spec §5. Reações de va
 chave atual + ``variante``: em ``DEFS`` a chave é ``chave`` (sem variante) ou ``(chave, variante)``,
 como o governador procura (``_achar``).
 
-``TODAS``: as 115 ``Def`` em ordem. ``DEFS``: por chave. ``ATIVAS``: chaves de ``DEFS`` sem sinal
+``TODAS``: as 115 ``Def`` em ordem. ``NOVAS``: as 49 de 2026-12-31 (n1 a n49). ``DEFS``: por chave. ``ATIVAS``: chaves de ``DEFS`` sem sinal
 pendente e não substituídas (R8, CA-05). Sinal de arte (``ARTE``, hoje só ``P13`` da I20): conta como
 pronto se o PNG existe na pasta do retrato montada (``$MAGI_PORTRAIT_DIR`` ou
 ``~/.local/share/magi/condessa``), checado uma vez na importação — depois de rodar o
@@ -189,8 +189,42 @@ TODAS: tuple[Def, ...] = tuple(
     Def(chave, n, nome, _passos(seq), frozenset(cls), cooldown_s=cd, sinal=sinal, variante=var, **ext)
     for n, chave, var, nome, seq, cls, sinal, cd, ext in _LINHAS
 )
+# As 49 do Conselho (ata 2026-12-31-conversa-com-escolhas §5): o rosto sai do gesto; a fala, de
+# ``persona/falas/reacoes-novas.toml``; o limite de cada uma, de ``det_novas_base.LIMITES``.
+_ROSTO = {
+    "acenar": "O1 B1 C10 600 | P9 B4 C5 1500", "alerta": "B9 C7 ! 500 | B1 C1 900", "bocejar": "B14 C6 1200 | B1 C1 800",
+    "confusa": "B7 C12 ? 1200 | B1 C1 600", "emburrar": "B7 C9 1200 | F1 C12 800", "envergonhar": "B4 C5 rubor 1200 | F1 C10 600",
+    "feliz": "B4 C5 1500", "olhar": "F1 C1 900 | O1 B1 C10 900", "orgulhosa": "B6 C1 800 | B4 C10 D9 1600",
+    "ouvir": "B2 C5 1200 | B1 C10 900", "pensar": "F4 C1 900 | B1 C12 1100", "piscar": "O1 B1 C10 500 | B16 C10 900",
+    "pular": "B4 C6 bob 1500", "rir": "B4 C6 1500 | B1 C10 600", "surpresa": "B9 C7 ! 600 | B1 C10 900",
+}
+# (chave, nome, gesto do corpo, classe)
+_LINHAS_NOVAS: tuple = (
+    ("n1", "Começou a chover", "olhar", _T), ("n2", "Do mesmo compasso", "ouvir", _M), ("n3", "Hora espelhada", "piscar", _T),
+    ("n4", "O disco inteiro", "orgulhosa", _M), ("n5", "Interrompida no caminho", "pensar", _E), ("n6", "Perdeu o balão", "acenar", _E),
+    ("n7", "O que está no forno", "pensar", _S), ("n8", "A RAM respirou", "pular", _S), ("n9", "Esfriou de repente", "feliz", _T),
+    ("n10", "O sol indo embora", "olhar", _T), ("n11", "A chuva parou", "olhar", _T), ("n12", "Água dentro, água fora", "pular", _M),
+    ("n13", "Trovoada", "surpresa", _T), ("n14", "Faixa longa até o fim", "acenar", _M), ("n15", "Mesma abertura", "rir", _M),
+    ("n16", "Aturou por amizade", "confusa", _M), ("n17", "Créditos com trilha", "ouvir", _M), ("n18", "Recorde da casa", "pular", _S),
+    ("n19", "Encontro marcado", "feliz", _S), ("n20", "Não solta", "envergonhar", _E), ("n21", "A gata primeiro", "emburrar", _E),
+    ("n22", "Bater na porta", "surpresa", _E), ("n23", "Guardou antes de sair", "orgulhosa", _E), ("n24", "Meio-dia", "feliz", _T),
+    ("n25", "Sexta às seis", "pular", _T), ("n26", "Pulou a fala", "piscar", _E), ("n27", "Ele puxou a conversa", "surpresa", _E),
+    ("n28", "Acordou de outro jeito", "feliz", _E), ("n29", "O jeito passou", "bocejar", _E), ("n30", "Mandou ela andar", "olhar", _E),
+    ("n31", "Na hora de dormir", "bocejar", _E), ("n32", "O PC religou", "orgulhosa", _S), ("n33", "Foi pedir números a outro", "emburrar", _S),
+    ("n34", "Configurações abertas", "alerta", _S), ("n35", "A previsão errou", "rir", _T), ("n36", "Show para ninguém", "envergonhar", _E),
+    ("n37", "Commit com trilha", "orgulhosa", _E), ("n38", "Clique no compasso", "rir", _E), ("n39", "A cadeira já tinha dono", "bocejar", _T),
+    ("n40", "Vista para dois", "olhar", _E), ("n41", "Você veio primeiro", "envergonhar", _E), ("n42", "Pausa na porta do final", "alerta", _M),
+    ("n43", "Mesma música, outro dono", "pensar", _M), ("n44", "Fim de semana sem código", "feliz", _T), ("n45", "Dois climas", "pensar", _S),
+    ("n46", "Claude relâmpago", "surpresa", _S), ("n47", "Acabaram juntos", "orgulhosa", _S), ("n48", "Duas mãos, duas vidas", "rir", _S),
+    ("n49", "Órbita", "acenar", _E),
+)
+NOVAS: tuple[Def, ...] = tuple(  # n46: o hook não avisa quando um pedido começa
+    Def(c, c, nome, _passos(_ROSTO[g]), frozenset({cl}), cooldown_s=1.0, sinal="claude_inicio" if c == "n46" else None)
+    for c, nome, g, cl in _LINHAS_NOVAS
+)
+GESTO_NOVAS: dict[str, str] = {c: g for c, _nome, g, _cl in _LINHAS_NOVAS}  # nomes de ``companhia.corpo.GESTOS``
 DEFS: dict[str | tuple[str, str], Def] = {
-    (d.chave if d.variante is None else (d.chave, d.variante)): d for d in TODAS
+    (d.chave if d.variante is None else (d.chave, d.variante)): d for d in (*TODAS, *NOVAS)
 }
 # sinal que é só a arte existir: sinal → arquivo na pasta do retrato (o mesmo que o retrato desenha)
 ARTE: dict[str, str] = {"P13": "extra/P13.png"}
