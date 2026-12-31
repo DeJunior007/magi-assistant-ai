@@ -260,9 +260,8 @@ class Elevador(_Pedestal):
     def _erguido(self, corpo: Corpo, x: float, pes: float, t: float) -> Peca:
         """Em cima da cabeça, entre as mãos; quica de leve quando ela para."""
         quica = 5 * abs(math.sin(9 * t)) * (TREME <= t < SOBE + 0.3)
-        quica += 14 * math.sin(math.pi * parte(t, CHEGA, SALTA)) + 12 * math.sin(
-            math.pi * parte(t, POUSA, POUSA + 0.2)
-        )
+        quica -= 44 * math.sin(math.pi * parte(t, CHEGA, POUSA))  # no pulo ela o abaixa: o teto é logo ali
+        quica += 12 * math.sin(math.pi * parte(t, POUSA, POUSA + 0.2))
         return self._idolo(
             x, pes - self._na_cabeca(corpo) - quica, nivel=1 - parte(t, GUARDA_O, GUARDA_O + 0.2)
         )

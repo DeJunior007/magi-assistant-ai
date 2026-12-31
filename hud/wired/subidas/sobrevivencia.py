@@ -125,7 +125,7 @@ def _falha(t: float, apaga: float, acende: float) -> float:
     if t < apaga - 0.14:
         return 1.0
     if t < apaga:
-        return 0.72
+        return 0.85
     if t < acende:
         return 0.0
     return entre(0.7, 1.0, parte(t, acende, acende + 0.12))
@@ -134,7 +134,7 @@ def _falha(t: float, apaga: float, acende: float) -> float:
 # ---------------------------------------------------------------- subir
 
 DESCE, BREU = 0.6, 0.5
-A1, L1, A2, L2, A3, L3 = 1.0, 1.28, 1.62, 1.92, 2.24, 3.12  # apaga e acende, três vezes
+A1, L1, A2, L2, A3, L3 = 0.98, 1.24, 1.68, 1.96, 2.3, 3.14  # apaga e acende, três vezes
 VIRA, EMBORA, FIM = 3.5, 3.72, 4.4
 
 
@@ -180,7 +180,7 @@ class Subir(_Breu):
                 self._par((ax, ay), self._pisca(t, A1 + 0.12)),
             )
         elif t < A2:  # um passo mais perto, de costas, quieta
-            ela = [self.ela(eu.q("costas2:costas", 0), (ax + s * 44, ay))]
+            ela = [self.ela(eu.q("costas2:costas", 0), (ax + s * 26, ay))]
         elif t < L2:  # os olhos onde ela não podia estar: no alto
             olhos = self._par((ax + s * 10, ay - 66))
         elif t >= A3 and t < L3:  # só os olhos, subindo
