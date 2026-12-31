@@ -13,6 +13,10 @@ from . import (
     det_extras,
     det_musica,
     det_notif,
+    det_novas_clima,
+    det_novas_eventos,
+    det_novas_musica,
+    det_novas_pc,
     det_sistema,
     det_tempo,
     det_volume,
@@ -28,4 +32,8 @@ DETECTORES = (
     det_volume.detectar,
     det_notif.detectar,
     det_extras.detectar,
+    det_novas_musica.detectar,  # as 49 do Conselho (n1 a n49)
+    det_novas_clima.detectar,
+    det_novas_pc.detectar,
+    det_novas_eventos.detectar,
 )

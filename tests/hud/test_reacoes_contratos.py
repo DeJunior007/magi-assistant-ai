@@ -14,6 +14,7 @@ from wired.reactions import REACTIONS, Reaction
 
 DETS = ("det_tempo", "det_musica", "det_sistema", "det_claude", "det_entrada", "det_conversa",
         "det_volume", "det_notif", "det_extras")
+NOVOS = ("det_novas_musica", "det_novas_clima", "det_novas_pc", "det_novas_eventos")
 STUBS = DETS + ("passivas", "humor", "atividade", "governador", "registro", "catalogo")
 
 
@@ -42,8 +43,8 @@ def test_passo_def_disparo():
 
 
 def test_detectores_registrados():
-    assert len(reacoes.DETECTORES) == len(DETS)
-    for nome in DETS:
+    assert len(reacoes.DETECTORES) == len(DETS + NOVOS)
+    for nome in DETS + NOVOS:
         mod = importlib.import_module(f"wired.reacoes.{nome}")
         assert mod.detectar in reacoes.DETECTORES
         assert mod.detectar(None, None, {}) == []
