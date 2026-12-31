@@ -175,6 +175,7 @@ def test_truque_ignorado_vira_ponto_dele(tmp_path):
     r = make(tmp_path)
     r.observe(snap(), 0.0, 15)
     r.diretor.truque_em = r._rel(0.0)
+    r.diretor.truque_visto = True  # o corpo mostrou (sem isso não conta: test_companhia_corpo)
     for t in range(1, 20):
         r.observe(snap(), float(t), 15)
     ps = _pontos(tmp_path)
