@@ -37,3 +37,11 @@ pétala à vista), a mão faz carinho e a gata reage com o que a folha dela já 
 - Um módulo por gênero: `hud/wired/subidas/<genero>.py`, com `criar(ctx, t0) -> Cena | None` (`None` sem a arte). Teste em `tests/hud/test_subida_<genero>.py`.
 - `base.py`, `__init__.py` e `condessa_ator.py` são do orquestrador; precisou mudar, peça no relatório. A linha em `SUBIDAS` entra na junção.
 - Prévia por gênero em `condessa-pet/pixel-art/aprovacao/subidas/<genero>/`: `subida.gif`, `descida.gif` e `quadros.png`.
+
+## Resultado (2026-12-31)
+
+As 15 ligadas em `SUBIDAS` (0,75); a sobrevivência só com as lanternas do quarto acesas (`SO_DE_NOITE`). Pedido do
+Pedro ao ver os GIFs: **nada de objeto clonado**. O enfeite que a cena usa, se está no quarto, vai antes para o
+bolso dela num fio de areia, some do lugar e volta no fim (`subidas/bolso.py`; cada cena diz `usa` e `leva`; bicho
+vem sozinho, sem bolso). Com um pet no enfeite, ela vai pela escada. As peças de luta, fps, esporte e party ficam em
+`~/.local/share/magi/santuario/subidas/<gênero>/`.
