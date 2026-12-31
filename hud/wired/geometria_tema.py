@@ -205,6 +205,8 @@ def _montar(bruto: Mapping, tema: str, vagas: object, frentes: Mapping[str, G.Fr
             rotinas[str(r)] = p
         else:
             rotinas.pop(str(r), None)   # D5: "" = fora do sorteio neste cenário
+    if "parapeito" in bruto.get("pontos", {}) and "parapeito" not in bruto.get("rotinas", {}):
+        rotinas["parapeito"] = "parapeito"   # o tema tem o seu: ela se debruça nele, não no ``corrimao``
     itens = dict(pai.itens) if pai is not None else {}
     if "itens" in bruto:
         t = _tabela(bruto["itens"], "itens")
