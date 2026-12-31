@@ -79,7 +79,8 @@ de ``hora()`` (minutos desde a meia-noite, hora local; ``fogo_aceso``/``noite``/
   quando, deitada); de manhã acorda, levanta, desvira e volta para casa. A fogueira acende em
   ``FOGO`` (``fogo_aceso``, o elemento ``condessa_pontos.Fogueira`` lê);
 - **dia**, a cada ``rotina_s`` (sem repetir a anterior): computador (de costas, digitando um tempo),
-  parapeito (debruçada), pétala (de dia), onigiri, chá (à tarde, sentada no lugar da fogueira);
+  parapeito (debruçada; no santuário, de costas no corrimão), pétala (de dia), onigiri, chá (à tarde, sentada
+  no lugar da fogueira);
 - **gestos**: com as expressões novas (``expr2``) o rodízio dos gestos ociosos ganha ``GESTOS_EXPR2`` e
   passa a sair a cada ``GESTO_ROTINAS_S`` (4–6 min); as reações usam as novas quando fazem sentido
   (``REACOES_EXPR2``: comemorar → rindo, emburrar → brava, thinking → pensando, alert → surpresa);

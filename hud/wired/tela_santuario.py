@@ -80,6 +80,7 @@ import weakref
 from collections import OrderedDict
 from dataclasses import fields, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -142,6 +143,7 @@ from . import santuario_pontos as SP
 from . import santuario_textos as ST
 from .companhia import alvos
 from .main_screen import F, H, MainScreen, Snapshot, W, dev_rect, mq
+from .santuario_luz_genero import genero_da_tela
 
 log = logging.getLogger(__name__)
 
@@ -693,6 +695,8 @@ class TelaSantuario(MainScreen):
         fechou."""
         self.telas.pedir_jogo(appid, genero)
         self.cartaz.pedir(genero)
+        if self.palco.ator is not None:   # (E1) o jeito dela trocar de piso é o do gênero
+            self.palco.ator.genero = partial(genero_da_tela, self)
 
     def no_gato(self, pos, size: QSize) -> bool:
         """O ponto (px da tela) cai no gato do canto, e há luz para ele ligar e desligar?"""

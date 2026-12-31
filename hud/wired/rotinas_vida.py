@@ -58,6 +58,7 @@ LOOPS_SONO = frozenset({"dormindo", DS, DD})
 # as de ``PC_BASE``, não. O assento não vem no quadro; ``meta.magi.assento_dx``: do ponto ao centro do tampo,
 # px do quadro.
 TECLADO = "teclado"  # o ponto
+CORRIMAO = "corrimao"  # o ponto em que ela olha a cidade de costas (``geometria.AJUSTES_SANTUARIO``)
 PS = "pcsentada:"
 EM_PE, SENTADA = PS + "em-pe", PS + "sentada"
 PC_BASE = ("entrar", "em-pe", "sentar", "sentada", "levantar", "sair", "teclar")
@@ -184,6 +185,11 @@ def pc(c: Contexto) -> list:
 
 
 def parapeito(c: Contexto) -> list:
+    """Olha a cidade: de costas, no corrimão do quarto padrão; debruçada de lado, no parapeito dos outros."""
+    if c.pontos["parapeito"] == CORRIMAO:
+        return [("ir", CORRIMAO), ("bloco", "casa"), ("t", "costas2:virar-costas", C),
+                ("ficar", (30.0, 90.0), []), ("t", "costas2:desvirar-costas", "idle"),
+                ("ficar", (1.0, 3.0), []), ("marca", "casa"), ("ir", c.casa)]
     return [("ir", c.pontos["parapeito"]), ("bloco", "casa"), ("t", "virar", "idle-virada"),
             ("t", "terreno:chegar", "terreno:parapeito"), ("ficar", (30.0, 90.0), []),
             ("t", "terreno:sair", "idle-virada"), ("ficar", (1.0, 3.0), []),
@@ -325,7 +331,7 @@ class Acao:
 
 ACOES: tuple[Acao, ...] = (
     Acao("pc", 3, pc),
-    Acao("parapeito", 2, parapeito),
+    Acao("parapeito", 2, parapeito, lambda c: c.pontos.get("parapeito") != CORRIMAO or "pc" in c.disponiveis),
     Acao("petala", 2, petala, lambda c: c.dia),
     Acao("onigiri", 1, onigiri, lambda c: not c.noite),
     Acao("cha", 2, cha, lambda c: c.tarde),

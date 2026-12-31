@@ -121,9 +121,10 @@ from . import palco, pose_tema, pre_carga, santuario_ninho
 from . import rotinas_vida as rv
 from . import sandevistan as sv
 from . import santuario_pontos as sp
+from . import subida_carta as carta
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
-from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
+from .folhas import Montador, QuadroM, Quadros, com_dur, espelhar, ponte
 from .geometria import (
     Geometria,
     Teletransporte,
@@ -448,6 +449,8 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
         R("terreno:chegar", {"idle-virada": "terreno:parapeito"}, 7, 0)
         R("terreno:sair", {"terreno:parapeito": "idle-virada"}, 0, 7)
         R("terreno:pegar-petala", {"idle-virada": "idle-virada"}, 7, 7)
+        if tem("virar") and tem("comecar") and len(pe) == PETALA_N:
+            _jogar_carta(m, vir7, pe)
     if tem("comer:comer-onigiri") and vir7 is not None:
         if not tem(rv.ONIGIRI):  # com o onigiri novo, o antigo nunca toca: as pontes dele só ocupariam memória
             on = T("comer:comer-onigiri")
@@ -465,6 +468,26 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
     for nome in [n for n in m.tags if n.startswith("expr2:")]:
         R(nome, {"idle": "idle"}, 7, 7)
     return regras, loops, pesos
+
+
+#: (a subida por tema) os quadros da pétala que servem de jogar a carta: os dedos juntos na altura do rosto,
+#: com os olhos abertos, a piscada e o sorriso, e a mão aberta já sem a pétala; (quadro, ms)
+PETALA_N = 34
+CARTA_NOS_DEDOS, CARTA_SOLTA = ((12, 160), (14, 80), (16, 320)), (33, 480)
+CARTA_MAO = (91, 69)  # o meio da carta nesses quadros, com a ponta de baixo entre os dedos
+JOGAR = "terreno:jogar-carta"
+
+
+def _jogar_carta(m: Montador, vir7: QuadroM, pe: list[QuadroM]) -> None:
+    """``terreno:jogar-carta`` (e a espelhada, ``~``): do idle, ela se vira, ergue os dedos e abre a mão. Só o
+    ``_subir_na_carta`` usa, sem o player (não tem regra). Para a direita, a troca de lado é de olhos
+    fechados, como no andar."""
+    dedos = [com_dur(pe[i], ms) for i, ms in CARTA_NOS_DEDOS]
+    solta = com_dur(pe[CARTA_SOLTA[0]], CARTA_SOLTA[1])
+    fim = [*ponte(vir7, dedos[0], PONTE_PASSOS, PONTE_MS), *dedos, solta]
+    c, v = m.tag("comecar"), m.tag("virar")
+    m.add_tag(JOGAR, v + fim)
+    m.add_tag(JOGAR + "~", c[:2] + [espelhar(q) for q in c[1:2] + v + fim])
 
 
 def _andar3(m: Montador, pesos: dict[str, list[float]]) -> bool:
@@ -739,8 +762,10 @@ class CondessaAtor:
         self._glitch_cache: OrderedDict = OrderedDict()
         # o teletransporte em curso: (Teleporte, ponto de destino, escala, origem da tela, a geometria e
         # o piso de onde ela saiu: na troca de cenário, a de antes)
-        self._teleporte: tuple[areia.Teleporte | salto.Salto, str, float, tuple[float, float], Geometria,
-                               str] | None = None
+        self._teleporte: tuple[areia.Teleporte | salto.Salto | carta.Salto, str, float, tuple[float, float],
+                               Geometria, str] | None = None
+        #: (a subida por tema) () -> o gênero do jogo aberto no quarto padrão (a tela põe o dela)
+        self.genero = lambda: None
         #: () -> os temas do cenário da tela (o tema e os que ele herda); a tela do santuário põe o dela
         #: (``TelaSantuario.cenario_temas``). Sem tela, nenhum: ela sempre anda
         self.cenario_temas = tuple
@@ -1026,6 +1051,8 @@ class CondessaAtor:
             piso_ant = pi
         if self._teleporte_pode(ponto):
             return self._teleportar(ponto)
+        if self._subir_na_carta(ponto):
+            return True
         self._sv_ida = self._sv_decidir(ponto, pernas)
         self._sv_ant = None
         self.player.ritmo = dict.fromkeys(SV_TAGS, sv.ESTILO.acelera) if self._sv_ida else {}
@@ -1089,10 +1116,85 @@ class CondessaAtor:
         self._plano = []   # ocupada e fora de qualquer ponto até chegar
         return True
 
+    # ---------------------------------------------------------------- a subida por tema (``subida_carta``)
+
+    def _subir_na_carta(self, ponto: str) -> bool:
+        """Joga a carta para o outro piso e aparece onde ela caiu; ``False`` = pela escada (outro gênero, o
+        sorteio, o modo quieto, sem a arte ou qualquer erro)."""
+        x, piso = self.geo.pontos[ponto]
+        if (piso == self._piso or not isinstance(self.geo.troca, TrocaEscada) or self.geo.tema
+                or self._magia is not None or self._teleporte is not None
+                or os.environ.get("MAGI_NO_SUBIDA_TEMA") == "1"):
+            return False
+        try:
+            chance = carta.SUBIDAS.get(self.genero() or "", 0.0)
+            tag = JOGAR if x <= self._x else JOGAR + "~"
+            if self.quieto() or self.em_night_city() or tag not in self.folha.tags \
+                    or self.rng_troca.random() >= chance:
+                return False
+            arte = carta.ler()
+            if arte is None:
+                return False
+            s, o = self._escala, self._origem
+            k = self.escala_inteira(s)
+            mono = self._agora_ms / 1000.0 if self._agora_ms is not None else self.relogio()
+
+            def pes(xb: float, p: str) -> tuple[int, int]:
+                px, py = pontos.disp(xb, self.geo.pisos[p], s, o)
+                return round((px - round(o[0])) / k), round((py - round(o[1])) / k)
+
+            seq = self.folha.tags[tag].sequencia()
+            com_carta = len(seq) - 1 - len(CARTA_NOS_DEDOS) - PONTE_PASSOS
+            ref = self.folha.quadros[seq[-2]].ref
+            mao = CARTA_MAO[0] - ref[0]
+            if tag != JOGAR:   # o quadro espelhado conta da outra ponta
+                mao = self.folha.quadros[seq[-2]].w - CARTA_MAO[0] - ref[0]
+            gesto = [carta.Passo(self.folha.quadros[i].dur / 1000.0, self._corpo_inteiro(i),
+                                 (mao, CARTA_MAO[1] - ref[1]) if com_carta <= n else None)
+                     for n, i in enumerate(seq)]
+            tp = carta.Salto(gesto, self._corpo_inteiro(self.player.indice), pes(self._x, self._piso),
+                             pes(x, piso), arte, mono, semente=hash((ponto, round(mono * 10))) & 0xffff)
+        except Exception:  # noqa: BLE001 - na dúvida, a escada
+            log.exception("condessa: a subida na carta falhou; ela vai pela escada")
+            return False
+        self._teleporte = (tp, ponto, s, o, self.geo, self._piso)
+        self._plano = []   # ocupada e fora de qualquer ponto até chegar
+        return True
+
+    def _corpo_inteiro(self, i: int) -> carta.Corpo:
+        """O quadro ``i`` com o visual e as peças do acessório."""
+        q = self.folha.quadros[i]
+        img = QImage(q.w, q.h, QImage.Format.Format_RGBA8888)
+        img.fill(0)
+        c = self.camada_acessorio if self._acessorio and self._ancora_json is not None else None
+        pecas = c.pecas(i, self._acessorio) if c is not None else ()
+        p = QPainter(img)
+        for im, x, y, z in pecas:
+            if z == "atras":
+                p.drawImage(x, y, im)
+        p.drawImage(0, 0, self._recolor(i, self.quadros.imagem(i)))
+        for im, x, y, z in pecas:
+            if z != "atras":
+                p.drawImage(x, y, im)
+        p.end()
+        return carta.Corpo(magia._np(img), q.ref)
+
+    @property
+    def sem_sombra(self) -> bool:
+        """No meio da subida na carta ela não está em piso nenhum."""
+        tp = self._teleporte and self._teleporte[0]
+        return isinstance(tp, carta.Salto) and tp.sumida(self._vivo_mono)
+
     def _teleporte_tick(self, mono: float) -> None:
         if self._teleporte is None:
             return
         tp, ponto, s, *_ = self._teleporte
+        if isinstance(tp, carta.Salto):
+            if tp.voltou and tp.acabou(mono):   # interrompida antes de soltar a carta: ficou
+                self._teleporte = self._plano = None
+                return
+            if tp.chegando(mono):   # a sombra, o balão e a câmera já vão com ela
+                self._x, self._piso = self.geo.pontos[ponto]
         if tp.acabou(mono) or s != self._escala:   # a escala da tela mudou: chega já (o parallax só desloca)
             self._x, self._piso = self.geo.pontos[ponto]
             self._teleporte = None
@@ -1422,6 +1524,10 @@ class CondessaAtor:
         ``saida_x``); andando no piso, termina a perna. Com a troca pelo bastidor (palco antigo), nada
         muda."""
         t = self.geo.troca
+        if self._teleporte is not None and isinstance(self._teleporte[0], carta.Salto):
+            self._teleporte[0].interromper(self._agora_ms / 1000.0 if self._agora_ms is not None
+                                           else self.relogio())
+            return
         if self.geo.degraus is not None and self._plano:   # (I10b) nos degraus, termina a escada; antes, para
             alvo, troca = self._plano[0]
             na_escada = self.nos_degraus or (troca is not None and troca[0] == "degraus")
@@ -2395,6 +2501,8 @@ class CondessaAtor:
             r = QRect(ox + (tp.x + x) * k, oy + (tp.y + y) * k, w * k, h * k).intersected(dst)
             if not r.isEmpty():
                 pontos.pintar_frente(p, geo, piso, r, s, self._origem)
+        if isinstance(tp, carta.Salto):   # as cartas passam na frente até do guarda-corpo
+            p.drawImage(dst, tp.cartas(mono))
         p.restore()
         return True
 
