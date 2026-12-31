@@ -159,7 +159,8 @@ def test_c9_resumo_sem_nome_de_projeto_de_fora():
     um = view(("segredo", True, 0), ev=(TARDE - 60, "notify", "outro"))
     assert C.resumo_claude(um, TARDE) == "Tem um Claude trabalhando, e outro está esperando você."
     dele = frozenset({"segredo"})
-    assert C.resumo_claude(um, TARDE, dele) == "Tem um Claude trabalhando em segredo, e outro está esperando você."
+    assert C.resumo_claude(um, TARDE, dele) == (
+        "Tem um Claude trabalhando em segredo, e outro está esperando você.")
     assert C.resumo_claude(um, TARDE, frozenset({"outro"})) == (
         "Tem um Claude trabalhando, e o de outro está esperando você.")
     tres = view(("a", True, 0), ("b", True, 0), ("c", True, 0))
