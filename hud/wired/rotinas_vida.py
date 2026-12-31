@@ -49,6 +49,7 @@ VOLTA_ESPERA_S = (1.0, 3.0)  # parada em casa antes de voltar para a fogueira
 C, D = "costas2:costas", "costas2:digitando"
 S, DS, DD = "fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada"
 ONIGIRI = "comer2:comer-onigiri"  # o onigiri novo: de frente, do idle ao idle
+VIRAR_DORMINDO = "fogueira:virar-dormindo"
 LOOPS_SONO = frozenset({"dormindo", DS, DD})
 
 # a folha ``pcsentada`` (M4). O contrato dela: as tags ``entrar`` (idle → em-pe), ``em-pe`` (loop, costas),
@@ -268,6 +269,19 @@ def ja_dormindo(passos: list) -> tuple[str, list]:
     """(o loop de sono, os passos dali em diante) de uma ``noite``: ela já dormia."""
     i = next(i for i, p in enumerate(passos) if p[0] == "ficar" and p[-1] == "dia")
     return passos[i - 1][2], passos[i:]
+
+
+def despertar(pose: str, bocejo: bool) -> list:
+    """Acorda da ``pose`` de sono, boceja (de pé, que é como a folha tem) e volta a dormir na mesma pose."""
+    boceja = [("t", "expr2:bocejo", "idle")] if bocejo else []
+    if pose == "dormindo":
+        return [("t", "acordar", "idle"), *boceja, ("t", "adormecer", "dormindo")]
+    acorda, dorme = (("fogueira:erguer", "fogueira:deitar") if pose == DD
+                     else ("fogueira:acordar", "fogueira:adormecer-sentada"))
+    if boceja:
+        boceja = [("t", "fogueira:levantar", "idle-virada"), ("t", "desvirar", "idle"), *boceja,
+                  ("t", "virar", "idle-virada"), ("t", "fogueira:sentar", S)]
+    return [("t", acorda, S), *boceja, ("t", dorme, pose)]
 
 
 def cortar(passos: list, marca: str) -> list:

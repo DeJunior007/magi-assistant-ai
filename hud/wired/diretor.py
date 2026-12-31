@@ -67,7 +67,8 @@ baixo (termômetro ≤ ``humor_contido``, "pega leve"): aí ``orgulhosa``, que c
 ``pedir(nome, causa, prio)`` (condessa-companhia b1): qualquer gesto de ``companhia.corpo.GESTOS``. O comum
 (``prio`` 1) não corta a rotina: espera ela acabar por ``validade_gesto`` e some; o importante (2) e o clique
 dele cortam. Uma vaga só, um gesto de reação a cada ``ENTRE_REACOES_S`` (o clique não espera); falando ou
-dormindo, nada. ``mostrou`` guarda as causas dos gestos que chegaram ao corpo.
+dormindo, nada, a não ser ``virar-dormindo`` e ``acordar`` por clique (``_pedir_no_sono``).
+``mostrou`` guarda as causas dos gestos que chegaram ao corpo.
 
 **Rotinas** (2026-11-11; só com ``rotinas=`` não vazio, o que o ator passa conforme as folhas
 carregadas: ``CondessaAtor.rotinas_disponiveis()``; sem isso o diretor é o de antes). A hora do dia vem
@@ -243,6 +244,7 @@ class Diretor:
         self._espera: tuple[str, str, int, float] | None = None
         self._gesto_em = float("-inf")  # último gesto de ``pedir`` que saiu
         self.mostrou: deque[str] = deque(maxlen=8)
+        self._despertando = False  # acordada por um clique, a caminho de dormir de novo
         self._humor: int | None = None
         self._falando = False
         self._nivel = 0.0
@@ -341,6 +343,8 @@ class Diretor:
     def pedir(self, nome: str, causa: str, prio: int = cc.COMUM) -> bool:
         """Pede um gesto ao corpo (``companhia.corpo.GESTOS``). ``False`` = não cabe agora."""
         clique = cc.de_clique(causa)
+        if nome in cc.DO_SONO:
+            return clique and self._pedir_no_sono(nome, causa)
         tag = cc.folha_do_gesto(nome, self._tem)
         if tag is None or self._falando or self.estado_atual != PARADA or self._no_sono_ou_indo(clique):
             return False
@@ -355,6 +359,38 @@ class Diretor:
             self._espera = (tag, causa, prio, self._agora)
         return True
 
+    def _pedir_no_sono(self, nome: str, causa: str) -> bool:
+        """O clique nela dormindo: ela se vira (só deitada) ou acorda, boceja e volta a dormir na mesma pose.
+        São passos na frente da noite em curso (no cochilo, uma rotina só deles): nada é sorteado."""
+        if (not self.no_sono or not self.rotinas or self._falando or self.estado_atual != PARADA
+                or self._despertando or self._rotina and self._rotina[0][0] == "faz"):
+            return False
+        pose, noite = self.loop, self._rotina_nome == "noite" and bool(self._rotina)
+        if noite != (pose != "dormindo"):
+            return False
+        if nome == "virar-dormindo":
+            if pose != rv.DD or not self._tem(rv.VIRAR_DORMINDO):
+                return False
+            passos = [("t", rv.VIRAR_DORMINDO, rv.DD)]
+        else:
+            passos = [*rv.despertar(pose, "expr2" in self.rotinas), ("faz", self._dormiu_de_novo, "", 1.0)]
+            self._despertando = True
+
+        def saiu(agora: float) -> bool:
+            self.mostrou.append(causa)
+            self._gesto_em = agora
+            return True
+
+        self._rotina = [("faz", saiu, "", 1.0), *passos, *(self._rotina or [])]
+        if not noite:
+            self._rotina_nome = "despertar"
+        self._passo_ini = None
+        return True
+
+    def _dormiu_de_novo(self, _agora: float) -> bool:
+        self._despertando = False
+        return True
+
     def _tem(self, tag: str) -> bool:
         """A folha tem a tag? As ``expr2:`` pelas rotinas; as da folha base, pelo ator (sem ator, sim)."""
         if tag.startswith("expr2:") and "expr2" not in self.rotinas:
@@ -364,8 +400,10 @@ class Diretor:
 
     def _no_sono_ou_indo(self, clique: bool = False) -> bool:
         """Dormindo ou cochilando; para uma reação, também a noite junto do fogo e a hora de ir dormir."""
-        if self.no_sono or clique:
-            return self.no_sono
+        if self.no_sono or self._despertando:
+            return True
+        if clique:
+            return False
         return (self._rotina_nome == "noite" and self._rotina is not None
                 or "fogueira" in self.rotinas and self.noite_dormir
                 or self.atividade is not None and self.atividade() != "acordada" and not self.em_vigilia)
@@ -705,7 +743,7 @@ class Diretor:
             self.enfeites.largar()
         if self._rotina_nome:
             self.log_rotinas.append((agora, f"-{self._rotina_nome}"))
-        self._sair_ja = False
+        self._sair_ja = self._despertando = False
         self._rotina = None
         self._rotina_nome = None
         self._passo_ini = None

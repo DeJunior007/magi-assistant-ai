@@ -138,6 +138,74 @@ def test_dormindo_falando_ou_ouvindo_nada():
     assert n.d.no_sono and n.tags() == antes
 
 
+def dormindo(pose) -> Corpo:
+    """Dormindo na ``pose``: no meio da noite, ou num cochilo de dia (``"dormindo"``)."""
+    noite = pose != "dormindo"
+    c = Corpo(hora=(23 if noite else 15) * 60, gesto=(9e5, 9e5), piscada=(9e5, 9e5), rotina_s=(9e5, 9e5))
+    c.d.atividade = lambda: "dormindo" if noite else "cochilando"
+    if noite:
+        c.passo()
+        fim = ("ficar", None, [], "dia")
+        c.d.loop, c.d._rotina_nome, c.d._rotina, c.d._passo_ini = pose, "noite", [fim], None
+    c.ate(6)
+    assert c.d.loop == pose and c.d.no_sono
+    c.tocou.clear()
+    c.d.log_rotinas.clear()
+    return c
+
+
+POSES = ("dormindo", rv.DS, rv.DD)
+
+
+@pytest.mark.parametrize("pose", POSES)
+def test_no_sono_so_os_dois_gestos_e_so_por_clique(pose):
+    c = dormindo(pose)
+    for nome in (*corpo.GESTOS, *corpo.DO_SONO):
+        assert not c.d.pedir(nome, "reacao:clique", corpo.IMPORTANTE), nome
+    for nome in corpo.GESTOS:
+        assert not c.d.pedir(nome, "clique", corpo.IMPORTANTE), nome
+    c.ate(10)
+    assert c.tags() == [] and c.d.loop == pose
+    acordada = parada()
+    assert not any(acordada.d.pedir(n, "clique", corpo.IMPORTANTE) for n in corpo.DO_SONO)
+
+
+@pytest.mark.parametrize("pose", POSES)
+def test_virar_dormindo_so_deitada(pose):
+    c = dormindo(pose)
+    deitada = pose == rv.DD
+    assert c.d.pedir("virar-dormindo", "clique", 2) is deitada
+    c.ate(10)
+    assert c.tags() == ([rv.VIRAR_DORMINDO] if deitada else []) and c.d.loop == pose
+    assert list(c.d.mostrou) == (["clique"] if deitada else [])
+
+
+@pytest.mark.parametrize(("pose", "primeira", "ultima"), [
+    ("dormindo", "acordar", "adormecer"), (rv.DS, "fogueira:acordar", "fogueira:adormecer-sentada"),
+    (rv.DD, "fogueira:erguer", "fogueira:deitar")])
+def test_acordar_boceja_e_volta_a_mesma_pose(pose, primeira, ultima):
+    c = dormindo(pose)
+    assert c.d.pedir("acordar", "clique", 2)
+    c.ate(4)
+    assert not c.d.no_sono
+    assert not c.d.pedir("acordar", "clique", 2) and not c.d.pedir("feliz", "clique", 2)  # já está nisso
+    c.ate(40)
+    tags = c.tags()
+    assert tags[0] == primeira and tags[-1] == ultima and tags.count("expr2:bocejo") == 1
+    assert c.d.loop == pose and c.d.log_rotinas == [] and list(c.d.mostrou) == ["clique"]
+    assert c.d.rotina == (None if pose == "dormindo" else "noite")
+    assert c.d.pedir("acordar", "clique", 2)  # dormiu de novo: pode outra vez
+
+
+def test_a_fala_corta_o_despertar():
+    c = dormindo(rv.DS)
+    assert c.d.pedir("acordar", "clique", 2)
+    c.ate(4)
+    c.d.fala(True)
+    c.ate(10)
+    assert c.d.falando and c.d.rotina is None and not c.d._despertando
+
+
 def test_olhar_vira_e_volta():
     c = parada()
     assert c.d.pedir("olhar", "reacao:notificacao")
@@ -215,6 +283,26 @@ def test_o_ator_de_verdade_faz_o_gesto(ui):
         ator.tick(t)
         visto.add(ator.player.tag)
     assert "acenar" in visto and list(d.mostrou) == ["clique:mao"]
+
+
+def test_o_ator_de_verdade_acorda_boceja_e_dorme(ui):
+    ator, d = ui.condessa, ui.condessa_diretor
+    d.hora, d.atividade = lambda: 23 * 60, lambda: "dormindo"
+    t, tags, d.ficar_k = time.monotonic() + 1, [], 0.05
+    limite = t + 400
+    while not (d.no_sono and not ator.ocupado) and t < limite:  # vai a pé até a fogueira e dorme
+        t += 0.1
+        ator.tick(t)
+    assert d.no_sono
+    fim = t + 60
+    pose = d.loop
+    assert ui.gesto("acordar", "clique", prio=2)
+    while t < fim:
+        t += 0.05
+        ator.tick(t)
+        if not tags or tags[-1] != ator.player.tag:
+            tags.append(ator.player.tag)
+    assert "expr2:bocejo" in tags and tags[-1] == pose == ator.player.loop_final, tags
 
 
 def test_dizer(ui):
