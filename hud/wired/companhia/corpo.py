@@ -31,6 +31,9 @@ GESTOS: dict[str, tuple[str, ...]] = {
     "olhar": ("virar",),  # o diretor vira a cabeça e volta sozinho
 }
 
+#: os únicos com ela dormindo, e só por clique (o ``Diretor`` escolhe a tag da pose e a devolve ao sono)
+DO_SONO = frozenset({"virar-dormindo", "acordar"})
+
 #: ``chave`` ou ``chave/variante`` do registro → (gesto, prioridade); as mais comuns do uso real.
 REACOES: dict[str, tuple[str, int]] = {
     "sacada_olhar": ("olhar", COMUM),
@@ -117,4 +120,4 @@ def de_clique(causa: str) -> bool:
     return causa.split(":", 1)[0] == "clique"
 
 
-__all__ = ["COMUM", "GESTOS", "IMPORTANTE", "REACOES", "de_clique", "folha_do_gesto", "gesto_da"]
+__all__ = ["COMUM", "DO_SONO", "GESTOS", "IMPORTANTE", "REACOES", "de_clique", "folha_do_gesto", "gesto_da"]
