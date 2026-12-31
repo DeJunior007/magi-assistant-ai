@@ -23,7 +23,7 @@ from magi.common.contracts import (
     ToolCall,
     ToolSpec,
 )
-from magi.providers.gemini_provider import GeminiBackend, until_quota_reset_s
+from magi.providers.gemini_provider import NO_SIGNATURE, GeminiBackend, until_quota_reset_s
 from magi.providers.keypool import FreeQuotaExhausted, KeyRejected
 from magi.providers.openai_provider import OpenAIBackend
 from magi.providers.registry import Registry
@@ -407,6 +407,19 @@ async def test_gemini_429_por_modelo_espera_o_prazo_do_google(make_config, budge
 def test_virada_da_cota_e_meia_noite_do_pacifico():
     agora = datetime(2026, 12, 31, 17, 0, tzinfo=UTC)  # 09:00 no Pacífico
     assert until_quota_reset_s(agora) == 15 * 3600
+
+
+async def test_gemini_devolve_a_assinatura_da_ferramenta(gemini_env):
+    reg, calls, _, state = gemini_env
+    news = reg.chat(ProviderTask.NEWS)
+    fc = NS(id="c1", name="rgb", args={"brightness": 0})
+    state["response"] = _gresp([NS(text=None, function_call=fc, thought_signature=b"abc")])
+    reply = await news.chat([ChatMessage(role="user", content="apaga")], personal=False)
+    de_fora = ToolCall(id="c2", name="rgb", arguments={})  # veio de outro provedor, sem assinatura
+    msgs = [ChatMessage(role="assistant", content="", tool_calls=(*reply.tool_calls, de_fora))]
+    await news.chat(msgs, personal=False)
+    parts = calls[-1][2]["contents"][0]["parts"]
+    assert [p["thought_signature"] for p in parts] == [b"abc", NO_SIGNATURE]
 
 
 async def test_gemini_503_tenta_outra_chave_sem_castigar(gemini_env):

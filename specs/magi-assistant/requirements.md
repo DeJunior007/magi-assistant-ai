@@ -235,7 +235,7 @@ Fonte: [docs/PRD.md](../../docs/PRD.md) (rev. 34). Cada requisito aponta para os
 2. O Magui DEVE aceitar várias chaves por provedor e usá-las em rodízio.
 3. QUANDO uma chave retornar limite de uso ou erro de autenticação, o Magui DEVE passar para a próxima chave e marcar a anterior como indisponível por um tempo.
 4. O Magui DEVE guardar as chaves no chaveiro do sistema, nunca em arquivo de texto puro.
-5. O Magui NÃO DEVE enviar memória pessoal, voz, humor ou capturas para provedores em cota gratuita.
+5. O Magui NÃO DEVE enviar memória pessoal, voz, humor ou capturas para provedores em cota gratuita, salvo na tarefa em que o dono liberar com `aceita_pessoal = true` (2026-12-31: liberado para a conversa, `agent`, e as memórias, `embeddings`; voz e capturas seguem proibidas).
 
 ## Requisito 22 — Satélites de voz (preparação)
 

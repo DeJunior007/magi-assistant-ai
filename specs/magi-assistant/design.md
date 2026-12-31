@@ -220,7 +220,7 @@ monthly_usd = 5.0
 ```
 
 - `KeyPool` por provedor: rodízio; em 429/401/403 marca a chave em espera (60 s, dobrando até 1 h) e tenta a próxima.
-- Um provedor com `free_tier = true` recusa chamadas marcadas como `personal=True` (memória, voz, humor, capturas) — Req. 21.5.
+- Um provedor com `free_tier = true` recusa chamadas marcadas como `personal=True` (memória, voz, humor, capturas) — Req. 21.5. Exceção por tarefa, só com o ok do dono: `aceita_pessoal = true` em `[tasks.<t>]`.
 - Os modelos ficam fora do código; a escolha final é feita no spike S3, medindo latência e custo.
 
 ## 5. Satélite (`magi-satellite`)

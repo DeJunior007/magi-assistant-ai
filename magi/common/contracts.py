@@ -1128,6 +1128,8 @@ class ToolCall:
     id: str
     name: str
     arguments: Mapping[str, Any] = field(default_factory=dict)
+    #: Assinatura opaca do provedor (Gemini), devolvida junto no turno seguinte.
+    signature: bytes | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

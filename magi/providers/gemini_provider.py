@@ -63,6 +63,9 @@ STT_SCHEMA = {
     "properties": {"tem_voz": {"type": "boolean"}, "texto": {"type": "string"}},
     "required": ["tem_voz", "texto"],
 }
+#: O Gemini 3 recusa (400) uma chamada de ferramenta sem a assinatura que veio com ela; esta é a que o
+#: Google aceita para chamadas que não são dele (outro provedor) ou que vieram sem.
+NO_SIGNATURE = b"skip_thought_signature_validator"
 #: A cota diária do Gemini vira à meia-noite do Pacífico.
 QUOTA_TZ = ZoneInfo("America/Los_Angeles")
 _RETRY_DELAY = re.compile(r"retry_?delay['\"]?\s*[:=]\s*['\"]?([\d.]+)\s*s", re.IGNORECASE)
@@ -142,7 +145,8 @@ def _contents(messages: Sequence[ChatMessage]) -> tuple[str, list[dict[str, Any]
             parts: list[dict[str, Any]] = [{"text": m.content}] if m.content else []
             for tc in m.tool_calls:
                 names[tc.id] = tc.name
-                parts.append({"function_call": {"id": tc.id, "name": tc.name, "args": dict(tc.arguments)}})
+                call = {"id": tc.id, "name": tc.name, "args": dict(tc.arguments)}
+                parts.append({"function_call": call, "thought_signature": tc.signature or NO_SIGNATURE})
             contents.append({"role": "model", "parts": parts or [{"text": ""}]})
         else:
             call_id = m.tool_call_id or ""
@@ -167,6 +171,7 @@ def _reply(resp: Any, ctx: CallCtx) -> ChatReply:
                     id=str(get_attr(fc, "id", default=f"call_{i}")),
                     name=str(get_attr(fc, "name", default="")),
                     arguments=dict(get_attr(fc, "args", default={})),
+                    signature=get_attr(p, "thought_signature"),
                 )
             )
         elif get_attr(p, "text") and not get_attr(p, "thought"):
