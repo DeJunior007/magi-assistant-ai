@@ -39,3 +39,9 @@ folha, se existir e ele estiver parado no lugar) e `ocupado_por: str | None` (`"
 `tela.enfeites.elementos` (cada um com `.d.nome`, `.d.vaga`, `.d.plano`, `.caixa(mono)` em px QHD e `.p.folha.tags`). T9b e T10 escrevem
 contra esse contrato com um dublê nos testes. Os ganchos em `tela_santuario.py` vão no relatório: quem liga é o orquestrador.
 
+
+**Fechamento da segunda rodada (30/12).** Prontas e testadas: O1, O2, O3, T9a, T9b, T10 e N2 (santuário e Night City; as
+fadinhas entram quando a arte limpa chegar). O1 mediu −31% de instruções com o quarto parado e −39% com a luz da GPU;
+O2 mediu 5,5 → 3,6% parado (a meta era 3%), 9,0 → 7,2% falando e zero com a janela escondida, com a máquina cheia.
+Seguem abertas, à espera de cota de arte: A1, A2, o ninho de Lumiose e os enfeites de luta, fps, esporte e party.
+Ainda não vistos no quarto de verdade: os pets reagindo e a torre subindo de nível durante um jogo.
