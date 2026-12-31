@@ -664,6 +664,17 @@ class Diretor:
 
     # ---- os enfeites que chegam pela mão dela (T9a; quem pede é a ``enfeites_uso.Chegada``)
 
+    @property
+    def livre(self) -> bool:
+        """De pé, de frente e sem rotina: um gesto agora não a tira de nada."""
+        return (self._rotina is None and self.loop in LOOPS_FRENTE and self.estado_atual == PARADA
+                and not self._falando and self._comando is None and not self.no_sono)
+
+    def segurar(self, s: float) -> None:
+        """Nenhuma rotina nova pelos próximos ``s`` segundos (a conversa com escolhas está aberta)."""
+        self._prox_rotina = max(self._prox_rotina, self._agora + s)
+        self._prox_noite = max(self._prox_noite, self._agora + s)
+
     def pode_receber(self) -> bool:
         """De pé, livre e acordada: sem rotina, fala, aviso ou expressão na vez, nem hora de dormir."""
         return bool(self.vida and self._iniciado and "andar" in self.rotinas and self._rotina is None

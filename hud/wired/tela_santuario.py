@@ -112,6 +112,7 @@ from . import (
     santuario_chuva_cpu,
     santuario_clima,
     santuario_clima_topo,
+    santuario_dialogo,
     santuario_enfeites,
     santuario_estado,
     santuario_gato,
@@ -473,6 +474,7 @@ class TelaSantuario(MainScreen):
         self._brilho_em: tuple[QPointF, QSize] | None = None
         self._pulso_ate = -math.inf  # o clique que ela acabou de sentir
         self._contorno: tuple[tuple, QImage] | None = None
+        self.caixa = santuario_dialogo.CaixaDialogo()  # a conversa com escolhas (``conversa_quarto``)
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -1183,7 +1185,9 @@ class TelaSantuario(MainScreen):
         self._lida = self._cap_vista = None
 
     def _balao_quer(self, snap: Snapshot | None) -> str | None:
-        """"texto", "ouvindo", "pensando" ou ``None`` (calada)."""
+        """"texto", "ouvindo", "pensando" ou ``None`` (calada, ou com a caixa da conversa no ar)."""
+        if self.caixa.viva:
+            return None
         if snap is None:
             return None
         fase = snap.chip if snap.chip is not None else snap.magui_state
@@ -1236,6 +1240,26 @@ class TelaSantuario(MainScreen):
             return None
         s = self._larg / W
         return c[0] * s, c[1] * s, c[2] * s, c[3] * s
+
+    def _corpo_dela(self) -> tuple[float, float, float, float] | None:
+        """A silhueta dela em px do dispositivo, na tela."""
+        a = self.palco.ator
+        if a is None or not hasattr(a, "quadros"):
+            return None
+        img = a.quadros.imagem(a.player.indice)
+        from .condessa_ator import _faixa_de_cima
+
+        f = _faixa_de_cima(img, img.height())
+        if f is None:
+            return None
+        d, (dx, dy) = a.rect_dispositivo(self._larg / W), santuario.deslocamento()
+        kx, ky = d.width() / img.width(), d.height() / img.height()
+        return d.x() + f[0] * kx + dx, d.y() + f[1] * ky + dy, (f[2] - f[0]) * kx, (f[3] - f[1]) * ky
+
+    def caixa_situar(self) -> None:
+        """Onde ela está agora, para a caixa da conversa (antes de cada ``mostrar`` e a cada passo)."""
+        c, (dx, dy) = self._cabeca(), santuario.deslocamento()
+        self.caixa.situar(self._larg, c and (c[0] + dx, c[1] + dy, c[2], c[3]), self._corpo_dela())
 
     def _na_base(self, r: QRect) -> QRectF:
         s = self._larg / W
@@ -1344,6 +1368,12 @@ class TelaSantuario(MainScreen):
             sujo, prazo = self._radio_tick(self._snap, mono, quieto)
             tema, nxt = tema + ([dev_rect(CAIXAS_RECT["radio"], s)] if sujo else []), min(nxt, prazo)
         tema = tema + anim
+        if self.caixa.viva:  # antes da câmera, que devolve cedo; no relógio do passo (``mono``), o do mouse
+            self.caixa_situar()
+            if self.caixa.avancar(mono):
+                tema.append(self.caixa.area())
+                self._balao_deve = self._balao_deve or not self.caixa.viva  # sumiu: a vez é do balão
+            nxt = min(nxt, self.caixa.prazo(mono))
         so_gpu = False
         if self.luz is not None:
             da_luz, prazo, por_baixo = self.luz.tick(mono, size, self.palco.sujos())
@@ -1498,6 +1528,8 @@ class TelaSantuario(MainScreen):
         por_cima = [ms.CARTAO_RECT]  # o cartão de pareamento
         if self.balao.vivo or self._balao_pintado is not None:
             por_cima.append(self.balao_area())
+        if self.caixa.viva and dev.intersects(self.caixa.toda()):
+            return False
         return not any(dev.intersects(dev_rect(r, s)) for r in por_cima)
 
     def _pintar_fita(self, p: QPainter, dev: QRect, s: float, mono: float) -> None:
@@ -2022,6 +2054,11 @@ class TelaSantuario(MainScreen):
             p.save()
             p.resetTransform()
             self.balao.pintar(p)
+            p.restore()
+        if self.caixa.viva and dev.intersects(self.caixa.toda()):
+            p.save()
+            p.resetTransform()
+            self.caixa.pintar(p)
             p.restore()
         if toca["pairing"]:
             p.save()

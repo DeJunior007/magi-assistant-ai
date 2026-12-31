@@ -172,14 +172,14 @@ def test_duplo_abre_a_conversa_ou_ela_so_fala(hud):
     hud.face_duplo()
     assert hud.wired.snap.caption == wc.FALAS["menu"][0]
     abertas = []
-    hud.abrir_conversa = lambda: abertas.append(1) or True
+    hud.conversa.abrir_menu = lambda: abertas.append(1) or True
     hud.wired.snap.caption = None
     hud.face_duplo()
     assert abertas == [1] and hud.wired.snap.caption is None
 
 
 def test_c1_dez_cliques_rapidos_nao_abrem_a_conversa(hud):
-    hud.abrir_conversa = lambda: pytest.fail("abriu no meio da rajada")
+    hud.conversa.abrir_menu = lambda: pytest.fail("abriu no meio da rajada")
     hud.cliques.relogio = lambda: time.mktime((2026, 12, 8, 15, 0, 0, 0, 0, -1))
     pos = na_tela(hud, 60, 190)
     for _ in range(10):

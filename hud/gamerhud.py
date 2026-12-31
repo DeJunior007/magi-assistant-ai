@@ -46,6 +46,7 @@ from wired import santuario_pecas as wpecas  # noqa: E402
 from wired import sono_hud as wsono  # noqa: E402
 from wired import reactions as wreactions  # noqa: E402
 from wired.companhia import cliques as wcliques  # noqa: E402
+from wired.conversa_quarto import ConversaQuarto  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
 from wired.emulador import emulacao_atual  # noqa: E402
 from wired.integration import CARD_DETAIL, WiredUI, rgb_hex  # noqa: E402
@@ -1084,6 +1085,7 @@ class HUD(QWidget):
         self.game_since = None
         self.idle_key = None
         self.trans = None     # cortina em andamento: {'old', 'new', 't0'}
+        self.conversa = None  # a conversa com escolhas (``init_magui`` liga)
         self.procs = ProcStats()
         self.detail = None            # 'cpu' | 'gpu' | 'mem' com o painel de detalhes aberto
         self.detail_rows = None
@@ -1197,6 +1199,7 @@ class HUD(QWidget):
         """1 Hz alinhado ao segundo do relógio: coleta, dados novos e redesenho só do que mudou."""
         if sample:
             self.sample()
+        self.conversa_tick()
         if self.wired:
             self.wired_timer.start(1000 - int(time.time() * 1000) % 1000 + 3)
 
@@ -1271,8 +1274,10 @@ class HUD(QWidget):
         self.face_press = None        # (monotônico, posição, na metade de cima, arrastou)
         self.face_hover = False
         # clique nela (specs/condessa-companhia, A2): a resposta sai na hora; só o duplo espera o 3º clique
-        self.cliques = wcliques.Cliques()
-        self.abrir_conversa = None    # () -> bool: o menu do clique duplo (quem faz a conversa liga aqui)
+        memoria = getattr(self.wired, "memoria", None)
+        self.cliques = wcliques.Cliques(memoria=memoria)
+        #: a conversa com escolhas; ``None`` sem as telas wired
+        self.conversa = ConversaQuarto(self, memoria) if memoria is not None else None
         self.fala_clique = None       # a última fala que veio de um clique (o botão direito corta)
         self.face_parte = "corpo"     # onde o clique em curso começou
         self.face_rajada = -math.inf  # até quando mais um clique é da mesma rajada (não vira duplo)
@@ -1778,6 +1783,12 @@ class HUD(QWidget):
         if self.sem_sentido_key(e):
             e.accept()
             return
+        if (c := self.caixa()) is not None:
+            r = c.tecla("Esc" if e.key() == Qt.Key_Escape else e.text())
+            if r is not None:
+                self.caixa_resposta(r)
+                e.accept()
+                return
         super().keyPressEvent(e)
 
     def mousePressEvent(self, e):
@@ -1785,6 +1796,15 @@ class HUD(QWidget):
             self.balao_direito(e.position())
             return
         if e.button() != Qt.LeftButton:
+            return
+        if (c := self.caixa()) is not None:   # com a caixa no ar, o clique é dela (fora = fechar)
+            c.apertar(e.position(), time.monotonic())
+            self.face_tick()
+            return
+        scr = self.wired.screen(self.view) if self.wired else None
+        if self.conversa is not None and scr.caption_hit(e.position(), self.size()) \
+                and self.conversa.aceitar():   # clicou no balão do convite dela
+            self.face_tick()
             return
         if self.no_gato(e.position()):   # segurar o gato do canto liga e desliga a luz (2026-12-29)
             self.gato_timer.start(round(wgato.SEGURAR_S * 1000))
@@ -1809,14 +1829,27 @@ class HUD(QWidget):
         self.sono.viram()
         if self.gato_timer.isActive() and not self.no_gato(e.position()):
             self.gato_timer.stop()   # arrastou para fora: não era para ligar
+        if (c := self.caixa()) is not None:
+            antes = c._sobre
+            clicavel = c.sobre(e.position())
+            if clicavel != (self.cursor().shape() == Qt.PointingHandCursor):
+                self.setCursor(Qt.PointingHandCursor) if clicavel else self.unsetCursor()
+            if c._sobre != antes:
+                self.face_tick()
+            return
         self.face_move(e.position())
 
     def mouseReleaseEvent(self, e):
         self.gato_timer.stop()
+        if e.button() == Qt.LeftButton and (c := self.caixa()) is not None:
+            self.caixa_resposta(c.soltar(e.position(), time.monotonic()))
+            return
         if e.button() == Qt.LeftButton:
             self.face_up()
 
     def leaveEvent(self, e):
+        if (c := self.caixa()) is not None:
+            c.sobre(None)
         self.face_move(None)
         super().leaveEvent(e)
 
@@ -1871,7 +1904,8 @@ class HUD(QWidget):
     def responder(self, r, causa):
         """A resposta dela na tela já, sem esperar o tique de 1 s: o gesto no corpo e a fala no balão."""
         w = self.wired
-        if r.extra == "menu" and self.abrir_conversa is not None and self.abrir_conversa():
+        if r.extra == "menu" and self.conversa is not None and self.conversa.abrir_menu():
+            self.face_tick()
             return
         if w.magui_state in ("listening", "thinking", "speaking") or self.turn_phase.speaking \
                 or self.fala_texto:
@@ -1881,6 +1915,33 @@ class HUD(QWidget):
         if r.fala:
             self.falar_ja(r.fala)
         self.face_tick()
+
+    # ---------- a conversa com escolhas (specs/condessa-companhia; ``wired.conversa_quarto``) ----------
+    def tela(self):
+        """A tela à vista, se é a do quarto (a única com a caixa da conversa)."""
+        scr = self.wired.screen(self.view) if self.wired and not self.trans and not self.detail else None
+        return scr if hasattr(scr, "caixa") else None
+
+    def caixa(self):
+        return self.conversa.caixa if self.conversa is not None else None
+
+    def conversa_tick(self):
+        if self.conversa is not None:
+            antes = self.conversa.aberta
+            self.conversa.tick(time.monotonic())
+            if antes or self.conversa.aberta:
+                self.face_tick()
+            if antes and not self.conversa.aberta:
+                self.unsetCursor()
+
+    def caixa_resposta(self, r):
+        if r is None:
+            self.face_tick()
+            return
+        self.conversa.responder(r)
+        if not self.conversa.aberta:
+            self.unsetCursor()
+        self.face_tick()   # repinta e agenda
 
     def falar_ja(self, texto):
         w, agora = self.wired, time.monotonic()
@@ -2024,6 +2085,9 @@ class HUD(QWidget):
             self.face_segurou()
             return
         self.face_press = None
+        if self.conversa is not None and self.conversa.aceitar():   # ela convidou agora há pouco
+            self.face_tick()
+            return
         self.face_ptt_timer.start(self.FACE_DBL_MS)
         self.responder(self.cliques.clique(self.face_parte, self.situacao()), "clique")
 

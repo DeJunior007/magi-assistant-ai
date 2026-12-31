@@ -60,6 +60,12 @@ FALAS: dict[str, tuple[str, ...]] = {
                "Acordei no meio de uma trilha de chefe."),
     "menu": ("Fala. Tô prestando atenção.",),
 }
+#: a chave daqui → (chave, variante) do baralho (``persona/falas/clique*.toml``)
+BARALHO = {"um": ("c1", "um"), "tres": ("c1", "tres"), "dez": ("c1", "dez"), "passou": ("c1", "passou"),
+           "rosto": ("c2", "rosto"), "cabelo": ("c2", "cabelo"), "botas": ("c2", "botas"),
+           "carinho": ("c3", None), "sono": ("c5", None), "pc": ("c6", None), "comendo": ("c7", None),
+           "gelo": ("c8", "brava"), "desculpa": ("c8", "desculpa"), "flagra": ("c10", None),
+           "flagra-musica": ("c10", "musica"), "chaveiro": ("c11", None), "origem": ("c12", None)}
 _DITA = {f for fs in FALAS.values() for f in fs}
 _NUMEROS = ("zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze "
             "dezesseis dezessete dezoito dezenove vinte").split()
@@ -213,7 +219,12 @@ class Cliques:
     """Cada método devolve a ``Resposta`` na hora; ``Resposta()`` vazia = ela não liga."""
 
     def __init__(self, caminho: Path | None = None, relogio=time.time, rng: random.Random | None = None,
-                 dele: frozenset[str] | None = None) -> None:
+                 dele: frozenset[str] | None = None, memoria=None) -> None:
+        self.memoria = memoria  # ``companhia.memoria.Memoria``; ``None`` = só as falas daqui
+        self._cartas: dict[str, str] = {}  # fala dita → id no baralho (para o ``cortar``)
+        if memoria is not None:
+            for chave in {c for c, _ in BARALHO.values()}:  # clique dele nunca fica sem resposta
+                memoria.baralho.somar(chave, {}, repete=True)
         self.caminho = caminho or caminho_padrao()
         self.relogio, self.rng = relogio, rng or random.Random()
         self.dele = projetos_dele() if dele is None else dele
@@ -268,6 +279,14 @@ class Cliques:
 
     def _tirar(self, chave: str) -> str | None:
         """A fala da chave dita há mais tempo (as nunca ditas primeiro), sem as que ele cortou."""
+        if self.memoria is not None and chave in BARALHO:
+            nome, variante = BARALHO[chave]
+            falta = max(0, round(self.brava_ate - self.relogio()))
+            carta = self.memoria.baralho.tirar(nome, variante, segundos=falta or None,
+                                               **self.memoria.condicoes())
+            if carta is not None:
+                self._cartas[carta.texto] = carta.id
+                return carta.texto
         fs = [f for f in FALAS[chave] if f not in self.cortadas]
         if not fs:
             return None
@@ -413,7 +432,9 @@ class Cliques:
 
     def cortar(self, fala: str | None) -> bool:
         """"Sem sentido" numa fala daqui (h10): ela não volta. False = a fala não é daqui."""
-        if fala not in _DITA:
+        if fala in self._cartas:
+            self.memoria.baralho.cortar(self._cartas.pop(fala))
+        elif fala not in _DITA:
             return False
         self.cortadas.add(fala)
         self._gravar()

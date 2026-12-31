@@ -39,6 +39,7 @@ from . import (
 )
 from . import data as _data
 from .companhia import corpo
+from .companhia.memoria import Memoria
 from .data import (
     ClaudeStats,
     EventLog,
@@ -358,7 +359,9 @@ class WiredUI:
         self.steaminfo: dict = {}
         self.gitinfo: dict = {}
         self.snap = Snapshot()
-        self.reactor = Reactor()  # reações dela ao HUD, à música e aos cliques (só rosto/texto)
+        self.memoria = Memoria()  # falas, teto, vínculo e cenas dela (condessa-companhia)
+        self.reactor = Reactor(baralho=self.memoria.baralho, teto=self.memoria.teto)  # reações dela ao HUD, à música e aos cliques (só rosto/texto)
+        self.reactor.condicoes = self.memoria.condicoes
         self.reactor.diretor.exige_corpo = True  # o truque só vale se o sprite o mostrou
         self._alvos: list[dict] = []  # expressões do hover, na ordem de ``snap.expressoes`` (alvos do ✗)
         # volume do PipeWire (R2.D): thread de 1 s com wpctl; MAGI_NO_VOLUME=1 desliga (testes)
@@ -826,6 +829,8 @@ class WiredUI:
                 self.energia.gravar(wall)
             if self.tempo_enfeites is not None:
                 self.tempo_enfeites.fechar()
+            if final:
+                self.memoria.gravar()
         except Exception:  # noqa: BLE001 - fechando: nada aqui segura o HUD
             import logging
 

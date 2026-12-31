@@ -1,0 +1,218 @@
+"""A conversa com escolhas no HUD do quarto (condessa-companhia, A6), com a tela, a caixa e as cenas reais."""
+import math
+import time
+
+import pytest
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QImage, QPainter
+from PySide6.QtTest import QTest
+from .test_companhia_hud import ESQ, SEM, SIZE, clicar, hud, mover, na_tela, quadro  # noqa: F401
+from wired import conversa_quarto as cq
+from wired import santuario_dialogo as sd
+
+
+@pytest.fixture
+def conv(hud, monkeypatch):  # noqa: F811
+    base = time.monotonic
+    hud.adiante = 0.0  # o relógio dos testes: o de verdade mais isto
+    monkeypatch.setattr(time, "monotonic", lambda: base() + hud.adiante)
+    monkeypatch.setattr(hud, "jogando", lambda: False)
+    monkeypatch.setattr(hud, "a_vista", lambda: True)
+    hud.wired.memoria.clock = lambda: 1_790_000_000.0
+    hud.wired.memoria.vinculo.agora = hud.wired.memoria.clock
+    hud.conversa.rng.random = lambda: 0.5
+    return hud.conversa
+
+
+def andar(w, s=3.0):
+    """Anda a caixa até ficar parada, como o ``face_tick`` faria."""
+    c = w.wired.main.caixa
+    for _ in range(round(s * 15)):
+        if not c.viva or c.fase == "aberta" and c.prazo(time.monotonic()) == math.inf:
+            break
+        w.adiante += 1 / 15
+        w.wired.main.scene_tick(time.monotonic(), SIZE)
+
+
+def opcao(w, i):
+    """Clica na opção ``i`` com o mouse de verdade."""
+    andar(w, 9.0)
+    c = w.wired.main.caixa
+    q = c._planta.teclas[i].translated(c._r.topLeft())
+    clicar(w, QPointF(q.center()))
+
+
+def test_duplo_clique_abre_o_menu_perto_dela(hud, conv):  # noqa: F811
+    pos = na_tela(hud, 60, 190)
+    clicar(hud, pos)
+    clicar(hud, pos)
+    hud.duplo_timer.stop()
+    hud.face_duplo()
+    c = hud.wired.main.caixa
+    assert conv.aberta and conv.conversa is None and len(c._planta.teclas) == len(sd.MENU)
+    dela = hud.wired.main._corpo_dela()
+    assert dela and dela[2] > 50 and not c.corpo().contains(QPointF(dela[0] + dela[2] / 2, dela[1] + 5).toPoint())
+
+
+def test_conversar_ate_o_fim_so_com_o_mouse(hud, conv):  # noqa: F811
+    v = hud.wired.memoria.vinculo
+    assert conv.abrir_menu()
+    opcao(hud, 0)
+    assert conv.conversa is not None and conv.conversa.cena.id == "linha-cortada"
+    textos = set()
+    for _ in range(12):
+        if not conv.aberta:
+            break
+        tela = conv.conversa.tela
+        textos.add(tela.texto)
+        opcao(hud, 0)
+    assert not conv.aberta and len(textos) >= 5
+    assert v.cenas["linha-cortada"].vista and v.marcas
+    assert hud.wired.snap.caption  # a despedida saiu no balão
+    andar(hud)
+    assert hud.wired.main._balao_quer(hud.wired.snap) == "texto"
+
+
+def test_o_balao_espera_a_caixa_fechar(hud, conv):  # noqa: F811
+    hud.wired.snap.caption = "Oi."
+    assert hud.wired.main._balao_quer(hud.wired.snap) == "texto"
+    conv.abrir_menu()
+    assert hud.wired.main._balao_quer(hud.wired.snap) is None
+
+
+def comecar(w, conv):
+    conv.abrir_menu()
+    andar(w)
+    conv.responder(0)
+    andar(w)
+    assert conv.conversa is not None
+
+
+@pytest.mark.parametrize("como", ["fora", "esc", "jogo", "voz"])
+def test_sair_sem_despedida_e_sem_custo(hud, conv, monkeypatch, como):  # noqa: F811
+    comecar(hud, conv)
+    conv.responder(0)
+    v = hud.wired.memoria.vinculo
+    antes = (v.confianca, v.pesos(), dict(v.marcas))
+    hud.wired.snap.caption = None
+    if como == "fora":
+        andar(hud)
+        clicar(hud, QPointF(20, 20))
+    elif como == "esc":
+        QTest.keyClick(hud, Qt.Key.Key_Escape)
+    elif como == "jogo":
+        monkeypatch.setattr(hud, "jogando", lambda: True)
+        conv.tick(time.monotonic())
+    else:
+        hud.wired.magui_state = "listening"
+        conv.tick(time.monotonic())
+    assert not conv.aberta and hud.wired.snap.caption is None
+    assert (v.confianca, v.pesos(), dict(v.marcas)) == antes
+    assert hud.wired.memoria.condicoes()["pos_saida"]
+
+
+def test_tchau_tem_despedida(hud, conv):  # noqa: F811
+    comecar(hud, conv)
+    hud.wired.snap.caption = None
+    opcao(hud, len(conv.conversa.tela.opcoes) - 1)
+    assert not conv.aberta and hud.wired.snap.caption
+
+
+def test_noventa_segundos_sem_resposta(hud, conv):  # noqa: F811
+    comecar(hud, conv)
+    hud.wired.snap.caption = None
+    t = hud.wired.memoria.clock() + 91
+    conv.conversa._clock = lambda: t
+    conv.tick(time.monotonic())
+    assert not conv.aberta and hud.wired.snap.caption is None
+
+
+@pytest.mark.parametrize("porque", ["jogo", "dormindo", "voz", "escondido"])
+def test_nao_abre_quando_nao_da(hud, conv, monkeypatch, porque):  # noqa: F811
+    if porque == "jogo":
+        monkeypatch.setattr(hud, "jogando", lambda: True)
+    elif porque == "dormindo":
+        hud.wired.condessa_diretor.loop = "dormindo"
+    elif porque == "voz":
+        hud.wired.magui_state = "speaking"
+    else:
+        monkeypatch.setattr(hud, "a_vista", lambda: False)
+    assert not conv.abrir_menu() and not conv.aberta
+
+
+def livre(w, monkeypatch, hora=15 * 60):
+    d = w.wired.condessa_diretor
+    d.hora = lambda: hora
+    d.atividade = lambda: "acordada"
+    monkeypatch.setattr(type(d), "livre", property(lambda self: True))
+    w.wired.snap.caption = None
+    w.wired.reactor.ctx.update(jogo=False, claude=False, madrugada=False)
+
+
+def test_convite_uma_vez_por_dia_e_clicar_nela_aceita(hud, conv, monkeypatch):  # noqa: F811
+    livre(hud, monkeypatch)
+    m = time.monotonic()
+    conv.tick(m)
+    assert conv._convite is None  # o HUD acabou de abrir
+    conv.tick(m + cq.CONVITE_ESPERA_S + 1)
+    assert conv._convite is not None and hud.wired.snap.caption
+    conv._convite_ate = math.inf
+    clicar(hud, na_tela(hud, 60, 190))
+    assert conv.conversa is not None and conv.conversa.cena.id == "linha-cortada"
+    conv.sair("fechou")
+    andar(hud)
+    hud.wired.snap.caption = None
+    conv.tick(m + 2 * cq.CONVITE_ESPERA_S)
+    assert conv._convite is None
+
+
+@pytest.mark.parametrize("porque", ["noite", "jogo", "foco"])
+def test_sem_convite_quando_ele_esta_ocupado(hud, conv, monkeypatch, porque):  # noqa: F811
+    livre(hud, monkeypatch, hora=23 * 60 if porque == "noite" else 15 * 60)
+    if porque == "jogo":
+        hud.wired.reactor.ctx["jogo"] = True
+    elif porque == "foco":
+        from wired.reacoes.vida import Momento
+        hud.wired.reactor.ctx["momento"] = Momento.NO_FLOW
+    conv.tick(time.monotonic() + cq.CONVITE_ESPERA_S + 1)
+    assert conv._convite is None and hud.wired.snap.caption is None
+
+
+def test_a_caixa_pinta_e_some_da_tela(hud, conv):  # noqa: F811
+    main = hud.wired.main
+
+    def foto():
+        im = QImage(SIZE, QImage.Format.Format_RGB32)
+        p = QPainter(im)
+        main.paint(p, SIZE, hud.wired.snap)
+        p.end()
+        return im
+
+    foto()
+    conv.abrir_menu()
+    r = main.caixa.corpo()
+    main.scene_tick(time.monotonic() + 1, SIZE)
+    com = foto().copy(r)
+    conv.sair("fechou")
+    for k in range(1, 9):
+        main.scene_tick(time.monotonic() + 1 + k / 10, SIZE)
+    assert not main.caixa.viva and foto().copy(r) != com
+
+
+def test_maozinha_na_opcao(hud, conv):  # noqa: F811
+    conv.abrir_menu()
+    andar(hud)
+    c = hud.wired.main.caixa
+    mover(hud, QPointF(c._planta.teclas[0].translated(c._r.topLeft()).center()))
+    assert hud.cursor().shape() == Qt.CursorShape.PointingHandCursor
+    mover(hud, QPointF(20, 20))
+    assert hud.cursor().shape() == Qt.CursorShape.ArrowCursor
+
+
+def test_gestos_da_cena_existem_no_corpo():
+    from wired.companhia import corpo
+    from wired.companhia.dialogo import cena
+
+    assert set(cq.GESTO.values()) <= set(corpo.GESTOS)
+    fora = cena.GESTOS - set(cq.GESTO) - set(cq.ROTINA)
+    assert fora == {"desvirar", "fogueira", "casa", "sentar", "cochilar", "deitar"}  # ainda sem gesto no HUD

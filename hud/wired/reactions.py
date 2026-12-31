@@ -69,6 +69,9 @@ SALVAR_S = 60.0  # Estado (humor, postura, contadores) no disco
 ORIGEM_MAX = 64
 CLAUDE_LONGO_S = 300.0  # acordo §1: "Claude terminou" só mexe no humor depois de > 5 min
 BOOT_FILE = Path("/proc/sys/kernel/random/boot_id")
+FALA_SERIA = frozenset({"hot", "fps_drop"})  # fura o teto e não sai muda
+FALA_DE_CLIQUE = frozenset({"led", "player", "card"})  # resposta a gesto dele: não conta no teto
+FALA_DE_ABERTURA = frozenset({"game_on", "pikachu"})  # na abertura do jogo, não durante
 NOTA_DE = {"music_love": 2, "music_like": 1, "music_ok": 0, "music_meh": -1, "music_tolerate": -1,
            "music_hate": -2}
 EVENTO_NOTA = {2: "faixa_nota2", 1: "faixa_nota1", -1: "faixa_nota_menos1", -2: "faixa_nota_menos2"}
@@ -365,7 +368,10 @@ class Reactor:
                  detectores=None, sortear=None, defs: dict | None = None,
                  registro_file: Path | None = None, atividade: Atividade | None = None,
                  estado_file: Path | None = None, boot_id: str | None = None,
-                 sem_sentido_file: Path | None = None):
+                 sem_sentido_file: Path | None = None, baralho=None, teto=None):
+        self.baralho, self.teto = baralho, teto  # None (overlay, testes) = sorteio antigo
+        self._carta_id = ""  # id da fala de ``pick``, para o registro
+        self.condicoes = dict  # () -> o que filtra as falas do baralho (``companhia.memoria``)
         self.taste = taste or Taste()
         self.cleanup_file = cleanup_file or CLEANUP_FILE
         self.seen_file = seen_file or SEEN_FILE
@@ -483,9 +489,9 @@ class Reactor:
         passos = passos if passos is not None else d.passos
         self.current, self._seq, self._seq_face = None, (d, passos, now), None
         self.until = now + max(1, sum(p.ms for p in passos)) / 1000.0
-        if d.fala:
-            self._falar(self.pick(d.fala, disparo.variante, **disparo.fmt), now, d.prio,
-                        Classe.MUSICA in d.classes)
+        musica = Classe.MUSICA in d.classes
+        if d.fala and self._cabe_fala(d.fala, now, d.prio, musica):
+            self._falar(self.pick(d.fala, disparo.variante, **disparo.fmt), now, d.prio, musica, d.fala)
         return self._passo(now)
 
     def dizer(self, line: str | None, now: float, prio: int = 2, direta: bool = False) -> bool:
@@ -521,6 +527,16 @@ class Reactor:
 
     def pick(self, key: str, variant: str | None = None, **fmt) -> str | None:
         table = self.taste.lines_for(key)
+        self._carta_id = ""
+        if self.baralho is not None and not self.taste.english:  # as falas novas são só em português
+            self.baralho.somar(key, table, repete=key in FALA_SERIA | FALA_DE_CLIQUE)
+            fmt = {"humor": str(self.humor.faixa(self._agora())),
+                   "pedro_mal": bool(self.ctx.get("pedro_mal")), **self.condicoes(), **fmt}
+            carta = self.baralho.tirar(key, variant, **fmt)
+            if carta is None:
+                return None
+            self._carta_id = carta.id
+            return carta.texto
         opts = (table.get(variant) if variant else None) or table.get("padrao") or []
         if not opts:
             return None
@@ -529,12 +545,42 @@ class Reactor:
         except (KeyError, IndexError, ValueError):
             return None
 
-    def _falar(self, line: str | None, now: float, prio: int, music: bool) -> bool:
-        """Põe ``line`` na legenda se as falas estão ligadas e o intervalo entre falas deixa."""
-        if not line or not self.taste.lines.get("musica" if music else "geral", True):
+    @staticmethod
+    def _tipo_fala(key: str) -> str:
+        return f"serio:{key}" if key in FALA_SERIA else f"clique:{key}" if key in FALA_DE_CLIQUE else key
+
+    def _situacao(self, key: str) -> tuple[str, ...]:
+        """Onde ele está, para o teto (vale a mais dura)."""
+        if key in FALA_DE_ABERTURA:
+            return ("a_toa",)
+        c = self.ctx
+        return tuple(n for n, sim in (
+            ("jogo", c.get("jogo")), ("chamada", c.get("chamada")),
+            ("foco", c.get("momento") == Momento.NO_FLOW), ("trabalho", c.get("claude")),
+            ("madrugada", c.get("madrugada"))) if sim) or ("a_toa",)
+
+    def _cabe_fala(self, key: str, now: float, prio: int, music: bool) -> bool:
+        """Cabe uma fala agora? Vem antes do ``pick``: carta tirada é carta gasta."""
+        if not self.taste.lines.get("musica" if music else "geral", True):
             return False
         gap_ok = now - self._last_line >= LINE_GAP or prio > self._last_line_prio
         if not gap_ok or (music and now - self._last_music_line < MUSIC_LINE_GAP):
+            return False
+        if self.teto is None or not key:
+            return True
+        motivo = self.teto.motivo(self._tipo_fala(key), self._situacao(key))
+        if motivo is not None:
+            self.teto.anotar(self._tipo_fala(key), key, False, motivo)
+        return motivo is None
+
+    def _falar(self, line: str | None, now: float, prio: int, music: bool, key: str = "") -> bool:
+        """Põe ``line`` na legenda se as falas estão ligadas e o intervalo entre falas deixa."""
+        if not self._cabe_fala("", now, prio, music):
+            return False
+        if self.teto is not None and key:
+            self.teto.anotar(self._tipo_fala(key), self._carta_id or key, bool(line),
+                             None if line else "sem_carta")
+        if not line:
             return False
         self.line, self.line_until, self._last_line = line, now + LINE_SECS, now
         self._last_line_prio = prio
@@ -613,9 +659,11 @@ class Reactor:
 
     def _click(self, card: str, now: float) -> None:
         """Clique comum: ela sempre olha (atenção); comenta só de vez em quando (1 em 4)."""
-        line = self.pick("player" if card == "player" else "card") if self.rng.random() < CLICK_TALK else None
+        key = "player" if card == "player" else "card"
+        fala = self.rng.random() < CLICK_TALK and self._cabe_fala(key, now, 1, False)
+        line = self.pick(key) if fala else None
         if self._olhar(card, now, "clique", CLICK_MS) and line:
-            self._falar(line, now, 1, False)
+            self._falar(line, now, 1, False, key)
 
     def observe(self, snap, now: float, hour: int | None = None) -> None:
         """Um tick (1 Hz, com o Snapshot novo): estado → momento → diretor → passivas → repouso.
