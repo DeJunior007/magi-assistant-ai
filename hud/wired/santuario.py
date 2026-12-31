@@ -366,24 +366,26 @@ def camadas_ok() -> bool:
 
 
 PAPEL_VISTA_S = 1.0  # o ``stat`` do papel vale por 1 s: as molduras pedem a chave a cada pintura
-_PAPEL_VISTO: list = [None, -1e9, None]  # [pasta, quando (mono), chave]
+_PAPEL_VISTO: list = [None, -1e9, None]  # [de onde (o ambiente), quando (mono), chave]
 
 
 def _papel_chave() -> tuple | None:
     """Chave do papel de fora (caminho e mtimes) ou ``None`` se ele não existe. Só ``stat``, e com
     o papel lá no máximo um por ``PAPEL_VISTA_S`` para a mesma pasta (sem papel, olha sempre: o
     papel novo aparece na hora). A imagem é lida só quando a chave muda."""
-    pasta = papel_dir()
+    # o ambiente, e não o ``Path``: montar a pasta a cada pergunta custava mais que o ``stat``
+    onde = (os.environ.get("MAGI_SANTUARIO_DIR"), os.environ.get("HOME"))
     agora = time.monotonic()
-    if _PAPEL_VISTO[0] == pasta and agora - _PAPEL_VISTO[1] < PAPEL_VISTA_S:
+    if _PAPEL_VISTO[0] == onde and agora - _PAPEL_VISTO[1] < PAPEL_VISTA_S:
         return _PAPEL_VISTO[2]
+    pasta = papel_dir()
     png, js = pasta / "papel.png", pasta / "papel.json"
     try:
         chave = (str(png), png.stat().st_mtime_ns, js.stat().st_mtime_ns)
     except OSError:
         _PAPEL_VISTO[0] = None
         return None
-    _PAPEL_VISTO[:] = [pasta, agora, chave]
+    _PAPEL_VISTO[:] = [onde, agora, chave]
     return chave
 
 

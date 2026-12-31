@@ -218,3 +218,63 @@ def test_a_camada_da_caixa_refaz_quando_o_valor_muda():
     mudaram = {n for n, c in t._camada_caixa.items() if c[1] is not antes[n]}
     assert "melchior" in mudaram  # a unidade da CPU
     assert "rede" not in mudaram and "spec" not in mudaram  # as outras ficam as mesmas
+
+
+# ---------------------------------------------------------------- (2026-12-30) um quadro em vários pedaços
+
+
+def _pedacos():
+    """Retângulos que pegam ela, a gata, as caixas de texto e o balão (como os de um quadro do HUD)."""
+    caixas = ((0, 0, 900, 700), (900, 0, 1660, 700), (0, 700, 1400, 740), (1400, 700, 1160, 740))
+    return [QRect(*c) for c in caixas]
+
+
+def test_os_pedacos_de_um_quadro_medem_os_vivos_e_as_caixas_uma_vez_so(monkeypatch):
+    t, _ = _tela()
+    snap, agora = _snap()
+    _pintar(t, snap, agora)
+    vivos, caixas, dados = [], [], []
+    v, c, d = t._vivos, t._chave_caixa, t.dados
+    monkeypatch.setattr(t, "_vivos", lambda *a: vivos.append(1) or v(*a))
+    monkeypatch.setattr(t, "_chave_caixa", lambda nome, *a: caixas.append(nome) or c(nome, *a))
+    monkeypatch.setattr(t, "dados", lambda *a: dados.append(1) or d(*a))
+    img = QImage(QHD, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    for r in _pedacos():
+        t.paint(p, QHD, snap, agora, mono=0.0, region=r)
+    p.end()
+    assert len(vivos) == 1 and len(dados) == 1
+    assert caixas and len(caixas) == len(set(caixas))
+    t.scene_tick(1.0, QHD)  # o palco andou: o quadro seguinte mede de novo
+    _pintar(t, snap, agora, region=QRect(0, 0, 900, 700))
+    assert len(vivos) == 2
+
+
+def test_os_pedacos_de_um_quadro_dao_a_mesma_imagem_que_a_tela_inteira():
+    t, _ = _tela()
+    snap, agora = _snap(caption="Oi! Fala no meio do quadro.", chip="speaking", magui_state="speaking")
+    t.clock = lambda: 5.0
+    _pintar(t, snap, agora)
+    t.balao.pronto()
+    inteira = _pintar(t, snap, agora)
+    img = QImage(QHD, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    for r in _pedacos():
+        t.paint(p, QHD, snap, agora, mono=0.0, region=r)
+    p.end()
+    assert t.balao.vivo and img == inteira
+
+
+def test_o_mesmo_painter_depois_de_um_tick_mede_de_novo():
+    """Quem guarda o ``QPainter`` entre dois quadros não vê o quadro velho."""
+    t, a = _tela()
+    snap, agora = _snap()
+    img = QImage(QHD, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    t.paint(p, QHD, snap, agora, mono=0.0)
+    antes = t._quadro
+    a._x += 60
+    t.scene_tick(1.0, QHD)
+    t.paint(p, QHD, snap, agora, mono=1.0)
+    p.end()
+    assert t._quadro is not antes and t._quadro.dev["scene"] != antes.dev["scene"]

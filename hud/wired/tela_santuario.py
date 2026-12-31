@@ -76,6 +76,7 @@ import math
 import os
 import time
 import tomllib
+import weakref
 from dataclasses import fields, replace
 from datetime import datetime
 from pathlib import Path
@@ -312,6 +313,24 @@ def plano(e) -> str:
     return getattr(e, "plano", "ambiente")
 
 
+class _Quadro:
+    """O que os pedaços de uma mesma pintura têm em comum. O HUD chama ``paint`` uma vez por retângulo sujo
+    (uns 3 por quadro), e refazer os grupos, os retângulos dos vivos e as chaves das caixas em cada um era um
+    terço do trabalho do quarto parado (2026-12-30). Vale para o mesmo ``QPainter``, sem ``scene_tick`` no
+    meio."""
+
+    def __init__(self, p: QPainter, marca: tuple, pedido: datetime | None, now: datetime) -> None:
+        self._p, self.marca, self.pedido, self.now = weakref.ref(p), marca, pedido, now
+        self.vivos: dict[int, tuple[object, str, list[QRectF]]] = {}  # id → (quem, plano, onde cai na tela)
+        self.dev: dict[str, list[QRect]] = {}  # grupo → retângulos no dispositivo
+        self.pintado: QRectF | None = None  # o ``_balao_pintado`` do grupo "talk" acima
+        self.dados: dict | None = None
+        self.chaves: dict[str, tuple] = {}  # caixa → ``_chave_caixa``
+
+    def de(self, p: QPainter) -> bool:
+        return self._p() is p
+
+
 class TelaSantuario(MainScreen):
     """A tela principal no santuário (ver o topo do módulo)."""
 
@@ -346,6 +365,8 @@ class TelaSantuario(MainScreen):
         self._fase_dela = ""
         self._balao_pintado: QRectF | None = None
         self._balao_deve = False  # ele mudou numa pintura parcial
+        self._passos = 0  # quantos ``scene_tick``: marca o que ainda vale do ``_quadro``
+        self._quadro: _Quadro | None = None  # o que os pedaços da pintura em andamento têm em comum
         self._condessa_estado = lambda: None  # () -> "acordada" | "cochilando" | "dormindo" | None
         self._static_desl: tuple[int, int] | None = None  # deslocamento com que o fundo em cache foi feito
         self.player = santuario_player.Player()  # a capa viva do NOW PLAYING (hud-graficos, D7)
@@ -1134,6 +1155,7 @@ class TelaSantuario(MainScreen):
 
     def scene_tick(self, mono: float | None = None, size: QSize | None = None) -> tuple[list[QRect], float]:
         mono = time.monotonic() if mono is None else mono
+        self._passos += 1  # o que foi medido para a pintura de antes não vale mais (``_Quadro``)
         prazo_enfeites = self._enfeites_tick(mono)  # antes do palco andar: quem entra já anda neste passo
         # os animados antes do palco: o ``NaGpu`` (no palco) já vê o quadro deste passo
         anim, prazo_anim = self._animados_tick(mono, size or QSize(round(W), round(H)))
@@ -1509,12 +1531,36 @@ class TelaSantuario(MainScreen):
 
     def scene_rects(self) -> list[QRectF]:
         """O que é vivo, onde cai na tela (cada um no seu plano): o grupo "scene"."""
+        return [r for _e, _pl, rs in self._vivos().values() for r in rs]
+
+    def _vivos(self, s: float | None = None) -> dict[int, tuple[object, str, list[QRectF]]]:
+        """Ela e os elementos: ``id`` → (quem, o plano dele, os retângulos dele na tela, base 1920)."""
         pc = self.palco
-        out = [self.no_plano(r) for r in pc.ator.rects()] if pc.ator is not None else []
-        for e in pc.elementos:
-            pl = plano(e)
-            out += [self.no_plano(r, pl) for r in e.rects()]
-        return out
+        quem = [(pc.ator, "ambiente")] if pc.ator is not None else []
+        quem += [(e, plano(e)) for e in pc.elementos]
+        return {id(e): (e, pl, [self.no_plano(r, pl, s) for r in e.rects()]) for e, pl in quem}
+
+    def _marca_quadro(self, size: QSize, snap: Snapshot) -> tuple:
+        return (self._passos, size.width(), size.height(), id(snap), santuario.deslocamento(),
+                id(self.palco.ator), len(self.palco.elementos), id(self.troca))
+
+    def _novo_quadro(self, p: QPainter, marca: tuple, pedido: datetime | None, now: datetime,
+                     s: float) -> _Quadro:
+        q = self._quadro = _Quadro(p, marca, pedido, now)
+        q.vivos = self._vivos()
+        q.dev = {n: [dev_rect(r, s) for r in rs] for n, rs in self.groups(q.vivos).items()}
+        q.pintado = self._balao_pintado
+        return q
+
+    def _chave_no_quadro(self, q: _Quadro, nome: str, snap: Snapshot) -> tuple:
+        if nome not in q.chaves:
+            q.chaves[nome] = self._chave_caixa(nome, snap, self._dados_do(q, snap), q.now)
+        return q.chaves[nome]
+
+    def _dados_do(self, q: _Quadro, snap: Snapshot) -> dict:
+        if q.dados is None:
+            q.dados = self.dados(snap, q.now)
+        return q.dados
 
     def paint_scene(self, p: QPainter, snap: Snapshot, mono: float, s: float) -> None:
         pc = self.palco
@@ -1533,12 +1579,14 @@ class TelaSantuario(MainScreen):
             p.setWorldTransform(transf.get(pl, t0))
 
         final = self.troca.final if self.troca is not None else None
+        q = self._quadro  # de quem chama sem passar pelo ``paint`` não há quadro: mede agora
+        do_quadro = q is not None and q.de(p) and q.marca[0] == self._passos
+        vivos = q.vivos if do_quadro else self._vivos(s)
 
         def toca(e) -> bool:
             if final is not None and isinstance(e, santuario_luz.Chama) and final.dorme(e.i):
                 return False
-            pl = plano(e)
-            return any(self.no_plano(r, pl, s).intersects(janela) for r in e.rects())
+            return id(e) in vivos and any(r.intersects(janela) for r in vivos[id(e)][2])
 
         if santuario.montagem().luz:
             self._pintar_iluminado(p, mono, s, toca, no, t0)
@@ -1549,7 +1597,7 @@ class TelaSantuario(MainScreen):
                 if e.camada == camada and toca(e):
                     no(plano(e))
                     e.paint(p, mono, pc.sky)
-        if a is not None and any(self.no_plano(r, "ambiente", s).intersects(janela) for r in a.rects()):
+        if a is not None and toca(a):
             no("ambiente")
             a.paint(p, mono)
         for e in pc.elementos:
@@ -1632,7 +1680,7 @@ class TelaSantuario(MainScreen):
 
         for e in ordem:
             if e is a:
-                if any(self.no_plano(r, "ambiente", s).intersects(p.clipBoundingRect()) for r in a.rects()):
+                if toca(e):
                     grupo.append(e)
             elif toca(e):
                 if plano(e) == "ambiente" and not self._tem_luz_propria(e):
@@ -1675,17 +1723,23 @@ class TelaSantuario(MainScreen):
             return [QRect(0, 0, size.width(), size.height())]  # mudou o deslocamento: a tela inteira
         return super().dirty_regions(snap, now, size)
 
-    def groups(self) -> dict[str, list[QRectF]]:
-        g: dict[str, list[QRectF]] = {"scene": self.scene_rects()}
+    def groups(self, vivos: dict | None = None) -> dict[str, list[QRectF]]:
+        """``vivos``: os de ``_vivos`` já medidos (o quadro); sem eles, mede agora."""
+        vivos = self._vivos() if vivos is None else vivos
+        g: dict[str, list[QRectF]] = {"scene": [r for _e, _pl, rs in vivos.values() for r in rs]}
         for nome, r in CAIXAS_RECT.items():
             g[f"cx:{nome}"] = [r]
+        g["talk"] = self._area_da_fala()
+        g["pairing"] = [ms.CARTAO_RECT]
+        return g
+
+    def _area_da_fala(self) -> list[QRectF]:
+        """O grupo "talk": onde o balão está e onde ele ainda está pintado."""
         talk = [self.balao_area()]
         if self._balao_pintado is not None and self._balao_pintado != talk[0]:
             velho = self._balao_pintado
             talk = [talk[0].united(velho)] if talk[0].intersects(velho) else [talk[0], velho]
-        g["talk"] = talk
-        g["pairing"] = [ms.CARTAO_RECT]
-        return g
+        return talk
 
     def group_key(self, name: str, snap: Snapshot, now: datetime) -> tuple:
         if name.startswith("cx:"):
@@ -1701,7 +1755,10 @@ class TelaSantuario(MainScreen):
 
     def paint(self, p: QPainter, size: QSize, snap: Snapshot, now: datetime | None = None,
               mono: float | None = None, region: QRect | None = None) -> None:
-        now = now or datetime.now()
+        pedido, marca, q = now, self._marca_quadro(size, snap), self._quadro
+        if q is not None and not (q.de(p) and q.marca == marca and q.pedido == pedido):
+            q = None
+        now = q.now if q is not None else now or datetime.now()  # um quadro, uma hora só
         mono = time.monotonic() if mono is None else mono
         self.set_time(now)
         s = self.scale(size)
@@ -1733,9 +1790,13 @@ class TelaSantuario(MainScreen):
         fundo = self.static_pixmap(size)
         self.sync(snap)
         self._snap = snap
-        self._balao_na_pintura(snap)
-        grupos = self.groups()
-        toca = {n: any(dev.intersects(dev_rect(r, s)) for r in rs) for n, rs in grupos.items()}
+        if q is None:
+            self._balao_na_pintura(snap)
+            q = self._novo_quadro(p, marca, pedido, now, s)
+        elif q.pintado is not self._balao_pintado:  # um pedaço de antes pintou (ou apagou) o balão
+            q.dev["talk"], q.pintado = [dev_rect(r, s) for r in self._area_da_fala()], self._balao_pintado
+        grupos = q.dev
+        toca = {n: any(dev.intersects(r) for r in rs) for n, rs in grupos.items()}
         p.save()
         p.setClipRect(dev)
         so_gpu = self.luz is not None and self.luz.cobre(dev)
@@ -1786,7 +1847,7 @@ class TelaSantuario(MainScreen):
             p.restore()
         caixas = [n[3:] for n in grupos if n.startswith("cx:") and toca[n]]
         if caixas:
-            dados = self.dados(snap, now)
+            dados = self._dados_do(q, snap)
             if "player" in caixas:
                 self._texto_player(p, s, dados, dev)
                 caixas.remove("player")
@@ -1816,8 +1877,9 @@ class TelaSantuario(MainScreen):
             self._g_pairing(p, snap, now, s)
             p.restore()
         for nome, rs in grupos.items():
-            if toca[nome] and all(dev.contains(dev_rect(r, s).intersected(full)) for r in rs):
-                self._keys[nome] = self.group_key(nome, snap, now)
+            if toca[nome] and all(dev.contains(r.intersected(full)) for r in rs):
+                self._keys[nome] = (self._chave_no_quadro(q, nome[3:], snap) if nome.startswith("cx:")
+                                    else self.group_key(nome, snap, now))
         p.restore()
 
     # caixas que não vão para a camada: a do clima não tem texto (o ícone é pintado à parte)
@@ -1826,9 +1888,12 @@ class TelaSantuario(MainScreen):
     def _chave_camada(self, nome: str, s: float, dados: dict, snap: Snapshot, now: datetime) -> tuple:
         """Tudo o que muda a tinta da caixa: os valores (os do ``group_key``), as cores das barras, as cores do
         tema e a escala."""
+        q = self._quadro
+        valores = (self._chave_no_quadro(q, nome, snap) if q is not None and q.dados is dados
+                   else self._chave_caixa(nome, snap, dados, now))
         barras = tuple((ST.cor_barra(b.chave, snap), ST.quente_barra(b.chave, snap, dados))
                        for b in L.BARRAS if b.caixa == nome)
-        return (self._chave_caixa(nome, snap, dados, now), barras, L.cores_agora(), s)
+        return (valores, barras, L.cores_agora(), s)
 
     def _desenhar_caixas(self, p: QPainter, s: float, dados: dict, caixas: list[str], snap: Snapshot,
                          now: datetime) -> None:

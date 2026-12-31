@@ -182,3 +182,14 @@ def test_perguntar_o_lugar_do_cartaz_nao_abre_a_imagem_de_novo(papeis, monkeypat
     os.utime(js, ns=(1, 1))
     santuario._PAPEL_VISTO[0] = None  # passou o 1 s do ``stat``
     assert c.caixa() == QRect(30, 20, 212, 191) and len(lidas) == 2
+
+
+def test_perguntar_do_papel_nao_monta_a_pasta_de_novo(papeis, monkeypatch):
+    """O cartaz e as molduras perguntam a cada pintura: dentro do 1 s, nem ``Path`` nem ``stat``."""
+    vezes = []
+    monkeypatch.setattr(santuario, "papel_dir", lambda: vezes.append(1) or papeis)
+    chaves = {santuario._papel_chave() for _ in range(50)}
+    assert len(chaves) == 1 and None not in chaves and len(vezes) == 1
+    monkeypatch.setenv("MAGI_SANTUARIO_DIR", str(papeis / "outra"))  # outra pasta: olha na hora
+    santuario._papel_chave()
+    assert len(vezes) == 2
