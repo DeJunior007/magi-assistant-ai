@@ -390,7 +390,7 @@ class WiredUI:
             self.energia.poll(mono, wall)
         if wall - self._graficos_gravados >= graficos_estado.GRAVAR_S:
             self._graficos_gravados = wall
-            graficos_estado.gravar(self.history, self.net, wall)
+            graficos_estado.gravar(self.history, self.net, wall, depois=True)
         self.fps.push(fps, mono)
         self.now_playing.tick(mono)
         self.self_usage.poll(mono)

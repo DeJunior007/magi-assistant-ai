@@ -74,10 +74,28 @@ def hud_pid():
     return None
 
 
+_volta = None   # as linhas de comando desta volta do vigia; None = cada busca lê o /proc
+
+
+def linhas():
+    """As linhas de comando: as da volta em curso (``jogo_agora``) ou o /proc lido agora."""
+    return cmdlines() if _volta is None else _volta
+
+
+def jogo_agora():
+    """O jogo aberto, ou None. Uma leitura só do /proc para todas as buscas (antes, uma por busca)."""
+    global _volta
+    _volta = list(cmdlines())
+    try:
+        return steam_game() or minecraft_game() or mango_game()
+    finally:
+        _volta = None
+
+
 def steam_game():
     """`reaper SteamLaunch AppId=N -- jogo`: argumentos separados, não texto solto
     (um terminal com `grep SteamLaunch` não conta como jogo)."""
-    for _pid, raw in cmdlines():
+    for _pid, raw in linhas():
         if b"SteamLaunch" not in raw:
             continue
         args = raw.split(b"\0")
@@ -93,7 +111,7 @@ def steam_game():
 def minecraft_game():
     """Cliente do Minecraft (vanilla, Forge, NeoForge, Fabric): `java` com `--gameDir` e
     `--assetsDir`; o TLauncher também é `java`, mas não leva esses argumentos."""
-    for _pid, raw in cmdlines():
+    for _pid, raw in linhas():
         if b"--assetsDir" not in raw:
             continue
         args = raw.split(b"\0")
@@ -257,7 +275,7 @@ def main():
             rescue_wallpaper()
             next_rescue = time.monotonic() + RESCUE_S
         cfg = settings()
-        game = steam_game() or minecraft_game() or mango_game()
+        game = jogo_agora()
         if game:
             gone_since = None
             if kill_overlay(saindo):   # SIGTERM: a magia dele roda junto da capa do HUD, que abre já

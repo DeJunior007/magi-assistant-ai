@@ -15,7 +15,9 @@ import glob
 import hashlib
 import json
 import logging
+import math
 import os
+import select
 import socket
 import struct
 import subprocess
@@ -586,6 +588,21 @@ class ClaudeView:
     last_event: tuple | None = None
 
 
+LEITURA_PESADA_S = 0.3  # a leitura de 15 em 15 s leva ~10 ms; a do dia inteiro, segundos
+
+
+def devolver_memoria() -> bool:
+    """Devolve ao sistema a memória já livre que o glibc segura (``malloc_trim``, ~30 ms). A leitura dos
+    registros do dia (mais de 1 GB) deixava ~600 MB presos no HUD até ele fechar, quase tudo no swap
+    (2026-12-30)."""
+    try:
+        import ctypes
+
+        return bool(ctypes.CDLL(None).malloc_trim(0))
+    except (OSError, AttributeError):  # outro libc: fica como está
+        return False
+
+
 class ClaudeStats:
     """Lê o consumo do Claude Code (``magi.maintenance.claude_usage``) numa thread, a cada
     ``every`` s: a 1ª leitura dos registros leva ~1 s e não pode travar o HUD. ``view`` é o último
@@ -683,10 +700,13 @@ class ClaudeStats:
             if self.atraso > 0:
                 self._stop.wait(self.atraso)
             while not self._stop.is_set():
+                inicio = time.monotonic()
                 try:
                     self.refresh()
                 except Exception as e:  # noqa: BLE001 - painel é opcional
                     log.debug("claude: leitura falhou: %s", e)
+                if time.monotonic() - inicio >= LEITURA_PESADA_S:  # ao abrir e na virada do dia
+                    devolver_memoria()
                 self._stop.wait(self.every)
 
         self._thread = threading.Thread(target=loop, name="claude-stats", daemon=True)
@@ -1100,13 +1120,32 @@ def _wpctl_volume(timeout: float = 1.0) -> str | None:
     return out.stdout if out.returncode == 0 else None
 
 
-class Volume:
-    """Volume da saída padrão do PipeWire (spec §6 D), lido por ``wpctl`` a cada ``intervalo`` s numa
-    thread. ``run`` (injetável) devolve a saída do ``wpctl`` ou None. ``atual`` = ``(pct, mudo)``
-    (pct 0–150) ou None (sem ``wpctl``/erro: o 31 nunca dispara)."""
+def _pactl_avisos(popen=subprocess.Popen):
+    """Sobe o ``pactl subscribe`` (uma linha por mudança no som do PC); None sem o binário."""
+    try:
+        return popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                     stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"},
+                     preexec_fn=_morrer_com_o_pai)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
 
-    def __init__(self, run=None, intervalo: float = 1.0):
+
+class Volume:
+    """Volume da saída padrão do PipeWire (spec §6 D), lido por ``wpctl`` numa thread. ``run`` (injetável)
+    devolve a saída do ``wpctl`` ou None. ``atual`` = ``(pct, mudo)`` (pct 0–150) ou None (sem
+    ``wpctl``/erro: o 31 nunca dispara).
+
+    O ``wpctl`` só roda quando o ``avisos`` (``pactl subscribe``) diz que uma saída de som ou o servidor
+    mudou, no máximo uma vez a cada ``intervalo`` s, e por segurança a cada ``SEGURO_S``: um processo por
+    segundo, o dia todo, gastava mais de 1% de um núcleo (2026-12-30). Sem o ``pactl`` (ou com ``run``
+    injetado e sem ``avisos``), lê a cada ``intervalo`` s, como antes."""
+
+    SEGURO_S = 60.0
+
+    def __init__(self, run=None, intervalo: float = 1.0, avisos=None):
         self.run = run if run is not None else _wpctl_volume
+        self.avisos = avisos if avisos is not None or run is not None else _pactl_avisos
+        self.proc = None
         self.intervalo = intervalo
         self.atual: tuple[float, bool] | None = None
         self._parar = threading.Event()
@@ -1132,10 +1171,64 @@ class Volume:
             self.atual = None
         return self.atual
 
-    def _loop(self) -> None:
+    @staticmethod
+    def interessa(linha: bytes) -> bool:
+        """A linha do ``pactl subscribe`` pode mudar o volume da saída padrão? (saída ou servidor; o ``wpctl``
+        lido aqui só gera linhas de ``client``)"""
+        return b" on sink #" in linha or b" on server" in linha
+
+    def _abrir_avisos(self) -> None:
+        try:
+            self.proc = self.avisos()
+        except Exception:  # noqa: BLE001 - avisos injetado que falhou
+            self.proc = None
+
+    def _fechar_avisos(self) -> None:
+        proc, self.proc = self.proc, None
+        if proc is None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=1.0)
+        except Exception:  # noqa: BLE001 - já morto ou sem responder
+            pass
+
+    def _esperar_aviso(self, prazo: float) -> bool:
+        """Dorme até uma linha que interessa, o ``stop`` ou ``prazo`` s. False se os avisos acabaram."""
+        fd, fim, resto = self.proc.stdout.fileno(), time.monotonic() + prazo, b""
         while not self._parar.is_set():
-            self.ler()
-            self._parar.wait(self.intervalo)
+            falta = fim - time.monotonic()
+            if falta <= 0 or not select.select([fd], [], [], falta)[0]:
+                return True
+            bloco = os.read(fd, 65536)
+            if not bloco:
+                return False
+            *linhas, resto = (resto + bloco).split(b"\n")
+            if any(map(self.interessa, linhas)):
+                return True
+        return True
+
+    def _loop(self) -> None:
+        abrir_em = -math.inf
+        try:
+            while not self._parar.is_set():
+                agora = time.monotonic()
+                if self.proc is None and self.avisos is not None and agora >= abrir_em:
+                    abrir_em = agora + self.SEGURO_S  # o servidor de som caiu: tenta de novo mais tarde
+                    self._abrir_avisos()  # antes de ler: o que mudar daqui em diante vira aviso
+                self.ler()
+                if self._parar.wait(self.intervalo):
+                    break
+                proc = self.proc
+                if proc is not None:
+                    try:
+                        vivo = self._esperar_aviso(self.SEGURO_S)
+                    except (OSError, ValueError):  # o ``stop`` fechou
+                        vivo = False
+                    if not vivo:
+                        self._fechar_avisos()
+        finally:
+            self._fechar_avisos()
 
     def start(self) -> Volume:
         if self._thread is None or not self._thread.is_alive():
@@ -1146,6 +1239,12 @@ class Volume:
 
     def stop(self) -> None:
         self._parar.set()
+        proc = self.proc
+        if proc is not None:  # o fim do processo acorda a thread que espera um aviso
+            try:
+                proc.terminate()
+            except Exception:  # noqa: BLE001 - já morto
+                pass
 
 
 # --- notificações (R2.E): só ESCUTA o barramento de sessão; nada de chamar métodos no D-Bus ---
