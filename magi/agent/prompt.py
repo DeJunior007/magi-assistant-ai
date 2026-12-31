@@ -260,7 +260,11 @@ _DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 
 def now_section(now: datetime | None) -> str:
-    return f"Agora: {_DIAS[now.weekday()]}, {now:%d/%m/%Y, %H:%M}." if now is not None else ""
+    if now is None:
+        return ""
+    if now.tzinfo is not None:  # o turno guarda em UTC; ela fala a hora do PC
+        now = now.astimezone()
+    return f"Agora: {_DIAS[now.weekday()]}, {now:%d/%m/%Y, %H:%M}."
 
 
 def build_prompt(

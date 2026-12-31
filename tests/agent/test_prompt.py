@@ -277,8 +277,11 @@ def test_eval_persona_tem_10_perguntas():
 
 
 def test_a_data_e_a_hora_vao_no_prompt():
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     system = build_prompt(mood=50, persona="p", now=datetime(2026, 12, 31, 14, 7)).messages[0].content
     assert "Agora: quinta, 31/12/2026, 14:07." in system
     assert "Agora:" not in build_prompt(mood=50, persona="p").messages[0].content
+    utc = datetime(2026, 12, 31, 17, 7, tzinfo=UTC)
+    local = f"{utc.astimezone():%d/%m/%Y, %H:%M}."
+    assert local in build_prompt(mood=50, persona="p", now=utc).messages[0].content
