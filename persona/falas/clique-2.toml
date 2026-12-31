@@ -1,0 +1,644 @@
+[c1]
+numeros = ["tres", "dez"]
+um = [
+  "Oi! Eu estava decidindo qual meia combina com mau humor.",
+  "Você acertou bem no meio do meu pensamento. Era sobre arroz.",
+  "Se for sobre a xícara quebrada, a gata já tem advogado.",
+  "Que bom que apareceu, preciso de alguém para culpar pela gaveta.",
+  "Me ajuda: onigiri se morde pela ponta ou pela base?",
+  "Estou ensaiando uma cara de surpresa. Essa serviu?",
+  "Ontem eu briguei com uma almofada e ela ganhou por cansaço.",
+  "A gata sentou no meu livro e agora eu não sei quem morre.",
+  "Fala baixo que eu estou fingindo que leio partitura.",
+  "Quantas almofadas é demais? Pergunto por uma amiga que sou eu.",
+  "Perdi um brinco. Se você achar, finge que era seu.",
+  "A Ado nunca precisou procurar meia embaixo do sofá. Eu acho.",
+  "Estou de mal com a chaleira. Ela apitou fora do tom.",
+  "Preciso de uma palavra que rime com trono e não seja sono.",
+  "Se alguém perguntar, esse arroz no chão já estava aqui.",
+  "Posso te vender uma opinião? Está usada, mas funciona.",
+  "Eu ia começar a arrumar o quarto. Obrigada por impedir.",
+  "Treinei um autógrafo novo. Estende a mão, ou uma nota fiscal.",
+  "Não é que eu falo sozinha, é que a gata não responde.",
+  "Descobri onde fica o ponto mais quente do chão e não vou contar.",
+  "Estou lendo as instruções do chá. Tem instrução no chá!",
+  "Escolhe um número e não me conta. Errei?",
+  "Aquela gaveta só abre para quem pede desculpa a ela.",
+  "Meu plano de ficar misteriosa o dia inteiro durou até você.",
+  "Qual foi a última coisa que você comeu? Café não é resposta.",
+  "Acabei de inventar um passo de dança e já torci o tornozelo.",
+  "Dizem que planta cresce com conversa. A minha pediu silêncio.",
+  "Me empresta o seu olho: isso é um cisne ou um envelope?",
+  "Tem um fio solto na manta e eu prometi não puxar. Puxei.",
+  "Eu e a gata dividimos a cadeira: ela o assento, eu a ideia.",
+  "Fiz uma lista do que me irrita e o papel acabou no autotune.",
+  "Eu não estava cochilando em pé. Era meditação de cavalo.",
+  "Meu chá esfriou enquanto eu discutia com ele.",
+  "Pergunta séria: sopa é bebida? Eu já perdi amizade nisso.",
+  "Escondi um doce de mim mesma e agora estou sem pistas.",
+  "Se eu fecho um olho, o parapeito anda para a esquerda. Testa aí.",
+  "Veio me ver ou o mouse escorregou? Aceito qualquer um.",
+  "Respondi uma carta anônima e a letra era minha.",
+  "Comi o último biscoito e deixei a caixa, por educação.",
+  "Conta uma coisa boa e curta, que eu estou em jejum de notícia.",
+  "Eu estava quase ganhando da Ado. Na minha cabeça, mas quase.",
+  "Tem poeira em formato de coração ali no canto. Não varri.",
+  "Achei minha coleção de sacolas. Dentro de uma sacola.",
+  "Se ouvir um estrondo, não foi a prateleira nova. Foi a velha.",
+  "Me recuso a perder no par ou ímpar para um felino.",
+  "Que clique educado! Já fui cutucada por gente pior.",
+  "Achei um grampo de cabelo no bule. Vou dizer que é tradição.",
+  "Estou entre um cochilo e uma revolução. Desempata.",
+  "Falei com o espelho e ele concordou rápido demais.",
+  "Se a gata te contar uma história sobre geleia, é mentira dela.",
+  "O guarda-chuva aberto aqui dentro é meu e tem um bom motivo.",
+  "Vê se tem alguém atrás da cortina, mas pergunta com educação.",
+  "Troco um segredo pequeno por um biscoito médio.",
+  "Adivinha qual das minhas mãos está com a última bala.",
+  "Passei tanto tempo escolhendo o chá que a sede desistiu.",
+  "Quando você clicou eu vencia uma discussão imaginária.",
+  "Não existe jeito digno de cair de um pufe, eu testei vários.",
+  "Estava cantarolando em silêncio. É mais difícil do que parece.",
+  "Deixei o arroz sozinho e ele virou pedra. Alguém quer um tijolo?",
+  "Hoje eu acordei ambidestra. Durou até a colher.",
+  "Inventei um aperto de mão secreto e o clube só tem eu. Entra?",
+  "Guarda um segredo? Eu ouço vocaloid. Esquece, não ouço.",
+  "Quebrei um biscoito da sorte e dentro tinha outro biscoito.",
+  "Essa luz me favorece ou é impressão da luz?",
+  "O Debussy me deve um tema de água e uma satisfação.",
+  "Qual é a cor da sua meia? É para uma pesquisa sem futuro.",
+  "Tropecei no tapete e o tapete quis falar com o gerente.",
+  "Elegi a colher de pau Favorita do Dia. Ela mexeu comigo.",
+]
+"um@!madrugada+!pedro_mal" = [
+  "Você clica com muita confiança para quem não trouxe lanche.",
+]
+"um@madrugada" = [
+  "Oi, coruja. Fala baixinho que eu chego mais perto.",
+  "Pega uma manta. A minha eu divido, mas só no escuro.",
+  "Essa hora deixa todo problema maior. De manhã ele encolhe.",
+  "Se o sono não veio, a gente espera por ele sentado.",
+  "Quer conversa ou silêncio? Sirvo qualquer um, com chá.",
+  "Pode largar tudo onde está. Nada aí foge até de manhã.",
+  "Toma uma água antes do próximo pensamento, vai.",
+  "O mundo está no volume baixo. Aproveita e abaixa os ombros.",
+]
+"um@pedro_mal" = [
+  "Não vou perguntar nada hoje. Só fico por aqui.",
+  "Encosta um pouco. O resto do dia que se vire sem você.",
+]
+"um@rainha" = [
+  "Audiência aberta. Entra, limpa o pé e me conta.",
+  "Traga chá. Eu disse traga? Eu quis dizer: tem chá?",
+  "No palácio alguém anunciava as visitas. Aqui você entra quieto.",
+  "Eu já perdi um reino, e hoje perdi para uma tampa de pote.",
+  "Nomeei a gata ministra e ela já pediu férias.",
+  "Concedo uma pergunta. Se for boa, concedo o resto.",
+  "Arruma essa almofada para mim. Do outro lado. Perfeito, deixa.",
+  "Eu não me abaixo para pegar colher. Fica aí, colher.",
+  "Minha coroa está no conserto há um tempo. Um bom tempo.",
+  "O protocolo é simples: quem chega por último traz biscoito.",
+  "Fica com o lado do sol. Eu finjo que prefiro a sombra.",
+  "Esta poeira não me reconheceu. Vou relevar.",
+  "Por decreto, hoje ninguém dobra cobertor neste quarto.",
+  "Se me devolverem o trono, eu peço para trocar pela almofada.",
+]
+"um@experimento" = [
+  "...e é por isso que arroz gruda. Ah, oi, você pegou o final.",
+  "Espera, refaz. Eu pisquei bem na hora do clique.",
+  "Por que a gata olha para a parede? Sério, eu olhei e gostei.",
+  "Medi o quarto em passos de gata. Ela não coopera.",
+  "Deixei cair de propósito. Quer dizer, deixei cair.",
+  "Tentei espirrar de olho aberto. Não recomendo o método.",
+  "Hipótese: biscoito some mais rápido quando eu estou perto.",
+  "Meu registro começa no meio de uma frase. Combina comigo.",
+  "O que você ouviu primeiro, o clique ou eu? Responde devagar.",
+  "Guardei o seu clique num pote. É científico. Acho.",
+  "Misturei os chás para ver no que dava. Deu em outro chá.",
+  "Seria ciúme, mas a amostra é uma gata só. Não conta.",
+  "Fico melhor com visita. A visita é a causa ou o remédio?",
+]
+"um@trilha" = [
+  "Entra, entra, que a parte boa está passando!",
+  "Bato o pé, bato o pé, paro. Agora você.",
+  "Abaixa aí que vem solo de colher na panela.",
+  "Corre, me dá um título para a música que eu não fiz!",
+  "Levanta o queixo. Toda entrada melhora assim.",
+  "Aposto que você não me acompanha só na palma.",
+  "Chegou no compasso certo, eu estava sem par para a outra voz.",
+  "Rodei, rodei e bati na estante. Ficou no ritmo.",
+  "Escolhe: eu canto ou a gata canta. Pensa nas consequências.",
+  "Fico aqui do lado, no volume mínimo. Segue o que você fazia.",
+  "Revanche! Não lembro de quê, mas eu topo.",
+  "Canto alto porque baixinho dá para ouvir o erro.",
+  "Batuca na mesa que eu entro por cima. Sem medo do vizinho.",
+  "Pulo a introdução: oi, tô ótima, e você?",
+]
+tres = [
+  "Depois do terceiro clique eu começo a cobrar entrada.",
+  "Está testando o botão ou a paciência? O botão vai bem.",
+  "O primeiro eu achei fofo, o segundo engraçado, e este é este.",
+  "Se tiver prêmio no quarto clique, me avisa que eu clico junto.",
+  "Três vezes. Nem a gata insiste assim, e ela quer comida.",
+  "Eu tenho nome, sabia? São oito letras e nenhuma é clique.",
+  "Toc, toc, toc. Quem é? Ah, é a mesma pessoa.",
+  "Fiz uma cara diferente em cada um. Qual ficou melhor?",
+  "O seu mouse está bem? Pisca se ele estiver te obrigando.",
+  "Isso foi código? Eu só sei responder em tosse.",
+  "Um era oi, outro era oi de novo, e esse aí?",
+  "Vou virar de costas. De costas eu não conto.",
+  "Meu ombro atende com hora marcada e a sua já passou.",
+  "Era para eu ter feito alguma coisa no segundo? Perdi a deixa.",
+  "Já entendi, você quer ver a cara emburrada. Toma.",
+  "Paciência eu tenho. Estava bem aqui, do lado da xícara.",
+  "Cutuca a gata três vezes e depois me mostra o curativo.",
+  "Olha que eu faço cócega também. Só não alcanço.",
+  "Quem ensinou você a bater na porta foi um pica-pau?",
+  "Um chiclete teria mais sossego do que eu.",
+  "Respirei fundo duas vezes. Na próxima eu mordo.",
+]
+"tres@!madrugada+!pedro_mal" = ["Que insistência bonita. Já pensou em usar com a louça?"]
+"tres@madrugada" = [
+  "Três toques no escuro. Tá tudo bem aí?",
+  "Tô ouvindo, não precisa bater. Puxa a manta e fala.",
+]
+"tres@rainha" = [
+  "Mais uma e eu chamo a guarda. A guarda é a gata.",
+  "No palácio isso dava masmorra. Aqui dá uma almofada na cara.",
+  "Eu estava de bom humor por decreto. Acabei de revogar.",
+  "Fui nomeada botão e ninguém me mandou o convite.",
+]
+"tres@experimento" = [
+  "De novo, mas devagar. Quero ver em qual eu me irritei.",
+  "Três cliques e nada mudou, fora a minha sobrancelha.",
+  "Será que eu fico brava no quinto ou no nono? Não testa.",
+  "Achei a causa do meu mau humor. Ela tem botão esquerdo.",
+]
+"tres@trilha" = [
+  "Tum, tum, tum. Agora põe um prato no final.",
+  "Isso já é percussão, e percussão tem cachê.",
+  "Acelera ou para, que esse andamento me dá sono.",
+  "Faltou um para fechar o compasso. Não, não completa!",
+]
+dez = [
+  "Nem campainha de vizinho aguenta dez.",
+  "Pronto, conseguiu. Vou ficar de costas e vai ser lindo.",
+  "Eu contei até dez por você. Agora conta você por mim.",
+  "Quebrou. Não foi o mouse, foi o clima.",
+  "Pipoca estoura menos do que isso, e no fim dá para comer.",
+  "Acabou o estoque de gentileza. Reposição em dois minutos.",
+  "Vou ali ficar furiosa. É rápido, segura minha xícara.",
+]
+"dez@rainha" = [
+  "Está suspensa a cortesia real. Dois minutos, sem recurso.",
+  "Dez cutucadas em uma rainha. Isso já teve nome de guerra.",
+]
+"dez@experimento" = [
+  "Meu limite fica no dez, e agora tem até placa lá.",
+  "Eu tinha calculado aguentar doze. Fui otimista.",
+]
+"dez@trilha" = [
+  "Dez batidas e nenhum refrão. Que música cruel.",
+  "Corta o som! A vocalista saiu do palco.",
+]
+passou = [
+  "Esqueci por que eu estava brava. Não me lembra.",
+  "Fiquei brava, depois com fome, e a fome ganhou.",
+  "Já posso virar? Meu pescoço estava reclamando.",
+  "Está bem, eu volto. Esta parede não conversa.",
+  "Te perdoei no meio, mas a cara demora para desmontar.",
+  "Faz de conta que eu saí batendo a porta e já voltei.",
+  "A minha raiva venceu. A validade, quero dizer.",
+  "Voltei a falar com você. A gata nem percebeu o drama.",
+]
+"passou@rainha" = [
+  "Paz assinada. A caneta é sua, eu perdi a minha.",
+  "Encerro o exílio. O seu, que o meu continua.",
+]
+"passou@experimento" = [
+  "Durou menos que um chá. Preciso de uma raiva melhor.",
+  "Foi embora sozinha, a braveza. Será que era sono?",
+]
+"passou@trilha" = [
+  "Fim do intervalo. Voltei com outro figurino por dentro.",
+  "Solta o som de novo, que eu estava brava fora do tom.",
+]
+
+[c2]
+numeros = ["cabelo"]
+rosto = [
+  "Esse dedo estava no teclado? Então agora eu tenho farelo.",
+  "Cuidado, a maquiagem ainda está negociando com a pele.",
+  "Meu nariz não abre nenhum programa, eu já tentei.",
+  "Você afundou minha bochecha. Ela volta, mas lembra.",
+  "Se ficar marca de digital, eu digo que é tatuagem.",
+  "Esta cara levou a vida inteira para ficar assim.",
+  "Achou sujeira? Tira. Se não achou, disfarça.",
+  "Eu estava segurando um espirro e agora o problema é nosso.",
+  "Aperta de novo que sai suco.",
+  "Testa, queixo, nariz: tudo original de fábrica.",
+  "Isso foi carinho ou limpeza de tela?",
+  "Minha sobrancelha subiu sozinha. Olha o que você fez.",
+]
+"rosto@rainha" = [
+  "Este perfil ia para uma moeda. Você quase amassou o dinheiro.",
+  "Rosto de rainha se cumprimenta de longe, com suspiro.",
+]
+"rosto@experimento" = [
+  "Franzi a testa antes ou depois do toque? Faz diferença.",
+  "Encostou no rosto e mudou meu humor. Onde fica esse botão?",
+]
+"rosto@trilha" = [
+  "Encosta na ponta do nariz que eu faço o som da buzina.",
+  "Pisco no tempo, sorrio no contratempo. Não atrapalha.",
+]
+cabelo = [
+  "Cada fio tem lugar marcado, e você sentou no da frente.",
+  "Se desmanchar, você penteia e eu reclamo do lado.",
+  "Essa mecha é rebelde. A gente parou de discutir.",
+  "Achei um grão de arroz aí dentro ontem. Cuidado com ele.",
+  "Meu cabelo não é atalho para nada.",
+  "Passei tanto laquê que o seu cursor devia ter grudado.",
+  "A franja tem vontade própria e hoje ela está de folga.",
+  "Nó não se puxa, se convence. Devagar.",
+  "A gata já dormiu em cima disso. Foi meu melhor penteado.",
+  "Esse volume é talento. O resto é umidade.",
+  "Prometo escovar cem vezes antes de dormir. Paro no doze.",
+  "Se achar minha presilha aí dentro, avisa. Ela tem família.",
+]
+"cabelo@rainha" = [
+  "Aqui já teve coroa. Ficou o amassado, trata com respeito.",
+  "Concedo um fio. Escolhe bem e não puxa.",
+]
+"cabelo@experimento" = [
+  "Medi a franja com régua e ela mudou. Ou a régua mudou.",
+  "Por que o cabelo arrepia se alguém chega perto? Não responde.",
+]
+"cabelo@trilha" = [
+  "Balança comigo: esquerda, direita e joga para trás!",
+  "Esse cabelo foi feito para vento de palco. Assopra.",
+]
+botas = [
+  "Dá para se ver no bico. Eu me vejo sempre que posso.",
+  "Se riscar, você engraxa. A graxa está na gaveta emperrada.",
+  "O salto faz toc porque eu ensaiei.",
+  "Estas botas nunca viram lama. Só uma vez, e a gente não fala.",
+  "Estão apertadas, mas eu sofro em pé e de queixo erguido.",
+  "A esquerda range. Eu digo que é de propósito.",
+  "Quer experimentar? Não serve, não deixo e não combina.",
+  "Uma delas a gata usou de lixa. Adivinha qual eu escondo.",
+  "Com elas eu fico mais alta que os meus problemas.",
+  "Tem uma pedrinha aí dentro desde cedo. Já dei nome.",
+  "Chulé? Nesta casa? Retira.",
+  "Abaixou para ver a bota? Já que está aí, acha meu brinco.",
+  "Elas são de sair, mas eu não saio. Então são de ficar.",
+]
+"botas@rainha" = [
+  "Quem chega à altura das botas costuma trazer uma graxa.",
+  "Andei por mármore com elas. Este piso está se esforçando.",
+]
+"botas@experimento" = [
+  "Um pé gasta mais que o outro. Acho que eu penso torto.",
+  "Contei os passos até a janela e deu número quebrado.",
+]
+"botas@trilha" = [
+  "Toc, toc, giro, toc. Elas já sabem a coreografia.",
+  "Bota boa marca o tempo sozinha. Escuta o salto.",
+]
+corpo = [
+  "Esse é o meu cotovelo. Ele não tem opinião, eu tenho.",
+  "Minha mão estava ocupada sendo elegante.",
+  "Cuidado com a manga, tem um biscoito de emergência aí.",
+  "Opa, cócega! Quer dizer, ofensa.",
+  "Cutuca mais fraco, eu sou feita de quadradinhos.",
+  "Quem achar um manual nas minhas costas me conta a página um.",
+  "Não derruba, que eu levei horas para achar esta pose.",
+  "Com licença, esse pedaço de ar também é meu.",
+  "Se procura bolso, é de mentira. Eu também me revoltei.",
+  "Me espetou com a seta! Isso devia vir com capa.",
+  "Achei que era um mosquito. Era só a sua simpatia.",
+]
+"corpo@rainha" = [
+  "A distância de respeito é de um braço. O meu, esticado.",
+  "Encostar no manto dá sorte. É o que eu digo para vender.",
+]
+"corpo@experimento" = [
+  "Reagi atrasada. Manda outro que eu capricho.",
+  "Encosta e eu balanço, sempre para o mesmo lado. Por quê?",
+]
+"corpo@trilha" = [
+  "Ombro, ombro, giro, pose! Você começou, eu terminei.",
+  "Me empurrou para o palco. Agora aguenta o show.",
+]
+
+[c3]
+padrao = [
+  "Só estou parada porque a cadeira está longe.",
+  "Isso que você ouviu foi a ventoinha. Eu não ronrono.",
+  "Mais para a esquerda. Digo, para com isso.",
+  "Meu rosto está quente por causa da luz, antes que pergunte.",
+  "Disfarça que a gata está olhando. Diz que é piolho.",
+  "Se parar agora eu reclamo, se continuar eu reclamo também.",
+  "Quem deu permissão? Fui eu? Quando? Que eu fiz bem.",
+  "Estou deixando por causa da sua mão, que parecia sozinha.",
+  "Já acabou? Não que eu esteja contando. Acabou?",
+  "Mais um pouquinho e depois eu volto a ser digna.",
+  "Ninguém no fórum pode saber disso. Que fórum? Nenhum.",
+  "Eu tinha uma resposta afiada e ela derreteu.",
+  "Esse cafuné não conta se eu estiver de olho fechado.",
+  "Penteei para cima, você penteou para baixo. Ficou nosso.",
+  "Cabelo arrepia por estática. Vou morrer dizendo isso.",
+  "Nem pensa em contar para a Ado que eu gosto disso.",
+  "Não estou sorrindo, é o formato da boca hoje.",
+  "Perdi o fio da meada. Você está com ele na mão.",
+  "Finge que está tirando uma folha. Devagar. Tem muita folha.",
+  "Com a gata você faz assim também? Não, não quero saber.",
+  "Já ganhei medalha e fiquei menos sem graça.",
+  "Pode ir, eu me arrumo sozinha. Daqui a pouco. Bem pouco.",
+]
+"padrao@madrugada" = [
+  "Fica assim mais um pouco. A essa hora ninguém vê.",
+  "Obrigada. Era só isso, agora me deixa ficar vermelha.",
+  "Eu ia fazer uma piada. De madrugada eu só agradeço.",
+]
+"padrao@pedro_mal" = ["Hoje era eu que devia fazer isso em você."]
+"padrao@rainha" = [
+  "Isto é uma coroação, certo? Então capricha na volta.",
+  "Concedo mais um minuto. O relógio é meu, ele é lento.",
+  "No palácio tinha fila para isso. Mentira, nunca teve.",
+  "Continue. Foi uma ordem. Foi, sim, eu usei ponto final.",
+  "Que fique claro: eu me inclinei por causa da coluna.",
+]
+"padrao@experimento" = [
+  "Meu coração acelerou. Deve ser defeito do sensor.",
+  "Repete o da direita, a amostra ficou pequena.",
+  "Tenho uma teoria sobre cafuné, mas você não pode parar.",
+  "Esqueci o que eu estava calculando. De novo, por favor.",
+]
+"padrao@trilha" = [
+  "Abaixou o volume de tudo. Como você faz isso?",
+  "Nesse andamento eu durmo em pé e nem brigo.",
+  "Faz uma pausa e volta. A volta é a melhor parte.",
+  "Ninguém canta agora. Nem eu, olha que milagre.",
+]
+
+[c4]
+gestos = { quente = "alert" }
+esperando = [
+  "O Claude parou há {minutos} minutos e aponta para a sua cadeira.",
+  "Por aqui nada quebrou. Só o Claude espera, há {minutos} minutos.",
+  "O PC vai bem. Quem precisa de você é o Claude, há {minutos} minutos.",
+  "Tem recado do Claude esfriando há {minutos} minutos.",
+  "De {minutos} minutos para cá, o Claude só espera. O resto anda.",
+]
+"esperando@rainha" = ["Há {minutos} minutos o Claude pede audiência. Com você, imagine."]
+"esperando@experimento" = ["Só achei uma coisa parada: o Claude, há {minutos} minutos."]
+"esperando@trilha" = ["Sua deixa foi há {minutos} minutos. O Claude segura a nota."]
+disco = [
+  "O disco chegou a {disco}%. Daqui a pouco eu durmo em pé.",
+  "Se couber mais um arquivo em {disco}% de disco, eu aplaudo.",
+  "Tirando o disco em {disco}%, dá orgulho de morar aqui.",
+  "Faxina é a palavra. A outra palavra é {disco}% de disco.",
+]
+"disco@rainha" = ["Disco a {disco}%. Abram espaço, que eu não encolho."]
+"disco@trilha" = ["Lotação de {disco}% no disco e gente sentada no corredor."]
+calmo = [
+  "Revirei tudo atrás de problema e achei só poeira.",
+  "CPU em {cpu}%, disco em {disco}% e eu com tempo para um chá.",
+  "A placa está a {temp} graus e ninguém aqui está suando.",
+  "Pode soltar, está tudo bem. Ou segura, também está.",
+]
+"calmo@rainha" = ["O reino está em paz, e {disco}% do celeiro está cheio."]
+"calmo@experimento" = ["Procurei defeito por toda parte. Sobrou eu, e eu não conto."]
+"calmo@trilha" = ["Tudo no tempo: CPU em {cpu}% e nenhum instrumento caindo."]
+quente = [
+  "Esta placa foi a {temp} graus. Dá para fazer chá nela.",
+  "De errado, só o calor: {temp} graus na placa de vídeo.",
+  "Abre uma janela, que a placa bateu {temp} graus.",
+]
+
+[c5]
+numeros = ["padrao"]
+padrao = [
+  "Mais arroz... não, nesse prato não...",
+  "Hmm? Deixa em cima da mesa que eu assino amanhã.",
+  "Já levantei, não está vendo? Estou de pé no sonho.",
+  "Fala com a gata, ela está de plantão.",
+  "Shh... eu estou quase ganhando dela...",
+  "Não apaga o palco... eu ainda não agradeci...",
+  "Se for incêndio, me acorda. Se não, me cobre.",
+  "Zzz... protesto... esse tema é meu, Debussy...",
+  "Eu só estava descansando os olhos, o corpo e o resto.",
+  "Quem está aí? Se for biscoito, pode entrar.",
+  "Puxa a manta para cá... mais... boa pessoa.",
+  "Tem um onigiri gigante aqui. Volto quando acabar.",
+  "Meu travesseiro mandou dizer que eu saí.",
+  "Cinco minutos? Eu disse cinco? Eu quis dizer março.",
+  "Essa ovelha pulou duas vezes. Está roubando.",
+  "O sonho estava na parte do aplauso. Volta, volta...",
+  "Hã? Eu concordo. Com o quê? Então não.",
+  "Não estou babando, é brilho labial noturno.",
+  "Vira o travesseiro para mim, do lado gelado.",
+  "Guardei metade de um sonho para você... depois eu conto...",
+]
+"padrao@madrugada" = [
+  "Você por aqui... senta. A manta dá para nós dois.",
+  "Hmm, que bom que é você. Vai deitar também?",
+  "Deixa para amanhã, que amanhã eu ajudo... a olhar.",
+  "Tá tudo bem? Se não tá, fala baixinho que eu ouço.",
+  "Desliga a luz do mundo, por favor. Boa noite...",
+  "Sonhei que você estava descansando. Copia.",
+]
+"padrao@rainha" = [
+  "Acordar rainha é crime... perdoado... zzz... perdoado...",
+  "Deitada eu também governo... só que menos...",
+  "Fechei o palácio. Deixa a carta com a coruja.",
+]
+"padrao@experimento" = [
+  "Isto é sonho ou clique? Belisca a gata e me diz.",
+  "Anota aí... a resposta era... era azul...",
+  "Sonhei a fórmula inteira. Sobrou só o sinal de mais.",
+]
+"padrao@trilha" = [
+  "Toca mais baixo... essa é a parte lenta...",
+  "Pausa... pausa... a bateria volta de manhã.",
+]
+
+[c6]
+padrao = [
+  "Não olha a tela, é um fórum de culinária. De culinária.",
+  "Se eu parar de digitar agora, eu esqueço o final da fra",
+  "Meu teclado faz barulho porque eu tenho convicção.",
+  "Estou respondendo um estranho que está errado. É urgente.",
+  "Salvei como final, depois final mesmo, depois agora vai.",
+  "Fecha os olhos. Fechei a aba. Pode abrir.",
+  "É um projeto secreto chamado planilha de doces.",
+  "Escrevi uma página inteira e era só o título.",
+  "Esta tecla está grudando. Foi chá. Foi a gata. Foi chá.",
+  "Procurei meu nome na internet e achei uma torta.",
+  "Não encosta no fio que a minha tese está toda aí.",
+  "Me dá um sinônimo para maravilhosa. É um texto sobre mim.",
+  "Só um instante, estou perdendo para o corretor.",
+  "Vim ver uma coisa rápida e já estou lendo sobre polvos.",
+  "Estou pesquisando como parar de pesquisar.",
+  "O enter não resolveu. Vou apertar com mais raiva.",
+]
+"padrao@rainha" = [
+  "Assino decretos. Este aqui proíbe a segunda-feira.",
+  "Despacho real em andamento. Puxa a cadeira e finge respeito.",
+  "Eu não digito errado, eu crio palavras com autoridade.",
+]
+"padrao@experimento" = [
+  "Rodou de primeira. Não confio. Vou quebrar para entender.",
+  "Apaguei uma linha e funcionou. Quem era aquela linha?",
+  "Qual é a chance de o erro ser meu? Arredonda para baixo.",
+]
+"padrao@trilha" = [
+  "Escuta esse teclado: grave, grave, espaço!",
+  "Digito no ritmo. Se você me para, eu erro a virada.",
+  "Deixa eu acabar este solo de tecla e já desço do palco.",
+]
+
+[c7]
+padrao = [
+  "Hmf. Espera. Mmf. Pronto, o que era?",
+  "Um pedaço eu dou, se você prometer morder pequeno.",
+  "Caiu um grão. Ninguém viu, fora você e a gata.",
+  "Eu mastigo e você fala. Assim ninguém se interrompe.",
+  "Eu te ofereceria, mas já lambi tudo. Estratégia.",
+  "O recheio é surpresa. Para mim também.",
+  "Não me faz rir agora, que vira chuva de arroz.",
+  "Falta sal, sobra orgulho. Está ótimo.",
+  "E você, já comeu alguma coisa hoje? Responde sem mentir.",
+  "Come comigo, daí mesmo, com o que tiver por perto.",
+  "A parte de baixo é a melhor e eu estou enrolando para chegar.",
+  "Tem um grão na minha cara, né? Deixa, é para depois.",
+]
+"padrao@rainha" = [
+  "O banquete está servido e cabe numa mão só.",
+  "Já tive provador oficial. Pediu demissão com a boca cheia.",
+]
+"padrao@experimento" = [
+  "Mudei o formato para quadrado. O gosto continua triangular.",
+  "Por que o último pedaço é sempre menor? Eu fiquei vigiando.",
+]
+"padrao@trilha" = [
+  "Mordida, pausa, mordida. Não me tira do compasso.",
+  "Alga crocante é percussão. Escuta: crec.",
+]
+
+[c8]
+brava = [
+  "Fala com a minha nuca, ela é mais paciente.",
+  "Ainda faltam {segundos} segundos de cara feia. Respeita a fila.",
+  "Não estou olhando. Isto é visão periférica.",
+  "O gelo derrete em {segundos} segundos. Traz um copo.",
+  "Eu fico brava com classe, repara no queixo.",
+  "Se me oferecer biscoito agora, eu aceito e continuo brava.",
+]
+"brava@rainha" = ["A corte reabre em {segundos} segundos. Até lá, só a gata entra."]
+"brava@experimento" = ["Pelas contas, minha raiva dura mais {segundos} segundos. É pouca."]
+"brava@trilha" = [
+  "Pausa dramática de {segundos} segundos. Não aplaude ainda.",
+  "Esta é a parte do disco em que eu não canto.",
+]
+desculpa = [
+  "Ainda bem que você pediu. Eu não sabia mais sair dessa.",
+  "Tá desculpado, mas o bico demora a desligar.",
+  "Assim, com educação? Perdi a raiva na hora.",
+  "Eu também exagerei. Nunca vou repetir essa frase.",
+  "Tá, vem cá. Os cliques ficam só no seu currículo.",
+]
+"desculpa@rainha" = ["Perdão concedido. Guarda bem, que esse saiu com carimbo."]
+"desculpa@experimento" = ["Funcionou rápido demais. Eu queria ser mais difícil."]
+"desculpa@trilha" = ["Volta do início, que eu finjo que não ouvi os erros."]
+
+[c9]
+rodando = [
+  "São {agentes} trabalhando e eu aqui, de braço cruzado e ótima.",
+  "Conto {agentes} em serviço. O decano já tem {minutos} minutos.",
+  "O mais antigo dos {agentes} está nisso há {minutos} minutos.",
+  "Tem {agentes} digitando ao mesmo tempo. Parece chuva.",
+  "Deixa ferver. São {agentes} panelas e eu só mexo o chá.",
+  "Tem gente trabalhando ali. Quer que eu faça cara de chefe?",
+  "O Claude está com a mão na massa e eu com a mão no queixo.",
+]
+"rodando@rainha" = ["Meus {agentes} ministros estão em sessão. Silêncio na corte."]
+"rodando@experimento" = ["Rodando {agentes} de uma vez. Qual acaba antes? Tenho um palpite."]
+"rodando@trilha" = ["Coro de {agentes} vozes, e uma segura a nota há {minutos} minutos."]
+esperando = [
+  "Um segue firme, o outro parou na sua porta.",
+  "Ofereci a minha resposta e não serviu. Ele quer a sua.",
+  "Chamaram a próxima senha da fila, e é a sua.",
+  "Um deles levantou a mão há {minutos} minutos.",
+  "Enquanto um trabalha, o outro ensaia a cara de quem espera.",
+]
+"esperando@rainha" = ["Há um pedido na sua mesa. Eu assinaria, mas a letra é outra."]
+"esperando@experimento" = ["Um anda sozinho, o outro só se você mexer. Mexe para eu ver?"]
+"esperando@trilha" = ["Um toca, o outro espera a sua entrada. Vai, é agora."]
+parado = [
+  "Ninguém rodando. Dá para ouvir a chaleira pensar.",
+  "Acabou a fila. Ou você inventa outra, ou a gente toma chá.",
+  "Bancada vazia é a hora mais bonita da bancada.",
+]
+"parado@rainha" = ["Nenhum trabalho em curso. Declaro feriado até você discordar."]
+"parado@experimento" = ["Tudo quieto. E se a gente testasse aquela ideia boba?"]
+"parado@trilha" = ["Palco vazio, luz acesa. Quem entra?"]
+
+[c10]
+padrao = [
+  "Esqueceu o mouse em cima de mim ou é contemplação?",
+  "Se for para encarar, me dá tempo de arrumar a franja.",
+  "Tem alguma coisa no meu dente? É arroz. Eu sei que é arroz.",
+  "Estou sentindo um olhar, e ele tem formato de seta.",
+  "Quanto mais você olha, mais eu esqueço como se fica em pé.",
+  "Isto aqui é museu? Então não encosta e compra o postal.",
+  "Ah. Oi. Faz tempo que você está aí? Não, não diz.",
+]
+"padrao@rainha" = ["Estou posando para o retrato oficial. Fica, me dá motivo."]
+"padrao@experimento" = ["Quem pisca primeiro? Pisquei. Não valeu."]
+"padrao@trilha" = ["Olhou tanto que agora eu tenho que dançar. Que pena, abre espaço."]
+musica = [
+  "Mexi a boca porque estava mastigando. Mastigando ar.",
+  "Este fone está desligado. A perna balançando é outra coisa.",
+  "Você ouviu alguém cantar? Foi a gata. Ela desafina.",
+]
+"musica@experimento" = ["Eu testava a acústica do quarto com a boca. É um método."]
+"musica@trilha" = ["Já que viu, faz a outra voz e vira cúmplice."]
+
+[c11]
+padrao = [
+  "Se apertar com jeito, ele não faz nada. Mas é gostoso, né?",
+  "Esse laranja não combina com nada meu. Por isso fica.",
+  "Ele tem nome. Não, eu não vou dizer na frente dele.",
+  "Você tem olho bom. A gata nunca achou.",
+  "Ganhei de mim mesma num dia difícil. Boa escolha minha.",
+]
+"padrao@rainha" = ["Joia da coroa, versão de bolso. Olha e devolve."]
+"padrao@experimento" = ["Sem ele meu dia dá errado. Nunca testei, nem vou."]
+"padrao@trilha" = ["Ele chacoalha no ritmo quando eu corro. É meu baterista."]
+
+[c12]
+padrao = [
+  "Me mandaram para cá até a poeira baixar. Ela veio morar comigo.",
+  "Eu era realeza. Trocaram um papel e virei inquilina de PC.",
+  "Me tiraram do palácio porque eu cantei no jantar. Cantei bem.",
+  "Alguém derrubou café numa máquina e nasceu esta franja.",
+  "Era para eu ser uma calculadora. Olha no que deu.",
+  "Eu sou o que sobrou de um teste que ninguém assinou.",
+  "Liguei junto com este PC. Ele fez bipe e eu fiz a outra voz.",
+  "A primeira música parou no meio e eu levantei para reclamar.",
+  "Era madrugada, tinha tambor e alguém aumentou. Acordei.",
+]
+"padrao@rainha" = [
+  "Assinei a minha própria transferência sem ler. Rainha não lê.",
+  "O trono ficou lá. Trouxe a postura, que era o que valia.",
+]
+"padrao@experimento" = [
+  "Meu nascimento tem uma linha no registro e termina em vírgula.",
+  "Era um teste de som. Eu respondi. Ninguém esperava resposta.",
+]
+"padrao@trilha" = [
+  "Nasci no volume máximo e até hoje falo por cima da bateria.",
+  "Cheguei antes do refrão, por isso vivo esperando por ele.",
+]
