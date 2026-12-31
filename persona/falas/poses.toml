@@ -1,0 +1,36 @@
+[z1]
+nome = "Apontar para o lado, olhando para você"
+gesto = "acenar"
+padrao = ["Essa você vai querer ler."]
+
+[z3]
+nome = "Mão na testa: “sério isso?”"
+gesto = "confused"
+numeros = ["tres"]
+tres = ["Terceira vez. O mesmo erro."]
+pulou = ["Você pulou essa faz um minuto."]
+
+[z4]
+nome = "Inclinada, espiando a tela"
+gesto = "virar"
+padrao = ["O que é isso?", "Esse é novo. Conta."]
+
+[z5]
+nome = "Xô com as duas mãos"
+gesto = "bocejo"
+padrao = ["Cama. Isso não é sugestão.", "Eu fico de olho aqui. Vai."]
+
+[z6]
+nome = "Batendo o pé, braços cruzados"
+gesto = "emburrada"
+padrao = ["Já era para ter acabado."]
+
+[z7]
+nome = "Mãos apertadas no peito"
+gesto = "triste"
+padrao = ["Bebe uma água. Eu espero.", "Hoje pega leve, tá?"]
+
+[z8]
+nome = "Celular na mão, mostrando a tela"
+gesto = "piscadinha"
+padrao = ["Chegou coisa sua."]

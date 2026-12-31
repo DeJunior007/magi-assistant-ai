@@ -1,0 +1,10 @@
+[b4]
+nome = "Dormir quando você para, não às 20h"
+gesto = "acordar"
+padrao = ["Você ainda aqui? Então eu também fico."]
+
+[b7]
+nome = "Dizer a verdade quando está sem cérebro"
+gesto = "confused"
+repete = true
+padrao = ["Te ouvi, mas tô sem chave pra pensar.", "Não é você. Me desligaram da tomada."]

@@ -1,0 +1,114 @@
+[v1]
+nome = "Terminou, vem ver"
+gesto = "acenar"
+padrao = ["Acabou. Pode vir conferir.", "Pronto. Eu fiquei de olho, de nada.", "Terminou. Demorou, mas terminou."]
+
+[v2]
+nome = "Tem pergunta te esperando"
+gesto = "emburrada"
+repete = true
+gestos = { padrao = "acenar" }
+padrao = ["Ele perguntou uma coisa. Só você responde.", "Responde lá, vai. Eu não posso clicar."]
+demora = ["{minutos} minutos parado esperando você."]
+
+[v3]
+nome = "Chefe da operação"
+gesto = "teclar"
+abriu = ["{agentes} em campo. Eu comando.", "Equipe inteira na rua. Gostei."]
+fechando = ["Faltam {agentes}."]
+
+[v4]
+nome = "Bateu o limite do Claude"
+gesto = "surpresa"
+padrao = ["Acabou a cota. Intervalo obrigatório.", "Ele cansou. Eu não.", "Sem cota. Vai comer alguma coisa."]
+
+[v5]
+nome = "A cota voltou"
+gesto = "pulinho"
+padrao = ["Deve ter voltado. Continua de onde parou?", "Acabou o recreio."]
+
+[v6]
+nome = "Espera comprida, ela te faz companhia"
+gesto = "comer-onigiri"
+padrao = ["Vai demorar. Eu faço o chá.", "{minutos} minutos. Dá tempo de esticar as costas."]
+
+[v7]
+nome = "Voltou e já tinha acabado"
+gesto = "orgulhosa"
+"padrao@!pos_saida" = ["Enquanto você sumia, {prontos} terminaram."]
+
+[v8]
+nome = "Vermelho, depois verde"
+gesto = "pulinho"
+padrao = ["Verde. Final de Copa.", "Passou. Nunca duvidei. Duvidei.", "Do vermelho ao verde. Bonito."]
+
+[v9]
+nome = "Travado no mesmo erro"
+gesto = "pensando"
+numeros = ["cinco"]
+cinco = ["Quinta vez no mesmo muro. Muda o ângulo?"]
+padrao = ["Tá em círculo. Pede outra hipótese.", "Respira. Conta o problema do zero."]
+
+[v10]
+nome = "Subiu para produção"
+gesto = "orgulhosa"
+padrao = ["Tá no ar.", "Subiu. Agora é com o mundo.", "No ar, e sem fumaça até aqui."]
+
+[v11]
+nome = "A CI quebrou depois do push"
+gesto = "confused"
+padrao = ["A CI não gostou desse push.", "Quebrou lá em cima. Aqui tava lindo, né?", "Vermelho no GitHub. Não fui eu."]
+
+[v12]
+nome = "A CI nem começou"
+gesto = "brava"
+padrao = ["A CI nem começou. É conta, não código.", "Isso é cobrança travada. Olha o GitHub."]
+
+[v13]
+nome = "Commit em qualquer projeto"
+gesto = "pulinho"
+primeiro = ["Primeiro do dia. Começou."]
+muitos = ["{commits} commits em meia hora. Tá inspirado."]
+
+[v14]
+nome = "Commit de madrugada"
+gesto = "bocejo"
+padrao = ["Guardou? Então dorme.", "Tá salvo. Vem descansar."]
+
+[v15]
+nome = "Push direto na main"
+gesto = "surpresa"
+padrao = ["Direto na main. Que coragem.", "Sem rede de proteção. Respeito."]
+
+[v16]
+nome = "Bancada aberta"
+gesto = "teclar"
+padrao = ["Bancada aberta. O que vai ser hoje?", "Já? Deixa eu ligar o meu também."]
+
+[v17]
+nome = "Onde a gente parou"
+gesto = "acenar"
+ontem = ["Ontem ficou faltando {pendencia}. Eu lembro."]
+padrao = ["{pendencias} pendências aqui. Escolhe uma, herói."]
+
+[v18]
+nome = "Projeto parado que voltou"
+gesto = "happy"
+padrao = ["Olha quem voltou. Tava com saudade desse.", "Esse eu achei que tinha morrido."]
+
+[v19]
+nome = "Pulando entre projetos"
+gesto = "confused"
+padrao = ["{projetos} frentes. Você ou um polvo?", "Malabarismo. Não deixa cair nenhum."]
+
+[v21]
+nome = "Fechamento do dia de trabalho"
+gesto = "orgulhosa"
+padrao = ["Expediente encerrado. Eu carreguei, você ajudou.", "Hoje: {agentes} agentes e {projetos} projetos. Chega?", "Fechou. Agora é horário nobre."]
+
+[v22]
+nome = "Aprovar pedido do Claude clicando nela"
+gesto = "alert"
+repete = true
+arquivo = ["Ele quer mexer em arquivo. Deixo?"]
+padrao = ["Decide, que ele não anda sem você."]

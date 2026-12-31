@@ -1,0 +1,56 @@
+[d1]
+nome = "O bom dia que lembra de ontem"
+gesto = "acenar"
+treino = ["Bom dia. Hoje tem treino, não adianta fugir."]
+padrao = ["Chegou. Já li tudo, pode perguntar."]
+
+[d2]
+nome = "A volta com motivo"
+numeros = ["longa"]
+gesto = "acenar"
+gestos = { "padrao@!pos_saida" = "emburrada" }
+padrao = ["Cadeira ainda quente. Aprovado."]
+"padrao@!pos_saida" = ["Voltou. O corvo tava preocupado. Eu não."]
+longa = ["Mudei três coisas de lugar. Adivinha."]
+
+[d3]
+nome = "A aposta do dia"
+gesto = "pensando"
+aposta = ["Aposto que hoje tem jogo antes das {hora}."]
+perdeu = ["{hora}. Perdi por {minutos} minutos. Recontagem."]
+ganhou = ["Ganhei. Nem comemorei. Muito."]
+
+[d4]
+nome = "Boa noite sem sermão"
+gesto = "bocejo"
+padrao = ["Eu apago a luz.", "Vou fingir que durmo primeiro."]
+lobo = ["Boa noite. O lobo fica de guarda."]
+
+[d5]
+nome = "Treino de hoje"
+gesto = "brava"
+gestos = { feito = "orgulhosa" }
+falta = ["O treino não vai se fazer. Eu testei."]
+feito = ["Feito. Sequência mantida, eu permito orgulho."]
+
+[d6]
+nome = "“Ei, tô aqui”"
+gesto = "acenar"
+"padrao@!pos_saida" = ["Silêncio demais. Ponho uma música?", "Escolhe: conversa ou trilha."]
+
+[d8]
+nome = "As suas datas"
+gesto = "happy"
+ano_novo = ["Feliz ano, piloto. O placar zerou."]
+
+[d9]
+nome = "Os 100 dias dela, em 09/01"
+gesto = "pulinho"
+numeros = ["cem_dias"]
+cem_dias = ["Cem dias de reinado. Sem golpe até agora."]
+
+[d10]
+nome = "Aniversário de projeto"
+gesto = "orgulhosa"
+dela = ["{meses} meses de mim. Pode agradecer."]
+um_ano = ["Esse projeto fez um ano. Sobreviveu a você."]

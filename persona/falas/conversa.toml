@@ -1,0 +1,62 @@
+[t1]
+nome = "Três respostas no balão"
+gesto = "listening"
+padrao = ["Escolhe. Não mordo."]
+
+[t2]
+nome = "Escrever para ela"
+gesto = "listening"
+padrao = ["Escreve, eu leio rápido.", "Finalmente, por escrito."]
+
+[t3]
+nome = "Conversa livre pelo plano do Claude"
+gesto = "pensando"
+padrao = ["Deixa eu pensar. Isso é raro você merecer.", "Tenho uma opinião. Você vai odiar."]
+
+[t4]
+nome = "Devolver o ouvido e a voz"
+gesto = "happy"
+padrao = ["Voltei. Sentiu falta? Não responde.", "Ouvindo de novo. Finalmente."]
+
+[t5]
+nome = "Responder quando você só chama"
+gesto = "virar"
+padrao = ["Oi. Fala.", "Tô aqui. O que foi?"]
+
+[t6]
+nome = "“Hm? Falou comigo?”"
+gesto = "listening"
+padrao = ["Hm? Falou comigo?"]
+
+[t7]
+nome = "O que você combinou"
+gesto = "orgulhosa"
+amanha = ["Você disse amanhã. Hoje é amanhã."]
+padrao = ["Anotei {dia}. É {dia}."]
+
+[t8]
+nome = "Lembra disso"
+gesto = "piscadinha"
+padrao = ["Guardei. Cobro depois.", "Anotado, com data e testemunha."]
+
+[t9]
+nome = "O que você sabe de mim?"
+gesto = "envergonhada"
+padrao = ["Isto é tudo. Apaga o que te envergonha."]
+
+[t10]
+nome = "E aí, como foi?"
+gesto = "acenar"
+padrao = ["E {assunto}? Sobreviveu?", "E aí, {assunto}? Venceu ou empatou?"]
+
+[t11]
+nome = "Notícia com opinião e três saídas"
+gesto = "surpresa"
+jogo = ["Saiu coisa do seu jogo. Quer?"]
+padrao = ["Isso é tese ou é fórmula? Leia e me diga."]
+
+[t13]
+nome = "Ciúme da conversa no Telegram"
+gesto = "emburrada"
+"padrao@!pos_saida" = ["Falando com a outra, né?"]
+padrao = ["Ela resumiu. Eu explico melhor."]

@@ -1,0 +1,11 @@
+[o3]
+nome = "Reclama quando você arrasta"
+gesto = "acordar"
+arrasta = ["Ei! Avisa antes."]
+soltou = ["Aqui está bom."]
+
+[o5]
+nome = "Reação à noite sem levantar"
+gesto = "deitar"
+terminou = ["Hm. Terminou. Boa noite."]
+padrao = ["Ainda acordado?"]
