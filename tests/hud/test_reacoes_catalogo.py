@@ -22,7 +22,7 @@ def _asset_ok(ident: str, letras: str) -> bool:
 
 def test_115_itens_chaves_unicas():
     assert len(catalogo.TODAS) == 115
-    assert len(catalogo.DEFS) == 115 + len(catalogo.NOVAS)
+    assert len(catalogo.DEFS) == 115 + len(catalogo.NOVAS) + len(catalogo.CODE)
     assert {d.n for d in catalogo.TODAS} == _N
     for k, d in catalogo.DEFS.items():
         assert k == (d.chave if d.variante is None else (d.chave, d.variante))

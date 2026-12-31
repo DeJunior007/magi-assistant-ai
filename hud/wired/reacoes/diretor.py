@@ -106,7 +106,7 @@ class Diretor:
         #: o truque só vale se o corpo o mostrou (``exige_corpo``, o HUD com o sprite): sem isso, a janela
         #: fecha calada, sem ponto, humor nem "vira a cara"
         self.exige_corpo = False
-        self.truque_visto = False
+        self.truque_visto = True
         self.ganchos_truque: list[Callable[[str, float], None]] = []  # (lado, agora): placar (V1.7)
         self.voltas: list[float] = []  # voltas do Pedro (acordada) na janela de habituação
         self.log: list[tuple[float, str, str]] = []  # (em, tipo, chave/motivo)

@@ -33,7 +33,7 @@ CAMPOS = {
     "commits": 12, "cpu": 100, "dia": "segunda-feira", "disco": 100, "fps": 144, "fps_min": 100, "gb": "12,5",
     "hora": "21h45", "horas": 400, "horas_codigo": 12, "horas_jogo": 12, "kwh": "~10,8", "mb": 120,
     "meses": 12, "minutos": 120, "nivel": 10, "pendencia": "a caixa de fala", "pendencias": 13,
-    "projetos": 12, "prontos": 12, "segundos": 119, "semanas": 12, "temp": 100,
+    "projeto": "um projeto", "projetos": 12, "prontos": 12, "segundos": 119, "semanas": 12, "temp": 100,
     "travadas": 12, "watts": "~450",
 }
 CLICHES = ("posso ajudar", "posso te ajudar", "estou aqui para", "tô aqui para", "tô aqui pra",

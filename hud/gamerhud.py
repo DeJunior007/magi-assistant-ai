@@ -672,7 +672,7 @@ _steam_names = {}
 
 
 def atalhos_steam(raiz=None):
-    """{appid: nome} dos jogos de fora da Steam (``shortcuts.vdf``, binário: o appid é um inteiro de 32 bits)."""
+    """{appid: nome} dos jogos de fora da Steam (``shortcuts.vdf``, binário: appid em 32 bits)."""
     out = {}
     for arq in glob.glob(os.path.join(raiz or STEAM_ROOT, "userdata", "*", "config", "shortcuts.vdf")):
         for m in re.finditer(rb"\x02appid\x00(.{4})(?:(?!\x02appid\x00).)*?\x01appname\x00([^\x00]+)\x00",

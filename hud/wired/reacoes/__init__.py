@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from . import (
     det_claude,
+    det_claude_codigo,
     det_conversa,
     det_entrada,
     det_extras,
@@ -26,6 +27,7 @@ DETECTORES = (
     det_tempo.detectar,
     det_musica.detectar,
     det_sistema.detectar,
+    det_claude_codigo.detectar,  # antes do det_claude: com o hook novo, as antigas se calam
     det_claude.detectar,
     det_entrada.detectar,
     det_conversa.detectar,

@@ -239,3 +239,34 @@ def test_o_jeito_novo_so_e_comentado_acordada(hud, monkeypatch):  # noqa: F811
     w._jeito_tick()
     w._jeito_tick()
     assert w.reactor.ctx["eventos_novos"] == [("jeito", {"para": "trilha"})]
+
+
+def test_toda_reacao_nova_tem_fala_e_gesto(hud):  # noqa: F811
+    from wired.companhia import corpo
+    from wired.reacoes import catalogo
+
+    tem = hud.wired.memoria.baralho.estoque()
+    for d in (*catalogo.NOVAS, *catalogo.CODE):
+        assert d.fala == d.chave and corpo.gesto_da(d.chave)[0] in corpo.GESTOS, d.chave
+        assert d.chave == "v20" or tem[d.chave][1] >= 3, d.chave  # a v20 é ela calada
+
+
+def test_n38_quatro_cliques_no_compasso_falam_na_hora(hud, monkeypatch):  # noqa: F811
+    w = hud.wired
+    w.reactor.ctx["agora"] = time.time()
+    from wired.reacoes import det_novas_base, det_novas_eventos
+
+    monkeypatch.setattr(det_novas_eventos, "soltar", lambda ctx, c, m: [det_novas_base.Disparo(c, m)])
+    out = [w.reacao_na_hora("clique", t=float(t)) for t in range(4)]
+    assert out[:3] == [None] * 3 and out[3][0] == "rir" and out[3][1]
+
+
+def test_a_fala_do_codigo_so_sai_se_o_detector_quer(hud):  # noqa: F811
+    from wired.reacoes import catalogo
+    from wired.reacoes.contratos import Disparo
+
+    r = hud.wired.reactor
+    r.tocar(catalogo.DEFS["v4"], Disparo("v4", "limite", fmt={"fala": False}), 1000.0)
+    assert r.line is None
+    r.tocar(catalogo.DEFS["v4"], Disparo("v4", "limite", fmt={"fala": True}), 1010.0)
+    assert r.line

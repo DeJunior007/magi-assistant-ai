@@ -59,6 +59,7 @@ def parada(**kw) -> Corpo:
 def test_mapa_so_tem_reacao_e_gesto_que_existem():
     chaves = {k if isinstance(k, str) else k[0] for k in [*DEFS, *CENAS, *REACTIONS]}
     pares = {f"{k[0]}/{k[1]}" for k in [*DEFS, *CENAS] if not isinstance(k, str)} | {"game_off/curto"}
+    pares |= {k for k in corpo.DO_CODIGO if "/" in k}  # as variantes do código são do baralho
     for nome, (gesto, prio) in corpo.REACOES.items():
         assert nome in (pares if "/" in nome else chaves), nome
         assert gesto in corpo.GESTOS and prio in (corpo.COMUM, corpo.IMPORTANTE)

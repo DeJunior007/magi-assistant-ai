@@ -69,7 +69,7 @@ SALVAR_S = 60.0  # Estado (humor, postura, contadores) no disco
 ORIGEM_MAX = 64
 CLAUDE_LONGO_S = 300.0  # acordo §1: "Claude terminou" só mexe no humor depois de > 5 min
 BOOT_FILE = Path("/proc/sys/kernel/random/boot_id")
-FALA_SERIA = frozenset({"hot", "fps_drop"})  # fura o teto e não sai muda
+FALA_SERIA = frozenset({"hot", "fps_drop", "v2", "v4", "v11"})  # fura o teto e não sai muda
 FALA_DE_CLIQUE = frozenset({"led", "player", "card"})  # resposta a gesto dele: não conta no teto
 FALA_DE_ABERTURA = frozenset({"game_on", "pikachu"})  # na abertura do jogo, não durante
 NOTA_DE = {"music_love": 2, "music_like": 1, "music_ok": 0, "music_meh": -1, "music_tolerate": -1,
@@ -78,7 +78,8 @@ EVENTO_NOTA = {2: "faixa_nota2", 1: "faixa_nota1", -1: "faixa_nota_menos1", -2: 
 # disparo → acontecimento de humor (acordo §1); os de música saem do veredito da faixa
 EVENTO_DE = {"tsundere": ("tag_elogio", "pedro"), "gaguejando": ("tag_elogio", "pedro"),
              "cleanup": ("faxina", "sistema"), "game_on": ("jogo_abriu", "jogo"),
-             "ideia": ("commit", "claude"), "pulou_essa": ("birra", "musica"),
+             "ideia": ("commit", "claude"), "v1": ("claude_fim", "claude"), "v13": ("commit", "claude"),
+             "pulou_essa": ("birra", "musica"),
              "pedro_voltou": ("pedro_volta", "pedro")}
 # a volta orgulhosa aplica o Δ pelo degrau que o diretor escolheu (acordo-pj §2): 3ª = nada
 VOLTA_EVENTO = {"orgulhosa": "pedro_volta", "orgulhosa_longa": "pedro_volta", "cochilou": "pedro_volta",
@@ -87,7 +88,8 @@ VOLTA_EVENTO = {"orgulhosa": "pedro_volta", "orgulhosa_longa": "pedro_volta", "c
 POSITIVAS = frozenset({"sorriso_canto", "rindo_sozinha", "piscada_gato", "corando", "cantarolando",
                        "cantando_junto", "refrao", "piscadinha", "brilho_presilha", "music_love",
                        "music_like", "pedro_voltou", "bom_dia", "ideia", "commit", "musica_comecou",
-                       "cabeca_ritmo", "claude_terminou", "game_on", "truque", "duelo_ado", "torcida"})
+                       "cabeca_ritmo", "claude_terminou", "game_on", "truque", "duelo_ado", "torcida",
+                       "v1", "v7", "v8", "v10", "v13"})
 EXPRESSOES = frozenset({"gesto", "cena", "ativa", "atencao"})  # alvos do "isso foi sem sentido"
 POS_BATALHA = frozenset({"game_off", "eu_avisei", "desconfiada"})  # a linha vai na que já sai
 PARADA = "sleeping"  # = integration.IDLE_STATES: só parada ela toca reação nova (fila anda à parte)
@@ -490,7 +492,8 @@ class Reactor:
         self.current, self._seq, self._seq_face = None, (d, passos, now), None
         self.until = now + max(1, sum(p.ms for p in passos)) / 1000.0
         musica = Classe.MUSICA in d.classes
-        if d.fala and self._cabe_fala(d.fala, now, d.prio, musica):
+        fala = d.fala and disparo.fmt.get("fala", True)  # ``fala=False``: o detector quer só o gesto
+        if fala and self._cabe_fala(d.fala, now, d.prio, musica):
             self._falar(self.pick(d.fala, disparo.variante, **disparo.fmt), now, d.prio, musica, d.fala)
         return self._passo(now)
 
@@ -556,7 +559,8 @@ class Reactor:
         c = self.ctx
         return tuple(n for n, sim in (
             ("jogo", c.get("jogo")), ("chamada", c.get("chamada")),
-            ("foco", c.get("momento") == Momento.NO_FLOW), ("trabalho", c.get("claude")),
+            ("foco", c.get("momento") == Momento.NO_FLOW or c.get("claude_foco")),
+            ("trabalho", c.get("claude")),
             ("madrugada", c.get("madrugada"))) if sim) or ("a_toa",)
 
     def _cabe_fala(self, key: str, now: float, prio: int, music: bool) -> bool:

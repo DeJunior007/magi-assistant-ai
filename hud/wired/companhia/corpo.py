@@ -9,6 +9,7 @@ as piscadas, que saem às centenas por dia).
 from __future__ import annotations
 
 from ..reacoes.catalogo import GESTO_NOVAS
+from ..reacoes.det_claude_codigo import GESTOS as DO_CODIGO
 
 COMUM, IMPORTANTE = 1, 2
 
@@ -108,6 +109,9 @@ REACOES: dict[str, tuple[str, int]] = {
 
 
 REACOES.update({c: (g, COMUM) for c, g in GESTO_NOVAS.items()})  # as 49 do Conselho
+#: digitar e comer são rotina (cadeira, prato): em pé, solta, ela só pensa ou sorri
+VIZINHO = {"teclar": "pensar", "comer": "feliz"}
+REACOES.update({c: (VIZINHO.get(g, g), p) for c, (g, p) in DO_CODIGO.items()})
 
 
 def gesto_da(chave: str, variante: str | None = None) -> tuple[str, int] | None:

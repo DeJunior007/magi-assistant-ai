@@ -20,6 +20,11 @@ def _rodar(caminho, arg, dados, agora=1000.0):
     return claude_hook.main([arg] if arg else [], io.StringIO(texto), caminho, agora)
 
 
+def _projeto_daqui():
+    raiz = claude_hook.raiz_git(str(Path.cwd()))
+    return Path(raiz[0]).name if raiz else Path.cwd().name
+
+
 def _linhas(caminho):
     return [json.loads(x) for x in caminho.read_text().splitlines()]
 
@@ -29,7 +34,7 @@ def test_hook_falso_grava_linha(tmp_path, capsys):
     assert _rodar(f, "notify", {"hook_event_name": "Notification", "cwd": "/home/p/magi"}) == 0
     assert _rodar(f, "stop", {}) == 0
     assert _linhas(f) == [{"t": 1000.0, "ev": "notify", "proj": "magi"},
-                          {"t": 1000.0, "ev": "stop", "proj": Path.cwd().name}]
+                          {"t": 1000.0, "ev": "stop", "proj": _projeto_daqui()}]
     assert capsys.readouterr().out == ""
 
 
