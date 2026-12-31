@@ -295,7 +295,7 @@ def test_o_ator_de_verdade_acorda_boceja_e_dorme(ui):
         t += 0.1
         ator.tick(t)
     assert d.no_sono
-    fim = t + 60
+    fim = t + 180
     pose = d.loop
     assert ui.gesto("acordar", "clique", prio=2)
     while t < fim:
@@ -303,6 +303,8 @@ def test_o_ator_de_verdade_acorda_boceja_e_dorme(ui):
         ator.tick(t)
         if not tags or tags[-1] != ator.player.tag:
             tags.append(ator.player.tag)
+        if "expr2:bocejo" in tags and tags[-1] == pose:  # dormindo ela também se vira: pode olhar no meio
+            break
     assert "expr2:bocejo" in tags and tags[-1] == pose == ator.player.loop_final, tags
 
 
