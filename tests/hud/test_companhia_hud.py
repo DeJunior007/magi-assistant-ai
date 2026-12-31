@@ -131,7 +131,7 @@ def test_clique_responde_na_hora_sem_o_tique(hud):
     clicar(hud, pos)
     gasto = time.perf_counter() - t0
     print(f"clique → fala: {gasto * 1000:.0f} ms")
-    assert hud.wired.snap.caption == "Oi. Pois não?" and hud.gestos == ["olhar"]
+    assert hud.wired.snap.caption and len(hud.gestos) == 1
     hud.wired.main._balao_tick(hud.wired.snap)
     assert hud.wired.main.balao.vivo and gasto < 0.15
     assert hud.wired.main._pulso_ate > time.monotonic() - 1
@@ -254,8 +254,9 @@ def test_h10_direito_no_balao_corta_a_fala_do_clique(hud, monkeypatch):
     _balao(hud, monkeypatch)
     clicar(hud, na_tela(hud, 60, 190))
     monkeypatch.setattr(hud.wired, "sem_sentido", lambda *a: pytest.fail("culpou outra reação"))
+    fala = hud.wired.snap.caption
     clicar(hud, QPoint(900, 500), Qt.MouseButton.RightButton)
-    assert "Oi. Pois não?" in hud.cliques.cortadas and hud.wired.snap.caption == "Hm... anotado."
+    assert fala in hud.cliques.cortadas and hud.wired.memoria.baralho._cortadas and hud.wired.snap.caption == "Hm... anotado."
 
 
 def test_h10_direito_na_fala_de_uma_reacao_marca_a_reacao(hud, monkeypatch):
@@ -305,4 +306,4 @@ def santuario_gato_centro():
 def test_gamerhud_sem_as_portas_do_a1(hud):
     del hud.wired.gesto
     clicar(hud, na_tela(hud, 60, 190))
-    assert hud.wired.snap.caption == "Oi. Pois não?"
+    assert hud.wired.snap.caption

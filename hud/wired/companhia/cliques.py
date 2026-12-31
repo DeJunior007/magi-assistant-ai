@@ -43,6 +43,7 @@ FALAS: dict[str, tuple[str, ...]] = {
     "rosto": ("Dedo na tela, não na minha cara.",),
     "cabelo": ("Demora duas horas. Não encosta.",),
     "botas": ("Lustrei hoje. Admira de longe.",),
+    "corpo": (),
     "carinho": ("Isso não muda sua nota.", "Hm. Pode continuar. Não, para.", "Bagunçou minha franja."),
     "sono": ("Zz... cinco minutos...", "Quem morreu?"),
     "acorda": ("Isso é hora?",),
@@ -63,6 +64,7 @@ FALAS: dict[str, tuple[str, ...]] = {
 #: a chave daqui → (chave, variante) do baralho (``persona/falas/clique*.toml``)
 BARALHO = {"um": ("c1", "um"), "tres": ("c1", "tres"), "dez": ("c1", "dez"), "passou": ("c1", "passou"),
            "rosto": ("c2", "rosto"), "cabelo": ("c2", "cabelo"), "botas": ("c2", "botas"),
+           "corpo": ("c2", "corpo"),
            "carinho": ("c3", None), "sono": ("c5", None), "pc": ("c6", None), "comendo": ("c7", None),
            "gelo": ("c8", "brava"), "desculpa": ("c8", "desculpa"), "flagra": ("c10", None),
            "flagra-musica": ("c10", "musica"), "chaveiro": ("c11", None), "origem": ("c12", None)}
@@ -354,7 +356,7 @@ class Cliques:
                         fala or f"{por_extenso(n).capitalize()}.")
 
     def _primeiro(self, parte: str | None, sit: Situacao, parada: bool) -> Resposta:
-        if parte in ("rosto", "cabelo", "botas") and not self._hoje(f"parte:{parte}"):
+        if parte in ("rosto", "cabelo", "botas", "corpo") and not self._hoje(f"parte:{parte}"):
             fala = self._tirar(parte)
             if fala:
                 self._marcar(f"parte:{parte}")

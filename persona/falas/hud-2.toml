@@ -119,7 +119,6 @@ dia = [
 [h8]
 baixa = [
   "O controle está em {bateria}%. Ele não reclama, eu reclamo.",
-  "Com {bateria}% ele morre bem na sua melhor jogada.",
   "Põe na tomada: {bateria}% é bateria de despedida.",
   "Toda essa confiança e {bateria}% de controle. Cabo, já.",
 ]
