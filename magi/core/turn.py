@@ -129,6 +129,8 @@ DISMISS_PHRASES = frozenset({
     "valeu", "obrigado", "obrigada", "brigado", "brigada", "muito obrigado", "muito obrigada",
     "so isso", "e so isso", "pode ir", "dispensa", "dispensada", "tchau", "nada nao", "nada",
     "esquece", "falou",
+    "para", "pare", "parou", "para para", "pode parar", "para de falar", "chega", "ta bom chega", "quieta",
+    "cala a boca",
 })
 #: Vocativos ignorados nas frases de dispensa ("valeu, Magui", "valeu, Condessa").
 _DISMISS_EXTRA = frozenset({"magui", "magi", "maggie", "condessa", "ei", "hey", "oi", "oh"})
@@ -539,6 +541,8 @@ class TurnMachine:
         self.followup_ms = followup_ms
         self.dismiss_face_s = dismiss_face_s
         self._followup = False  # a fala em curso abre a janela de continuação ao terminar
+        self._then: ActionRequest | None = None  # o que emenda no fim da fala (boletim de notícias)
+        self._emendando = False  # entre uma fala e a que emenda nela
         self._state = TurnState.SLEEPING
         self._task: asyncio.Task[None] | None = None
         self._espera: asyncio.Task[str | None] | None = None  # frase de espera local (E2.3)
@@ -643,6 +647,17 @@ class TurnMachine:
         await self.wake(WakeSource.PTT)
         await self.link.send(ListenRequest(timeout_ms=TAP_LISTEN_MS, reason="tap"))
         self._timer = asyncio.create_task(self._tap_deadline())
+        return True
+
+    async def parar(self) -> bool:
+        """Clique nela enquanto fala: cala e larga o resto. ``False`` = não estava falando."""
+        if self._state is not TurnState.SPEAKING and not self._emendando:
+            return False
+        falando = self._state is TurnState.SPEAKING
+        await self._cancel_work()
+        if falando:
+            await self.link.send(StopPlayback())
+        await self._go(TurnState.SLEEPING)
         return True
 
     async def _tap_deadline(self) -> None:
@@ -809,6 +824,12 @@ class TurnMachine:
         """Fim da fala (ou nada a falar): confirma se há pedido pendente; senão abre a janela de
         continuação (se ligada e fora de call) ou dorme."""
         followup, self._followup = self._followup, False
+        then, self._then = self._then, None
+        if then is not None:
+            self._emendando = True
+            await self._go(TurnState.THINKING)
+            self._start(self._emendar(then))
+            return
         if self._pending is not None or self._offer is not None:
             await self._go(TurnState.CONFIRMING)
             await self.link.send(ListenRequest(timeout_ms=self.confirm_timeout_ms))
@@ -822,6 +843,11 @@ class TurnMachine:
             self._timer = asyncio.create_task(self._followup_deadline())
             return
         await self._go(TurnState.SLEEPING)
+
+    async def _emendar(self, req: ActionRequest) -> None:
+        result = await self.pipeline.run_action(req)
+        self._emendando = False
+        await self._deliver(result)
 
     async def _followup_deadline(self) -> None:
         """Rede de segurança se o satélite não encerrar a escuta: sem gravação no prazo, ou
@@ -1100,6 +1126,7 @@ class TurnMachine:
                 await hook(self._ctx, result)
             except Exception:
                 log.exception("on_turn_done falhou")
+        self._then = result.then if self.pipeline.deps.speaker is not None else None
         if result.needs_confirmation:
             self._pending = result.on_confirm
             if result.dangerous:
@@ -1169,7 +1196,8 @@ class TurnMachine:
         self._audio.clear()
         await self._drop_stream()
         self._keep_stale(self._pending)
-        self._pending = None
+        self._pending = self._then = None
+        self._emendando = False
         if self._offer is not None:
             self._offer_velha, self._offer = self._offer, None
         await self._close_vote(Verdict.DENIED)

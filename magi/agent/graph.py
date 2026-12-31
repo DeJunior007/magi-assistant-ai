@@ -246,7 +246,7 @@ class GraphAgent:
                             result = await _run_safe(tool, call.arguments, ctx, text)
                         else:
                             result = await tool.run(call.arguments, ctx, text)
-                    if result.needs_confirmation:
+                    if result.needs_confirmation or result.long_speech:  # já é a fala pronta
                         return {"pending": result}
                     results.append(result)
                     final = final and result.ok and getattr(tool, "final", False)

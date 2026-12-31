@@ -2108,6 +2108,11 @@ class HUD(QWidget):
             self.wired.on_hover("arrasto", self.mono())
             self.responder(self.cliques.arrastar(self.face_parte, self.situacao()), "clique:carinho")
 
+    def calar(self):
+        """Um toque nela enquanto o núcleo fala (o boletim de notícias, uma resposta) é "para"."""
+        falando = self.wired.magui_state in ("thinking", "speaking") or self.turn_phase.speaking
+        return falando and self.bridge.send_cmd("stop")
+
     def face_up(self):
         self.long_timer.stop()
         p = self.face_press
@@ -2118,6 +2123,8 @@ class HUD(QWidget):
             self.face_segurou()
             return
         self.face_press = None
+        if self.calar():
+            return
         if self.conversa is not None and self.conversa.aceitar():   # ela convidou agora há pouco
             self.face_tick()
             return

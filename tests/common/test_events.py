@@ -223,7 +223,8 @@ VALID = [
     ("speaking", "sleeping"),
     ("speaking", "listening"),
     ("speaking", "confirming"),
-    ("speaking", "followup"),  # 1.20: janela de continuação
+    ("speaking", "followup"),
+    ("speaking", "thinking"),  # a próxima notícia do boletim emenda  # 1.20: janela de continuação
     ("thinking", "followup"),
     ("followup", "thinking"),
     ("followup", "sleeping"),

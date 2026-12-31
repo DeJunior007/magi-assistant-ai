@@ -5,10 +5,11 @@
   filtra pelos últimos ``days`` (padrão 30) e responde com até 5 itens, maior prioridade e mais
   recentes primeiro. Sem nada guardado, cai para a pesquisa (3.8, ``SearchTool``) com fontes (R20.2).
   Sem ``topic``: as novidades ainda não vistas, como o "novidades?".
-- Intent local ``news.whats_new`` ("novidades?", "tem novidade?"): modo rádio. Conta uma notícia
-  por vez (bomba/alta/normal ainda não entregue), narrada em português pelo modelo da tarefa
-  ``news`` (as fontes são quase todas em inglês), e pergunta "Quer ouvir outra?"; o "sim" volta
-  aqui e conta a próxima. Só a notícia falada é marcada como entregue (R20.3), e a seguinte já é
+- Intent local ``news.whats_new`` ("novidades?", "notícias de hoje"): modo rádio. Conta até
+  ``BOLETIM`` notícias em sequência, sem perguntar entre elas (Pedro, 2026-12-31), cada uma numa fala
+  (``ActionResult.then``) narrada em português pelo modelo da tarefa ``news`` (as fontes são quase
+  todas em inglês); no fim, se sobrou, pergunta "Quer ouvir mais?". Calada no meio, o resto fica.
+  Só a notícia falada é marcada como entregue (R20.3), e a seguinte já é
   narrada em segundo plano enquanto esta toca. Sem modelo, fala a manchete.
 - Intent local ``news.deeper`` ("conta mais dessa"): aprofunda a última notícia falada. O Python
   junta até 5 textos dela (páginas das fontes e o texto do feed), faz um resumo extrativo
@@ -86,14 +87,18 @@ SEARCH_QUESTION = "Quais as novidades mais recentes sobre {topic}?"
 #: Modo rádio: quantas pendentes contar no "Tem N novidades" e o tempo máximo da narração.
 RADIO_COUNT = 50
 NARRATE_TIMEOUT_S = 6.0
-SAY_ASK_MORE = "Quer ouvir outra?"
+SAY_ASK_MORE = "Quer ouvir mais?"
 SAY_LAST = "Era isso por enquanto."
 SAY_RADIO_DECLINED = "Beleza, depois tem mais."
 ARG_NEXT = "next"
+#: Quantas notícias saem em sequência, e os args que levam o que falta: a conta, ou os itens de uma obra.
+BOLETIM = 5
+ARG_LEFT = "left"
+ARG_FILA = "fila"
 #: Cards do rádio vão para o painel "Rádio Ayanami" do HUD, com a 1ª frase da narração como manchete.
 RADIO_SOURCE = "radio"
 HEADLINE_CHARS = 140
-#: Também valem "sim" para o "Quer ouvir outra?" (sem acento; "próxima" não vira música).
+#: Também valem "sim" para o "Quer ouvir mais?" (sem acento; "próxima" não vira música).
 RADIO_ALSO_YES = (
     "proxima", "outra", "manda outra", "manda", "pode mandar", "passa", "pode passar", "bora",
     "proxima noticia", "proxima novidade", "outra noticia", "outra novidade", "mais uma",
@@ -230,8 +235,9 @@ class NewsQuery:
                     await self.repo.mark_delivered(i.id, at)
         return render(shown, items)
 
-    async def radio(self, ctx: TurnContext, *, first: bool = True) -> ActionResult:
-        """Uma notícia narrada e "Quer ouvir outra?" (o "sim" chama de novo com ``first=False``)."""
+    async def radio(self, ctx: TurnContext, *, first: bool = True, left: int = BOLETIM) -> ActionResult:
+        """Uma notícia narrada; faltando ``left`` > 1, a próxima emenda sozinha. Na última do boletim, se
+        sobrou, "Quer ouvir mais?" (o "sim" chama de novo com ``first=False``)."""
         if self.repo is None:
             return ActionResult(ok=False, speech=SAY_NO_DB)
         now = self.now()
@@ -249,7 +255,9 @@ class NewsQuery:
         head = ""
         if first:
             n = len(items)
-            head = "Tem uma novidade. " if n == 1 else f"Tem {n if n < RADIO_COUNT else 'várias'} novidades. "
+            head = "Tem uma novidade. " if n == 1 else f"Tem {n} novidades. "
+            if n > left:
+                head = f"Tem muita novidade, vou contar as {left} principais. "
         link = shown.links[0] if shown.links else ""
         cards = (CardMsg(level=CardLevel.LINK if link else _card_level(item), title=_headline(text), url=link,
                          source=RADIO_SOURCE),)
@@ -259,10 +267,32 @@ class NewsQuery:
                 ok=True, speech=f"{head}{text} {SAY_LAST}", full_text=full, cards=cards, long_speech=True
             )
         self._narrate_ahead(rest[0])
+        if left > 1:
+            return _emenda(ctx, f"{head}{text}", full, cards, {ARG_NEXT: True, ARG_LEFT: left - 1})
         return _ask_more(ctx, f"{head}{text}", full, cards)
 
+    async def contar(
+        self, items: Sequence[NewsItem], ctx: TurnContext, *, topic: str = "", first: bool = True
+    ) -> ActionResult:
+        """As novidades de uma obra, todas, uma fala por notícia."""
+        item, rest = items[0], tuple(items[1:])
+        [shown] = await self._show([item])
+        text = await self._narration(item, shown)
+        self.last, self._last_at = (item, shown), self.now()
+        n = len(items)
+        head = ("" if not first else f"Tem uma novidade de {topic}. " if n == 1
+                else f"Tem {n} novidades de {topic}. ")
+        link = shown.links[0] if shown.links else ""
+        cards = (CardMsg(level=CardLevel.LINK if link else _card_level(item), title=_headline(text), url=link,
+                         source=RADIO_SOURCE),)
+        full = f"{shown.title}" + (f" — {link}" if link else "") + f"\n{text}"
+        if rest:
+            self._narrate_ahead(rest[0])
+            return _emenda(ctx, f"{head}{text}", full, cards, {ARG_FILA: rest})
+        return ActionResult(ok=True, speech=f"{head}{text}", full_text=full, cards=cards, long_speech=True)
+
     async def deeper(self, ctx: TurnContext) -> ActionResult:
-        """Mais detalhes da última notícia falada; no fim, volta ao rádio ("Quer ouvir outra?")."""
+        """Mais detalhes da última notícia falada; no fim, volta ao rádio ("Quer ouvir mais?")."""
         if self.last is None:
             return ActionResult(ok=True, speech=SAY_NO_LAST, expression=Expression.CONFUSED)
         item, shown = self.last
@@ -366,9 +396,7 @@ class NewsQuery:
             ]
         items = _rank(items)[:MAX_ITEMS]
         if items:
-            shown = await self._show(items)
-            self.last = (items[0], shown[0])
-            return render(shown, items, topic)
+            return await self.contar(items, ctx, topic=topic)
         if self.search is not None:
             return await self.search.run({"question": SEARCH_QUESTION.format(topic=topic)}, ctx)
         if self.repo is None:
@@ -383,8 +411,17 @@ def _headline(text: str, limit: int = HEADLINE_CHARS) -> str:
     return first if len(first) <= limit else first[: limit - 1].rstrip(" ,;") + "…"
 
 
+def _emenda(
+    ctx: TurnContext, text: str, full: str, cards: tuple[CardMsg, ...], args: Mapping[str, Any]
+) -> ActionResult:
+    """Fala ``text`` e, quando acabar de tocar, segue para a próxima notícia sem perguntar."""
+    proxima = Intent(id=IntentId.NEWS_WHATS_NEW.value)
+    seguir = ActionRequest(intent=proxima, ctx=ctx, confirmed=True, args=args)
+    return ActionResult(ok=True, speech=text, full_text=full, cards=cards, long_speech=True, then=seguir)
+
+
 def _ask_more(ctx: TurnContext, text: str, full: str, cards: tuple[CardMsg, ...]) -> ActionResult:
-    """Fala ``text`` e pergunta "Quer ouvir outra?"; o "sim" conta a próxima do rádio."""
+    """Fala ``text`` e pergunta "Quer ouvir mais?"; o "sim" segue o rádio."""
     again = ActionRequest(
         intent=Intent(id=IntentId.NEWS_WHATS_NEW.value),
         ctx=ctx,
@@ -432,7 +469,7 @@ class NewsQueryTool:
             return ActionResult(ok=False, speech=str(e), expression=Expression.CONFUSED)
         days = DEFAULT_DAYS if days is None or days <= 0 else min(days, MAX_DAYS)
         if not topic:
-            return await self.query.whats_new()
+            return await self.query.radio(ctx)
         return await self.query.about(topic, days, ctx)
 
 
@@ -447,7 +484,10 @@ class WhatsNewHandler:
     async def run(self, req: ActionRequest) -> ActionResult:
         if req.intent.id == IntentId.NEWS_DEEPER.value:
             return await self.query.deeper(req.ctx)
-        return await self.query.radio(req.ctx, first=not req.args.get(ARG_NEXT))
+        if fila := req.args.get(ARG_FILA):
+            return await self.query.contar(fila, req.ctx, first=False)
+        return await self.query.radio(req.ctx, first=not req.args.get(ARG_NEXT),
+                                      left=int(req.args.get(ARG_LEFT, BOLETIM)))
 
 
 def news_tools(query: NewsQuery) -> list[NewsQueryTool]:

@@ -156,7 +156,7 @@ TRANSITIONS: Mapping[TurnState, frozenset[TurnState]] = {
     _S.LISTENING: frozenset({_S.THINKING, _S.SLEEPING}),
     _S.THINKING: frozenset({_S.SPEAKING, _S.CONFIRMING, _S.LISTENING, _S.SLEEPING, _S.FOLLOWUP}),
     _S.CONFIRMING: frozenset({_S.THINKING, _S.SPEAKING, _S.LISTENING, _S.SLEEPING}),
-    _S.SPEAKING: frozenset({_S.SLEEPING, _S.LISTENING, _S.CONFIRMING, _S.FOLLOWUP}),
+    _S.SPEAKING: frozenset({_S.SLEEPING, _S.LISTENING, _S.CONFIRMING, _S.FOLLOWUP, _S.THINKING}),
     _S.FOLLOWUP: frozenset({_S.THINKING, _S.SLEEPING, _S.LISTENING}),
 }
 
@@ -637,6 +637,8 @@ class ActionResult:
     vez só: roteia e executa o texto e junta a fala desta resposta à do turno refeito; o
     resultado final mantém ``redo_text`` como o texto efetivo do turno.
     ``long_speech``: fala inteira, sem o corte de 2 frases (notícia no modo rádio).
+    ``then``: pedido que emenda sozinho quando a fala termina de tocar (a próxima notícia do
+    boletim); nova ativação ou "para" descarta.
     """
 
     ok: bool
@@ -649,6 +651,7 @@ class ActionResult:
     expression: Expression | None = None
     redo_text: str | None = None
     long_speech: bool = False
+    then: ActionRequest | None = None
 
     def __post_init__(self) -> None:
         if self.needs_confirmation and self.on_confirm is None:
@@ -871,6 +874,7 @@ class HudCommand(StrEnum):
     """Comandos HUD -> núcleo (§6)."""
 
     PUSH_TO_TALK = "push_to_talk"
+    STOP = "stop"  # clique nela enquanto fala: cala
     #: Resposta a um ``ask``: ``args = {"id": …, "v": "yes" | "no" | "skip"}`` (``skip`` = fechou sem
     #: responder: não é recusa).
     ANSWER = "answer"

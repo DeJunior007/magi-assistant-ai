@@ -194,6 +194,11 @@ class CoreService:
             if await machine.listen_now():
                 log.info("%s: ouvindo pelo clique no rosto", machine.satellite)
             return
+        if cmd.name == HudCommand.STOP:
+            for machine in list(self._machines.values()):
+                if machine.satellite != "celular" and await machine.parar():
+                    log.info("%s: calada pelo clique", machine.satellite)
+            return
         log.info("HUD pediu %s (sem tratamento ainda)", cmd.name)
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

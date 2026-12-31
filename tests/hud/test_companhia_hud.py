@@ -281,6 +281,17 @@ def test_com_o_nucleo_falando_o_clique_nao_atropela(hud):
     assert hud.wired.snap.caption == "resposta" and hud.gestos == []
 
 
+def test_toque_nela_falando_pede_para_calar(hud, monkeypatch):
+    enviados = []
+    monkeypatch.setattr(hud.bridge, "send_cmd", lambda nome, args=None: enviados.append(nome) or True)
+    hud.wired.magui_state = "speaking"
+    clicar(hud, na_tela(hud, 60, 190))
+    assert enviados == ["stop"] and hud.gestos == [] and not hud.face_ptt_timer.isActive()
+    hud.wired.magui_state = "sleeping"
+    clicar(hud, na_tela(hud, 60, 190))
+    assert enviados == ["stop"]
+
+
 def test_clicar_nao_liga_a_escuta(hud, monkeypatch):
     enviados = []
     monkeypatch.setattr(hud.bridge, "send_cmd", lambda nome, args=None: enviados.append(nome) or True)

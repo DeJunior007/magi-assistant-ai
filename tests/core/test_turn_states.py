@@ -52,7 +52,15 @@ from magi.common.events import audio_chunk, audio_start, decode_hud, encode_hud_
 from magi.core.hud_client import HudServer
 from magi.core.proactive.sink import Offer, ProactiveSink
 from magi.core.service import CoreService
-from magi.core.turn import SAY_CANCELLED, SAY_DECLINED, SAY_NOT_HEARD, SAY_UNAVAILABLE, TurnDeps, TurnPipeline
+from magi.core.turn import (
+    SAY_CANCELLED,
+    SAY_DECLINED,
+    SAY_NOT_HEARD,
+    SAY_UNAVAILABLE,
+    TurnDeps,
+    TurnPipeline,
+    is_dismissal,
+)
 
 T = 3.0  # prazo de cada espera nos testes (s)
 VOICE = PcmFormat(rate=22_050)
@@ -548,6 +556,52 @@ async def test_pergunta_leve_aceita_outro_pedido(make_rig) -> None:
     await rig.sat.speak("abre o jogo")  # nem sim nem não: turno normal
     assert await rig.hud.states(2) == [TH, Expression.HAPPY]
     assert rig.actions.calls[-1].intent.id == IntentId.GAME_OPEN
+
+
+def _boletim(rig: Rig, n: int) -> None:
+    """``novidades`` vira ``n`` falas que se emendam."""
+
+    async def run(req: ActionRequest) -> ActionResult:
+        rig.actions.calls.append(req)
+        i = req.args.get("i", 1)
+        then = replace(req, args={"i": i + 1}) if i < n else None
+        return ActionResult(ok=True, speech=f"Notícia {i}.", long_speech=True, then=then)
+
+    rig.actions.run = run
+
+
+async def test_boletim_emenda_as_falas_sozinho(make_rig) -> None:
+    rig = await make_rig()
+    _boletim(rig, 3)
+    await rig.sat.wake()
+    await rig.sat.speak("novidades")
+    assert await rig.hud.states(3) == [L, TH, SP]
+    for _ in range(2):
+        await rig.sat.send(PlaybackDone(satellite="pc"))
+        assert await rig.hud.states(2) == [TH, SP]
+    await rig.sat.send(PlaybackDone(satellite="pc"))
+    assert await rig.hud.state() == S
+    assert rig.speaker.said == ["Notícia 1.", "Notícia 2.", "Notícia 3."]
+
+
+@pytest.mark.parametrize("fala", ["Para.", "Condessa, para!", "Chega.", "Pode parar."])
+def test_para_e_dispensa(fala) -> None:
+    assert is_dismissal(fala)
+    assert not is_dismissal("para a música")
+
+
+async def test_parar_cala_e_larga_o_resto_do_boletim(make_rig) -> None:
+    rig = await make_rig()
+    _boletim(rig, 3)
+    await rig.sat.wake()
+    await rig.sat.speak("novidades")
+    assert await rig.hud.states(3) == [L, TH, SP]
+    machine = rig.service.machine("pc")
+    assert await machine.parar()
+    assert await rig.hud.state() == S and not await machine.parar()
+    await rig.sat.send(PlaybackDone(satellite="pc"))
+    await asyncio.sleep(0.05)
+    assert rig.speaker.said == ["Notícia 1."]
 
 
 async def test_pergunta_leve_proxima_vale_sim_mesmo_depois_de_expirar(make_rig) -> None:

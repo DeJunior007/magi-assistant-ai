@@ -13,7 +13,6 @@ from magi.agent.graph import GraphAgent
 from magi.agent.self_model import SelfModel
 from magi.agent.tools.news import (
     ARG_NEXT,
-    MAX_ITEMS,
     SAY_ASK_MORE,
     SAY_LAST,
     SAY_NO_LAST,
@@ -24,7 +23,6 @@ from magi.agent.tools.news import (
     topic_matches,
 )
 from magi.common.contracts import (
-    ARG_ALSO_YES,
     ARG_DECLINED,
     ARG_QUIET,
     ActionRequest,
@@ -151,9 +149,11 @@ async def test_limite_de_5_ordenado(tmp_path):
     items = [item(i, f"Silksong notícia {i}", "Silksong", priority=i / 10) for i in range(1, 9)]
     q, _ = query(items, tmp_path)
     res = await NewsQueryTool(q).run({"topic": "silksong"}, CTX)
-    assert len(res.cards) == MAX_ITEMS
-    assert [c.title for c in res.cards] == [f"Silksong notícia {i}" for i in (8, 7, 6, 5, 4)]
-    assert res.speech.startswith("Tem 5 novidades de silksong. A principal: Silksong notícia 8.")
+    assert res.speech == "Tem 5 novidades de silksong. Silksong notícia 8."
+    ditas = [res]
+    while ditas[-1].then is not None:
+        ditas.append(await WhatsNewHandler(q).run(ditas[-1].then))
+    assert [r.speech for r in ditas[1:]] == [f"Silksong notícia {i}." for i in (7, 6, 5, 4)]
 
 
 class FakeNarrator:
@@ -175,25 +175,37 @@ class FakeNarrator:
 NEWS_REQ = ActionRequest(intent=Intent(id=IntentId.NEWS_WHATS_NEW.value), ctx=CTX, text="novidades?")
 
 
-async def test_novidades_modo_radio_uma_por_vez(tmp_path):
+async def test_boletim_conta_todas_sem_perguntar_entre_elas(tmp_path):
     items = [item(i, f"Notícia {i}", "X", priority=i / 10) for i in range(1, 4)]
     items.append(item(9, "Guardada", "X", priority=1.0, level=NewsLevel.GUARDADA))
     q, repo = query(items, tmp_path)
     q.chat = narrator = FakeNarrator()
     h = WhatsNewHandler(q)
     res = await h.run(NEWS_REQ)
-    assert res.speech == f"Tem 3 novidades. Saiu Notícia 3 em português. {SAY_ASK_MORE}"
-    assert res.long_speech and res.needs_confirmation and len(res.cards) == 1
+    assert res.speech == "Tem 3 novidades. Saiu Notícia 3 em português."
+    assert res.long_speech and not res.needs_confirmation and len(res.cards) == 1
     assert repo.delivered == [3]  # só a que foi falada
-    assert res.on_confirm is not None and res.on_confirm.args[ARG_QUIET]
-    assert res.on_confirm.args[ARG_DECLINED] == SAY_RADIO_DECLINED
-    nxt = await h.run(res.on_confirm)  # "sim"
-    assert nxt.speech == f"Saiu Notícia 2 em português. {SAY_ASK_MORE}"  # sem repetir o "Tem N"
-    last = await h.run(nxt.on_confirm)
+    nxt = await h.run(res.then)
+    assert nxt.speech == "Saiu Notícia 2 em português."  # sem repetir o "Tem N"
+    last = await h.run(nxt.then)
     assert last.speech == f"Saiu Notícia 1 em português. {SAY_LAST}" and not last.needs_confirmation
     assert sorted(repo.delivered) == [1, 2, 3] and "Guardada" not in " ".join(narrator.calls)
     assert len(narrator.calls) == 3  # a próxima foi narrada adiantada, uma vez só
     assert (await h.run(NEWS_REQ)).speech == SAY_LAST  # rádio em andamento: acabou
+
+
+async def test_boletim_para_na_quinta_e_pergunta_se_quer_mais(tmp_path):
+    q, repo = query([item(i, f"Notícia {i}", "X", priority=i / 10) for i in range(1, 8)], tmp_path)
+    h = WhatsNewHandler(q)
+    ditas = [await NewsQueryTool(q).run({}, CTX)]  # pela conversa é o mesmo boletim
+    while ditas[-1].then is not None:
+        ditas.append(await h.run(ditas[-1].then))
+    assert ditas[0].speech == "Tem muita novidade, vou contar as 5 principais. Notícia 7."
+    assert repo.delivered == [7, 6, 5, 4, 3]  # as que não falou seguem guardadas
+    fim = ditas[-1]
+    assert fim.speech == f"Notícia 3. {SAY_ASK_MORE}" and fim.on_confirm.args[ARG_QUIET]
+    assert fim.on_confirm.args[ARG_DECLINED] == SAY_RADIO_DECLINED
+    assert (await h.run(fim.on_confirm)).speech == "Notícia 2."  # "sim" segue
 
 
 async def test_novidades_sem_modelo_fala_a_manchete(tmp_path):
@@ -261,7 +273,7 @@ async def test_conta_mais_dessa_resume_em_python_e_volta_ao_radio(tmp_path, monk
     q.chat = narrator = FakeNarrator()
     h = WhatsNewHandler(q)
     first = await h.run(NEWS_REQ)
-    assert first.needs_confirmation
+    assert first.then is not None
     res = await h.run(DEEPER_REQ)
     sent = narrator.calls[-1]
     assert "Resumo: " in sent and "março de 2027" in sent and "Texto curto do feed" in sent
@@ -296,4 +308,4 @@ async def test_proxima_noticia_no_meio_do_radio_nao_repete_cabecalho(tmp_path):
     assert (await h.run(NEWS_REQ)).speech.startswith("Tem 3 novidades.")
     again = await h.run(replace(NEWS_REQ, text="próxima notícia"))
     assert again.speech.startswith("Saiu Notícia 2")
-    assert again.on_confirm is not None and "proxima" in again.on_confirm.args[ARG_ALSO_YES]
+    assert again.then is not None
