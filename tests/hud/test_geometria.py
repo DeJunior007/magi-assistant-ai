@@ -216,7 +216,7 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
 
     assert SANT.validar() == []
     assert set(SANT.pisos) == {"baixo", "cima"} and SANT.pisos["baixo"] == sp.base(sp.PISO_BAIXO)
-    assert set(SANT.pontos) == {"casa", "terminal", "teclado", "parapeito", "corrimao", "varanda",
+    assert set(SANT.pontos) == {"casa", "terminal", "teclado", "parapeito", "carinho", "varanda",
                                 "braseiro", "escada-pe", "escada-topo"}
     assert SANT.casa == "casa" and SANT.piso_casa == "baixo"
     assert SANT.pontos["casa"] == (sp.base(1450), "baixo") and SANT.pontos["varanda"][1] == "cima"
@@ -237,10 +237,10 @@ def test_santuario_valida_e_tem_os_pontos_da_m1():
 
 
 def test_santuario_rotinas_vao_aos_pontos():
-    assert dict(SANT.rotinas) == {"pc": "terminal", "parapeito": "corrimao", "petala": "varanda",
+    assert dict(SANT.rotinas) == {"pc": "terminal", "parapeito": "carinho", "petala": "varanda",
                                   "onigiri": "casa", "cha": "braseiro", "noite": "braseiro"}
     d = Diretor(rng=random.Random(1), geo=SANT)
-    assert d._rotina_pc()[0] == ("ir", "terminal") and d._rotina_parapeito()[0] == ("ir", "corrimao")
+    assert d._rotina_pc()[0] == ("ir", "terminal") and d._rotina_parapeito()[0] == ("ir", "carinho")
     assert d._rotina_noite()[0] == ("ir", "braseiro") and d._rotina_cha()[0] == ("ir", "braseiro")
     assert d._rotina_petala()[0] == ("ir", "varanda") and d._rotina_petala()[-1] == ("ir", "casa")
     assert d._rotina_onigiri()[0] == ("ir", "casa")
@@ -259,7 +259,7 @@ def test_santuario_braseiro_troca_num_lugar_so(monkeypatch):
 
 def test_santuario_sem_a_folha_da_escada_o_andar_de_cima_fica_fora_de_alcance():
     a = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT, temas=("costas2",))
-    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "teclado", "parapeito", "corrimao",
+    assert a.lugar == "casa" and a.alcanca() == {"casa", "terminal", "teclado", "parapeito", "carinho",
                                                   "braseiro", "escada-pe"}
     assert not a.ir("varanda")
     b = ca.CondessaAtor(relogio=lambda: 0.0, diretor=False, geo=SANT)  # com a escada (C4): tudo

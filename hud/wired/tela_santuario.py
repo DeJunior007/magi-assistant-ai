@@ -698,6 +698,8 @@ class TelaSantuario(MainScreen):
         self.cartaz.pedir(genero)
         if self.palco.ator is not None:   # (E1) o jeito dela trocar de piso é o do gênero
             self.palco.ator.genero = partial(genero_da_tela, self)
+            self.palco.ator.escuro = lambda: (santuario_luz.nivel_noite(santuario.hora())
+                                              >= santuario_luz.NIVEIS / 2)
 
     def no_gato(self, pos, size: QSize) -> bool:
         """O ponto (px da tela) cai no gato do canto, e há luz para ele ligar e desligar?"""

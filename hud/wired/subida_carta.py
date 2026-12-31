@@ -1,7 +1,7 @@
 """Subir (e descer) por tema: em roguelike e jogo de carta ela joga uma carta para o outro piso e aparece onde
 a carta caiu, como o Gambit (Pedro, 2026-12-31; ``specs/condessa-companhia/leva3.md``, E1).
 
-``SUBIDAS`` é a tabela: o gênero do jogo aberto (``santuario_luz_genero.genero_da_tela``) → a chance do jeito
+``subidas.SUBIDAS`` é a tabela: o gênero do jogo aberto (``santuario_luz_genero.genero_da_tela``) → a chance do jeito
 dele a cada troca de piso; no resto das vezes, e em qualquer gênero fora da tabela, a escada de sempre.
 
 | fase | o que se vê |
@@ -36,8 +36,6 @@ from .glitch_areia import Quadro
 from .glitch_salto import _rampa
 
 log = logging.getLogger(__name__)
-
-SUBIDAS: dict[str, float] = {"cartas": 0.75}
 
 # ---------------------------------------------------------------- a arte
 FOLHA = ("cartas", "carta-coringa.png")
@@ -147,6 +145,9 @@ class Passo:
 class Salto:
     """``gesto``: os quadros dela até soltar a carta (o último, de mão aberta, fica até ela sumir);
     ``depois``: como ela aparece lá; ``a``/``b``: os pés lá e cá (px do quadro, na grade da tela ÷ k)."""
+
+    por_tema = True
+    usa, leva = ("carta-coringa",), ()   # (``subidas.bolso``)
 
     def __init__(self, gesto: list[Passo], depois: Corpo, a: tuple[int, int], b: tuple[int, int],
                  carta: Carta, t0: float, semente: int = 0) -> None:
@@ -330,4 +331,4 @@ class Salto:
         return self._agora(mono)[1]
 
 
-__all__ = ["CARTA", "Carta", "Corpo", "Passo", "SUBIDAS", "Salto", "ler"]
+__all__ = ["CARTA", "Carta", "Corpo", "Passo", "Salto", "ler"]

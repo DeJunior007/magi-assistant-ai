@@ -32,6 +32,7 @@ import math
 import random
 import threading
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -178,6 +179,8 @@ class Enfeite:
         self.palco = None
         self._vez: tuple[str, float] | None = None      # (tag, início) tocando agora
         self.ocupado_por: str | None = None             # "ela" | "pet": com alguém nele, o "às vezes" espera
+        #: (``subidas.bolso``) mono → quanto dele está no lugar (0 = no bolso dela); None: acabou
+        self.bolso: Callable[[float], float | None] | None = None
         self._prox = {v.tag: self._laco_t0 + self.rng.uniform(*v.intervalo)
                       for v in self.d.vezes if v.tag in tags}
         for v in self.d.vezes:
@@ -225,8 +228,35 @@ class Enfeite:
     def _fim_sair(self) -> float:
         return (self.saida or 0.0) + self._dur(self._sair) + SURGE_S
 
+    def guardar(self, bolso: Callable[[float], float | None]) -> None:
+        """Ela o leva na subida: até ``bolso`` devolver ``None`` ninguém mexe nele."""
+        self.bolso, self.ocupado_por = bolso, "ela"
+
+    def _no_bolso(self, mono: float) -> float | None:
+        if self.bolso is None:
+            return None
+        try:
+            f = self.bolso(mono)
+        except Exception:  # noqa: BLE001 - na dúvida, ele volta para o lugar
+            log.exception("enfeites: %s: o bolso falhou", self.d.nome)
+            f = None
+        if f is None:
+            self.bolso = self.ocupado_por = None
+        return f
+
+    def agora(self, mono: float) -> QImage:
+        """O quadro de agora, no tamanho da ``caixa``."""
+        return self.p.folha.quadros[self._estado(mono)[0]]
+
     def _estado(self, mono: float) -> tuple[int, float, float | None]:
         """(quadro, s até o próximo quadro, fase do pontilhado 0…1 ou None = inteiro)."""
+        q, resto, fase = self._estado_no_lugar(mono)
+        f = self._no_bolso(mono)
+        if f is None or f >= 1:
+            return q, resto, fase
+        return q, min(resto, 1 / 30), f if fase is None else min(f, fase)
+
+    def _estado_no_lugar(self, mono: float) -> tuple[int, float, float | None]:
         if self.saida is not None and mono >= self.saida:
             t = mono - self.saida
             if self._sair and t < self._dur(self._sair):
@@ -248,7 +278,7 @@ class Enfeite:
 
     def no_lugar(self, mono: float) -> bool:
         """Já entrou inteiro, não está saindo e não é o que passa no céu."""
-        return not (self.d.ceu or self.removido or self.saida is not None
+        return not (self.d.ceu or self.removido or self.saida is not None or self.bolso is not None
                     or mono < max(self._surge_ate, self._laco_t0))
 
     def tocar(self, tag: str, mono: float) -> bool:

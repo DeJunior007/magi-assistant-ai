@@ -1,10 +1,11 @@
-"""A subida por tema (``wired/subida_carta.py``, leva 3 E1) e o corrimão do quarto padrão (E2): quando vale, a
+"""A subida por tema (``wired/subida_carta.py``, leva 3 E1): quando vale, a
 volta para a escada, a interrupção e o que não pode mudar nos temas. A carta é de mentira (a arte é do PC)."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -15,10 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud"))
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter  # noqa: E402
 from wired import condessa_ator as ca  # noqa: E402
 from wired import geometria as g  # noqa: E402
-from wired import geometria_tema as gt  # noqa: E402
-from wired import rotinas_vida as rv  # noqa: E402
 from wired import santuario_generos as sg  # noqa: E402
 from wired import subida_carta as sc  # noqa: E402
+from wired import subidas  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -73,7 +73,7 @@ def test_a_escada_continua(arte):
         a = _ator(genero=genero)
         assert a.ir("varanda") and not a.teleportando and a._plano
     a = _ator()
-    a.rng_troca.random = lambda: sc.SUBIDAS["cartas"]
+    a.rng_troca.random = lambda: subidas.SUBIDAS["cartas"]
     assert a.ir("varanda") and not a.teleportando
     a = _ator()
     a.quieto = lambda: True
@@ -151,38 +151,37 @@ def test_pinta_dentro_do_retangulo_pedido(arte):
         assert r.y() * s - 1 <= ys.min() and ys.max() <= r.bottom() * s + 1
 
 
-# ---------------------------------------------------------------- E2: o corrimão
+def _enfeite(nome="carta-coringa", livre=True):
+    img = QImage(60, 100, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(0xFF20C040)
+    e = SimpleNamespace(d=SimpleNamespace(nome=nome), p=SimpleNamespace(caixa=(1100, 1100, 60, 100)),
+                        bolso=None, ocupado_por=None if livre else "pet", no_lugar=lambda mono: True,
+                        agora=lambda mono: img)
+    e.guardar = lambda bolso: setattr(e, "bolso", bolso)
+    return e
 
 
-def test_no_quarto_padrao_ela_olha_a_cidade_de_costas():
-    import random
-
-    geo = g.SANTUARIO
-    c = rv.Contexto(random.Random(1), geo.rotinas, geo.casa)
-    passos = rv.parapeito(c)
-    assert passos[0] == ("ir", "corrimao") and passos[-1] == ("ir", "casa")
-    assert [p[1] for p in passos if p[0] == "t"] == ["costas2:virar-costas", "costas2:desvirar-costas"]
-
-
-def test_o_corrimao_fica_livre_dos_enfeites_do_chao():
-    x, piso = sp_px(g.SANTUARIO.pontos["corrimao"])
-    assert piso == "baixo"
-    e, d = g.LARGURAS_SANTUARIO["ela"]["corrimao"]
-    for v in sg.VAGAS.values():
-        vx, vy, vw, vh = v.caixa
-        if v.apoio == "chao" and vy + vh > 900:   # no piso de baixo
-            assert x + d <= vx or vx + vw <= x - e, v.nome
+def test_a_carta_do_quarto_vai_para_o_bolso_e_volta(arte, monkeypatch):
+    a, e, outro = _ator(), _enfeite(), _enfeite("vela-e-caveira")
+    monkeypatch.setattr(a, "_enfeites_a_vista", lambda: [e, outro])
+    assert a.ir("varanda") and outro.bolso is None
+    assert e.bolso(0.0) == 1
+    t = _ate(a, 0.0, 2.0)
+    assert e.bolso(t) == 0
+    _ate(a, t, t + 8.0)
+    assert not a.teleportando and a.lugar == "varanda" and e.bolso(t + 8.0) is None
 
 
-def sp_px(p):
-    return p[0] / g.sp.BASE_K, p[1]
+def test_com_um_pet_no_enfeite_ela_vai_pela_escada(arte, monkeypatch):
+    a = _ator()
+    monkeypatch.setattr(a, "_enfeites_a_vista", lambda: [_enfeite(livre=False)])
+    assert a.ir("varanda") and not a.teleportando
 
 
-def test_o_tema_com_parapeito_proprio_nao_muda():
-    """Lumiose herda o quarto e põe o seu parapeito: segue debruçada nele."""
-    bruto = {"herda": "santuario", "pontos": {"parapeito": [1411, "baixo"]},
-             "pets": {"gata": {"parapeito": [1546, "baixo"]}, "pikachu": {"parapeito": [1290, "baixo"]},
-                      "lobo": {}, "corvo": {}}}
-    geo = gt._montar(bruto, "t", None, None)
-    assert geo.validar() == [] and geo.rotinas["parapeito"] == "parapeito"
-    assert gt._montar({"herda": "santuario"}, "t", None, None).rotinas["parapeito"] == "corrimao"
+def test_a_sobrevivencia_so_de_noite(monkeypatch):
+    a, chamou = _ator(genero="sobrevivencia"), []
+    monkeypatch.setattr(subidas, "criar", lambda genero, ctx, t0: chamou.append(genero))
+    assert a.ir("varanda") and not chamou
+    b = _ator(genero="sobrevivencia")
+    b.escuro = lambda: True
+    assert b.ir("varanda") and chamou == ["sobrevivencia"]

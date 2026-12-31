@@ -68,8 +68,8 @@ SAIDA = RAIZ / "scratch" / "santuario-c2"
 ROTINAS = {
     "pc": ("terminal", [("costas2:digitando", 0), ("costas2:digitando", 400), ("costas2:costas", 0)],
            "gato:sentado"),
-    "parapeito": ("corrimao", [("costas2:costas", 0), ("costas2:costas", 900), ("idle", 0)],
-                  "gato:sentado"),
+    "parapeito": ("carinho", [("terreno:carinho", 0), ("terreno:carinho", 900), ("idle", 0)],
+                  "gato:deitado"),
     "petala": ("varanda", [("idle-virada", 0), ("terreno:pegar-petala", 600), ("terreno:pegar-petala", 1400)],
                "gato:sentado"),
     "noite": ("braseiro", [("fogueira:sentada", 0), ("fogueira:dormindo-sentada", 0),
@@ -550,7 +550,7 @@ SAIDA_VAGAS = RAIZ / "scratch" / "santuario-vagas"
 #: (Q2, vagas) as poses dos pets medidas em cada ponto (o laço inteiro de cada uma)
 #: ela: a postura parada de cada ponto (os gestos de passagem, como a pétala e a xícara, ficam de fora: o
 #: braço passa por cima dos pets, que estão atrás dela no mesmo piso)
-POSES_ELA = {"*": ("idle",), "parapeito": ("terreno:parapeito",), "corrimao": ("costas2:costas",),
+POSES_ELA = {"*": ("idle",), "parapeito": ("terreno:parapeito",), "carinho": ("terreno:carinho",),
              "terminal": ("costas2:digitando", "costas2:costas"),
              "teclado": ("idle",),  # (M2) provisório: as poses do PC ainda não têm folha (trocar com elas)
              "braseiro": ("fogueira:sentada", "fogueira:dormindo-sentada", "fogueira:dormindo-deitada")}
