@@ -921,3 +921,32 @@ def test_monitor_mudou_de_lugar_recoloca(fabrica, monkeypatch):
     monkeypatch.setattr(w, "posicao_ancora", lambda tela, nome: QPoint(300, 40))
     w._telas_mudaram()
     assert w.pos() == QPoint(300, 40)
+
+
+def test_escondida_a_cena_para_e_volta_andando(fabrica):
+    """Escondida (jogo, HUD aberto) nada anda nem é composto; ao voltar, acerta o quadro antes de pintar."""
+    w = fabrica(Config(estilo="cartao"))
+    w.magia = False
+    w.iniciar()
+    assert w.isVisible() and w._t_quadro.isActive()
+    w.sumir()
+    assert not w.isVisible() and not w._t_quadro.isActive()
+    ticks, tick = [], w.viva.tick
+    w.viva.tick = lambda now: ticks.append(now) or tick(now)
+    w.quadro()  # um quadro atrasado não religa o relógio
+    assert not w._t_quadro.isActive()
+    ticks.clear()
+    w.relogio[0] += 3 * 3600
+    w.aparecer()
+    assert ticks and ticks[0] == w.relogio[0]
+    assert w._t_quadro.isActive()
+
+
+def test_o_quadro_nunca_acorda_antes_do_prazo(fabrica):
+    from PySide6.QtCore import Qt
+
+    w = fabrica(Config(estilo="cartao"))
+    w.iniciar()
+    assert w._t_quadro.timerType() == Qt.TimerType.PreciseTimer
+    w._agendar_quadro(0.0804)
+    assert w._t_quadro.interval() == 81

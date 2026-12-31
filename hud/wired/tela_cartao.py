@@ -79,6 +79,7 @@ SOMBRA_LONGE = {"condessa": 0.13, "gata": 0.09}  # quanto a sombra cresce até a
 BALANCO_CHAMA = ((0.5, 2.6), (0.18, 0.5))  # s entre os passos da chama: calma, na rajada
 SOMBRAS_CACHE = 24
 PO_N = 7  # ciscos no raio da janela
+CARONA_S = 0.05  # pétala, cisco, estrela, galho e chama esperam até isto pelo passo dela ou da gata
 FALA_PASSO = 0.08  # falando, o resto do cartão anda com a boca, ou sozinho a cada isto (s)
 LIMIARES_BOCA = (0.1, 0.3, 0.55, 0.8)  # amplitude da fala → nível da boca (os da condessa-bocas.json)
 APOIO_OVERLAY = {"condessa": (175, 97), "gata": (238, 96)}  # células do cartão recomposto (chão)
@@ -437,17 +438,18 @@ class Cartao(tb.CenaBase):
         self.gata.definir(pose, *self._ponto_gata, mono)
         return t
 
-    def _tick_overlay(self, mono: float) -> float:
-        """Gestos dela, vida da gata, ciscos e o balanço da chama; devolve o próximo prazo."""
-        prazo = min(self.vida.tick(self.condessa, self.modo, mono), self._viver_gata(mono))
-        prazo = min(prazo, self.po.tick(mono, True)[1])
+    def _tick_overlay(self, mono: float) -> tuple[float, float]:
+        """Gestos dela, vida da gata, ciscos e o balanço da chama; devolve o próximo prazo delas duas e o do
+        resto."""
+        vivo = min(self.vida.tick(self.condessa, self.modo, mono), self._viver_gata(mono))
+        prazo = self.po.tick(mono, True)[1]
         if self.fase.lanterna:
             if mono >= self.balanco_t:
                 self.balanco = self.rng.choice((-1, 1)) if self.balanco == 0 else 0
                 self.balanco_t = mono + self.rng.uniform(*BALANCO_CHAMA[self.vento.em_rajada(mono)])
             prazo = min(prazo, self.balanco_t)
         self._luz_nos_atores()
-        return min(prazo, self.condessa.tick(mono)[1], self.gata.tick(mono)[1])
+        return min(vivo, self.condessa.tick(mono)[1], self.gata.tick(mono)[1]), prazo
 
     def zz_rect(self) -> QRect:
         r = QRect()
@@ -580,7 +582,9 @@ class Cartao(tb.CenaBase):
                     sujos.append(self.zz_rect())
             prazo = min(prazo, self.zz_t + ZZ_PASSO)
         if self.overlay:
-            prazo = min(prazo, self._tick_overlay(mono))
+            vivo, t = self._tick_overlay(mono)
+            prazo = min(prazo, t)
+            prazo = vivo if vivo <= prazo + CARONA_S else prazo  # o miúdo espera o próximo passo delas
         return tb.unir(sujos), prazo
 
     # ---------------------------------------------------------------- desenho
@@ -783,7 +787,40 @@ def recompor_overlay(cam: tb.Camadas) -> _Recomposta:
 # ====================================================================== overlay (estilo "cartao")
 
 
-def mudancas(antes: list[Op], agora: list[Op]) -> list[QRect]:
+class Rects:
+    """``Op.rect()`` guardado: as ``Op`` do cartão são as mesmas de um quadro para o outro, e cada repintura
+    pergunta o de todas."""
+
+    MAX = 1024
+
+    def __init__(self) -> None:
+        self._r: dict[int, tuple[Op, QRect]] = {}  # a Op vai junto: enquanto está aqui, o id é só dela
+
+    def __call__(self, o: Op) -> QRect:
+        got = self._r.get(id(o))
+        if got is None:
+            if len(self._r) >= self.MAX:
+                self._r.clear()
+            got = self._r[id(o)] = (o, o.rect())
+        return got[1]
+
+
+def compor(p: QPainter, area: QRect, fundo: QColor, ops: list[Op], rect=Op.rect) -> None:
+    """``tela_base.compor`` do cartão (sem ``Sobre``): os mesmos pixels, com os retângulos já sabidos."""
+    if area.isEmpty():
+        return
+    p.setClipRect(area)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+    p.fillRect(area, fundo)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    for op in ops:
+        r = rect(op)
+        if r.intersects(area):
+            r = r.intersected(area)
+            p.drawImage(r, op.img, r.translated(-op.pos))
+
+
+def mudancas(antes: list[Op], agora: list[Op], rect=Op.rect) -> list[QRect]:
     """Os retângulos que mudam ao trocar uma lista de cópias pela outra: os das ``Op`` que entraram ou saíram
     (as que ficam não trocam de ordem entre si)."""
     def chave(o: Op) -> tuple:
@@ -794,8 +831,8 @@ def mudancas(antes: list[Op], agora: list[Op]) -> list[QRect]:
         return []
     a = {chave(o): o for o in antes if id(o) not in ids_b}
     b = {chave(o): o for o in agora if id(o) not in ids_a}
-    return tb.unir([o.rect() for k, o in a.items() if k not in b]
-                   + [o.rect() for k, o in b.items() if k not in a])
+    return tb.unir([rect(o) for k, o in a.items() if k not in b]
+                   + [rect(o) for k, o in b.items() if k not in a])
 
 
 def _texto_img(rect: QRect, desenhar) -> Op:
@@ -830,6 +867,7 @@ class CartaoVivo:
         self._min: tuple | None = None
         self._txt: dict[str, Op] = {}
         self._ops: list[Op] = []  # o que está pintado em ``_img``
+        self._rects = Rects()
 
     def _rect_celulas(self, placa: str) -> QRect:
         return self.c.cel(self.c.cam.meta["textos"][placa]["texto_celulas"])
@@ -869,14 +907,15 @@ class CartaoVivo:
     def _pintar(self, rects: list[QRect]) -> None:
         p = QPainter(self._img)
         for r in rects:
-            tb.compor(p, r.intersected(self._img.rect()), QColor(self.c.FUNDO), self._ops)
+            compor(p, r.intersected(self._img.rect()), QColor(self.c.FUNDO), self._ops, self._rects)
         p.end()
 
     def _remendar(self) -> list[QRect]:
         """Repinta só o que mudou desde a última pintura; devolve os retângulos."""
         antes, self._ops = self._ops, self.c.ops() + self._textos()
         full = self._img.rect()
-        rects = [r for r in (r.intersected(full) for r in mudancas(antes, self._ops)) if not r.isEmpty()]
+        novos = (r.intersected(full) for r in mudancas(antes, self._ops, self._rects))
+        rects = [r for r in novos if not r.isEmpty()]
         if rects:
             self._pintar(rects)
         return rects
