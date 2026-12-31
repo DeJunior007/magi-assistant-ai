@@ -1,0 +1,52 @@
+# Cena de exemplo, só para os testes.
+convite = "Tem novidade na entrada do quarto. Pequena."
+repete  = 60
+
+[inicio]
+fala = [
+  "O vaso da entrada rachou. Estou apurando os fatos. @pensando",
+  "[rainha] Racharam um vaso do meu palácio. Haverá inquérito. @orgulhosa",
+]
+opcoes = [
+  "Foi você -> acusada +provocacao",
+  "Deixa que eu arrumo -> ajuda +confianca +rainha",
+]
+
+[acusada]
+fala   = "Acusação sem prova não entra na ata. @emburrada"
+opcoes = [
+  "Tem farelo de onigiri nele -> provas +provocacao +experimento",
+  "Retiro o que disse -> perdao +confianca",
+]
+
+[ajuda]
+fala   = "Você cola, eu supervisiono de longe. @happy"
+opcoes = [
+  "Fechado -> remendo +confianca #colou-o-vaso",
+  "[confianca>=60] Só se você segurar a cola -> cola +trilha #colou-o-vaso",
+]
+
+[provas]
+fala  = "Esse farelo é antigo. Do período clássico. @envergonhada"
+segue = "remendo"
+
+[perdao]
+fala  = "Perdão aceito, com testemunhas. @orgulhosa"
+segue = "remendo"
+
+[cola]
+fala  = "Seguro. Se grudar no luvão, a culpa é da ciência. @surpresa"
+segue = "remendo"
+
+[remendo]
+fala   = "Agora falta decidir o que fazer com a rachadura. @thinking"
+opcoes = [
+  "Pinta de dourado -> dourado +rainha #vaso-dourado",
+  "Deixa a marca -> marca +trilha #vaso-marcado",
+]
+
+[dourado]
+fala = "Dourado, claro. Defeito com orçamento vira estilo. @piscadinha"
+
+[marca]
+fala = "Fica como cicatriz de fase difícil. Combina com o quarto. @happy"
