@@ -44,6 +44,8 @@ from wired import pre_carga  # noqa: E402
 from wired import santuario_gato as wgato  # noqa: E402
 from wired import santuario_pecas as wpecas  # noqa: E402
 from wired import sono_hud as wsono  # noqa: E402
+from wired import reactions as wreactions  # noqa: E402
+from wired.companhia import cliques as wcliques  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
 from wired.emulador import emulacao_atual  # noqa: E402
 from wired.integration import CARD_DETAIL, WiredUI, rgb_hex  # noqa: E402
@@ -82,6 +84,7 @@ WE_PLUGIN = "com.github.catsout.wallpaperEngineKde"
 SAMPLE_MS = 500        # coleta de dados (igual ao log_interval do MangoHud)
 ANIM_MS = 33           # ~30 fps só nas regiões animadas
 RGB_MS = 300          # consulta ao OpenRGB (~0,5 ms cada)
+SEM_SENTIDO_FALA = "Hm... anotado."   # o botão direito no balão (h10)
 RGB_DORMINDO_MS = 2000   # com o HUD dormindo (sono_hud)
 HISTORY = 240          # 2 min de histórico
 IDLE_AVG_S = 300       # tela de ociosidade: média de FPS atualizada a cada 5 min
@@ -1253,6 +1256,18 @@ class HUD(QWidget):
         self.gato_timer.setSingleShot(True)
         self.face_press = None        # (monotônico, posição, na metade de cima, arrastou)
         self.face_hover = False
+        # clique nela (specs/condessa-companhia, A2): a resposta sai na hora; só o duplo espera o 3º clique
+        self.cliques = wcliques.Cliques()
+        self.abrir_conversa = None    # () -> bool: o menu do clique duplo (quem faz a conversa liga aqui)
+        self.fala_clique = None       # a última fala que veio de um clique (o botão direito corta)
+        self.face_parte = "corpo"     # onde o clique em curso começou
+        self.face_rajada = -math.inf  # até quando mais um clique é da mesma rajada (não vira duplo)
+        self.face_pos = None          # onde o mouse está, se em cima dela
+        self.long_timer = QTimer(self, timeout=self.face_segurou)
+        self.duplo_timer = QTimer(self, timeout=self.face_duplo)
+        self.parado_timer = QTimer(self, timeout=self.face_parado)
+        for t in (self.long_timer, self.duplo_timer, self.parado_timer):
+            t.setSingleShot(True)
         # legenda que se escreve conforme ela fala: timer próprio, só enquanto revela
         self.speech_caption = SpeechCaption(ritmo=True, atraso=atraso_da_voz())
         self.turn_phase = TurnPhase()   # fase do turno: chip estável e "falando" da legenda
@@ -1727,7 +1742,11 @@ class HUD(QWidget):
     def clickable(self, pos):
         """Clique simples tem ação aqui (rosto, botão de sync, linhas do MAGI, painel aberto)."""
         if self.wired:
-            return self.wired.hit(pos, self.size(), self.view, self.detail)
+            alvo = self.wired.hit(pos, self.size(), self.view, self.detail)
+            scr = self.wired.screen(self.view)
+            if alvo == "face" and hasattr(scr, "alvo_dela") and scr.alvo_dela(pos, self.size()) is None:
+                return scr.hit_test(pos, self.size())   # o transparente do quadro dela não é ela
+            return alvo
         if self.r_face().contains(pos):
             return "face"
         if self.view == "idle":
@@ -1748,6 +1767,9 @@ class HUD(QWidget):
         super().keyPressEvent(e)
 
     def mousePressEvent(self, e):
+        if e.button() == Qt.RightButton:
+            self.balao_direito(e.position())
+            return
         if e.button() != Qt.LeftButton:
             return
         if self.no_gato(e.position()):   # segurar o gato do canto liga e desliga a luz (2026-12-29)
@@ -1806,20 +1828,150 @@ class HUD(QWidget):
         if hasattr(scr, "gato_segurado") and scr.gato_segurado(time.monotonic()) is not None:
             self.face_tick()   # agenda a piscada e a mistura da luz
 
+    FACE_PARADO_S = 3.0   # o mouse parado em cima dela: flagra
+
+    def parte_dela(self, pos):
+        """A parte dela no ponto; nas telas sem o sprite, a metade de cima é o cabelo."""
+        scr = self.wired.screen(self.view)
+        if hasattr(scr, "alvo_dela"):
+            return scr.alvo_dela(pos, self.size())
+        r, _ = self.face_rect()
+        return "cabelo" if pos.y() < r.center().y() else "corpo"
+
+    def situacao(self):
+        """Como ela está agora, para a resposta do clique."""
+        w = self.wired
+        a = getattr(getattr(w.main, "palco", None), "ator", None)
+        tag = str(getattr(getattr(a, "player", None), "tag", "") or "")
+        rotina = str(getattr(w.condessa_diretor, "rotina", None) or "")
+        modo = "acordada"
+        if getattr(w.condessa_diretor, "no_sono", False):
+            modo = "dormindo"
+        elif getattr(a, "atividade_pc", None) or tag.startswith(("pcsentada:", "costas2:")):
+            modo = "pc"
+        elif tag.startswith(("comer:", "comer2:")) or rotina in ("onigiri", "cha"):
+            modo = "comendo"
+        faixa = w.snap.track
+        return wcliques.Situacao(modo, w.snap, self.jogando(), bool(faixa is not None and faixa.playing))
+
+    def responder(self, r, causa):
+        """A resposta dela na tela já, sem esperar o tique de 1 s: o gesto no corpo e a fala no balão."""
+        w = self.wired
+        if r.extra == "menu" and self.abrir_conversa is not None and self.abrir_conversa():
+            return
+        if w.magui_state in ("listening", "thinking", "speaking") or self.turn_phase.speaking \
+                or self.fala_texto:
+            return   # a conversa com o núcleo ganha: fica só o contorno do clique
+        if r.gesto and hasattr(w, "gesto"):
+            w.gesto(r.gesto, causa, prio=2)
+        if r.fala:
+            self.falar_ja(r.fala)
+        self.face_tick()
+
+    def falar_ja(self, texto):
+        w, agora = self.wired, time.monotonic()
+        rea = w.reactor
+        ok = w.dizer(texto, prio=3) if hasattr(w, "dizer") else rea.dizer(texto, agora, prio=3)
+        if not ok:   # o intervalo entre as falas dela não vale para quem clicou; "falas desligadas" vale
+            if w.caption is not None or not rea.taste.lines.get("geral", True):
+                return False
+            rea.line, rea.line_until = texto, agora + wreactions.LINE_SECS
+        self.fala_clique = texto
+        if w.caption is None:
+            w.snap.caption = texto
+            scr = w.screen(self.view)
+            if hasattr(scr, "falar_ja"):
+                scr.falar_ja(w.snap)
+            else:
+                self.wired_refresh()
+        return True
+
+    def face_pulso(self):
+        scr = self.wired.screen(self.view)
+        if hasattr(scr, "pulso"):
+            for r in scr.pulso(time.monotonic(), self.size()):
+                self.update(r)
+            self.face_tick()   # agenda o apagar
+
     def face_down(self, pos):
+        agora = self.mono()
+        self.parado_timer.stop()
+        self.face_pulso()
+        self.face_parte = self.parte_dela(pos) or "corpo"
+        if self.duplo_timer.isActive() or agora < self.face_rajada:   # o 3º, o 4º…: rajada, não duplo
+            if self.duplo_timer.isActive():
+                self.duplo_timer.stop()
+                self.cliques.clique(self.face_parte, self.situacao())   # o 2º, que esperava para ser duplo
+            self.face_rajada = agora + self.FACE_DBL_MS / 1000
+            self.face_press = None
+            self.wired_click("face")
+            self.responder(self.cliques.clique(self.face_parte, self.situacao()), "clique:rajada")
+            return
         if self.face_ptt_timer.isActive():   # 2º clique dentro da espera: duplo, sem PTT
             self.face_ptt_timer.stop()
             self.face_press = None
             self.wired.on_hover("dbl", self.mono())
+            self.duplo_timer.start(self.FACE_DBL_MS)
             return
         r, _ = self.face_rect()
-        self.face_press = (self.mono(), QPointF(pos), pos.y() < r.center().y(), False)
+        self.face_press = (agora, QPointF(pos), pos.y() < r.center().y(), False)
+        self.long_timer.start(round(self.FACE_LONG_S * 1000))
+
+    def face_duplo(self):
+        """Não veio o 3º clique: era mesmo um duplo."""
+        if self.wired:
+            self.responder(self.cliques.duplo(self.situacao()), "clique:duplo")
+
+    def face_segurou(self):
+        """Segurou ``FACE_LONG_S`` sem arrastar: o resumo sai ainda com o botão apertado."""
+        p, self.face_press = self.face_press, None
+        if p is None or not self.wired:
+            return
+        self.wired.on_hover("long", self.mono())
+        self.responder(self.cliques.segurar(self.situacao()), "clique:segurar")
+
+    def face_parado(self):
+        if self.wired and self.face_pos is not None and self.parte_dela(self.face_pos) is not None:
+            self.responder(self.cliques.parado(self.situacao()), "clique:parado")
+
+    def realcar(self, pos):
+        """A mãozinha e o brilho leve no que dá para clicar (c13); só repinta quando o alvo muda."""
+        alvo = self.clickable(pos) if pos is not None else None
+        scr = self.wired.screen(self.view)
+        if hasattr(scr, "realcar"):
+            for r in scr.realcar(alvo, pos, self.size()):
+                self.update(r)
+        if (alvo is not None) != (self.cursor().shape() == Qt.PointingHandCursor):
+            self.setCursor(Qt.PointingHandCursor) if alvo is not None else self.unsetCursor()
+        return alvo
+
+    def balao_direito(self, pos):
+        """Botão direito no balão (h10): "isso foi sem sentido"."""
+        w = self.wired
+        scr = w.screen(self.view) if w else None
+        if scr is None or not scr.caption_hit(pos, self.size()):
+            return
+        fala = w.snap.caption
+        if fala is None or fala == SEM_SENTIDO_FALA:
+            return
+        if w.caption is not None:   # resposta do núcleo: não há reação para culpar
+            w.reactor.marcar_sem_sentido({}, "balao", self.mono())
+        elif fala != self.fala_clique:
+            w.sem_sentido(None, "balao", self.mono())
+        else:
+            self.cliques.cortar(fala)
+        self.responder(wcliques.Resposta("confusa", SEM_SENTIDO_FALA), "clique:sem-sentido")
 
     def face_move(self, pos):
         """Hover (``in``/``move``/``out``) e arrasto no retrato; ``pos`` None = saiu do HUD."""
         if not self.wired:
             return
-        inside = pos is not None and self.clickable(pos) == "face"
+        inside = self.realcar(pos) == "face"
+        if not inside or self.face_press is not None:
+            self.parado_timer.stop()
+        elif self.face_pos is None or (pos - self.face_pos).manhattanLength() > 2:
+            self.parado_timer.start(round(self.FACE_PARADO_S * 1000))
+        self.face_pos = QPointF(pos) if inside else None
         scr = self.wired.screen(self.view)  # hover do medidor (causas, acordo §6)
         if hasattr(scr, "ponteiro"):  # a câmera do santuário (V1): o mouse assume, devolve 2 s depois
             now = time.monotonic()
@@ -1844,16 +1996,22 @@ class HUD(QWidget):
         d = pos - p[1]
         if math.hypot(d.x(), d.y()) >= self.FACE_DRAG * s:
             self.face_press = (*p[:3], True)
+            self.long_timer.stop()
             self.wired.on_hover("arrasto", self.mono())
+            self.responder(self.cliques.arrastar(self.face_parte, self.situacao()), "clique:carinho")
 
     def face_up(self):
-        p, self.face_press = self.face_press, None
+        self.long_timer.stop()
+        p = self.face_press
         if p is None or p[3] or not self.wired:   # arrastou: já reagiu, não é PTT
+            self.face_press = None
             return
         if self.mono() - p[0] >= self.FACE_LONG_S:
-            self.wired.on_hover("long", self.mono())
+            self.face_segurou()
             return
+        self.face_press = None
         self.face_ptt_timer.start(self.FACE_DBL_MS)
+        self.responder(self.cliques.clique(self.face_parte, self.situacao()), "clique")
 
     def face_ptt(self):
         """Ninguém clicou de novo em ``FACE_DBL_MS``: clique simples = cutucada (só reação)."""
