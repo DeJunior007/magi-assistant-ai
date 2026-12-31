@@ -12,6 +12,9 @@ dela; ``"frente"`` → ``cima``, depois dela):
 - **entra** em pontilhado (Bayer, na grade de 2 px), tocando a tag ``entrar`` se a folha tiver, e termina
   com o **tcham** (estrelinhas na cor da magia); **sai** tocando ``sair`` e some em pontilhado, com
   estrelinhas;
+- **chega pela mão dela** (``enfeites_uso.Chegada``) quando ela está livre: o gerente pede, ela vai até
+  perto e ele entra com o gesto; ocupada, dormindo, falando ou longe, ele entra sozinho, um depois do outro.
+  ``ocupado_por`` (``"ela"``, ``"pet"``) diz quem está mexendo nele; ``tocar(tag, mono)`` toca a tag uma vez;
 - fica no ``laco`` (ou ``parada``) e, **às vezes** (``[[enfeite.vez]]``), toca outra tag uma vez, num
   intervalo sorteado;
 - a **luz**: o desenho recebe a luz do quarto (na GPU vai na camada dela, com a profundidade do shader: o
@@ -35,6 +38,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import enfeites_uso as eu
 from . import santuario_generos as sg
 from . import santuario_pontos as sp
 from .santuario_elementos import _BAYER, CEL, CORES_ESTRELA, ESTRELA, Folha
@@ -47,6 +51,7 @@ PASSO_ENTRE_S = 0.35  # um enfeite depois do outro
 N_ESTRELAS = 6
 CELULA_VOO = 2      # px QHD: o que passa no céu anda em células inteiras
 FPS_VOO = 24.0
+CHEGADA_TICK_S = 0.1  # esperando a mão dela: de quanto em quanto o gerente olha
 LACO_MIN_S = 0.2    # o passo do laço (5 quadros/s), no relógio comum: todos trocam de quadro no mesmo tick
 ARGB = QImage.Format.Format_ARGB32_Premultiplied
 
@@ -169,6 +174,7 @@ class Enfeite:
         self.removido = False
         self.palco = None
         self._vez: tuple[str, float] | None = None      # (tag, início) tocando agora
+        self.ocupado_por: str | None = None             # "ela" | "pet": com alguém nele, o "às vezes" espera
         self._prox = {v.tag: self._laco_t0 + self.rng.uniform(*v.intervalo)
                       for v in self.d.vezes if v.tag in tags}
         for v in self.d.vezes:
@@ -227,18 +233,42 @@ class Enfeite:
             resto = min(resto, 1 / 30)
         return q, resto, fase
 
+    def no_lugar(self, mono: float) -> bool:
+        """Já entrou inteiro, não está saindo e não é o que passa no céu."""
+        return not (self.d.ceu or self.removido or self.saida is not None
+                    or mono < max(self._surge_ate, self._laco_t0))
+
+    def tocar(self, tag: str, mono: float) -> bool:
+        """Toca uma vez a ``tag`` da folha. ``False`` se ela não existe, se ele não está parado no lugar
+        (entrando, saindo, no céu) ou se ainda toca outra."""
+        seq = self.p.folha.tags.get(tag)
+        if not seq or not self.no_lugar(mono):
+            return False
+        if self._vez is not None:
+            self._laco_quadro(mono)   # fecha a que já acabou
+            if self._vez is not None:
+                return False
+        self._vez = (tag, mono)
+        return True
+
+    def _adiar(self, tag: str, mono: float) -> None:
+        v = next((v for v in self.d.vezes if v.tag == tag), None)
+        if v is not None:   # uma tag tocada por alguém pode não estar no "às vezes"
+            self._prox[tag] = mono + self.rng.uniform(*v.intervalo)
+
     def _laco_quadro(self, mono: float) -> tuple[int, float]:
         if self._vez is not None:
             tag, t0 = self._vez
             seq = self.p.folha.tags[tag]
             if mono - t0 < self._dur(seq):
                 return self._na_tag(seq, mono - t0)
-            v = next(v for v in self.d.vezes if v.tag == tag)
-            self._prox[tag] = t0 + self._dur(seq) + self.rng.uniform(*v.intervalo)
+            self._adiar(tag, t0 + self._dur(seq))
             self._vez = None
         if self.saida is None:
             for tag, quando in sorted(self._prox.items(), key=lambda kv: kv[1]):
-                if mono >= quando:
+                if mono >= quando and self.ocupado_por is not None:
+                    self._adiar(tag, mono)
+                elif mono >= quando:
                     self._vez = (tag, mono)
                     return self._laco_quadro(mono)
         if len(self._laco) == 1:
@@ -491,6 +521,8 @@ class Gerente:
         self.elementos: list[Enfeite] = []
         self._carga: tuple[str, threading.Event, list] | None = None   # (id, pronta, [peças])
         self._cache: tuple[str, list[Peca]] | None = None
+        self.convivio = eu.Convivio(lambda: self.elementos)   # ela usa os enfeites (o diretor sorteia)
+        self._chegada: eu.Chegada | None = None               # os que esperam a mão dela
 
     def pedir(self, id_: str | None) -> None:
         if id_ != self.pedido:
@@ -518,18 +550,24 @@ class Gerente:
         for n, e in enumerate(reversed(self.elementos)):
             e.sumir(mono, n * PASSO_ENTRE_S * 0.6)
         self.elementos = []
+        self._chegada = None   # quem ainda esperava a mão dela nem aparece
         self.mostrando = None
 
     def passo(self, palco, pode: bool, mono: float, noite=_nivel_noite_padrao, surgir: bool = True) -> float:
         """Põe e tira os enfeites do palco. ``pode``: o quarto padrão à vista. Devolve o próximo prazo."""
         alvo = self.pedido if pode else None
+        dela = getattr(getattr(palco, "ator", None), "diretor", None)
+        if not hasattr(dela, "pode_receber"):
+            dela = None
+        elif dela.enfeites is not self.convivio:
+            dela.enfeites = self.convivio
         if alvo != self.mostrando and self.mostrando is not None:
             self._sumir(mono)
         if alvo is None:
             self._carga = None
             return math.inf
         if alvo == self.mostrando:
-            return math.inf
+            return self._chegando(palco, mono, dela, noite) if self._chegada is not None else math.inf
         if self._cache is not None and self._cache[0] == alvo:
             pecas = self._cache[1]
         else:
@@ -545,17 +583,34 @@ class Gerente:
             pecas = list(self._carga[2])
             self._cache, self._carga = (alvo, pecas), None
         self.mostrando = alvo
-        novos = [Enfeite(pc, mono, n * PASSO_ENTRE_S, noite, surgir) for n, pc in enumerate(pecas)]
+        self.elementos = []
+        if not pecas:
+            log.info("enfeites: %s sem nada para mostrar", alvo)
+        chegada = eu.Chegada([(pc, pc.d.vaga) for pc in pecas], mono)
+        if surgir and pecas and chegada.comecar(dela):
+            log.info("enfeites: %s chega pela mão dela", alvo)
+            self._chegada = chegada
+            return self._chegando(palco, mono, dela, noite)
+        self._por(palco, [Enfeite(pc, mono, n * PASSO_ENTRE_S, noite, surgir) for n, pc in enumerate(pecas)])
+        return mono
+
+    def _chegando(self, palco, mono: float, dela, noite) -> float:
+        n, novos = 0, []
+        for pc, atraso in self._chegada.passo(mono, dela):
+            if atraso is None:   # sozinho: um depois do outro
+                atraso, n = n * PASSO_ENTRE_S, n + 1
+            novos.append(Enfeite(pc, mono, atraso, noite))
+        self._por(palco, novos)
+        if self._chegada.acabou:
+            self._chegada = None
+        return mono + CHEGADA_TICK_S if self._chegada is not None else mono
+
+    def _por(self, palco, novos: list[Enfeite]) -> None:
         for e in novos:
             e.palco = palco
-        atras = [e for e in novos if e.camada == "fundo"]
-        frente = [e for e in novos if e.camada != "fundo"]
-        palco.elementos[:0] = atras   # atrás dos pets e das bandeiras do mesmo plano
-        palco.elementos += frente
-        self.elementos = novos
-        if not novos:
-            log.info("enfeites: %s sem nada para mostrar", alvo)
-        return mono
+        palco.elementos[:0] = [e for e in novos if e.camada == "fundo"]   # atrás dos pets e das bandeiras
+        palco.elementos += [e for e in novos if e.camada != "fundo"]
+        self.elementos = self.elementos + novos
 
 
 __all__ = ["Enfeite", "Gerente", "Peca", "mascara_ceu", "preparar"]

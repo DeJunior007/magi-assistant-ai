@@ -93,6 +93,9 @@ catálogo ``rotinas_vida.ACOES``, uma a cada ``rotinas_vida.RITMO_S`` contado do
 noite com um jogo aberto (``jogo()``), ela acorda de vez em quando (``rotinas_vida.Vigilia``; ``em_vigilia``).
 O palco antigo (``"pixel"``) segue com o ritmo e o sorteio de antes.
 
+**Enfeites do gênero** (T9a, ``enfeites_uso``; só no santuário): ``enfeites`` (o ``Convivio`` que o gerente
+dos enfeites põe aqui) dá a ação ``enfeite`` ao sorteio, e ``receber`` começa a ``chegada``: ela vai de ponto
+em ponto e cada enfeite aparece com a mão dela no alto. As duas são cortadas como qualquer rotina.
 Pedidos novos: ``("ir", ponto)`` e ``("tocar", tag, False)`` (sem pressa: passo de rotina).
 """
 
@@ -100,6 +103,7 @@ from __future__ import annotations
 
 import random
 
+from . import enfeites_uso as eu
 from . import rotinas_vida as rv
 from .geometria import CASA_PIXEL, ROTINAS_PIXEL, TrocaEscada
 
@@ -180,12 +184,16 @@ class Diretor:
         #: antigo, ``geometria.ROTINAS_PIXEL``; sem importar o palco, que é Qt)
         self.pontos_rotina: dict[str, str] = {}
         self.casa = CASA_PIXEL
+        self.pontos: dict[str, tuple[float, str]] = {}
         self.escada = False
         #: (cenário inteiro, D5) a geometria é a de um tema: a ação sem lugar sai do sorteio
         self.do_tema = False
         self._por_geo(geo)
         #: a vida do santuário (ritmo de 1–3 min, catálogo, vigília); o palco antigo segue como era
         self.vida = geo is not None and geo.nome == "santuario"
+        #: (T9a) os enfeites do jogo aberto (``enfeites_uso.Convivio``); ``None`` = não há
+        self.enfeites = None
+        self._alcanca: frozenset = frozenset()
         #: há um jogo aberto? (o sinal dos acessórios, ``WiredUI.set_jogo``); ``None`` = não
         self.jogo = None
         #: (M4) o ator (ele se põe aqui a cada ``tick``): dele saem ``licenca`` e ``assento``, se houver
@@ -253,6 +261,7 @@ class Diretor:
         interrupção pede ao ator que pare no fim do lance."""
         self.pontos_rotina = dict(ROTINAS_PIXEL if geo is None else geo.rotinas)
         self.casa = CASA_PIXEL if geo is None else geo.casa
+        self.pontos = {} if geo is None else dict(geo.pontos)
         # (I10b) os degraus de um cenário inteiro também: a escada não para no meio
         self.escada = geo is not None and (isinstance(geo.troca, TrocaEscada)
                                            or getattr(geo, "degraus", None) is not None)
@@ -412,7 +421,8 @@ class Diretor:
                 self.loop = "idle"
                 return pre + [("loop", "idle")]  # o ator encadeia as transições até a frente
             return pre + self._tick(agora, ocupado, cabeca)
-        out = self._passo_rotina(agora, oc, lugar, alcanca or frozenset())
+        self._alcanca = alcanca or frozenset()
+        out = self._passo_rotina(agora, oc, lugar, self._alcanca)
         if out is not None:
             return out
         return self._tick(agora, ocupado, cabeca)
@@ -573,6 +583,35 @@ class Diretor:
         self.log_rotinas.append((float("nan"), nome))
         return True
 
+    # ---- os enfeites que chegam pela mão dela (T9a; quem pede é a ``enfeites_uso.Chegada``)
+
+    def pode_receber(self) -> bool:
+        """De pé, livre e acordada: sem rotina, fala, aviso ou expressão na vez, nem hora de dormir."""
+        return bool(self.vida and self._iniciado and "andar" in self.rotinas and self._rotina is None
+                    and self.loop == "idle" and self.estado_atual == PARADA and not self._falando
+                    and self._reacao is None and self._comando is None and not self.noite_dormir
+                    and not self.vigilia.ativa
+                    and (self.atividade is None or self.atividade() == "acordada"))
+
+    def alcanca_ponto(self, ponto: str) -> bool:
+        return ponto in self.pontos and ponto in self._alcanca
+
+    def na_ordem(self, itens: list) -> list:
+        x, piso = getattr(self.corpo, "posicao", None) or self.pontos[self.casa]
+        esc = self.pontos.get("escada-pe", (x, piso))[0]
+        return eu.ordem(itens, self.pontos, x, piso, esc)
+
+    def receber(self, fila: list) -> None:
+        """Começa a chegada: ``fila`` = [(ponto, fn)]; ``fn(agora)`` chama o enfeite."""
+        passos = eu.passos_da_chegada(fila, self.casa, eu.gesto_da_mao(self.rotinas))
+        self._rotina_nome, self._rotina = "chegada", self._preparar(passos)
+        self._passo_ini = None
+        self.log_rotinas.append((self._agora, "chegada"))
+
+    @property
+    def recebendo(self) -> bool:
+        return self._rotina is not None and self._rotina_nome == "chegada"
+
     def _preparar(self, passos: list) -> list:
         return rv.com_licenca(passos) if self.vida else list(passos)
 
@@ -583,6 +622,8 @@ class Diretor:
             lic.cancelar()
         if a is not None:
             a.pedir(False)  # com ela sentada, só some depois que ela levantar
+        if self.enfeites is not None:
+            self.enfeites.largar()
         if self._rotina_nome:
             self.log_rotinas.append((agora, f"-{self._rotina_nome}"))
         self._sair_ja = False
@@ -613,17 +654,22 @@ class Diretor:
             return True
         if self.vida and self.vigilia.voltando and self._rotina_nome == "noite":
             return self.vigilia.resto(self._agora) <= 0  # o jogo fechou: a espera junto do fogo acaba
-        if not self.vida or self._rotina_nome not in rv.NOMES:
+        if self._rotina_nome == "enfeite" and self.enfeites is not None and self.enfeites.saiu(self._agora):
+            return True  # o jogo fechou com ela mexendo no enfeite
+        if not self.vida or self._rotina_nome not in rv.NOMES | {"chegada"}:
             return False
         return (self.noite_dormir or self.vigilia.voltando
                 or self.atividade is not None and self.atividade() == "cochilando")
 
     def _contexto(self, alcanca=frozenset()) -> rv.Contexto:
+        cv = self.enfeites if self.vida else None
+        enf = cv.candidatos(self._agora, alcanca) if cv is not None else ()
         pool = list(GESTOS_OCIOSOS) + (list(GESTOS_EXPR2) if "expr2" in self.rotinas else [])
         return rv.Contexto(self.rng, self.pontos_rotina, self.casa, self.rotinas, frozenset(alcanca or ()),
                            self.dia, self.tarde, self.noite,
                            tuple(g for g in pool if g not in ("olhar", self._ultimo_gesto)),
-                           self._senta(), self._humor, tema=self.do_tema, poses=self._poses())
+                           self._senta(), self._humor, tema=self.do_tema, poses=self._poses(),
+                           enfeites=enf)
 
     def _poses(self) -> dict[str, bool]:
         """(netrunner) As poses do cenário (``CondessaAtor.poses``); sem ator, nenhuma."""
@@ -719,6 +765,9 @@ class Diretor:
     def _rotina_cha(self) -> list:
         return rv.cha(self._contexto())
 
+    def _rotina_enfeite(self) -> list:
+        return rv.enfeite(self._contexto(self._alcanca))
+
     def _rotina_olhar(self) -> list:
         return rv.olhar(self._contexto())
 
@@ -763,6 +812,17 @@ class Diretor:
                 self._rotina.pop(0)
                 if tipo == "bloco" and self._encerrar():
                     self._rotina = rv.cortar(self._rotina, passo[1])
+                continue
+            if tipo == "faz":
+                if self._passo_ini is None:
+                    self._passo_ini = agora
+                r = passo[1](agora)
+                if r is None and agora - self._passo_ini < passo[3] and not self._encerrar():
+                    return out
+                self._passo_ini = None
+                self._rotina.pop(0)
+                if not r:
+                    self._rotina = rv.cortar(self._rotina, passo[2])
                 continue
             if tipo == "licenca":
                 espera = self._passo_licenca(agora, passo[1], lugar)
@@ -873,6 +933,8 @@ class Diretor:
         if falhou and self._rotina_nome:
             self.log_rotinas.append((agora, f"!{self._rotina_nome}"))
         nome = self._rotina_nome
+        if self.enfeites is not None:
+            self.enfeites.largar()
         self._rotina = None
         self._rotina_nome = None
         self._passo_ini = None
@@ -884,6 +946,8 @@ class Diretor:
             elif nome in rv.NOMES:
                 self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*rv.RESPIRO_S))
                 self.vigilia.acabou()
+            elif nome == "chegada":
+                self._prox_rotina = max(self._prox_rotina, agora + self.rng.uniform(*rv.RESPIRO_S))
             if self.vigilia.voltando:
                 self._prox_noite = agora + self.rng.uniform(*rv.VOLTA_ESPERA_S)
         else:
