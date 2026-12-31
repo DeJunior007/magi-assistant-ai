@@ -210,7 +210,8 @@ def test_replay_do_dia_real_bate_as_7_metas(dia):
 
 def test_torcida_e_positiva_da_meta_6():
     from wired.reactions import POSITIVAS as DO_REACTOR
-    assert "torcida" in POSITIVAS and POSITIVAS | {"v1", "v7", "v8", "v10", "v13"} == DO_REACTOR  # o piso da torcida conta a mesma lista
+    # o piso da torcida conta a mesma lista
+    assert "torcida" in POSITIVAS and POSITIVAS | {"v1", "v7", "v8", "v10", "v13"} == DO_REACTOR
 
 
 def test_placar_no_replay_sem_lado_acima_de_3_para_1(dia):
