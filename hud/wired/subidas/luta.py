@@ -176,11 +176,8 @@ class Subir(_Luta):
         f = p.trecho(t, self.SAI, self.bate)
         s = self.lado
         if 0.12 <= f < 0.72:
-            v = (f - 0.12) / 0.6
-            ang = math.tau * v
-            q = self.luva(x + s * 58 * math.cos(ang), y - 205, 12 * math.cos(ang) * s, s > 0, 1.0, True)
-            corpo = self.ela(self.roda(v), (x, y), 1.0, True)
-            return [q, corpo] if math.sin(ang) > 0 else [corpo, q]
+            # o braço erguido não aparece nestes quadros: sem a luva, que ficaria solta no ar
+            return [self.ela(self.roda((f - 0.12) / 0.6), (x, y), 1.0, True)]
         px, py, g = PUNHO
         tag = "acenar" if s < 0 else "acenar~"
         return [
