@@ -11,7 +11,7 @@ Estado entre ticks, só em chaves ``_sistema_*`` do ``ctx``:
 ``_sistema_quente`` (histerese 85/78 °C; alívio só após ≥ 60 s quente),
 ``_sistema_hot_em`` (monotônico do último 34), ``_sistema_avisei`` (84 já saiu p/ esse 34),
 ``_sistema_fps_baixo`` (leituras seguidas abaixo de 60% da média), ``_sistema_fps_bom``
-(leituras seguidas boas depois de uma queda), ``_sistema_caiu_fps`` (queda aberta),
+(desde quando está bom depois de uma queda), ``_sistema_fps_ref`` (a média de antes dela), ``_sistema_caiu_fps`` (queda aberta),
 ``_sistema_quedas`` (quedas na sessão de jogo), ``_sistema_jogo_desde``, ``_sistema_tropeco``
 (I6 já saiu ou houve queda), ``_sistema_teve_ip``, ``_sistema_sem_ip_desde``,
 ``_sistema_rede_caiu``, ``_sistema_pesado_desde``, ``_sistema_pesado`` (≥ 60 s acima de 5 MB/s),
@@ -34,7 +34,9 @@ from .episodio import Episodio
 
 HOT_C, COOL_C = 85.0, 78.0  # = reactions.HOT_C/COOL_C
 FPS_DROP = 0.6  # = reactions.FPS_DROP (2 leituras seguidas)
-FPS_OK = 0.9  # FPS recuperou: ≥ 90% da média por 2 leituras seguidas
+FPS_OK = 0.9  # FPS recuperou: ≥ 90% da média de antes da queda…
+FPS_OK_S = 30.0  # …por esse tempo seguido; só aí uma queda nova volta a contar
+FPS_SUMIU_S = 120.0  # sem leitura de FPS por isso (o jogo fechou): o episódio acaba calado
 ALIVIO_S = 60.0  # 35: só depois de ≥ 60 s quente (pico curto não vira alívio)
 AVISEI_S = 600.0  # 84: hot/fps_drop até 10 min depois do 34
 VERGONHA_N = 3  # I4: 3ª queda na mesma sessão de jogo
@@ -144,9 +146,11 @@ def _fps(anterior: Any, snap: Any, ctx: dict, agora: float, out: list[Disparo], 
     fps, media = snap.fps, snap.fps_avg
     if _fps_baixo(snap):
         ctx["_sistema_fps_baixo"] = ctx.get("_sistema_fps_baixo", 0) + 1
-        ctx["_sistema_fps_bom"] = 0
-        if ctx["_sistema_fps_baixo"] == 2:  # 36 saiu pelo fire antigo
-            ctx["_sistema_caiu_fps"] = True
+        ctx["_sistema_fps_bom"] = ctx["_sistema_fps_sumiu"] = None
+        if ctx["_sistema_fps_baixo"] == 2 and ctx.get("_sistema_caiu_fps"):
+            ctx["_sistema_cala"].add("fps_drop")  # o mesmo episódio: ela já reagiu
+        elif ctx["_sistema_fps_baixo"] == 2:  # 36 saiu pelo fire antigo
+            ctx["_sistema_caiu_fps"], ctx["_sistema_fps_ref"] = True, media
             ctx["_sistema_tropeco"] = True
             ctx["_sistema_quedas"] = ctx.get("_sistema_quedas", 0) + 1
             _avisei(ctx, agora, out, "fps caiu depois do calor", ep)
@@ -155,18 +159,33 @@ def _fps(anterior: Any, snap: Any, ctx: dict, agora: float, out: list[Disparo], 
                 _emitir(ep, agora, out, Disparo("fps_drop", "3ª queda na sessão", variante="vergonha"))
     else:
         ctx["_sistema_fps_baixo"] = 0
-        if ctx.get("_sistema_caiu_fps") and fps is not None and media and fps >= FPS_OK * media:
-            ctx["_sistema_fps_bom"] = ctx.get("_sistema_fps_bom", 0) + 1
-            if ctx["_sistema_fps_bom"] >= 2:  # 37 · FPS recuperou
-                ctx["_sistema_caiu_fps"], ctx["_sistema_fps_bom"] = False, 0
-                _emitir(ep, agora, out, Disparo("fps_drop", "fps voltou", variante="recuperou"))
-        else:
-            ctx["_sistema_fps_bom"] = 0
+        if ctx.get("_sistema_caiu_fps"):
+            _fps_volta(ctx, agora, out, ep, fps)
 
     desde = ctx.get("_sistema_jogo_desde")
     if jogo and desde is not None and not ctx.get("_sistema_tropeco") and agora - desde >= TROPECO_S:
         ctx["_sistema_tropeco"] = True  # I6 · 1×/sessão
         out.append(Disparo("sem_tropeco", "30 min sem queda de FPS"))
+
+
+def _fps_volta(ctx: dict, agora: float, out: list[Disparo], ep: Episodio, fps: float | None) -> None:
+    """Fecha a queda aberta: FPS perto do de antes por ``FPS_OK_S`` seguidos (37), ou o jogo sumiu."""
+    if fps is None:
+        ctx["_sistema_fps_bom"] = None
+        if ctx.get("_sistema_fps_sumiu") is None:
+            ctx["_sistema_fps_sumiu"] = agora
+        if agora - ctx["_sistema_fps_sumiu"] >= FPS_SUMIU_S:
+            ctx["_sistema_caiu_fps"] = False
+        return
+    ctx["_sistema_fps_sumiu"] = None
+    if fps < FPS_OK * ctx["_sistema_fps_ref"]:
+        ctx["_sistema_fps_bom"] = None
+        return
+    if ctx.get("_sistema_fps_bom") is None:
+        ctx["_sistema_fps_bom"] = agora
+    if agora - ctx["_sistema_fps_bom"] >= FPS_OK_S:
+        ctx["_sistema_caiu_fps"], ctx["_sistema_fps_bom"] = False, None
+        _emitir(ep, agora, out, Disparo("fps_drop", "fps voltou", variante="recuperou"))
 
 
 def _rede(snap: Any, ctx: dict, agora: float, out: list[Disparo]) -> None:

@@ -69,24 +69,46 @@ def _fps_queda(s: Sim, t: float) -> list:
 
 def _fps_bom(s: Sim, t: float) -> list:
     kw = {"gaming": True, "fps": 95.0, "fps_avg": 100.0}
-    return s.tick(t, **kw) + s.tick(t + 1, **kw)
+    return s.rodar(t, t + det_sistema.FPS_OK_S, **kw)
 
 
 def test_37_fps_recuperou():
     s = Sim()
     assert _fps_queda(s, 1) == []  # 36 é o fire antigo
     assert _fps_bom(s, 3) == [("fps_drop", "recuperou")]
-    assert _fps_bom(s, 5) == []
+    assert _fps_bom(s, 40) == []
+
+
+def test_fps_uma_vez_por_episodio():
+    """O FPS que cai, volta por uns segundos e cai de novo é o mesmo tropeço: ela reage uma vez."""
+    s = Sim()
+    kw = {"gaming": True, "fps_avg": 100.0}
+    _fps_queda(s, 1)
+    assert "fps_drop" not in s.ctx["_sistema_cala"]
+    saiu = []
+    for k in range(20):  # 5 min piscando: 13 s bons, 2 ruins; o jogo some e volta no sinal
+        saiu += s.rodar(10 + 15 * k, 22 + 15 * k, fps=95.0, **kw)
+        saiu += s.tick(23 + 15 * k, fps=20.0, **kw) + s.tick(24 + 15 * k, fps=20.0, **kw)
+        assert "fps_drop" in s.ctx["_sistema_cala"], k
+        s.tick(24.5 + 15 * k, gaming=False)
+    assert not [d for d in saiu if d[0] == "fps_drop"]
+    s.rodar(400, 440, fps=70.0, gaming=True, fps_avg=70.0)  # a média caiu junto: não é recuperação
+    assert s.ctx["_sistema_caiu_fps"]
+    assert s.rodar(441, 480, fps=95.0, **kw) == [("fps_drop", "recuperou")]
+    _fps_queda(s, 500)
+    assert s.ctx["_sistema_quedas"] == 1  # rearmou (falar ou não é do teto da partida)
+    s.rodar(510, 510 + det_sistema.FPS_SUMIU_S, gaming=False)
+    assert not s.ctx["_sistema_caiu_fps"]  # o jogo fechou: o episódio acaba calado
 
 
 def test_I4_vergonha_na_terceira_queda_da_sessao():
     s = Sim()
     out = []
     for k in range(3):
-        out += _fps_queda(s, 10 * k + 1) + _fps_bom(s, 10 * k + 3)
+        out += _fps_queda(s, 50 * k + 1) + _fps_bom(s, 50 * k + 3)
     assert out.count(("fps_drop", "vergonha")) == 1
     assert out.count(("fps_drop", "recuperou")) == 1  # acordo §5: 1 recuperação por partida
-    s.tick(100, gaming=False)  # sessão nova zera a contagem
+    s.tick(160, gaming=False)  # sessão nova zera a contagem
     out = []
     for k in range(2):
         out += _fps_queda(s, 200 + 10 * k)

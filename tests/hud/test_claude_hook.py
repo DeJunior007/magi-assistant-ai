@@ -106,6 +106,8 @@ def _snap(ev):
 def test_det_claude_54_55_uma_vez_e_so_recente():
     ctx = {"agora": 10.0, "relogio": 1000.0}
     assert det_claude.detectar(None, _snap(None), ctx) == []
+    for t in (970.0, 980.0):
+        assert det_claude.detectar(None, _snap((t, "fail", "magi")), ctx) == []  # só repetido
     d = det_claude.detectar(None, _snap((990.0, "fail", "magi")), ctx)
     assert [x.chave for x in d] == ["claude_erro"]
     assert det_claude.detectar(None, _snap((990.0, "fail", "magi")), ctx) == []  # mesmo evento
@@ -113,6 +115,19 @@ def test_det_claude_54_55_uma_vez_e_so_recente():
     assert [x.chave for x in d] == ["claude_espera"]
     assert det_claude.detectar(None, _snap((996.0, "stop", "magi")), ctx) == []
     assert det_claude.detectar(None, _snap((500.0, "fail", "magi")), ctx) == []  # velho
+
+
+def test_54_erro_so_repetido_no_mesmo_projeto():
+    ctx: dict = {}
+
+    def erro(t, proj):
+        ctx.update(agora=t, relogio=t)
+        return bool(det_claude.detectar(None, _snap((t, "fail", proj)), ctx))
+
+    assert not any(erro(1000.0 + 60 * i, f"p{i}") for i in range(9))  # um de cada
+    assert not any(erro(3000.0 + 400 * i, "a") for i in range(9))  # espalhados
+    assert [erro(9000.0 + 30 * i, "b") for i in range(20)].count(True) == 1  # rajada: uma vez, e descansa
+    assert [erro(9000.0 + det_claude.ERRO_DESCANSO_S + 100 + 30 * i, "b") for i in range(3)] == [False, False, True]
 
 
 def test_54_55_ativas():
