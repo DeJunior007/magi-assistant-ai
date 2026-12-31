@@ -33,7 +33,6 @@ from __future__ import annotations
 import ctypes
 import decimal
 import json
-import logging
 import math
 import os
 import time
@@ -41,7 +40,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-log = logging.getLogger(__name__)
+from . import gravador
 
 POWERCAP = Path("/sys/class/powercap")
 HWMON = Path("/sys/class/hwmon")
@@ -355,22 +354,19 @@ class Energia:
             self.gpu_j += self.gpu_mj / self.gpu_s * self.pend_gpu
             self.pend_gpu = 0.0
 
-    def gravar(self, wall: float | None = None) -> None:
-        """Grava a conta (atômico). Erro de disco não derruba o HUD."""
+    def gravar(self, wall: float | None = None, depois: bool = False) -> None:
+        """Grava a conta (atômico). Erro de disco não derruba o HUD. ``depois``: na thread do ``gravador``."""
         if self._prev is None or self.boot is None:
             return
         wall = time.time() if wall is None else wall
         d = {"versao": 1, "boot": self.boot, "t": self._prev[1],
              "rapl": list(self._prev[2]) if self._prev[2] is not None else None,
              **{k: getattr(self, k) for k in self.CAMPOS}}
-        try:
-            self.caminho.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.caminho.with_name(f"{self.caminho.name}.{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(d), encoding="utf-8")
-            os.replace(tmp, self.caminho)
+        if depois:
+            gravador.depois(self.caminho, json.dumps(d))
             self._gravado = wall
-        except OSError as e:
-            log.debug("energia: não gravou (%s)", e)
+        elif gravador.agora(self.caminho, json.dumps(d)):
+            self._gravado = wall
 
     # -------------------------------------------------- leitura
 
@@ -403,7 +399,7 @@ class Energia:
             self.gpu_w = g
         self._prev = (mono, wall, cont)
         if wall - self._gravado >= GRAVAR_S:
-            self.gravar(wall)
+            self.gravar(wall, depois=True)
 
     def leitura(self) -> Leitura | None:
         if not self.ok or self._prev is None or self.cfg.modo is None:
