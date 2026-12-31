@@ -41,6 +41,8 @@ GATE_HANGOVER_MS = 2000
 #: Áudio bruto que o pré-processador do openWakeWord precisa guardar: até 4 blocos por chamada
 #: mais 3 quadros de 10 ms de contexto do espectrograma.
 RAW_BUFFER_SAMPLES = 4 * CHUNK_SAMPLES + 480
+#: Nota a partir da qual um "quase" vai para o log (só a nota: nenhum áudio é guardado).
+NEAR_MISS = 0.25
 #: Modelos de atributos do openWakeWord (comuns a todos os wake words).
 FEATURE_MODELS = ("melspectrogram.onnx", "embedding_model.onnx")
 
@@ -109,6 +111,7 @@ class WakeSpotter:
         self.last_score = 0.0
         self._streak = 0
         self._streak_max = 0.0
+        self._near = (0.0, 0)  # o "quase" de agora: (maior nota, mais blocos seguidos no limiar)
         self._mute_until = 0.0
 
     @property
@@ -138,7 +141,17 @@ class WakeSpotter:
         self.last_score = 0.0
         self._streak = 0
         self._streak_max = 0.0
+        self._near = (0.0, 0)
         self.detector.reset()
+
+    def _near_miss(self, score: float) -> None:
+        """Anota no log, uma vez só, o som que chegou perto do nome e não ativou."""
+        if score >= NEAR_MISS:
+            self._near = (max(self._near[0], score), max(self._near[1], self._streak))
+        elif self._near[0]:
+            log.info("quase: nota %.2f (limiar %.2f), %d de %d blocos seguidos", self._near[0],
+                     self.threshold, self._near[1], self.patience)
+            self._near = (0.0, 0)
 
     def feed(self, block: bytes | np.ndarray, now: float | None = None) -> Detection | None:
         """Processa um bloco de 80 ms. ``now`` em segundos (monotônico) para testes."""
@@ -158,6 +171,7 @@ class WakeSpotter:
                 self.skipped += 1
                 self.last_score = 0.0
                 self._streak = 0
+                self._near_miss(0.0)
                 return None
         score = float(self.detector.process(pcm))
         self.last_score = score
@@ -170,8 +184,10 @@ class WakeSpotter:
             self._streak = 0
             self._streak_max = 0.0
         if self._streak < self.patience:
+            self._near_miss(score)
             return None
         best = self._streak_max
+        self._near = (0.0, 0)
         self._streak = 0
         self._streak_max = 0.0
         self._mute_until = now + self.cooldown_ms / 1000

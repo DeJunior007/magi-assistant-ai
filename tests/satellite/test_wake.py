@@ -76,6 +76,20 @@ def test_paciencia_exige_blocos_seguidos():
     assert out[3].score == pytest.approx(0.8)
 
 
+def test_quase_vai_para_o_log_uma_vez(caplog):
+    caplog.set_level("INFO", logger="magi.satellite.wake")
+    det = FakeDetector([0.1, 0.4, 0.7, 0.72, 0.3, 0.1, 0.1])
+    assert not any(run(WakeSpotter(det, threshold=0.6, patience=3, gate_dbfs=None), 7))
+    assert [r.message for r in caplog.records] == ["quase: nota 0.72 (limiar 0.60), 2 de 3 blocos seguidos"]
+
+
+def test_quem_ativa_nao_e_quase(caplog):
+    caplog.set_level("INFO", logger="magi.satellite.wake")
+    det = FakeDetector([0.4, 0.7, 0.8, 0.9, 0.1, 0.1])
+    assert sum(map(bool, run(WakeSpotter(det, threshold=0.6, patience=3, gate_dbfs=None), 6))) == 1
+    assert not caplog.records
+
+
 def test_limiar_recarregavel():
     det = FakeDetector([0.6, 0.6])
     sp = WakeSpotter(det, threshold=0.7, gate_dbfs=None)
