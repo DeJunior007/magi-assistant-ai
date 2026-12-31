@@ -12,6 +12,7 @@ import numpy as np
 from ._roca import (
     GUARDA,
     Atriz,
+    CenaLeve,
     Graos,
     Recorte,
     acelera,
@@ -141,7 +142,7 @@ def _bate(t: float, fase: float, hz: float = BATE_HZ) -> float:
     return entre(110, 12, f / 0.4) if f < 0.4 else entre(12, 110, (f - 0.4) / 0.6)
 
 
-class _Bando(Cena):
+class _Bando(CenaLeve):
     """O que a subida e a descida têm em comum: as galinhas, as penas e o pó."""
 
     def __init__(self, ctx: Ctx, t0: float, g: _Galinha, **tempos) -> None:
@@ -531,7 +532,7 @@ def _fio(cor, n: int, cai: int) -> np.ndarray:
     return px
 
 
-class Troca(Cena):
+class Troca(CenaLeve):
     """Ela pisca, puf: é o espantalho. Ele tomba, o chapéu voa até lá em cima e cai na cabeça dela."""
 
     def __init__(self, ctx: Ctx, t0: float, e: _Espantalho) -> None:

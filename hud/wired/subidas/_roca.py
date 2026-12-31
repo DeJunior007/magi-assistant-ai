@@ -10,9 +10,12 @@ import math
 from collections import OrderedDict
 
 import numpy as np
+from PySide6.QtGui import QImage
 
-from ..subida_carta import Corpo
-from .base import Ctx, Peca, arte
+from .. import acessorio_magia as magia
+from ..glitch_areia import Quadro
+from ..subida_carta import ALFA, PASSO_S, Corpo
+from .base import Cena, Ctx, Peca, arte
 
 GUARDA = 112  # px dos pés dela até passar do guarda-corpo do piso de cima
 GRAU = 7.5  # o passo do giro
@@ -161,6 +164,40 @@ class Recorte:
         return Peca(px, round(x) + dx, round(y) + dy, nivel, frente)
 
 
+# ---------------------------------------------------------------- a montagem
+
+_PONTOS = np.tile(magia.BAYER, (128, 128))  # o pontilhado de 1024 px: um nível é só comparar
+_COR, _FRENTE = np.uint32(0x00FFFFFF), np.uint32(ALFA << 24)  # RGBA lido como um número só (little-endian)
+
+
+class CenaLeve(Cena):
+    """A montagem da ``Cena`` com cada px como um número de 32 bits: o mesmo desenho, em um terço do tempo.
+    Faz falta com peça grande (o escuro, a coluna)."""
+
+    def _montar(self, n: int) -> tuple[Quadro, QImage]:
+        ps = [p for p in self.pecas(n * PASSO_S) if p.nivel > 0 and p.px.size]
+        if not ps:
+            return Quadro(QImage(), 0, 0, (0, 0, 1, 1)), QImage()
+        x0, y0 = min(p.x for p in ps), min(p.y for p in ps)
+        w = max(p.x + p.px.shape[1] for p in ps) - x0
+        h = max(p.y + p.px.shape[0] for p in ps) - y0
+        corpo, frente = np.zeros((h, w), np.uint32), np.zeros((h, w), np.uint32)
+        for p in ps:
+            ch, cw = p.px.shape[:2]
+            px = np.ascontiguousarray(p.px).view(np.uint32)[..., 0]
+            m = px > _COR  # o alfa é o byte de cima
+            if p.nivel < 1:
+                m &= _PONTOS[:ch, :cw] < round(magia.NIVEIS * p.nivel)
+            fatia = slice(p.y - y0, p.y - y0 + ch), slice(p.x - x0, p.x - x0 + cw)
+            if p.frente:
+                np.copyto(frente[fatia], (px & _COR) | _FRENTE, where=m)
+            else:
+                np.copyto(corpo[fatia], px, where=m)
+        corpo[frente != 0] = 0
+        corpo, frente = (a.view(np.uint8).reshape(h, w, 4) for a in (corpo, frente))
+        return Quadro(magia._qimage(corpo), x0, y0, (0, 0, w, h)), magia._qimage(frente)
+
+
 # ---------------------------------------------------------------- ela
 
 
@@ -296,6 +333,7 @@ def cores(px: np.ndarray, n: int = 6, claras: bool = True) -> list[tuple[int, in
 __all__ = [
     "GUARDA",
     "Atriz",
+    "CenaLeve",
     "Graos",
     "Recorte",
     "acelera",
