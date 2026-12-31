@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 from PySide6.QtCore import QRect
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter
 from wired import tela_base as tb
 from wired import tela_cartao
 
@@ -245,3 +245,105 @@ def test_redimensionar_refaz_so_quando_muda():
     v = criar([1000.0])
     assert v.redimensionar(576) is False
     assert v.redimensionar(700) is True and v.imagem().width() == 700
+
+
+# ---------------------------------------------------------------- trabalho repetido (contagem, não tempo)
+
+
+def _andar(v, clk, seg):
+    fim = clk[0] + seg
+    while clk[0] < fim:
+        _, prazo = v.tick(clk[0])
+        clk[0] = max(prazo, clk[0] + 0.005) + 0.0002
+
+
+def test_o_quadro_que_volta_nao_e_refeito(monkeypatch):
+    """O laço dela dormindo × os níveis da chama não cabe no cache aberto: o que saiu volta do comprimido."""
+    clk = [100.0]
+    v = criar(clk)
+    folha = v.c.condessa.folha
+    monkeypatch.setattr(folha, "CACHE_MB", 1)  # aperta: quase tudo sai do cache aberto
+    pedidos, feitos = set(), []
+    pronta, montar = folha.pronta, folha._montar
+    monkeypatch.setattr(folha, "_montar", lambda *a: feitos.append(1) or montar(*a))
+
+    def conta(q, k, boca=0, cabelo=-1, luz=None, iluminar=None):
+        pedidos.add((folha.chave(q), boca, cabelo, luz))
+        return pronta(q, k, boca, cabelo, luz, iluminar)
+
+    monkeypatch.setattr(folha, "pronta", conta)
+    _andar(v, clk, 90)
+    assert len(pedidos) > 60  # passou bem do que cabe aberto
+    assert len(feitos) <= len(pedidos)  # cada quadro × luz é montado uma vez só
+
+
+def test_quadro_reaberto_e_igual_ao_original(monkeypatch):
+    clk = [100.0]
+    v = criar(clk)
+    a, folha = v.c.condessa, v.c.condessa.folha
+    folha._prontos.clear()
+    folha._guardados.clear()
+    folha._bytes = folha._bytes_z = 0
+    pede = (a.q, a.kx, 0, a.cabelo, a.luz, a.iluminar)
+    img, pos = folha.pronta(*pede)
+    monkeypatch.setattr(folha, "CACHE_MB", 0)
+    folha.pronta(a.q, a.kx, 0, -1, a.luz, a.iluminar)  # empurra o primeiro para o comprimido
+    monkeypatch.setattr(folha, "_montar", lambda *_: pytest.fail("refez o quadro"))
+    de_novo, pos2 = folha.pronta(*pede)
+    assert de_novo is not img and de_novo == img and pos2 == pos
+
+
+def test_compor_do_cartao_e_o_da_base():
+    clk = [100.0]
+    v = criar(clk)
+    _andar(v, clk, 5)
+    outra = QImage(v.size, QImage.Format.Format_ARGB32_Premultiplied)
+    outra.fill(0)
+    p = QPainter(outra)
+    tb.compor(p, outra.rect(), QColor(v.c.FUNDO), v.c.ops() + v._textos())
+    p.end()
+    assert outra == v.imagem()
+
+
+def test_o_retangulo_de_cada_copia_e_calculado_uma_vez(monkeypatch):
+    clk = [100.0]
+    v = criar(clk)
+    _andar(v, clk, 20)
+    contas, rect = [], tb.Op.rect
+    monkeypatch.setattr(tb.Op, "rect", lambda o: contas.append(1) or rect(o))
+    monkeypatch.setattr(v, "_rects", tela_cartao.Rects())
+    n = len(v._ops)
+    _andar(v, clk, 10)
+    assert len(contas) < 10 * n  # antes: todas as cópias, a cada retângulo repintado (~200 por 10 s)
+
+
+def test_o_cabelo_nao_acorda_o_cartao_antes_da_hora():
+    """Quem acorda no meio (a chama, uma pétala) não encurta o prazo do cabelo: ele muda na hora dele."""
+    clk = [100.0]
+    v = criar(clk)
+    a = v.c.condessa
+    _andar(v, clk, 3)
+    mono = clk[0]
+    for _ in range(200):  # até o cabelo mudar com o próximo passo a mais de 80 ms
+        antes = a.cabelo
+        _, prazo = a.tick(mono)
+        if a.cabelo != antes and prazo - mono > 0.09:
+            break
+        mono = prazo + 0.0002
+    else:
+        pytest.fail("o cabelo não mudou")
+    assert a.tick(mono + 0.03)[1] == pytest.approx(prazo, abs=1e-6)
+
+
+def test_o_miudo_pega_carona_no_passo_dela():
+    """Pétala, cisco e chama não acordam o cartão sozinhos se ela (ou a gata) anda logo depois; sem passo
+    delas por perto, eles andam na hora."""
+    clk = [100.0]
+    v = criar(clk)
+    c = v.c
+    _andar(v, clk, 3)
+    mono = clk[0]
+    c._tick_overlay = lambda m: (m + 0.06, m + 0.02)
+    assert c.tick(mono)[1] == pytest.approx(mono + 0.06)
+    c._tick_overlay = lambda m: (m + 0.5, m + 0.005)
+    assert c.tick(mono)[1] == pytest.approx(mono + 0.005)

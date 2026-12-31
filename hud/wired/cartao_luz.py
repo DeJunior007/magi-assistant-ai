@@ -267,8 +267,8 @@ def _degrau_do_corpo(m: np.ndarray, fundo: int, eixo: int, n: int) -> np.ndarray
 
 @lru_cache(maxsize=48)
 def _corpo(alfa: bytes, w: int) -> tuple[np.ndarray, np.ndarray]:
-    """Do contorno do corpo (``px[..., 3] > 0``): onde ele está e o começo de cada pixel na ``_tabela``. A boca
-    e a chama não mexem no contorno, então na fala isto quase sempre já está pronto."""
+    """Do contorno do corpo (``px[..., 3] > 0``): onde ele está e o começo de cada pixel na ``_tabela``. A
+    boca e a chama não mexem no contorno, então na fala isto quase sempre já está pronto."""
     m = np.frombuffer(alfa, bool).reshape(-1, w)
     classe = _degrau_do_corpo(m, FUNDO_ALTO, 0, N_ALTO) * (N_LADO + 1) + _degrau_do_corpo(
         m, FUNDO_LADO, 1, N_LADO)
