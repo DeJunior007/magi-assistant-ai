@@ -2,8 +2,8 @@
 Sem Qt. O primeiro é a torre de blocos do gênero ``lego``.
 
 **De onde vem o tempo.** O da Steam (``magi.core.steam_local``) não serve: só existe para jogo da Steam, e
-quem já tem horas no jogo veria a torre pronta no primeiro dia. Aqui conta o tempo com um jogo do gênero aberto
-e o HUD ligado, a partir de zero, somando todos os jogos do gênero.
+quem já tem horas no jogo veria a torre pronta no primeiro dia. Aqui conta o tempo com um jogo do gênero
+aberto e o HUD ligado, a partir de zero, somando todos os jogos do gênero.
 
 - ``TempoDeJogo``: a conta por id de enfeites, em ``~/.local/state/magi/enfeites-niveis.json``
   (``MAGI_ENFEITES_NIVEIS`` muda). ``passo(id, mono)`` a cada poll do HUD (1 Hz). O relógio é o monotônico:
