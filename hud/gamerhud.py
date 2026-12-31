@@ -1336,6 +1336,8 @@ class HUD(QWidget):
                 screen.a_vista = self.isVisible() and not self.trans and estado != wsono.DORMINDO
             rect, deadline = screen.mascot_tick(now, self.size())
             rects, scene_deadline = screen.scene_tick(now, self.size())  # cenário animado
+            if self.wired.caption is not None and hasattr(screen, "fala_lida") and screen.fala_lida():
+                self.soltar_legenda()
             if self.detail and self.view != "idle":
                 rects = []  # o painel de detalhes cobre o "cam 01": não redesenha por baixo
                 if self.detail == "academia" and getattr(screen, "visao_suja", False):
@@ -1459,6 +1461,15 @@ class HUD(QWidget):
             self.caption_timer.stop()
         else:
             self.caption_timer.start(max(1, math.ceil((deadline - now) * 1000)))
+
+    def soltar_legenda(self):
+        """Tira a resposta do núcleo que já foi dita: por dentro ela ficava para sempre, e o clique, o menu
+        da conversa e os comentários dela esperavam por ela calados."""
+        w = self.wired
+        if w and w.caption is not None and w.magui_state not in ("listening", "thinking", "speaking") \
+                and not (self.turn_phase.speaking or self.fala_texto):
+            self.speech_caption.esquecer()
+            self.caption_tick()
 
     def on_bridge_connected(self, up):
         if up and self.wired:   # voltou: some a interferência do retrato
@@ -1925,6 +1936,7 @@ class HUD(QWidget):
     def responder(self, r, causa):
         """A resposta dela na tela já, sem esperar o tique de 1 s: o gesto no corpo e a fala no balão."""
         w = self.wired
+        self.soltar_legenda()
         if r.extra == "menu" and self.conversa is not None and self.conversa.abrir_menu():
             self.face_tick()
             return

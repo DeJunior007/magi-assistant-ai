@@ -206,6 +206,11 @@ class SpeechCaption:
             self._som_em = now  # o silêncio entre as frases não é desta
         self._cur = (text, now, max(0.05, dur))
 
+    def esquecer(self) -> None:
+        """A fala acabou e já foi lida: a legenda sai (o núcleo não manda uma vazia no fim)."""
+        self.full, self._floor, self._spoken = "", "", []
+        self._cur = self._corre = self._texto_em = None
+
     # -- leitura ---------------------------------------------------------------------------
 
     def _fallback_origin(self) -> float:

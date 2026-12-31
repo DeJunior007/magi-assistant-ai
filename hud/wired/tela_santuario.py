@@ -1195,6 +1195,10 @@ class TelaSantuario(MainScreen):
         """A fala ``texto`` vai na caixa, com botões (``pergunta_quarto``): o balão não a mostra também."""
         self._calada = texto
 
+    def fala_lida(self) -> bool:
+        """O balão já recolheu a legenda que segue em ``snap.caption``?"""
+        return self._lida is not None and self._snap is not None and self._snap.caption == self._lida
+
     def _balao_quer(self, snap: Snapshot | None) -> str | None:
         """"texto", "ouvindo", "pensando" ou ``None`` (calada, ou com a caixa da conversa no ar)."""
         if self.caixa.viva:

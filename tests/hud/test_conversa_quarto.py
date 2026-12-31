@@ -56,6 +56,36 @@ def test_duplo_clique_abre_o_menu_perto_dela(hud, conv):  # noqa: F811
     assert not c.corpo().contains(QPointF(dela[0] + dela[2] / 2, dela[1] + 5).toPoint())
 
 
+def test_duplo_abre_o_menu_depois_de_uma_resposta_por_voz(hud, conv):  # noqa: F811
+    """31/12: ela disse "Não peguei, repete?" e a legenda, já lida, calava o clique e o menu."""
+    hud.on_face_state("thinking")
+    hud.on_face_subtitle("Não peguei, repete?", "")
+    hud.on_face_state("speaking")
+    hud.on_face_speech("Não peguei, repete?", 1.0)
+    clicar(hud, na_tela(hud, 60, 190))
+    assert hud.wired.caption is not None and hud.wired.magui_state == "speaking"  # falando, ela não solta
+    hud.face_ptt_timer.stop()
+    hud.on_face_state("sleeping")
+    assert hud.wired.caption == "Não peguei, repete?"  # o núcleo não manda uma legenda vazia no fim
+    hud.turn_phase = type(hud.turn_phase)()
+    hud.face_duplo()
+    assert conv.aberta and hud.wired.caption is None
+
+
+def test_legenda_lida_solta_os_comentarios_dela(hud, conv):  # noqa: F811
+    hud.on_face_state("thinking")
+    hud.on_face_subtitle("Não peguei, repete?", "")
+    hud.on_face_state("speaking")
+    hud.on_face_state("sleeping")
+    hud.turn_phase = type(hud.turn_phase)()
+    tela = hud.wired.main
+    tela._snap = hud.wired.snap
+    tela._lida = hud.wired.snap.caption
+    assert tela.fala_lida()
+    hud.soltar_legenda()
+    assert hud.wired.caption is None and hud.wired.snap.caption is None
+
+
 def test_conversar_ate_o_fim_so_com_o_mouse(hud, conv):  # noqa: F811
     v = hud.wired.memoria.vinculo
     assert conv.abrir_menu()
