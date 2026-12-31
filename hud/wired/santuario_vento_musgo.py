@@ -69,6 +69,7 @@ class Musgo:
         self.vento = vento
         self.tufos: list[_Tufo] = []
         self._sujos: list[_Tufo] = []
+        self._degrau: int | None = None  # o degrau já olhado: dentro dele nada muda de lugar
         dono = dono if dono is not None else sv.ler_mascara(santuario.SANTUARIO_DIR / sv.MAPA_MUSGO, sv.REF)
         try:
             img = mold if mold is not None else santuario._original(santuario.caminhos()["molduras"])
@@ -109,17 +110,23 @@ class Musgo:
     def tick(self, mono: float, sky) -> tuple[bool, float]:
         self._sujos = []
         if not self.ativo:
+            self._degrau = None
             for tf in self.tufos:
                 if tf.visto is not None:
                     tf.visto, tf.img = None, None
                     self._sujos.append(tf)
             return bool(self._sujos), mono + 5.0
+        n = math.floor(mono * PASSOS_S)
+        prazo = (n + 1) / PASSOS_S
+        if n == self._degrau:  # o palco chama ~4 vezes por degrau (as pétalas, ela)
+            return False, prazo
+        self._degrau = n
         for tf, v in zip(self.tufos, self.linhas(mono), strict=True):
             v = v if any(v) else None
             if v != tf.visto:
                 tf.visto, tf.img = v, None
                 self._sujos.append(tf)
-        return bool(self._sujos), (math.floor(mono * PASSOS_S) + 1) / PASSOS_S
+        return bool(self._sujos), prazo
 
     def rects(self) -> list[QRectF]:
         """Os tufos que mudaram no último ``tick`` (base 1920)."""

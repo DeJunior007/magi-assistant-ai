@@ -236,3 +236,28 @@ def test_o_canto_do_cache_e_igual_ao_refeito(_app):
         c._cache = cache
         vistos += 1
     assert vistos > 20 and len(c._cache) <= svc.CACHE * len(c.objs)
+
+
+@pytest.mark.parametrize(
+    "modulo, classe", [("santuario_vento_canto", "Canto"), ("santuario_vento_musgo", "Musgo")]
+)
+def test_dentro_do_degrau_o_vento_faz_a_conta_uma_vez_so(_app, monkeypatch, modulo, classe):
+    """O palco chama o ``tick`` umas 4 vezes por degrau (as pétalas e ela têm o ritmo delas): só o primeiro
+    faz a conta por linha, e o resultado é o de quem olha uma vez por degrau."""
+    import importlib
+    import random
+
+    m = importlib.import_module(f"wired.{modulo}")
+    um, muitos = (
+        getattr(m, classe)(vivo_tecnica.Vento(random.Random(5), primeira=(1.0, 1.0))) for _ in range(2)
+    )
+    contas, linhas = [], muitos.linhas
+    monkeypatch.setattr(muitos, "linhas", lambda mono: contas.append(mono) or linhas(mono))
+    for i in range(80):
+        t0 = i / m.PASSOS_S
+        mudou, prazo = um.tick(t0, None)
+        vezes = [muitos.tick(t0 + j / m.PASSOS_S / 4, None) for j in range(4)]
+        assert [v[0] for v in vezes] == [mudou, False, False, False] and {v[1] for v in vezes} == {prazo}
+        visto = (lambda e: e._visto) if classe == "Canto" else (lambda e: [tf.visto for tf in e.tufos])
+        assert visto(um) == visto(muitos)
+    assert len(contas) == 80

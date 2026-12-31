@@ -1350,3 +1350,62 @@ def test_com_a_gpu_no_quarto_o_que_muda_fora_dela_ainda_repinta():
     assert musgo
     for m in musgo:
         assert any(r.contains(m.adjusted(1, 1, -1, -1)) for r in rects), m
+
+
+# ---------------------------------------------------------------- (2026-12-30) o trabalho que se repetia
+
+
+class _RetContado:
+    """Um retângulo sujo que conta quantas vezes a luz olhou para ele."""
+
+    olhadas = 0
+
+    def x(self):
+        type(self).olhadas += 1
+        return 900.0
+
+    y = width = height = x
+
+
+def test_com_a_luz_desligada_no_gato_os_sujos_nao_sao_somados():
+    """Ninguém consome a lista com a luz desligada: tudo já está anotado, e somar de novo a cada passo do
+    palco era 7% do HUD."""
+    t = _tela()
+    _ate(t, 100.0, 101.5)
+    t.luz.alternar()
+    mono = _ate(t, 101.5, 103.0)
+    assert t.luz.motor is None and t.luz._sujos == [gl.TUDO]
+    _RetContado.olhadas = 0
+    t.luz.tick(mono, QHD, [_RetContado()] * 5)
+    assert _RetContado.olhadas == 0 and t.luz._sujos == [gl.TUDO]
+
+
+def test_a_luz_religada_no_gato_repinta_as_camadas_inteiras():
+    """As camadas nascem vazias: quem está parado (a gata, o braseiro) também tem de entrar nelas."""
+    t = _tela()
+    _ate(t, 100.0, 101.5)
+    t.luz.alternar()
+    mono = _ate(t, 101.5, 103.0)
+    t.falso.envios.clear()
+    t.luz.alternar()
+    _ate(t, mono, mono + 0.5)
+    assert ("ela", gl.TUDO) in t.falso.envios
+
+
+def test_com_algo_vivo_no_sujo_a_camada_inteira_nao_e_varrida(monkeypatch):
+    t = _tela()
+    _ate(t, 100.0, 101.0)
+    vistas, ha = [], t.luz._ha
+    monkeypatch.setattr(t.luz, "_ha", lambda n, r: vistas.append((n, QRect(r))) or ha(n, r))
+    achou = 0
+    for i in range(30):
+        vistas.clear()
+        t.luz._sujar([t.palco.ator.rects()[0]])
+        t.luz._sujar([r for e in t.palco.elementos for r in e.rects()])
+        t.luz._pintar_camadas(101.0 + i / 10)
+        tem = any(ha("vivo", r) for n, r in vistas if n == "vivo" and r != gl.TUDO)
+        achou += tem
+        assert not tem or ("vivo", gl.TUDO) not in vistas
+        assert t.luz._tem_vivo == ha("vivo", gl.TUDO)
+        t.scene_tick(101.0 + i / 10, QHD)
+    assert achou

@@ -85,6 +85,7 @@ ENV = "MAGI_HUD_LUZ"
 TAMANHO = QSize(*santuario.REF)
 RECT = QRect(*gpu.REC)
 TEX = QRect(*gpu.TEX)
+TUDO = QRect(0, 0, TEX.width(), TEX.height())  # as camadas inteiras, px da textura
 MISTURA_S = 0.5
 MISTURA_FPS = 30.0
 PARADA_S = 0.5  # sem quadro por mais que isto (outra tela, HUD escondido): a leitura pedida é velha
@@ -409,7 +410,7 @@ class LuzGpu:
         self.k = 0.0  # 0 = a pintura de sempre, 1 = só a GPU
         self.quadros = 0
         self.img: QImage | None = None  # o último quadro bom
-        self._sujos = [QRect(0, 0, TEX.width(), TEX.height())]  # o que repintar nas camadas, px da textura
+        self._sujos = [TUDO]  # o que repintar nas camadas, px da textura
         self._camadas: dict[str, QImage] = {}
         self._frente: QImage | None = None  # (2026-12-09) ``_painter_frente``
         self._tem_vivo = False
@@ -509,7 +510,8 @@ class LuzGpu:
             m.fechar()
         if self.clima is not None and self.clima_proprio:
             self.clima.fechar()
-        self._camadas = {}
+        # as camadas da próxima vez nascem vazias: quem está parado também tem de entrar nelas
+        self._camadas, self._sujos = {}, [TUDO]
         self._carga, self._falta_ceu = None, False
         self._ceu, self._com_tema, self._cenario = None, False, None   # a placa nova começa no céu de sempre
         self._deslize = astros.Deslize()  # a placa nova (outro cenário, outro arco) já os põe no lugar
@@ -904,6 +906,8 @@ class LuzGpu:
 
     def _sujar(self, rects: list) -> None:
         """Anota o que repintar nas camadas (``rects`` na base 1920)."""
+        if self._sujos == [TUDO]:  # com a luz desligada no gato ninguém consome: já está tudo anotado
+            return
         s = 1 / sp.BASE_K
         for r in rects:
             q = QRect(
@@ -931,16 +935,18 @@ class LuzGpu:
             self._ceu_visto = ceu
             self._sujar([self.tela.quarto])
         sujos, self._sujos = self._sujos, []
-        mudou_vivo = False
+        mudou_vivo = ha_vivo = False
         for r in sujos:
             antes = {n: self._ha(n, r) for n in gpu.CAMADAS}
             self._pintar(mono, r)
             for n in gpu.CAMADAS:  # só sobe a camada em que há ou havia algo ali
-                if antes[n] or self._ha(n, r):
+                agora = self._ha(n, r)
+                if antes[n] or agora:
                     self.motor.enviar(n, self._camadas[n], r)
                     mudou_vivo |= n == "vivo"
-        if mudou_vivo:
-            self._tem_vivo = self._ha("vivo", QRect(0, 0, TEX.width(), TEX.height()))
+                    ha_vivo |= agora and n == "vivo"
+        if mudou_vivo:  # os ``sujos`` não se tocam: um com algo basta, sem varrer a camada inteira
+            self._tem_vivo = ha_vivo or self._ha("vivo", TUDO)
 
     def _ha(self, camada: str, r: QRect) -> bool:
         return bool(_alfa(self._camadas[camada])[r.y() : r.y() + r.height(), r.x() : r.x() + r.width()].any())
