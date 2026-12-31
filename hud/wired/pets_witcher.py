@@ -208,6 +208,8 @@ class Corvo(_PetDoJogo):
         self._onde = self.piso                          # o poleiro (ou o piso) em que está, ou de onde saiu
         self._ultimos: list[str] = []
         self._troca_em = 0.0
+        #: (``enfeites_pets``) as caixas dos enfeites do jogo, em px QHD: ele não pousa em cima deles
+        self.enfeites: tuple[tuple[float, float, float, float], ...] = ()
         if self._tempos is not None:
             self.CHEGADA, self.parado.pisca = None, True
             return
@@ -279,6 +281,9 @@ class Corvo(_PetDoJogo):
     def _tem_de_sair(self, nome: str, lic: str | None, parou: bool) -> bool:
         """Ela vem para o poleiro, ou já está nele (embaixo, só depois de parar: passar na frente pode)."""
         p = self._poleiros[nome]
+        if po.coberto(p, self.enfeites) and any(
+                self._livre_dela(q, lic) and not po.coberto(q, self.enfeites) for q in self._poleiros.values()):
+            return True      # chegou um enfeite no poleiro dele
         return po.no_ponto(p, self.geo, lic) or (
             (parou or p.grupo == "corrimao") and po.cruza(p, self.geo, *self.ator.posicao, self.ator.lugar))
 
@@ -297,7 +302,8 @@ class Corvo(_PetDoJogo):
         balao, aqui = self._balao(), self._onde if self._y is not None else None
         livres = [p for p in self._poleiros.values()
                   if p.nome not in (aqui, sem) and self._livre_dela(p, lic)]
-        for passa in (lambda p: not self._passa_por_ela(p.nome),
+        for passa in (lambda p: not po.coberto(p, self.enfeites),
+                      lambda p: not self._passa_por_ela(p.nome),
                       lambda p: self._y is None or not self._reto_demais(*self._alvo_em(p)),
                       lambda p: self._y is None or abs(p.ponto[0] - self.x) >= LONGE_VOO,
                       lambda p: not po.tapado(p, balao),

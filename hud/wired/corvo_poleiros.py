@@ -106,5 +106,11 @@ def tapado(p: Poleiro, balao: Caixa | None) -> bool:
     return min(x1, bx + bw) - max(x0, bx) > 4 and min(y1, by + bh) - max(y0, by) > 4
 
 
-__all__ = ["CORPO", "FOLGA", "PATAS", "PODE", "POLEIROS", "Poleiro", "balao", "cruza", "da_geometria",
-           "no_ponto", "tapado"]
+def coberto(p: Poleiro, caixas) -> bool:
+    """Há um enfeite do jogo no poleiro (``caixas``: x0, y0, x1, y1 em px QHD): ali ele pousaria em cima."""
+    e, d, h = CORPO
+    return any(p.x - e < x1 and p.x + d > x0 and p.y - h < y1 and p.y > y0 for x0, y0, x1, y1 in caixas)
+
+
+__all__ = ["CORPO", "FOLGA", "PATAS", "PODE", "POLEIROS", "Poleiro", "balao", "coberto", "cruza",
+           "da_geometria", "no_ponto", "tapado"]
