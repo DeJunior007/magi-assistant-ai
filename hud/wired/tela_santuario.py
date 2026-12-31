@@ -1099,6 +1099,12 @@ class TelaSantuario(MainScreen):
                 self._partes.popitem(last=False)
         return m
 
+    def na_base(self, pos: QPoint | QPointF, size: QSize) -> tuple[float, float]:
+        """O ponto do widget na base 1920 do quarto (sem o deslocamento da câmera)."""
+        s, _o = self.palco.ator.escala_atual
+        dx, dy = santuario.deslocamento()
+        return (pos.x() - dx) / s, (pos.y() - dy) / s
+
     def alvo_dela(self, pos: QPoint | QPointF, size: QSize) -> str | None:
         """A parte dela no ponto (px do widget): "rosto", "cabelo", "botas", "chaveiro" ou "corpo"; ``None`` =
         fora dela, também no transparente do quadro."""

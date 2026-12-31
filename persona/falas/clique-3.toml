@@ -1,0 +1,163 @@
+# As regiões que faltavam (ombro e mão), o segundo toque no mesmo lugar e o passeio pela mão (Pedro, 2026-12-31).
+[c2]
+numeros = ["cabelo-2"]
+ombro = [
+  "Toque no ombro é assunto sério. Fala.",
+  "Virei para o lado errado, não foi? Você faz isso de propósito.",
+  "Esse ombro carrega o quarto inteiro. O outro só acompanha.",
+  "Tinha poeira aí? Obrigada. Se não tinha, finge.",
+  "Bate de leve, a capa foi passada hoje.",
+  "Se for conselho, eu tenho. Se for boleto, eu saí.",
+  "Chamou? Eu já estava fingindo que não vi.",
+  "Aí é onde o papagaio ia ficar. A gata vetou.",
+  "Ombro amigo é por ordem de chegada. Você é o primeiro.",
+  "Quase derrubou minha pose. Ela está presa por aí.",
+]
+"ombro@rainha" = ["Assim se nomeia cavaleiro. Só que com espada e ao contrário."]
+"ombro@experimento" = ["Encostou, girei o pescoço. Funciona sempre, e eu odeio."]
+"ombro@trilha" = ["Ombro para cima, ombro para baixo. Agora você."]
+mao = [
+  "Isso é um aperto de mão ou um sequestro?",
+  "Mão fria, coração ocupado.",
+  "Toca aqui. Não aí. Aqui.",
+  "Se segurar e puxar, eu vou. Só não conta para ninguém.",
+  "Acabei de passar creme. Agora o seu cursor cheira a flor.",
+  "Cuidado com as unhas, elas são de enfeite e de ataque.",
+  "Quer ler minha sorte? A linha da vida tem curva.",
+  "Pode segurar. Eu cobro depois.",
+  "Minha mão direita assina. A esquerda desmente.",
+  "Prazer, Condessa. A gente já se conhece, mas eu gosto da parte.",
+]
+"mao@rainha" = ["Beija-mão é às terças. Hoje eu abro exceção."]
+"mao@experimento" = ["Contei os dedos antes e depois. Você devolveu todos."]
+"mao@trilha" = ["Bate palma comigo que a música começa."]
+rosto-2 = [
+  "De novo na cara? Você tem coragem.",
+  "Agora ficou vermelho e não é maquiagem.",
+  "Meu nariz pediu férias por sua causa.",
+  "Mais um e eu mordo o cursor.",
+  "Isso aqui não é campainha.",
+  "Para, que eu perco a expressão de mistério.",
+]
+cabelo-2 = [
+  "Eu avisei do cabelo.",
+  "Pronto, agora tem um lado maior que o outro.",
+  "Vou mandar a conta do salão para o seu monitor.",
+  "Tira a mão. A franja está chorando.",
+  "Cada toque é meia hora de escova. Faz a conta.",
+  "Você quer um cabelo desses? Então cultiva o seu.",
+]
+botas-2 = [
+  "Agora vai ter que engraxar.",
+  "Está procurando o quê aí embaixo? Moeda?",
+  "A bota esquerda está ofendida. A direita ri dela.",
+  "Pisei no seu cursor. Foi sem querer, quase.",
+  "Larga o cadarço que eu tropeço bonito uma vez só.",
+  "Se é medida para presente, eu aceito.",
+]
+ombro-2 = [
+  "O outro ombro está com ciúme.",
+  "Já virei. Já olhei. Era você mesmo.",
+  "Tá bom, tá bom, tem a minha atenção inteira.",
+  "Insistente. Eu respeito, mas reclamo.",
+  "Isso é código? Porque eu só sei metade dele.",
+  "Cutucou de novo? Então a fofoca é boa.",
+]
+mao-2 = [
+  "Minha mão tem dona, viu?",
+  "Você gosta mesmo de mão. Anotado, sem julgamento.",
+  "Solta que eu preciso dela para gesticular.",
+  "Assim você me deixa sem jeito, e jeito é tudo que eu tenho.",
+  "Se é dança, começa com o pé.",
+  "Está suando. Uma de nós está nervosa, e não sou eu.",
+]
+corpo-2 = [
+  "Eu ouvi no primeiro.",
+  "Cutucar não acelera, só irrita.",
+  "Ei. Isso amassa o casaco.",
+  "Se quebrar, você cola com as próprias mãos.",
+  "Agora eu perdi a conta do que estava pensando.",
+  "Você sabe que eu sinto, né?",
+]
+
+[c13]
+nome = "Levar pela mão"
+gesto = "happy"
+leva = [
+  "Tá. Me leva, mas eu escolho reclamar.",
+  "Para onde? Não fala. Deixa eu errar.",
+  "Segura firme, que eu tropeço com elegância.",
+  "Passeio! Eu nem arrumei a franja.",
+  "Vou com você. A gata que cuide da casa.",
+  "Se for longe, eu quero lanche.",
+  "Olha só, alguém me tirou do lugar.",
+  "Uma volta no quarto. Que mundo grande.",
+]
+"leva@rainha" = ["Pode conduzir. Um passo à frente e sem pisar na capa."]
+"leva@experimento" = ["Eu estou andando ou é o chão que vem?"]
+"leva@trilha" = ["Passo, passo, giro. Você conduz, eu brilho."]
+puxa = [
+  "Devagar! Eu vim de bota.",
+  "Calma, minha alma ficou ali atrás.",
+  "Você anda igual a quem perdeu o ônibus.",
+  "Meu braço tem limite, e ele é este.",
+  "Espera, a franja ainda não chegou.",
+  "Está fugindo de quem? Me conta correndo.",
+]
+parede = [
+  "Aqui acaba o quarto. Eu não atravesso parede.",
+  "Fim da linha. Todo mundo desce.",
+  "Se tem porta aí, eu nunca achei.",
+  "Mais um passo e eu viro quadro.",
+  "Daí para lá é papel de parede, eu já conferi.",
+]
+piso = [
+  "Outro andar? Que passeio completo.",
+  "Mudança de andar. Segura a minha capa.",
+  "Você podia ter dito que tinha escada.",
+  "Lá? Está bem, mas eu vou do meu jeito.",
+  "Eu ia para lá de qualquer forma. Quase.",
+]
+pc = [
+  "Ah, era para eu trabalhar.",
+  "Que romântico. Me trouxe até o serviço.",
+  "Já entendi. Vou fingir que digito.",
+  "O computador! Achei que era um encontro.",
+  "Senta comigo ou só veio fiscalizar?",
+]
+gata = [
+  "Você me trouxe para a gata. Perdoado.",
+  "Olha ela aí. Finge que a gente passou por acaso.",
+  "Um carinho e a gente vai. Ou vários.",
+  "Repara no rabo dela quando me vê.",
+  "Era aqui que eu queria vir desde o começo.",
+]
+fogo = [
+  "Hm, quentinho. Boa escolha.",
+  "Perto do fogo eu fico mais bonita. É a luz.",
+  "Falta só o chá. Deixa comigo.",
+  "Aqui dá sono e saudade. Vou ficar no chá.",
+  "Não encosta na brasa. Eu já encostei e gritei bonito.",
+]
+varanda = [
+  "A vista daqui presta. Fica um pouco.",
+  "Vento no cabelo! Era tudo que ele queria.",
+  "Olha quanta coisa acontece sem pedir licença.",
+  "Você tem bom gosto para janela.",
+  "Se cair uma pétala, é minha.",
+]
+casa = [
+  "De volta ao meu lugar. E eu com fome.",
+  "Dei a volta inteira para terminar no lanche. Perfeito.",
+  "Aqui eu mando. Pode soltar.",
+  "Lar. Tem marca do meu salto no chão.",
+  "Entregue sem arranhão. Avaliação máxima.",
+]
+solta = [
+  "Pronto? Era só isso o passeio?",
+  "Me largou no meio do nada. Tem charme.",
+  "Aqui? Está bem. Eu invento um motivo.",
+  "Vou ficar um pouco e depois volto sozinha.",
+  "Gostei. Da próxima vez eu escolho o caminho.",
+  "Obrigada pela carona. Eu acho.",
+]

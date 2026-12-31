@@ -44,6 +44,24 @@ FALAS: dict[str, tuple[str, ...]] = {
     "cabelo": ("Demora duas horas. Não encosta.",),
     "botas": ("Lustrei hoje. Admira de longe.",),
     "corpo": (),
+    "ombro": ("Toque no ombro é assunto sério. Fala.",),
+    "mao": ("Isso é um aperto de mão ou um sequestro?",),
+    "rosto-2": ("De novo na cara? Você é corajoso.",),
+    "cabelo-2": ("Eu avisei do cabelo.",),
+    "botas-2": ("Agora vai ter que engraxar.",),
+    "ombro-2": ("O outro ombro está com ciúme.",),
+    "mao-2": ("Minha mão tem dona, viu?",),
+    "corpo-2": ("Dois. Eu ouvi no primeiro.",),
+    "leva": ("Tá. Me leva, mas eu escolho reclamar.",),
+    "leva-puxa": ("Devagar! Eu vim de bota.",),
+    "leva-parede": ("Aqui acaba o quarto. Eu não atravesso parede.",),
+    "leva-piso": ("Outro andar? Que passeio completo.",),
+    "leva-pc": ("Ah, era para eu trabalhar.",),
+    "leva-gata": ("Você me trouxe para a gata. Perdoado.",),
+    "leva-fogo": ("Hm, quentinho. Boa escolha.",),
+    "leva-varanda": ("A vista daqui presta. Fica um pouco.",),
+    "leva-casa": ("De volta ao meu lugar. E eu com fome.",),
+    "leva-solta": ("Pronto? Era só isso o passeio?",),
     "carinho": ("Isso não muda sua nota.", "Hm. Pode continuar. Não, para.", "Bagunçou minha franja."),
     "sono": ("Zz... cinco minutos...", "Quem morreu?"),
     "acorda": ("Isso é hora?",),
@@ -64,10 +82,20 @@ FALAS: dict[str, tuple[str, ...]] = {
 #: a chave daqui → (chave, variante) do baralho (``persona/falas/clique*.toml``)
 BARALHO = {"um": ("c1", "um"), "tres": ("c1", "tres"), "dez": ("c1", "dez"), "passou": ("c1", "passou"),
            "rosto": ("c2", "rosto"), "cabelo": ("c2", "cabelo"), "botas": ("c2", "botas"),
-           "corpo": ("c2", "corpo"),
+           "corpo": ("c2", "corpo"), "ombro": ("c2", "ombro"), "mao": ("c2", "mao"),
+           **{f"{p}-2": ("c2", f"{p}-2") for p in ("rosto", "cabelo", "botas", "ombro", "mao", "corpo")},
+           **{k: ("c13", k.partition("-")[2] or "leva") for k in (
+               "leva", "leva-puxa", "leva-parede", "leva-piso", "leva-pc", "leva-gata", "leva-fogo",
+               "leva-varanda", "leva-casa", "leva-solta")},
            "carinho": ("c3", None), "sono": ("c5", None), "pc": ("c6", None), "comendo": ("c7", None),
            "gelo": ("c8", "brava"), "desculpa": ("c8", "desculpa"), "flagra": ("c10", None),
            "flagra-musica": ("c10", "musica"), "chaveiro": ("c11", None), "origem": ("c12", None)}
+#: o que o corpo faz quando o clique cai em cada região: no 1º, no 2º e no 3º seguido (cada vez pior)
+GESTO_DA = {"rosto": ("surpresa", "envergonhar", "brava"), "cabelo": ("olhar", "emburrar", "brava"),
+            "botas": ("orgulhosa", "confusa", "emburrar"), "ombro": ("olhar", "acenar", "surpresa"),
+            "mao": ("acenar", "envergonhar", "emburrar"), "corpo": ("olhar", "confusa", "emburrar"),
+            "chaveiro": ("piscar", "rir", "emburrar")}
+CLAUDE_S = 1800.0  # o clique só conta do Claude de meia em meia hora; no resto, quem responde é a região
 _DITA = {f for fs in FALAS.values() for f in fs}
 _NUMEROS = ("zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze "
             "dezesseis dezessete dezoito dezenove vinte").split()
@@ -344,7 +372,8 @@ class Cliques:
             self._marcar("comendo")
             return Resposta(None, self._tirar("comendo"))
         parada = sit.modo == "acordada"  # no PC e comendo, gesto nenhum: não tira ela do que faz
-        if sit.claude and n == 1:
+        if sit.claude and n == 1 and self._passou("claude", CLAUDE_S):
+            self._marcar("claude")
             return Resposta("pensar" if parada else None,
                             resumo_claude(sit.snap.claude, self.relogio(), self.dele))
         if sit.modo == "pc" and n <= 3:
@@ -356,21 +385,32 @@ class Cliques:
             return self._primeiro(parte, sit, parada)
         if n > 3 and branca:
             return Resposta(None, self._tirar("madrugada"))
-        fala = self._tirar({2: "dois", 3: "tres", 4: "quatro"}.get(n, "")) if n in (2, 3, 4) else None
-        return Resposta("emburrar" if n == 3 and parada else None,
+        gestos = GESTO_DA.get(parte or "corpo", GESTO_DA["corpo"])
+        gesto = gestos[min(n, 3) - 1] if parada and n <= 3 else None
+        if n == 2:
+            chave = f"{parte or 'corpo'}-2"
+            return Resposta(gesto, self._tirar(chave if chave in FALAS else "dois"))
+        fala = self._tirar({3: "tres", 4: "quatro"}[n]) if n in (3, 4) else None
+        return Resposta(gesto,
                         fala or f"{por_extenso(n).capitalize()}.")
 
     def _primeiro(self, parte: str | None, sit: Situacao, parada: bool) -> Resposta:
-        if parte in ("rosto", "cabelo", "botas", "corpo") and not self._hoje(f"parte:{parte}"):
-            fala = self._tirar(parte)
-            if fala:
-                self._marcar(f"parte:{parte}")
-                return Resposta("surpresa" if parada else None, fala)
+        gesto = GESTO_DA.get(parte or "corpo", GESTO_DA["corpo"])[0] if parada else None
+        if parte in GESTO_DA and parte not in ("corpo", "chaveiro"):
+            return Resposta(gesto, self._tirar(parte) or self._tirar("um"))  # a região sempre responde
         if (parada and not sit.jogo and self._passou("origem", 7 * DIA)
                 and self.rng.random() < ORIGEM_CHANCE):
             self._marcar("origem")
             return Resposta("orgulhosa", self._tirar("origem"))
-        return Resposta("olhar" if parada else None, self._tirar("um"))
+        fala = self._tirar("corpo") if self.rng.random() < 0.5 else None
+        return Resposta(gesto, fala or self._tirar("um"))
+
+    def levada(self, chave: str) -> Resposta:
+        """Uma fala do passeio pela mão (``mao.Passeio``)."""
+        self._n = 0
+        fala = self._tirar(chave)
+        self._gravar()
+        return Resposta(None, fala)
 
     def _dez(self) -> Resposta:
         self._n = 0

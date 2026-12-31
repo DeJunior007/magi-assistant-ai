@@ -156,6 +156,7 @@ _FMT = QImage.Format.Format_ARGB32_Premultiplied
 
 #: andar: px do sprite por quadro do ``andar`` (o pé de apoio quase não escorrega; medido nas botas)
 PASSO_ANDAR = 14
+LEVAR_ENCURTA = 0.45  # pela mão, o passo do fim encurta até esta fração para ela parar perto do mouse
 #: quanto cada quadro do começar/andar/parar anda (fração de um quadro do andar)
 PESOS = {"comecar": [0, 0, 0, 0.25, 0.5, 0.75, 1.0], "andar": [1.0] * 8,
          "parar": [1.0, 0.75, 0.5, 0.25, 0, 0, 0, 0, 0]}
@@ -1492,11 +1493,53 @@ class CondessaAtor:
         x0, y0, x1, y1 = qd.caixa
         return QRect(x + x0 * k, y + y0 * k, max(1, (x1 - x0) * k), max(1, (y1 - y0) * k))
 
+    def levar(self, x: float) -> bool:
+        """(``companhia.mao``) Pela mão: anda até ``x`` no piso em que está. Pode ser chamado a cada quadro:
+        no meio do caminho o alvo muda sem ela parar; se ele ficou para trás, ela para no fim do passo (e a
+        chamada seguinte a vira). ``True`` = está indo."""
+        if self._teleporte is not None or self._escada is not None or self._pose is not None:
+            return False
+        ps, d_falta = self._passo, self._disp_x(x) - self._disp_x(self._x)
+        k = PASSO_ANDAR * self.escala_inteira(self._escala)
+        if self._plano is None:
+            p = self.player
+            pesos = self.montagem.pesos
+            minimo = LEVAR_ENCURTA * k * sum(sum(pesos[n]) for n in ("comecar", "andar", "parar"))
+            if abs(d_falta) < minimo or p.loop_final != "idle" or p.fila:
+                return False
+            self._sv_ida, self._sv_ant, self.player.ritmo = False, None, {}
+            self._plano = [(x, None)]
+            if not self._nova_perna(pressa=True):  # puxada pela mão, ela não espera o fim da respiração
+                self._plano = None
+                return False
+            return True
+        if ps is None or "trilha" in ps or self._plano[0][1] is not None or ps["parar_pedido"] \
+                or ps["andar"] == 0:
+            return True
+        comecar, andar, parar = ps["tags"]
+        pesos, fim = self.montagem.pesos[andar], sum(self.montagem.pesos[parar])
+        pos = (ps["andar"] - 1) % len(pesos)
+        volta = sum(pesos[pos + 1:])  # o que falta desta volta do andar
+        lado = -1 if ps["d"] < 0 else 1
+        mais = 0 if d_falta * lado <= 0 else max(0, round((abs(d_falta) / k - volta - fim) / sum(pesos)))
+        if not mais:  # perto ou para trás: para no fim desta volta, com o passo mais curto se precisar
+            inteiro = k * (volta + fim)
+            d_falta = round(lado * min(inteiro, max(LEVAR_ENCURTA * inteiro, d_falta * lado)))
+            x = self._x + d_falta / self._escala
+            lo, hi = self.geo.limites.get(self._piso, (x, x))
+            x = min(hi, max(lo, x))
+            d_falta = self._disp_x(x) - self._disp_x(self._x)
+        ps.update(x0=self._x, d=d_falta or lado, w=max(volta + mais * sum(pesos) + fim, 1e-6), c=0.0,
+                  n=(ps["andar"] - 1) // len(pesos) + 1 + mais)
+        self._plano[0] = (x, None)
+        return True
+
     def _disp_x(self, x: float) -> int:
         return round(x * self._escala + self._origem[0])
 
-    def _nova_perna(self) -> bool:
-        """Começa a perna seguinte do plano; ``False`` se não há (o plano acabou)."""
+    def _nova_perna(self, pressa: bool = False) -> bool:
+        """Começa a perna seguinte do plano; ``False`` se não há (o plano acabou). ``pressa``: sem esperar a
+        volta do idle acabar."""
         while self._plano:
             alvo, troca = self._plano[0]
             if troca is not None and troca[0] == "degraus":
@@ -1515,7 +1558,7 @@ class CondessaAtor:
             total = wc + wp + n * sum(self.montagem.pesos[andar])
             self._passo = {"x0": self._x, "d": d, "w": total, "c": 0.0, "n": n, "andar": 0,
                            "tags": (comecar, andar, parar), "parar_pedido": False, "saiu": False}
-            if not self.player.pedir(comecar):
+            if not self.player.pedir(comecar, pressa):
                 self._passo = None
                 self._plano = None
                 return False

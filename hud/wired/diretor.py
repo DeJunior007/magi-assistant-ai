@@ -656,7 +656,8 @@ class Diretor:
     def _quer_dormir(self, agora: float) -> bool:
         if self.atividade is not None:  # o estado comum decide (igual em todas as telas)
             a = self.atividade()
-            quer = (a == "cochilando" and agora >= self._sem_cochilo_ate) or (a == "dormindo" and "fogueira" not in self.rotinas)
+            quer = (a == "cochilando" and agora >= self._sem_cochilo_ate
+                    or a == "dormindo" and "fogueira" not in self.rotinas)
             return quer and self.estado_atual == PARADA and self._comando is None
         return (self.estado_atual == PARADA and self.dormir_apos is not None and self._comando is None
                 and self._parada_desde is not None and agora - self._parada_desde >= self.dormir_apos)
@@ -715,6 +716,11 @@ class Diretor:
         self._prox_rotina = max(self._prox_rotina, self._agora + s)
         self._prox_noite = max(self._prox_noite, self._agora + s)
         self._sem_cochilo_ate = max(self._sem_cochilo_ate, self._agora + s)
+
+    def voltar_depois(self) -> None:
+        """Ficou num ponto qualquer (ele a levou pela mão): dali a pouco ela volta para casa sozinha."""
+        self._voltar = True
+        self._prox_rotina = self._agora + self.rng.uniform(*VOLTAR_S)
 
     @property
     def chamada(self) -> bool:

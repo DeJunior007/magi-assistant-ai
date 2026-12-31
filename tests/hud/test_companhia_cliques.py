@@ -78,11 +78,18 @@ def test_c1_de_madrugada_para_no_terceiro(tmp_path):
     assert clicar(m, 12)[-1].fala == C.FALAS["madrugada"][0] and not m.brava
 
 
-@pytest.mark.parametrize("parte", ["rosto", "cabelo", "botas"])
-def test_c2_cada_parte_uma_vez_por_dia(m, parte):
-    assert clicar(m, 1, parte=parte)[0] == C.Resposta("surpresa", C.FALAS[parte][0])
-    assert clicar(m, 1, parte=parte, passo=60)[0].fala == "Oi. Pois não?"
-    assert clicar(m, 1, parte=parte, passo=C.DIA)[0].fala == C.FALAS[parte][0]
+@pytest.mark.parametrize("parte", [p for p in C.GESTO_DA if p not in ("corpo", "chaveiro")])
+def test_c2_cada_regiao_responde_sempre_e_piora(m, parte):
+    """31/12, Pedro: "os cliques nela têm que ter reação adversa dependendo da região"."""
+    for _ in range(3):  # não é mais só no primeiro clique do dia
+        a, b, c = clicar(m, 3, parte=parte)
+        assert (a.gesto, b.gesto, c.gesto) == C.GESTO_DA[parte]
+        assert a.fala == C.FALAS[parte][0] and b.fala == C.FALAS[f"{parte}-2"][0]
+        m.relogio.t += 60
+
+
+def test_c2_as_regioes_nao_reagem_igual():
+    assert len(set(C.GESTO_DA.values())) == len(C.GESTO_DA)
 
 
 def test_c3_carinho_cora_a_cada_dez_minutos(m):

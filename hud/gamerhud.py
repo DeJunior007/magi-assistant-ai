@@ -60,6 +60,7 @@ from wired import santuario_gato as wgato  # noqa: E402
 from wired import santuario_pecas as wpecas  # noqa: E402
 from wired import sono_hud as wsono  # noqa: E402
 from wired.companhia import cliques as wcliques  # noqa: E402
+from wired.companhia import mao as wmao  # noqa: E402
 from wired.conversa_quarto import SEGURA_S, ConversaQuarto  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
 from wired.emulador import emulacao_atual  # noqa: E402
@@ -1300,6 +1301,8 @@ class HUD(QWidget):
         self.long_timer = QTimer(self, timeout=self.face_segurou)
         self.duplo_timer = QTimer(self, timeout=self.face_duplo)
         self.parado_timer = QTimer(self, timeout=self.face_parado)
+        self.mao_timer = QTimer(self, interval=66, timeout=self.mao_tick)   # levando ela pela mão
+        self.mao_em = self.passeio = None   # onde apertou a mão dela; o passeio em curso
         for t in (self.long_timer, self.duplo_timer, self.parado_timer):
             t.setSingleShot(True)
         # legenda que se escreve conforme ela fala: timer próprio, só enquanto revela
@@ -2055,8 +2058,64 @@ class HUD(QWidget):
             self.duplo_timer.start(self.FACE_TRI_MS)
             return
         r, _ = self.face_rect()
+        if self.face_parte == "mao" and self.da_a_mao():   # segurar a mão e puxar: ela vem junto
+            self.mao_em = self.mao_pos = QPointF(pos)
+            self.face_press = (agora, QPointF(pos), False, False)
+            return
         self.face_press = (agora, QPointF(pos), pos.y() < r.center().y(), False)
         self.long_timer.start(round(self.FACE_LONG_S * 1000))
+
+    MAO_PUXA = 14   # px (base 1920) que o mouse anda com a mão dela segura até virar passeio
+
+    def da_a_mao(self):
+        w = self.wired
+        a = getattr(getattr(w.main, "palco", None), "ator", None)
+        return (hasattr(w.screen(self.view), "na_base") and not self.cliques.brava and not self.jogando()
+                and w.magui_state not in ("listening", "thinking", "speaking")
+                and wmao.Passeio.pode(a, w.condessa_diretor))
+
+    def mao_move(self, pos):
+        """O mouse andou com a mão dela segura."""
+        self.mao_pos = QPointF(pos)
+        if self.passeio is not None:
+            return
+        _, s = self.face_rect()
+        d = pos - self.mao_em
+        if math.hypot(d.x(), d.y()) < self.MAO_PUXA * s:
+            return
+        self.face_press = None
+        self.setCursor(Qt.ClosedHandCursor)
+        self.passeio = wmao.Passeio(self.wired.main.palco.ator, self.wired.condessa_diretor)
+        self.mao_diz(self.passeio.comecar(*self.wired.main.na_base(pos, self.size())))
+        self.mao_timer.start()
+
+    def mao_tick(self):
+        if self.passeio is None:
+            self.mao_timer.stop()
+            return
+        if self.jogando() or self.view == "idle" or self.wired.magui_state in ("listening", "speaking"):
+            self.mao_solta()   # chamou por voz ou abriu jogo: ela para onde está
+            return
+        self.sono.viram()
+        x, y = self.wired.main.na_base(self.mao_pos, self.size())
+        self.mao_diz(self.passeio.passo(x, y, self.mono()))
+        self.face_tick()
+
+    def mao_diz(self, chave):
+        if chave:
+            self.responder(self.cliques.levada(chave), "clique:mao")
+
+    def mao_solta(self):
+        """Soltou. ``True`` se havia passeio (senão foi só um clique na mão)."""
+        p, self.passeio, self.mao_em = self.passeio, None, None
+        self.mao_timer.stop()
+        if p is None:
+            return False
+        self.face_press = None
+        self.unsetCursor()
+        self.mao_diz(p.soltar())
+        self.face_tick()
+        return True
 
     def face_duplo(self):
         """Não veio o 3º clique: era mesmo um duplo."""
@@ -2125,6 +2184,9 @@ class HUD(QWidget):
         """Hover (``in``/``move``/``out``) e arrasto no retrato; ``pos`` None = saiu do HUD."""
         if not self.wired:
             return
+        if self.mao_em is not None and pos is not None:
+            self.mao_move(pos)
+            return
         inside = self.realcar(pos) == "face"
         if not inside or self.face_press is not None:
             self.parado_timer.stop()
@@ -2166,6 +2228,8 @@ class HUD(QWidget):
 
     def face_up(self):
         self.long_timer.stop()
+        if self.mao_solta():
+            return
         p = self.face_press
         if p is None or p[3] or not self.wired:   # arrastou: já reagiu, não é PTT
             self.face_press = None

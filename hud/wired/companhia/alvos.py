@@ -1,4 +1,5 @@
-"""Em que parte dela o mouse está (c2, c3, c11): rosto, cabelo, botas, o chaveiro laranja ou o corpo.
+"""Em que parte dela o mouse está (c2, c3, c11): rosto, cabelo, botas, o chaveiro laranja, o ombro, a
+mão ou o corpo.
 
 Puro (numpy, sem Qt): recebe os pixels do quadro da folha, sem roupa trocada, e a âncora dele
 (``acessorio_camada.Ancora``: o alto da cabeça, a base do pescoço e a vista). A cabeça sai da âncora, que já
@@ -10,11 +11,12 @@ from __future__ import annotations
 
 import numpy as np
 
-NADA, CORPO, CABELO, ROSTO, BOTAS, CHAVEIRO = range(6)
-PARTES = (None, "corpo", "cabelo", "rosto", "botas", "chaveiro")
+NADA, CORPO, CABELO, ROSTO, BOTAS, CHAVEIRO, OMBRO, MAO = range(8)
+PARTES = (None, "corpo", "cabelo", "rosto", "botas", "chaveiro", "ombro", "mao")
 
 BOTA_ALTA = 35  # px da folha, da sola ao cano
 BOTA_LARGA = 50  # px do par de botas sentada ou deitada
+MAO_FOLGA = 4  # px em volta da pele que ainda valem a mão: ela é pequena para o mouse
 SEM_BOTAS = frozenset({"tomar-cha", "cha-segurar"})  # de joelhos, os pés ficam debaixo da saia
 
 
@@ -61,6 +63,14 @@ def classificar(rgba: np.ndarray, ancora=None) -> np.ndarray:
             pele |= dela & (r > 165) & (r - b > 75) & (t > 0.55) & (np.abs(u) < 0.42)  # os olhos e a boca
             miolo = (t > 0.3) & (t < 1.02) & (np.abs(u) < 0.55)
             mapa[_fechar(pele & miolo, 6) & dela & miolo] = ROSTO
+        ombro = dela & (mapa == CORPO) & (t >= 0.9) & (t < 1.42) & (np.abs(u) < 0.95)
+        mapa[ombro] = OMBRO
+        # a mão: pele do lado do corpo, entre o pescoço e a barra (ou erguida, acenando). O dourado da barra e
+        # das borboletas é menos vermelho que ela
+        pele = dela & (r > 150) & (r - g >= 28) & (g - b >= 8) & (r - b >= 55)
+        pele &= (np.abs(u) > 0.6) & (t > -0.3) & (t < 2.05) | (np.abs(u) > 0.24) & (t > 1.02) & (t < 2.05)
+        pele &= (_vizinhos(pele, 2) >= 7) & (_vizinhos(pele, 5) >= 32)  # o enfeite do casaco é menor
+        mapa[(_vizinhos(pele, MAO_FOLGA) > 0) & dela & (mapa != ROSTO) & (mapa != BOTAS)] = MAO
     laranja = dela & ~cabeca & (r > 150) & (g > 55) & (g < 135) & (b < 75) & (r - g > 75)
     miudo = laranja & (_vizinhos(laranja, 4) >= 12)  # o chaveiro é um borrão; um pixel solto, não
     mapa[(_vizinhos(miudo, 1) > 0) & dela] = CHAVEIRO
