@@ -388,11 +388,24 @@ class Diretor:
             self._prox_gesto = agora + self.rng.uniform(*self.gesto_s)
             self._prox_rotina = agora + self.rng.uniform(*self.rotina_s)
             self._prox_noite = agora + self.rng.uniform(*self.noite_espera)
+            self._abrir_dormindo()
         if self.rotinas:
             if self.vida:
                 self._vigilia_tick(agora)
             return self._tick_rotinas(agora, ocupado, cabeca, lugar, alcanca, loop)
         return self._tick(agora, ocupado, cabeca)
+
+    def _abrir_dormindo(self) -> None:
+        """O HUD abriu na hora de dormir e há um ninho: ela já está nele, dormindo. (Sem ninho, vai a pé.)"""
+        deitar = getattr(self.corpo, "ja_dormindo", None)
+        if (deitar is None or not self.vida or "fogueira" not in self.rotinas or not self.noite_dormir
+                or self._falando or self.estado_atual != PARADA or self._rotina is not None):
+            return
+        loop, passos = rv.ja_dormindo(self._rotina_noite())
+        if deitar(loop):
+            self.loop = loop
+            self._rotina_nome, self._rotina = "noite", self._preparar(passos)
+            self._passo_ini = None
 
     def _tick_rotinas(self, agora, ocupado, cabeca, lugar, alcanca, loop) -> list[Pedido]:
         oc = ocupado or agora < self._guarda_ate

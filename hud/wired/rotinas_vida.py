@@ -264,6 +264,12 @@ def noite(c: Contexto, resto: float | None = None, sentada: bool = False) -> lis
                      ("ficar", (1.0, 3.0), []), ("t", "desvirar", "idle"), ("ir", c.casa)]
 
 
+def ja_dormindo(passos: list) -> tuple[str, list]:
+    """(o loop de sono, os passos dali em diante) de uma ``noite``: ela já dormia."""
+    i = next(i for i, p in enumerate(passos) if p[0] == "ficar" and p[-1] == "dia")
+    return passos[i - 1][2], passos[i:]
+
+
 def cortar(passos: list, marca: str) -> list:
     """Os passos a partir da ``marca`` (o que falta para sair)."""
     for i, p in enumerate(passos):

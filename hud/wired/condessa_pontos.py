@@ -47,6 +47,7 @@ import os
 import random
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 
@@ -204,6 +205,29 @@ def pintar_frente(p: QPainter, geo: Geometria, piso: str, dst: QRect, s: float,
         area -= QRegion(menos)
     for q in area:
         p.drawImage(q.topLeft(), img, q.translated(-r.topLeft()))
+
+
+#: a profundidade (0–1) do ``mapa-profundidade`` a partir da qual o quarto fica na frente do ninho: o terminal é
+#: 0,75; o guarda-corpo de baixo, 0,44; o piso onde ele assenta, 0,69
+PROF_FRENTE = 0.72
+
+
+def cortar_profundidade(img: QImage, caixa: QRect) -> QImage:
+    """``img`` (na ``caixa``, px QHD) sem o que o quarto do repositório põe na frente dela: o terminal. Vale na
+    CPU e na GPU: o shader só tampa quem está atrás de 0,79 (ela digita na frente do terminal), então o ninho já
+    vai recortado. O mapa: vermelho = profundidade, azul = piso. Sem ele, como veio."""
+    from . import santuario
+    from . import santuario_gpu as gpu
+
+    mapa = QImage(str(santuario.SANTUARIO_DIR / "mapa-profundidade.png"))
+    if mapa.isNull():
+        return img
+    m = mapa.copy(caixa.translated(-gpu.TEX[0], -gpu.TEX[1])).convertToFormat(QImage.Format.Format_RGB32)
+    prof = np.frombuffer(m.constBits(), np.uint8).reshape(m.height(), m.bytesPerLine() // 4, 4) / 255.0
+    out = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+    a = np.frombuffer(out.bits(), np.uint8).reshape(out.height(), out.bytesPerLine() // 4, 4)[:, :out.width()]
+    a[(prof[..., 2] >= PROF_FRENTE) & (prof[..., 0] <= 0.9)] = 0   # BGR na memória
+    return out
 
 
 # ---------------------------------------------------------------- fogueira
@@ -1285,6 +1309,9 @@ def criar(ator, geo: Geometria | None = None) -> list:
 
     for i, pet in enumerate(p for p in pets_witcher.criar(ator, gata, geo=geo) if p.NOME in vale):
         out.insert((1 if gata is not None else 0) + (pk is not None) + i, pet)
+    cama = getattr(ator, "cama", None)   # o ninho atrás dos pets, os guardiões na frente de tudo
+    if cama is not None:
+        out[:0] = cama.elementos()
     ator.licenca = Licenca(e for e in out if isinstance(e, ComLicenca))  # (M2) o diretor pede antes de ela ir
     if fogueira is not None and not isinstance(fogueira, Braseiro):  # o braseiro já pinta a luz depois dela
         out.append(LuzNela(ator, fogueira))

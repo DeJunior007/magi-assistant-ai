@@ -16,7 +16,7 @@ Coordenadas na **base 1920** do HUD (x dos pés, y do piso). ``Conversao`` leva 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from functools import lru_cache
 from types import MappingProxyType
 
@@ -238,6 +238,53 @@ class Geometria:
     #: (cenário inteiro) os poleiros do corvo (``[[geometria.poleiro]]``): (nome, grupo, x, y) em **px QHD**,
     #: como ``corvo_poleiros.Poleiro``; ``None`` = os medidos no quarto (``corvo_poleiros.POLEIROS``)
     poleiros: tuple[tuple[str, str, float, float], ...] | None = None
+    #: (o ninho dela, ``santuario_ninho``) a geometria antes do ``com_ninho``; as duas são **iguais** para
+    #: quem compara: o ninho não é outro cenário
+    sem_ninho: Geometria | None = field(default=None, compare=False, repr=False)
+
+    def __eq__(self, outra: object) -> bool:
+        if not isinstance(outra, Geometria):
+            return NotImplemented
+        a, b = self.sem_ninho or self, outra.sem_ninho or outra
+        return a is b or all(getattr(a, c.name) == getattr(b, c.name) for c in fields(Geometria) if c.compare)
+
+    def com_ninho(self, x: float, piso: str, faixa: tuple[float, float] | None, ocupado: bool) -> Geometria:
+        """A mesma geometria com o ponto ``"ninho"`` (a noite vai para lá), a vaga de cada pet fora dele e,
+        com ``ocupado``, a ``faixa`` dele entre os itens do chão. ``faixa`` ``None``: só o lugar dela."""
+        noite = self.rotinas.get("noite", self.casa)
+        while any(p == piso and abs(x - px) < 0.5 for px, p in self.pontos.values()):
+            x += 1.0   # dois pontos no mesmo x: ela não saberia em qual está
+        dela = self.larguras.get("ela", {})
+        esq, dir_ = dela.get("*", (0.0, 0.0))
+        if faixa is not None:
+            esq, dir_ = max(esq, x - faixa[0]), max(dir_, faixa[1] - x)
+        ela = x - esq, x + dir_
+        larguras = {**self.larguras, "ela": {**dela, "ninho": (esq, dir_)}} if self.larguras else {}
+        ok = self.sobreposicoes_ok | {("ninho", "ela", n) for n, lo, hi in self.faixas_ocupadas(piso)
+                                      if lo - self.folga < ela[1] and hi + self.folga > ela[0]}
+        ocupados = dict(self.ocupados)
+        if ocupado and faixa is not None:
+            ocupados["ninho"] = (*faixa, (piso,))
+            ok |= {("ninho", "ela", "ninho")}
+        nova = replace(self, pontos={**self.pontos, "ninho": (x, piso)}, sem_ninho=self,
+                       rotinas={**self.rotinas, "noite": "ninho"}, larguras=larguras, ocupados=ocupados,
+                       sobreposicoes_ok=ok)
+        parados: list[tuple[str, float, float]] = []
+
+        def vaga(pet: str, tabela: Mapping[str, Ponto]) -> Mapping[str, Ponto]:
+            if noite not in tabela:
+                return tabela
+            px, pp = tabela[noite]
+            if pp == piso and pet in self.larguras:
+                outros = [ela, *((lo, hi) for q, lo, hi in parados if {q, pet} & {"pikachu"} == set()
+                                 or "gata" in (q, pet))]
+                px = nova.vaga_livre(pet, px, pp, tuple(outros))
+                parados.append((pet, *self.faixa(pet, px)))
+            return {**tabela, "ninho": (px, pp)}
+
+        return replace(nova, gata_pontos=vaga("gata", self.gata_pontos),
+                       pikachu_pontos=vaga("pikachu", self.pikachu_pontos),
+                       pets_pontos={p: vaga(p, t) for p, t in self.pets_pontos.items()})
 
     def __post_init__(self) -> None:
         for campo in ("pisos", "limites", "pontos", "rotinas", "gata_pontos", "pikachu_pontos", "bordas",

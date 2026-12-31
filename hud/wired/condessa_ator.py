@@ -117,9 +117,10 @@ from . import acessorio_vivo as vivo
 from . import condessa_pontos as pontos
 from . import glitch_areia as areia
 from . import glitch_salto as salto
-from . import palco, pose_tema, pre_carga
+from . import palco, pose_tema, pre_carga, santuario_ninho
 from . import rotinas_vida as rv
 from . import sandevistan as sv
+from . import santuario_pontos as sp
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, espelhar, ponte
@@ -629,6 +630,23 @@ TICK_MAX_S = 0.25  # o tick volta pelo menos a cada 0,25 s (os relógios do dire
 ANDAR = {"comecar", "andar", "parar", "comecar~", "andar~", "parar~"}
 
 
+class PlayerDela(Player):
+    """O ``Player`` com a ``porta``: enquanto ela diz que sim para a primeira da fila, o loop segue no passo
+    dele e a transição espera (ela não levanta do ninho ainda no alto)."""
+
+    porta = None
+
+    def _fechada(self) -> bool:
+        return self.porta is not None and bool(self._fila) and self.porta(self._fila[0])
+
+    def _correndo(self, c) -> int:
+        return 0 if c.loop and self._fechada() else super()._correndo(c)
+
+    def _tentar_entrar(self, quando: float) -> None:
+        if not self._fechada():
+            super()._tentar_entrar(quando)
+
+
 class CondessaAtor:
     """``palco.Ator`` (``tick``/``rects``/``paint``) + ``aplicar(pedidos)``, ``ocupado``, ``cabeca``,
     ``lugar`` e ``elementos()`` (fogueira, parapeito, gata: ``condessa_pontos``).
@@ -655,8 +673,8 @@ class CondessaAtor:
                             _camada_boca(str(bocas_json), str(cabeca_json), *self._json_temas))
         self._ancora_x, self._pe_y, self._topo, self._altura = mt.ancora
         self.relogio = relogio
-        self.player = Player(self.folha, regras=dict(mt.regras), equivalentes=dict(mt.equivalentes),
-                             aviso=self._aviso)
+        self.player = PlayerDela(self.folha, regras=dict(mt.regras), equivalentes=dict(mt.equivalentes),
+                                 aviso=self._aviso)
         self._agora_ms: float | None = None  # instante do tick em curso (``aplicar`` usa)
         self._cabelo_ms: float | None = None  # o do último tick: o passo do cabelo solto sai dele
         self._cabelo_cache: OrderedDict[tuple, QImage] = OrderedDict()
@@ -740,6 +758,9 @@ class CondessaAtor:
         self._sv_clarao: OrderedDict = OrderedDict()
         self._sv_rng = random.Random()
         self._sv_t = 0.0
+        #: o ninho em que ela dorme (``santuario_ninho``); sem a arte dele, nada muda
+        self.cama = santuario_ninho.Cama(self)
+        self.player.porta = self.cama.segura
 
     # ---------------------------------------------------------------- o que existe
 
@@ -778,6 +799,31 @@ class CondessaAtor:
                 log.exception("pontos da Condessa: criar falhou")
                 self._elementos = []
         return self._elementos
+
+    def definir_geo(self, geo: Geometria) -> None:
+        """(o ninho) A mesma geometria com ou sem o ponto e a faixa dele: ninguém sai do lugar."""
+        antes, self.geo = self.geo, geo
+        for e in (*(self._elementos or ()), self.assento):
+            if getattr(e, "geo", None) is antes:
+                e.geo = geo
+        if self.diretor is not None and hasattr(self.diretor, "_por_geo"):
+            self.diretor._por_geo(geo)
+
+    def ja_dormindo(self, loop: str) -> bool:
+        """(o HUD abriu com ela dormindo) Já no ninho, no ``loop`` de sono; ``False`` = não há ninho."""
+        n = self.cama.ninho
+        if n is None or loop not in self.loops or self._agora_ms is None or self._plano is not None:
+            return False
+        self._x, self._piso = self.geo.pontos[santuario_ninho.PONTO]
+        self.player.limpar_fila()
+        self.player.tocar(loop, self._agora_ms, loop=True)
+        self.cama.ja()
+        return True
+
+    @property
+    def altura_ninho(self) -> int:
+        """Quanto ela está acima do piso, no ninho (px QHD; 0 = os pés ou o corpo no chão)."""
+        return self.cama.altura.px
 
     @property
     def fogo_aceso(self) -> bool:
@@ -1232,6 +1278,9 @@ class CondessaAtor:
         antes, a = self.imagem_atual(mono), self.rect_dispositivo(s, o)
         destino = lugar if fica else self.destino_na(geo)
         dormindo = self.dormindo
+        geo = self.cama.trocar(geo, dormindo)   # com o ponto do ninho de lá
+        if not fica:
+            destino = self.destino_na(geo)
         # tudo o que era da geometria de antes acaba aqui (a areia esconde o corte)
         self._plano = self._passo = self._escada = self._y_degrau = None
         self._sv_cortar()
@@ -1544,6 +1593,9 @@ class CondessaAtor:
         ref = q.ref if isinstance(q, QuadroM) else (round(self._ancora_x), self._pe_y)
         pt = self._escada_ponto(s, origem) if self._escada is not None else None
         px, py = pt or pontos.disp(self._x, self._y_pes(), s, origem)
+        alto = self.cama.altura.px
+        if alto:   # erguida pelo ninho
+            py -= round(alto * sp.base(1.0) * s)
         return QRect(px - ref[0] * k, py - ref[1] * k, q.w * k, q.h * k)
 
     def cabeca_rect(self) -> tuple[float, float, float, float] | None:
@@ -2079,6 +2131,7 @@ class CondessaAtor:
         ms = mono * 1000.0
         self._agora_ms = self._cabelo_ms = ms
         try:
+            self.cama.passo(mono)   # antes do diretor: a geometria já com o ponto do ninho
             if self.diretor is not None:
                 self.aplicar(self._pedidos(mono))
             p = self.player
@@ -2118,6 +2171,7 @@ class CondessaAtor:
             prazo = min(prazo, self._pose.prazo_ms(ms) / 1000.0)
         if self._sv is not None:
             prazo = min(prazo, mono + SV_TICK_S)
+        prazo = min(prazo, self.cama.prazo(mono))
         if self._pose is None and self._teleporte is None:
             prazo = min(prazo, self._cabelo_passo()[1] / 1000.0)
         return mudou, min(self.player.proximo_ms() / 1000.0, prazo)
@@ -2143,7 +2197,8 @@ class CondessaAtor:
         p = None if self._magia is not None else self._pulso
         pulso = None if p is None else p.estado(self._vivo_mono)
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
-                round(self._x * self._escala), self._piso, self._escada is not None, acc, id(self._visual),
+                round(self._x * self._escala), (self._piso, self.cama.altura.px),
+                self._escada is not None, acc, id(self._visual),
                 None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
                 self._vivo_estado(self._vivo_mono), pulso,
                 0 if self._queda is None else self._queda[1].tcham(self._vivo_mono),
