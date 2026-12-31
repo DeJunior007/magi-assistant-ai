@@ -285,6 +285,15 @@ class GraphAgent:
 
     # -- protocolo Agent ----------------------------------------------------------------------
 
+    @property
+    def pronto(self) -> bool:
+        """Há provedor para a conversa agora? (o ``ready`` do registro; sem ele, vale tentar)"""
+        try:
+            ready = getattr(self._providers.chat(ProviderTask.AGENT), "ready", None)
+            return True if ready is None else bool(ready(personal=True))
+        except Exception:  # noqa: BLE001 - tarefa sem config: não há com quem conversar
+            return False
+
     async def answer(self, text: str, ctx: TurnContext) -> ActionResult:
         profile = self.profile() if self.profile else None
         game = self._game() if self._game else None

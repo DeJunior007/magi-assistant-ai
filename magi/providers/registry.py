@@ -54,6 +54,7 @@ from magi.providers.keypool import (
 )
 from magi.providers.kokoro_provider import KokoroBackend
 from magi.providers.openai_provider import OpenAIBackend
+from magi.providers.whisper_provider import WhisperBackend
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ BACKENDS: dict[str, BackendFactory] = {
     "openai": OpenAIBackend,
     "gemini": GeminiBackend,
     "kokoro": KokoroBackend,  # voz local, sem chave
+    "whisper": WhisperBackend,  # transcrição local, sem chave
 }
 
 _SENTENCE_END = re.compile(r"[.!?…;:\n]+[\"')\]»]*\s+")
@@ -119,6 +121,14 @@ class _Guarded:
             raise PersonalDataRefused(
                 f"{self.name} está em cota gratuita e não recebe dados pessoais (tarefa {self.task})"
             )
+
+    def ready(self, personal: bool = True) -> bool:
+        """Dá para chamar agora? Há chave livre e o provedor aceita o dado (sem gastar pedido)."""
+        try:
+            self._check_personal(personal)
+        except PersonalDataRefused:
+            return False
+        return self._available() > 0
 
     async def _before(self, personal: bool) -> None:
         self._check_personal(personal)

@@ -412,8 +412,9 @@ class TurnPipeline:
         """Com agente, o "você quis dizer X?" vira pergunta ao agente, que tem as mesmas
         ferramentas e o contexto da conversa; só ação perigosa ainda pergunta (R4.2, R5.3).
         "Sim"/"não" soltos, fora de uma confirmação, também vão ao agente: respondem ao que ele
-        perguntou no turno anterior."""
-        if self.deps.agent is None or route.intent is None:
+        perguntou no turno anterior. Agente sem provedor (sem chave ou sem cota) não responde: o
+        roteador local pergunta ele mesmo."""
+        if self.deps.agent is None or route.intent is None or not getattr(self.deps.agent, "pronto", True):
             return route
         if route.kind is RouteKind.ASK and not route.intent.danger:
             return RouteResult(RouteKind.AGENT, route.text, route.score)

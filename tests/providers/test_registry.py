@@ -223,6 +223,15 @@ async def test_aceita_pessoal_libera_so_a_tarefa_marcada(make_config, budget, ge
         await reg.vision().ask("o que é isso?", b"png", personal=True)
 
 
+async def test_ready_diz_se_da_para_chamar(env, make_config, budget):
+    assert env.reg.chat().ready() and env.log == []
+    news = env.reg.chat(ProviderTask.NEWS)
+    assert not news.ready() and news.ready(personal=False)
+    fakes = {"openai": lambda c: FakeBackend(c, [])}
+    sem = Registry(make_config(), budget, backends=fakes, get_secret=lambda n: None)
+    assert not sem.chat().ready()
+
+
 async def test_ordem_ensure_allowed_chamada_record(env):
     await env.reg.chat().chat(_msgs(), personal=True)
     assert env.log == ["ensure:agent", "call:openai-1", "record:agent"]
