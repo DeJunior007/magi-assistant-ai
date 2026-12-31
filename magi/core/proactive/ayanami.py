@@ -96,6 +96,11 @@ class AvisosAyanami:
         return await self.sink.deliver(f"{KIND}:confirma", fala, card, Priority.VOICE,
                                        expression=Expression.ALERT, offer=offer)
 
+    def retirar(self, offer: Offer) -> None:
+        """A pergunta foi respondida noutro lugar ou expirou: os botões dela somem do HUD."""
+        if self.sink is not None:
+            self.sink.retirar(offer)
+
     async def codigo_pareamento(self, codigo: str, url: str = "") -> Outcome | None:
         """Card ``source="pareamento"`` (o HUD desenha o código grande, "vale 5 min" e ``url``).
         Não passa pela tradução: o ``tr`` loga a frase que não casa (``sem tradução: …``) e o

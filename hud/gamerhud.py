@@ -1306,6 +1306,8 @@ class HUD(QWidget):
         b.think.connect(self.on_bridge_think)
         b.vote.connect(self.on_bridge_vote)
         b.card.connect(self.on_bridge_card)
+        b.ask.connect(self.on_bridge_ask)
+        b.askEnd.connect(self.on_bridge_ask_end)
         b.connectedChanged.connect(self.on_bridge_connected)
         b.start()
         self.face_tick()
@@ -1392,6 +1394,8 @@ class HUD(QWidget):
     def on_face_subtitle(self, text, full=""):
         if text:
             self.sono.atividade()
+            if self.conversa is not None:
+                self.conversa.pergunta.outra_fala()
         # fora da fala fica pendente: se a fala vem logo, a legenda nasce vazia (sem o "pisca")
         self.speech_caption.on_subtitle(text, time.monotonic())
         self.caption_tick()
@@ -1471,6 +1475,7 @@ class HUD(QWidget):
                     self.fala_texto = False
                     self.wired.set_mouth(0.0)
             self.caption_timer.stop()
+            self.on_bridge_ask_end()   # sem núcleo não há quem ouça o botão
             if self.wired:
                 self.wired.on_connected(False)
                 self.wired_refresh()
@@ -1504,6 +1509,20 @@ class HUD(QWidget):
             d = self.wired.pairing_deadline()   # código de pareamento (Y6.6c): some sozinho
             if d is not None:
                 QTimer.singleShot(max(0, int((d - time.monotonic()) * 1000)) + 50, self.wired_refresh)
+
+    def on_bridge_ask(self, msg):
+        """Ela perguntou ("Quer um som?"): os botões aparecem ao lado dela, também com jogo aberto."""
+        self.sono.atividade()
+        if self.conversa is not None:
+            self.conversa.pergunta.chegou(msg)
+            self.face_tick()
+
+    def on_bridge_ask_end(self, qid=None):
+        """Respondida por voz, ou não vale mais: os botões somem."""
+        if self.conversa is not None and self.conversa.pergunta.msg is not None:
+            self.conversa.pergunta.acabou(qid)
+            self.unsetCursor()
+            self.face_tick()
 
     def on_bridge_vote(self, verdict, label):
         self.magui_vote = (verdict, label)

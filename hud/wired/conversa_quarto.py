@@ -7,6 +7,7 @@
   é nada.
 - **Sair**: a última opção, o X, Esc, clicar fora, um jogo abrindo, ela sendo chamada por voz ou 90 s sem
   resposta. Só o "tchau" clicado tem despedida, e ela sai no balão.
+- **Ela pergunta** ("Quer um som?"): a mesma caixa, com outras regras (``pergunta_quarto``).
 
 ``hud`` é o que este arquivo usa do HUD: ``wired``, ``tela()`` (a do quarto, ou ``None``), ``jogando()``,
 ``a_vista()`` e ``falar_ja(texto)``.
@@ -20,6 +21,7 @@ import time
 
 from . import santuario_dialogo as sd
 from .companhia.dialogo.escolha import conversar, convidar
+from .pergunta_quarto import PerguntaQuarto
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +57,7 @@ class ConversaQuarto:
         self._convite_ate = float("-inf")
         self._convite_prox = time.monotonic() + CONVITE_ESPERA_S
         self._desde = 0.0  # quando a tela atual da caixa apareceu
+        self.pergunta = PerguntaQuarto(self)  # a do núcleo, com "Quero" e "Agora não"
 
     # ---------------------------------------------------------------- de fora
 
@@ -94,7 +97,9 @@ class ConversaQuarto:
         c = self.caixa
         if c is None or r is None:
             return
-        if r == "fechar":
+        if self.pergunta.no_ar:
+            self.pergunta.responder(r)
+        elif r == "fechar":
             self.sair("fechou")
         elif self.conversa is None:
             self._do_menu(int(r))
@@ -111,6 +116,8 @@ class ConversaQuarto:
 
     def tick(self, mono: float) -> None:
         """A cada segundo: o tempo sem resposta, o que interrompe, a rotina que espera e o convite."""
+        if self.pergunta.tick(mono):
+            return
         if self.aberta:
             if self._ocupada():
                 self.sair("interrompida")

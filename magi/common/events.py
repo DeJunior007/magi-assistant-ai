@@ -28,6 +28,8 @@ from magi.common.contracts import (
     CAPTURE_FORMAT,
     CHUNK_MS,
     CONFIRM_TIMEOUT_MS,
+    AskEndMsg,
+    AskMsg,
     AudioEnd,
     AudioEndReason,
     CardLevel,
@@ -361,6 +363,18 @@ def _hud_detail(d: Mapping[str, Any]) -> DetailMsg:
     return DetailMsg(DetailTarget(_h(d, "v", str)))
 
 
+def _hud_ask(d: Mapping[str, Any]) -> AskMsg:
+    ttl = float(_h(d, "ttl", _NUM, 60.0))
+    qid, text = _h(d, "id", str), _h(d, "text", str)
+    if not qid or not text or not 0 < ttl <= 3600:
+        raise HudDecodeError(f"pergunta inválida: id={qid!r} ttl={ttl!r}")
+    return AskMsg(qid, text, yes=_h(d, "yes", str, "Quero"), no=_h(d, "no", str, "Agora não"), ttl=ttl)
+
+
+def _hud_ask_end(d: Mapping[str, Any]) -> AskEndMsg:
+    return AskEndMsg(_h(d, "id", str))
+
+
 _HUD_DECODERS: dict[str, Callable[[Mapping[str, Any]], HudMessage]] = {
     StateMsg.T: _hud_state,
     SubtitleMsg.T: _hud_subtitle,
@@ -373,6 +387,8 @@ _HUD_DECODERS: dict[str, Callable[[Mapping[str, Any]], HudMessage]] = {
     CardMsg.T: _hud_card,
     CmdMsg.T: _hud_cmd,
     DetailMsg.T: _hud_detail,
+    AskMsg.T: _hud_ask,
+    AskEndMsg.T: _hud_ask_end,
 }
 
 

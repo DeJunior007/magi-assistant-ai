@@ -383,6 +383,7 @@ class TelaSantuario(MainScreen):
         self.balao = santuario_balao.Balao()
         self.fala_inteira = ""  # a fala toda, quando já se sabe (o HUD põe por ``por_fala``)
         self._lida: str | None = None  # a legenda que o balão já recolheu (o núcleo não a limpa)
+        self._calada: str | None = None  # a fala que está na caixa da pergunta: o balão não a repete
         self._cap_vista: tuple[str, float] | None = None  # (legenda parada, até quando fica)
         self._fase_dela = ""
         self._balao_pintado: QRectF | None = None
@@ -1184,6 +1185,10 @@ class TelaSantuario(MainScreen):
         self._snap, self.fala_inteira = snap, ""
         self._lida = self._cap_vista = None
 
+    def calar_fala(self, texto: str) -> None:
+        """A fala ``texto`` vai na caixa, com botões (``pergunta_quarto``): o balão não a mostra também."""
+        self._calada = texto
+
     def _balao_quer(self, snap: Snapshot | None) -> str | None:
         """"texto", "ouvindo", "pensando" ou ``None`` (calada, ou com a caixa da conversa no ar)."""
         if self.caixa.viva:
@@ -1192,6 +1197,8 @@ class TelaSantuario(MainScreen):
             return None
         fase = snap.chip if snap.chip is not None else snap.magui_state
         if snap.caption is not None and (snap.caption != self._lida or fase == "speaking"):
+            if self._calada is not None and self._calada.startswith(snap.caption):
+                return None
             return "texto"
         return {"listening": "ouvindo", "thinking": "pensando"}.get(fase)
 

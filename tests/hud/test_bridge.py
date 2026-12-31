@@ -281,6 +281,9 @@ VALID = [
     '{"t":"cmd","name":"x","args":{}}',
     '{"t":"detail","v":"none"}',
     '{"t":"detail","v":"memory","extra":1}\n',
+    '{"t":"ask","id":"a","text":"Quer?","yes":"Quero","no":"Agora não","ttl":59.96}',
+    '{"t":"ask","id":"a","text":"Quer?"}',
+    '{"t":"ask_end","id":"a"}',
 ]
 
 INVALID = [
@@ -296,6 +299,9 @@ INVALID = [
     '{"t":"card","level":"alta"}', '{"t":"card","level":"x","title":"T"}',
     '{"t":"cmd"}', '{"t":"cmd","name":"x","args":[1]}',
     '{"t":"detail","v":"disk"}',
+    '{"t":"ask","text":"Quer?"}', '{"t":"ask","id":"","text":"Quer?"}', '{"t":"ask","id":"a","text":""}',
+    '{"t":"ask","id":"a","text":"Quer?","ttl":0}', '{"t":"ask","id":"a","text":"Quer?","ttl":true}',
+    '{"t":"ask_end"}',
 ]
 
 
@@ -325,6 +331,15 @@ def test_bridge_works_with_min_decoder(monkeypatch, bridge):
     bridge.feed_line(b'{"t":"mood","v":7}')
     assert rec.of("mouth") == [(0.5,)]
     assert rec.of("mood") == []
+
+
+def test_pergunta_e_fim_viram_sinais(bridge):
+    vistos = []
+    bridge.ask.connect(vistos.append)
+    bridge.askEnd.connect(vistos.append)
+    bridge.feed_line(b'{"t":"ask","id":"a","text":"Quer?"}')
+    bridge.feed_line(b'{"t":"ask_end","id":"a"}')
+    assert vistos == [{"id": "a", "text": "Quer?", "yes": "Quero", "no": "Agora não", "ttl": 60.0}, "a"]
 
 
 def test_import_without_magi_falls_back(monkeypatch):

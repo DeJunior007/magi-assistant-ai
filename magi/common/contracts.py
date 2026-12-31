@@ -15,8 +15,8 @@ Mapa rápido
 - Núcleo: ``Transcript``, ``Slot``, ``Intent``, ``RouteResult``, ``TurnContext``,
   ``ActionRequest``, ``ActionResult``, ids canônicos em ``IntentId`` e ``SlotName``.
 - HUD (§6): ``StateMsg``, ``SubtitleMsg``, ``SpeechMsg``, ``MouthMsg``, ``MoodMsg``, ``VoteMsg``,
-  ``TurnTagMsg``, ``ThinkMsg``, ``CardMsg``, ``CmdMsg``, ``DetailMsg``. JSON de uma linha via
-  ``magi.common.events.encode_hud`` / ``decode_hud`` (ou ``msg.to_json()``).
+  ``TurnTagMsg``, ``ThinkMsg``, ``CardMsg``, ``CmdMsg``, ``DetailMsg``, ``AskMsg``, ``AskEndMsg``. JSON de uma
+  linha via ``magi.common.events.encode_hud`` / ``decode_hud`` (ou ``msg.to_json()``).
 - Provedores (§4.7): ``SttProvider``, ``TtsProvider``, ``ChatProvider``, ``VisionProvider``,
   ``EmbeddingProvider``, ``SearchProvider``, ``ProviderRegistry``, ``KeyPool``, ``Budget``.
 - Repositórios (§7): ``TurnsRepo``, ``CorrectionsRepo``, ``VocabRepo``, ``ProfileRepo``,
@@ -871,6 +871,9 @@ class HudCommand(StrEnum):
     """Comandos HUD -> núcleo (§6)."""
 
     PUSH_TO_TALK = "push_to_talk"
+    #: Resposta a um ``ask``: ``args = {"id": …, "v": "yes" | "no" | "skip"}`` (``skip`` = fechou sem
+    #: responder: não é recusa).
+    ANSWER = "answer"
 
 
 @dataclass(frozen=True, slots=True)
@@ -909,9 +912,40 @@ class DetailMsg(_HudMsg):
         return {"t": self.T, "v": self.v.value}
 
 
+@dataclass(frozen=True, slots=True)
+class AskMsg(_HudMsg):
+    """núcleo -> HUD ``{"t":"ask","id":"…","text":"…","yes":"Quero","no":"Agora não","ttl":60}``: ela
+    perguntou e espera a resposta por ``ttl`` segundos. O HUD mostra os botões e responde com
+    ``cmd answer`` (``HudCommand.ANSWER``). Uma por vez: outro ``ask`` toma o lugar deste. HUD antigo
+    ignora o tipo e fica com a legenda, que vai sempre à parte."""
+
+    T: ClassVar[str] = "ask"
+    id: str
+    text: str
+    yes: str = "Quero"
+    no: str = "Agora não"
+    ttl: float = 60.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"t": self.T, "id": self.id, "text": self.text, "yes": self.yes, "no": self.no,
+                "ttl": round(self.ttl, 1)}
+
+
+@dataclass(frozen=True, slots=True)
+class AskEndMsg(_HudMsg):
+    """núcleo -> HUD ``{"t":"ask_end","id":"…"}``: a pergunta ``id`` já foi respondida (por voz, num
+    botão ou noutro lugar) ou perdeu o sentido: os botões somem."""
+
+    T: ClassVar[str] = "ask_end"
+    id: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"t": self.T, "id": self.id}
+
+
 HudMessage = (
     StateMsg | SubtitleMsg | SpeechMsg | MouthMsg | MoodMsg | VoteMsg | CardMsg | CmdMsg | DetailMsg
-    | TurnTagMsg | ThinkMsg
+    | TurnTagMsg | ThinkMsg | AskMsg | AskEndMsg
 )
 
 

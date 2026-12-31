@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from magi.common.contracts import CardMsg, SubtitleMsg
+from magi.common.contracts import AskEndMsg, AskMsg, CardMsg, SubtitleMsg
 from magi.core.proactive.ayanami import AvisoBackup, AvisosAyanami
 from magi.core.proactive.sink import Offer, ProactiveSink
 from magi.elo.eventos_pc import EventosPc
@@ -195,6 +195,21 @@ async def test_confirma_ja_expirada_e_respondida_no_celular() -> None:
     await ev.confirma(resp)
     await asyncio.gather(*ev._tarefas, return_exceptions=True)
     assert enviados == []
+
+
+async def test_respondida_no_celular_tira_os_botoes_do_hud() -> None:
+    hud = Hud()
+    sink = _sink(hud, None)  # sem satélite: só os botões
+    ev = EventosPc(SimpleNamespace(proactive=sink), agora=lambda: T0)
+    await ev.confirma(_conf())
+    await _gira()
+    ask = next(m for m in hud.msgs if isinstance(m, AskMsg))
+    assert (ask.yes, ask.no) == ("Confirmo", "Não")
+    corpo = Confirma(pedido="01JABCDEFGHJKMNPQRSTVWXYZ0", resposta=True)
+    await ev.confirma(Envelope(t=Tipo.CONFIRMA, corpo=corpo, de="ayanami", para="pc"))
+    await asyncio.gather(*ev._tarefas, return_exceptions=True)
+    await _gira()
+    assert AskEndMsg(ask.id) in hud.msgs and not sink.responder(ask.id, "yes")
 
 
 async def test_aviso_backup_uma_vez_por_quando(tmp_path: Path) -> None:

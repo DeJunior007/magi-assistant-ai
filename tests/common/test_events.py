@@ -137,6 +137,10 @@ HUD_MESSAGES = [
     c.CmdMsg(c.HudCommand.PUSH_TO_TALK),
     c.CmdMsg("detail_closed", args={"panel": "cpu"}),
     *(c.DetailMsg(t) for t in c.DetailTarget),
+    c.AskMsg("a1b2", "Quer um som pra acompanhar o Dead Cells?"),
+    c.AskMsg("a1b2", "Aplico?", yes="Confirmo", no="Não", ttl=12.5),
+    c.AskEndMsg("a1b2"),
+    c.CmdMsg(c.HudCommand.ANSWER, args={"id": "a1b2", "v": "yes"}),
 ]
 
 
