@@ -38,6 +38,7 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from . import enfeites_niveis as en
 from . import enfeites_uso as eu
 from . import santuario_generos as sg
 from . import santuario_pontos as sp
@@ -153,8 +154,10 @@ class Enfeite:
     plano = "ambiente"
 
     def __init__(self, peca: Peca, mono: float, atraso: float = 0.0, noite=_nivel_noite_padrao,
-                 surgir: bool = True, rng: random.Random | None = None) -> None:
+                 surgir: bool = True, rng: random.Random | None = None,
+                 cresce: en.Crescimento | None = None) -> None:
         self.p, self.d = peca, peca.d
+        self.cresce = cresce   # (T10) o nível à vista e quando subir; None: não cresce
         self.nome = f"enfeite:{self.d.nome}"
         self.camada = "cima" if self.d.plano == "frente" else "fundo"
         self.na_frente = self.d.plano == "frente"  # na GPU, o corrimão não passa por cima dele
@@ -164,7 +167,7 @@ class Enfeite:
         self._surge_ate = self.inicio + (SURGE_S if surgir else 0.0)
         tags = peca.folha.tags
         self._entrar = tags.get("entrar") if surgir else None
-        self._laco = tags.get("laco") or tags.get("parada") or [0]
+        self._laco = self._repouso()
         self._laco_t0 = self.inicio + (self._dur(self._entrar) if self._entrar else 0.0)
         self.tcham: float | None = None
         self._tcham_em = max(self._surge_ate, self._laco_t0) if surgir else None
@@ -188,6 +191,16 @@ class Enfeite:
         self._antes: QRect | None = None
 
     # ---- tempo
+
+    @property
+    def nivel(self) -> int | None:
+        return self.cresce.nivel if self.cresce is not None else None
+
+    def _repouso(self) -> list[int]:
+        tags = self.p.folha.tags
+        if self.cresce is not None:
+            return tags[en.tag_repouso(self.cresce.nivel)]
+        return tags.get("laco") or tags.get("parada") or [0]
 
     def _dur(self, tag) -> float:
         return sum(self.p.folha.duracoes[i] for i in tag) if tag else 0.0
@@ -241,6 +254,7 @@ class Enfeite:
     def tocar(self, tag: str, mono: float) -> bool:
         """Toca uma vez a ``tag`` da folha. ``False`` se ela não existe, se ele não está parado no lugar
         (entrando, saindo, no céu) ou se ainda toca outra."""
+        tag = en.tag_no_nivel(tag, self.nivel, self.p.folha.tags)
         seq = self.p.folha.tags.get(tag)
         if not seq or not self.no_lugar(mono):
             return False
@@ -252,9 +266,10 @@ class Enfeite:
         return True
 
     def _adiar(self, tag: str, mono: float) -> None:
-        v = next((v for v in self.d.vezes if v.tag == tag), None)
+        v = next((v for v in self.d.vezes if tag in (
+            v.tag, en.tag_no_nivel(v.tag, self.nivel, self.p.folha.tags))), None)
         if v is not None:   # uma tag tocada por alguém pode não estar no "às vezes"
-            self._prox[tag] = mono + self.rng.uniform(*v.intervalo)
+            self._prox[v.tag] = mono + self.rng.uniform(*v.intervalo)
 
     def _laco_quadro(self, mono: float) -> tuple[int, float]:
         if self._vez is not None:
@@ -263,13 +278,19 @@ class Enfeite:
             if mono - t0 < self._dur(seq):
                 return self._na_tag(seq, mono - t0)
             self._adiar(tag, t0 + self._dur(seq))
+            if self.cresce is not None and tag == en.tag_sobe(self.cresce.nivel):
+                self.cresce.subiu()
+                self._laco = self._repouso()
             self._vez = None
         if self.saida is None:
+            if self.cresce is not None and self.cresce.falta():
+                self._vez = (en.tag_sobe(self.cresce.nivel), mono)
+                return self._laco_quadro(mono)
             for tag, quando in sorted(self._prox.items(), key=lambda kv: kv[1]):
                 if mono >= quando and self.ocupado_por is not None:
                     self._adiar(tag, mono)
                 elif mono >= quando:
-                    self._vez = (tag, mono)
+                    self._vez = (en.tag_no_nivel(tag, self.nivel, self.p.folha.tags), mono)
                     return self._laco_quadro(mono)
         if len(self._laco) == 1:
             return self._laco[0], math.inf
@@ -354,6 +375,8 @@ class Enfeite:
             prazo = min(prazo, self._tcham_em)
         if self._prox and self._vez is None and self.saida is None:
             prazo = min(prazo, min(self._prox.values()))
+        if self.cresce is not None and self._vez is None and self.saida is None:
+            prazo = min(prazo, mono + max(1.0, self.cresce.daqui_a()))   # a conta anda a 1 Hz
         if self.d.ceu:
             prazo = min(prazo, mono + 1 / FPS_VOO if self._voo is not None else self._prox_voo)
         if self.saida is not None:
@@ -488,7 +511,7 @@ class Enfeite:
         p.restore()
 
     def _estrelas(self, p: QPainter, k: int) -> None:
-        x, y, w, h = self.p.caixa
+        x, y, w, h = self.d.caixa_no_nivel(self.p.caixa, self.nivel)
         cx, cy = x + w / 2, y + h / 2
         rnd = random.Random(zlib.crc32(self.d.nome.encode()))
         for i in range(N_ESTRELAS):
@@ -516,6 +539,7 @@ class Gerente:
         self.raiz = raiz            # a pasta ``generos`` (testes); None = ``sg.pasta_generos()``
         self._ambiente = ambiente   # () -> QImage px QHD; None = o do quarto de agora
         self.sincrono = sincrono
+        self.tempo: en.TempoDeJogo | None = None   # (T10) a conta do tempo de jogo; None: nada cresce
         self.pedido: str | None = None
         self.mostrando: str | None = None
         self.elementos: list[Enfeite] = []
@@ -591,15 +615,20 @@ class Gerente:
             log.info("enfeites: %s chega pela mão dela", alvo)
             self._chegada = chegada
             return self._chegando(palco, mono, dela, noite)
-        self._por(palco, [Enfeite(pc, mono, n * PASSO_ENTRE_S, noite, surgir) for n, pc in enumerate(pecas)])
+        self._por(palco, [self._enfeite(pc, mono, n * PASSO_ENTRE_S, noite, surgir)
+                          for n, pc in enumerate(pecas)])
         return mono
+
+    def _enfeite(self, pc: Peca, mono: float, atraso: float, noite, surgir: bool = True) -> Enfeite:
+        cresce = en.crescimento(self.tempo, self.mostrando, pc.d.niveis, pc.folha.tags)
+        return Enfeite(pc, mono, atraso, noite, surgir, cresce=cresce)
 
     def _chegando(self, palco, mono: float, dela, noite) -> float:
         n, novos = 0, []
         for pc, atraso in self._chegada.passo(mono, dela):
             if atraso is None:   # sozinho: um depois do outro
                 atraso, n = n * PASSO_ENTRE_S, n + 1
-            novos.append(Enfeite(pc, mono, atraso, noite))
+            novos.append(self._enfeite(pc, mono, atraso, noite))
         self._por(palco, novos)
         if self._chegada.acabou:
             self._chegada = None

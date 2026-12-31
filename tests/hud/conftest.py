@@ -39,6 +39,7 @@ def _reacoes_isoladas(tmp_path, monkeypatch):
     monkeypatch.setenv("MAGI_PIKACHU_ESTADO", str(tmp_path / "pikachu.json"))  # habituação do Pikachu
     monkeypatch.setenv("MAGI_HUD_GRAFICOS", str(tmp_path / "hud-graficos.json"))  # os gráficos do HUD
     monkeypatch.setenv("MAGI_ENERGIA_ESTADO", str(tmp_path / "energia.json"))  # a conta da energia
+    monkeypatch.setenv("MAGI_ENFEITES_NIVEIS", str(tmp_path / "enfeites-niveis.json"))  # os que crescem
     from wired import reactions
 
     for name in ("GENRES_FILE", "CLEANUP_FILE", "TASTE_FILE", "SEEN_FILE", "FAVORITES_FILE", "SPEECH_FILE"):

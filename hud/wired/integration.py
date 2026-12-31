@@ -25,6 +25,7 @@ from . import (
     condessa_ator,
     condessa_estado,
     energia,
+    enfeites_niveis,
     fila_jogo,
     geometria,
     graficos_estado,
@@ -328,7 +329,12 @@ class WiredUI:
         # (enfeites por gênero, 2026-12-08) jogo de um gênero aberto → enfeites no quarto padrão; a mesma loja
         # (gêneros e tags) dos acessórios (sem eles, só os jogos sem loja: Minecraft, emulador)
         loja = self.acessorios.seletor.loja if self.acessorios is not None else None
-        self.enfeites_jogo = santuario_generos.EnfeitesDoJogo(loja) if santo else None
+        # (T10) a conta do tempo de jogo é a mesma nos dois: um conta, o outro mostra o nível
+        self.tempo_enfeites = enfeites_niveis.TempoDeJogo() if santo else None
+        self.enfeites_jogo = (santuario_generos.EnfeitesDoJogo(loja, tempo=self.tempo_enfeites)
+                              if santo else None)
+        if santo:
+            self.main.enfeites.tempo = self.tempo_enfeites
         # (telas dos PCs, 2026-12-10) jogo aberto → as capturas dele e o tom do gênero nas telas do santuário
         self.telas_jogo = santuario_telas.JogoDasTelas(loja) if santo else None
         self.pikachu_rotina = PikachuRotina()
@@ -780,6 +786,8 @@ class WiredUI:
             self._graficos_gravados = wall
             if self.energia is not None:
                 self.energia.gravar(wall)
+            if self.tempo_enfeites is not None:
+                self.tempo_enfeites.fechar()
         except Exception:  # noqa: BLE001 - fechando: nada aqui segura o HUD
             import logging
 

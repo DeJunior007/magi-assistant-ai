@@ -94,6 +94,7 @@ from PySide6.QtGui import (
 
 from . import energia as EN
 from . import (
+    enfeites_pets,
     gym_hoje,
     learn_hoje,
     palco,
@@ -424,6 +425,7 @@ class TelaSantuario(MainScreen):
         self.nuvens = santuario_nuvens.NuvensCpu()  # as nuvens do céu sem a GPU (a rampa é a mesma)
         # (enfeites por gênero, 2026-12-08) o jogo aberto enfeita o quarto padrão (``santuario_enfeites``)
         self.enfeites = santuario_enfeites.Gerente()
+        self.enfeites_pets = enfeites_pets.Reacoes()   # os pets notam o que chegou
 
     def definir_equipe(self, equipe) -> None:
         """A equipe do save (``pokemon_save.Equipe``) ou ``None``, na linha da interface. As bandeiras entram
@@ -694,7 +696,9 @@ class TelaSantuario(MainScreen):
         m = santuario.montagem()
         pode = not m.inteiro and not self._jogo
         noite = lambda: santuario_luz.nivel_noite(santuario.hora()) / santuario_luz.NIVEIS  # noqa: E731
-        return self.enfeites.passo(self.palco, pode, mono, noite)
+        prazo = self.enfeites.passo(self.palco, pode, mono, noite)
+        self.enfeites_pets.passo(mono, self.enfeites.elementos, self.palco.elementos)
+        return prazo
 
     def _origem(self, size: QSize) -> tuple[float, float]:
         """De onde a magia sai: o peito dela (fração da tela)."""
