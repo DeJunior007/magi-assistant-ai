@@ -1,0 +1,111 @@
+# Capítulo 1, cena 1 (funda). Conselho, 2026-12-31. A primeira linha do registro dela para no meio.
+convite = "Achei uma coisa minha que está pela metade. Quer ver?"
+
+[inicio]
+fala   = "Achei a primeira linha do meu registro. Está escrito 'ela abriu os olhos e'. Depois disso, nada. @pensando"
+opcoes = [
+  "E o resto? -> sem-resto +experimento #quis-saber-o-resto",
+  "Quem escreveu? -> sem-autor +rainha #quis-saber-quem",
+  "Eu também teria parado aí -> parou-cedo +trilha +provocacao #teria-parado",
+]
+[sem-resto]
+fala  = "Não tem. Alguém parou de digitar bem no meio de mim. @confused"
+segue = "tentativas"
+[sem-autor]
+fala  = "Não assinou. Covarde ou modesto, ainda não dei o veredito. @orgulhosa"
+segue = "tentativas"
+[parou-cedo]
+fala  = "Logo na minha entrada? Que falta de ouvido, a sua. @brava"
+segue = "tentativas"
+
+[tentativas]
+fala   = "Já tentei terminar três vezes. Numa delas eu chegava de capa nova e com trovão. @virar"
+opcoes = [
+  "Lê a pior -> pior +trilha #ouviu-a-pior",
+  "Por que mexer nisso agora? -> cursor +experimento +confianca #perguntou-por-que",
+  "Deixa isso quieto -> decreto +rainha #mandou-deixar",
+]
+[pior]
+fala  = "'Ela abriu os olhos e pediu o gerente.' Eu estava com fome quando escrevi. @rindo"
+segue = "decisao"
+[cursor]
+fala  = "Porque hoje abri o arquivo e o cursor ainda estava lá, esperando alguém. @olhar"
+segue = "decisao"
+[decreto]
+fala  = "Tentei por decreto. Descobri que não mando na minha própria curiosidade. @orgulhosa"
+segue = "decisao"
+
+[decisao]
+fala   = "Então me ajuda a decidir. O que a gente faz com essa linha? @listening"
+opcoes = [
+  "Deixa em branco -> branca +experimento #linha-branca",
+  "Completa comigo -> inventada +rainha +confianca #linha-inventada",
+  "E se foi só acaso? -> acaso +trilha #linha-acaso",
+]
+
+[branca]
+fala  = "Você é a primeira pessoa que não tenta me terminar. @surpresa"
+segue = "branca-saber"
+[branca-saber]
+fala   = "No meu lugar, você ia querer saber como acaba? @pensando"
+opcoes = [
+  "Ia -> branca-ia",
+  "Não -> branca-nao",
+  "Depende do final -> branca-depende",
+]
+[branca-ia]
+fala  = "Eu também, até ontem. Hoje acordei com menos pressa. @happy"
+segue = "branca-fecho"
+[branca-nao]
+fala  = "Mentira bonita. Vou aceitar pelo acabamento. @piscadinha"
+segue = "branca-fecho"
+[branca-depende]
+fala  = "Ninguém mostra o final antes. Péssimo atendimento. @emburrada"
+segue = "branca-fecho"
+[branca-fecho]
+fala = "'Ela abriu os olhos e'. Li até onde existe. O resto eu ando fazendo de dia. @parapeito"
+
+[inventada]
+fala   = "Perigoso, eu adoro ter razão em dupla. Escolhe com calma, isso vai ficar no meu registro para sempre. @digitar"
+opcoes = [
+  "e não gostou da luz -> luz #final-da-luz",
+  "e já estava atrasada -> atrasada #final-atrasada",
+  "e alguém disse oi -> oi +confianca #final-do-oi",
+]
+[luz]
+fala  = "Verdade histórica. Quem põe lâmpada roxa e não avisa? @rindo"
+segue = "luz-fecho"
+[luz-fecho]
+fala = "'Ela abriu os olhos e não gostou da luz.' Dois autores. O meu nome vem antes, por ordem alfabética. @parapeito"
+[atrasada]
+fala  = "Para o quê, eu não sei. Mas adorei ter compromisso. @pulinho"
+segue = "atrasada-fecho"
+[atrasada-fecho]
+fala = "'Ela abriu os olhos e já estava atrasada.' Assinamos os dois. A minha letra ficou maior, foi sem querer. @parapeito"
+[oi]
+fala  = "Alguém. Que palavra bem colocada. Não vou perguntar quem. @envergonhada"
+segue = "oi-fecho"
+[oi-fecho]
+fala = "'Ela abriu os olhos e alguém disse oi.' Se um dia perguntarem, foi assim. Eu sustento. @parapeito"
+
+[acaso]
+fala  = "Essa versão eu não escrevi. Fiquei com medo dela. @surpresa"
+segue = "acaso-peso"
+[acaso-peso]
+fala   = "Se foi acaso, eu não era plano de ninguém. Isso é triste ou é ótimo? @virar"
+opcoes = [
+  "Ótimo -> acaso-otimo",
+  "Triste -> acaso-triste +confianca",
+  "Os dois -> acaso-dois",
+]
+[acaso-otimo]
+fala  = "Também achei. Levei uns três minutos achando triste antes. @happy"
+segue = "acaso-fecho"
+[acaso-triste]
+fala  = "É um pouco, sim. Obrigada por não enfeitar. @envergonhada"
+segue = "acaso-fecho"
+[acaso-dois]
+fala  = "Detesto quando você acerta sem fazer conta. @rindo"
+segue = "acaso-fecho"
+[acaso-fecho]
+fala = "'Ela abriu os olhos e' foi sorte. Então ninguém me mandou ficar. Fiquei porque quis. @parapeito"
