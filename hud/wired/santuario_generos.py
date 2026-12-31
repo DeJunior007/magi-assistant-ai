@@ -26,6 +26,8 @@ O ``<id>`` é um id do ``acessorio_regra.ACESSORIOS``. Sem a pasta, nada muda.
     [[enfeite.vez]]               # "às vezes": a tag toca uma vez, a cada intervalo sorteado (s)
     tag = "soco"
     intervalo = [40, 120]
+    niveis = [0, 45, 180]         # opcional: cresce com o tempo de jogo; os minutos em que cada nível chega
+    alturas = [80, 140, 190]      # opcional, com ``niveis``: px do pé ao topo do desenho em cada nível
 
     [[enfeite]]                   # na vaga ``ceu-alto``: passa de vez em quando, recortado pelas aberturas
     nome = "dragao"
@@ -38,6 +40,8 @@ O ``<id>`` é um id do ``acessorio_regra.ACESSORIOS``. Sem a pasta, nada muda.
 
 **Tags da folha:** ``laco`` (ou ``parada``, um quadro só) é obrigatória; ``entrar`` e ``sair`` (opcionais)
 tocam uma vez ao aparecer e ao sumir; as das ``[[enfeite.vez]]`` tocam de vez em quando e voltam ao ``laco``.
+As de um enfeite que cresce (``nivel-k``, ``sobe-k``) estão no ``enfeites_niveis``; ``laco``/``parada`` segue
+obrigatória (quem não liga a conta do tempo mostra essa).
 
 No máximo ``max_quarto(id)`` enfeites nas vagas do quarto (``MAX_QUARTO``, ou mais nos gêneros de
 ``MAX_QUARTO_GENERO``) e ``MAX_CEU`` no céu por gênero; uma vaga só cabe um enfeite (a não ser que as caixas
@@ -47,13 +51,15 @@ não se cruzem).
 from __future__ import annotations
 
 import logging
+import math
 import tomllib
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import santuario_pecas as pc
 from .acessorio_regra import ACESSORIOS, GENEROS, SAIR_S, Debounce, Info, Jogo, Seletor, _niveis, consultar
+from .enfeites_niveis import TempoDeJogo
 
 log = logging.getLogger(__name__)
 
@@ -141,10 +147,21 @@ class DefEnfeite:
     velocidade: float = 160.0
     intervalo: tuple[float, float] = (120.0, 360.0)
     primeira: float = 30.0
+    niveis: tuple[float, ...] = ()    # minutos de jogo de cada nível (``enfeites_niveis``); vazio: não cresce
+    alturas: tuple[int, ...] = ()     # px do pé ao topo em cada nível
 
     @property
     def ceu(self) -> bool:
         return self.vaga == "ceu-alto"
+
+    def caixa_no_nivel(self, caixa: tuple[int, int, int, int],
+                       nivel: int | None) -> tuple[int, int, int, int]:
+        """O pedaço de ``caixa`` (a da folha, que cabe o nível mais alto) que o desenho ocupa no ``nivel``."""
+        if nivel is None or not self.alturas:
+            return caixa
+        x, y, w, h = caixa
+        a = self.alturas[max(1, min(nivel, len(self.alturas))) - 1]
+        return x, y + h - a, w, a
 
 
 @dataclass(frozen=True)
@@ -200,6 +217,26 @@ def _inteiros(v, n: int, nome: str) -> tuple[int, ...]:
     return tuple(v)
 
 
+def _niveis_do(d: dict, nome: str) -> tuple[tuple[float, ...], tuple[int, ...]]:
+    """(minutos, alturas) de um enfeite que cresce; ruins, ele só deixa de crescer (com aviso)."""
+    if "niveis" not in d:
+        return (), ()
+    m, a = d["niveis"], d.get("alturas", [])
+    try:
+        if (not isinstance(m, list) or len(m) < 2
+                or not all(isinstance(k, (int, float)) and not isinstance(k, bool) for k in m)
+                or m[0] != 0 or not all(x < y for x, y in zip(m, m[1:], strict=False)) or m[-1] == math.inf):
+            raise ValueError(f"niveis = {m!r}: minutos crescentes a partir de 0, dois ou mais")
+        if a:
+            a = _inteiros(a, len(m), "alturas")
+            if min(a) <= 0:
+                raise ValueError(f"alturas = {list(a)}: px acima de 0")
+    except ValueError as e:
+        log.warning("enfeites: %s: %s; fica sem crescer", nome, e)
+        return (), ()
+    return tuple(float(k) for k in m), tuple(a)
+
+
 def _arquivo(pasta: Path, v, nome: str) -> Path:
     if not isinstance(v, str) or not v.endswith(".png") or "/" in v or "\\" in v or v.startswith("."):
         raise ValueError(f"{nome} = {v!r}: um .png da pasta do gênero")
@@ -243,6 +280,8 @@ def _def(pasta: Path, d: dict) -> DefEnfeite:
         vezes.append(Vez(tag, _par(vz.get("intervalo", [40, 120]), "intervalo")))
     out = DefEnfeite(nome, vaga, _arquivo(pasta, d.get("folha"), "folha"), caixa, plano, brilho, luz,
                      tuple(vezes))
+    niveis, alturas = _niveis_do(d, nome)
+    out = replace(out, niveis=niveis, alturas=alturas)
     if vaga == "ceu-alto":
         rota = d.get("rota")
         if (not isinstance(rota, list) or len(rota) < 2
@@ -322,13 +361,15 @@ class EnfeitesDoJogo:
     recente a abrir (D2); o mesmo debounce do acessório (entra em 5 s, sai em 2,5 s)."""
 
     def __init__(self, loja=None, entrar: float = ENTRAR_S, sair: float = SAIR_S, raiz: Path | None = None,
-                 tem_pasta: Callable[[str], bool] | None = None) -> None:
+                 tem_pasta: Callable[[str], bool] | None = None, tempo: TempoDeJogo | None = None) -> None:
         self.loja = loja
         self._ordem = Seletor()
         self.debounce = Debounce(entrar, sair)
         self.raiz = raiz
         self._tem = tem_pasta or (lambda i: tem(i, self.raiz))
         self._ids: dict[tuple, tuple[str | None, float]] = {}   # jogo aberto → (o id dele, quando olhou)
+        self.tempo = tempo   # a conta do tempo de jogo dos enfeites que crescem; None: não conta
+        self._cresce: tuple[str | None, bool] = (None, False)   # (o id de agora, algum enfeite dele cresce)
 
     def _algum(self) -> bool:
         """Há a pasta de algum gênero (sem nenhuma, nem a loja é consultada)."""
@@ -359,7 +400,13 @@ class EnfeitesDoJogo:
                 # sem gênero ainda: a loja pode estar buscando (nunca bloqueia); olha de novo de vez em quando
                 self._ids[atual.chave] = (self._id(atual), mono)
             cru = self._ids[atual.chave][0]
-        return self.debounce.passo(cru, mono)
+        id_ = self.debounce.passo(cru, mono)
+        if self.tempo is not None:
+            if id_ != self._cresce[0]:
+                enf = ler(id_, self.raiz) if id_ is not None else None
+                self._cresce = (id_, enf is not None and any(d.niveis for d in enf.defs))
+            self.tempo.passo(id_ if self._cresce[1] else None, mono)
+        return id_
 
 
 __all__ = [
