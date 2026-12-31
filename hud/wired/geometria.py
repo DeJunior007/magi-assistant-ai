@@ -616,9 +616,10 @@ ROTINAS_SANTUARIO: Mapping[str, str] = MappingProxyType(
 #: (C4) o pé e o topo da escada: onde ela fica em pé antes/depois da escada, tirados da folha ``escada``
 #: (``meta.magi``: ``dc`` = +30, de costas 30 px à direita do centro da escada; ``dt`` = −22, em pé lá em
 #: cima 22 px à esquerda dele) com k = 1 no QHD: assim o centro da escada da folha cai em ``ESCADA_X``
-#: (2026-12-31, Pedro: "meio nada, ela parada de costas; devia ser outra coisa") o ``carinho`` tomou o lugar do
-#: ``parapeito`` no quarto padrão: ela se agacha à direita da gata e faz carinho nela (``carinho.DX`` px do sprite
-#: entre as duas). O ``parapeito`` (debruçada de lado) fica para o tema que põe o seu (``geometria_tema``)
+#: (2026-12-31, Pedro: "meio nada, ela parada de costas; devia ser outra coisa") o ``carinho`` tomou o lugar
+#: do ``parapeito`` no quarto padrão: ela se agacha à direita da gata e faz carinho nela (``carinho.DX`` px
+#: do sprite entre as duas). O ``parapeito`` (debruçada de lado) fica para o tema que põe o seu
+#: (``geometria_tema``)
 AJUSTES_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
     "parapeito": (1000, "baixo"), "carinho": (1560, "baixo"), "escada-pe": (sp.ESCADA_X + 30, "baixo"),
     "escada-topo": (sp.ESCADA_X - 22, "cima")})
