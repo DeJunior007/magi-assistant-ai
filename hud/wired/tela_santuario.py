@@ -656,6 +656,9 @@ class TelaSantuario(MainScreen):
     def pedir_enfeites(self, id_: str | None) -> None:
         """(enfeites por gênero) O id dos enfeites do jogo aberto (``santuario_generos``); None = fechou."""
         self.enfeites.pedir(id_)
+        cama = getattr(self.palco.ator, "cama", None)   # o ninho dela também pode ser o do jogo
+        if cama is not None:
+            cama.pedir(id_)
 
     def pedir_telas(self, appid: str | None, genero: str | None = None) -> None:
         """(telas dos PCs) O jogo aberto: o ``appid`` da Steam (as capturas) e o gênero (o tom); None =

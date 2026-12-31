@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud"))
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
+os.environ["MAGI_NO_NINHO"] = "1"  # os testes não leem o ninho instalado no PC (``santuario_ninho``)
 
 
 import pytest  # noqa: E402

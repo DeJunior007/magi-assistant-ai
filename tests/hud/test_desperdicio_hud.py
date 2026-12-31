@@ -210,7 +210,7 @@ def test_poll_do_hud_nao_escreve_na_thread_da_interface(monkeypatch, quem_escrev
     ui = WiredUI(net=NetRate(path="/nonexistent", sys_net=None))
     ui.poll({"cpu": 1.0, "ram": 2.0}, None, None, 100.0, 1_800_000_000.0)
     assert gravador.esperar()
-    assert quem_escreve == ["magi-gravador"]
+    assert set(quem_escreve) == {"magi-gravador"}   # os gráficos e o estado dela
 
 
 def test_energia_do_minuto_grava_noutra_thread(tmp_path, monkeypatch, quem_escreve):
