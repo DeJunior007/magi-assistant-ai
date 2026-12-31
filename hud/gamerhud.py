@@ -2758,6 +2758,7 @@ class HUD(QWidget):
 #: coleta de ciclos só na thread da interface (ver ``coleta_na_thread_da_interface``)
 COLETA_MS = 1000
 COLETA_CHEIA_A_CADA = 30  # a cada tantas coletas da geração 0, uma completa
+DESCONGELA_A_CADA = 10   # a cada tantas completas (5 min), uma que olha também os objetos congelados
 
 
 def coleta_na_thread_da_interface() -> QTimer:
@@ -2769,13 +2770,26 @@ def coleta_na_thread_da_interface() -> QTimer:
     ``paintEvent``, e o HUD cai com falha de segmentação (2026-11-28, ao abrir a tela do santuário).
     Coletando só aqui, nenhum objeto do Qt é destruído em outra thread. A contagem de referências
     continua normal: isto só muda quem limpa os ciclos.
+
+    A completa passava pelos ~100 mil objetos que o HUD guarda desde a abertura e parava a interface por
+    50–70 ms a cada 30 s (2026-12-30). Agora o que sobrevive a ela fica congelado (``gc.freeze``): as
+    seguintes só olham o que nasceu depois (~0,5 ms), e de 5 em 5 min uma volta a olhar tudo.
     """
     gc.disable()
     n = [0]
 
     def coletar() -> None:
         n[0] += 1
-        gc.collect(2 if n[0] % COLETA_CHEIA_A_CADA == 0 else 0)
+        if n[0] % COLETA_CHEIA_A_CADA:
+            gc.collect(0)
+            return
+        cheia = n[0] // COLETA_CHEIA_A_CADA
+        if cheia % DESCONGELA_A_CADA == 1:   # a primeira também: congela o que a abertura montou
+            gc.unfreeze()
+            gc.collect()
+            gc.freeze()
+        else:
+            gc.collect()
 
     t = QTimer(timeout=coletar)
     t.start(COLETA_MS)

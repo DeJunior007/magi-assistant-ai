@@ -35,6 +35,8 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 
+from . import gravador
+
 log = logging.getLogger(__name__)
 
 ESTADO_FILE = Path.home() / ".local/state/magi/condessa-atividade.json"
@@ -167,17 +169,12 @@ def ler(caminho: Path | None = None, agora: float | None = None) -> tuple[Estado
 
 
 def gravar(e: Estado, fonte: str, ultima_fala: float | None, caminho: Path | None = None,
-           agora: float | None = None) -> None:
+           agora: float | None = None, depois: bool = False) -> None:
+    """``depois``: na thread do ``gravador`` (com o disco ocupado, abrir o arquivo parava a interface)."""
     caminho = arquivo(caminho)
     dados = {**asdict(e), "fonte": fonte, "pid": os.getpid(), "ultima_fala": ultima_fala,
              "t": time.time() if agora is None else agora}
-    try:
-        caminho.parent.mkdir(parents=True, exist_ok=True)
-        tmp = caminho.with_name(caminho.name + f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(dados), encoding="utf-8")
-        os.replace(tmp, caminho)
-    except OSError as err:  # disco cheio, pasta sem permissão: as telas seguem com a conta própria
-        log.debug("condessa_estado: não gravou (%s)", err)
+    (gravador.depois if depois else gravador.agora)(caminho, json.dumps(dados))
 
 
 class Fonte:
@@ -206,7 +203,7 @@ class Fonte:
         e = self.rastreador.atualizar(agora, magui, humor, vigilia)
         chave = (e.atividade, e.fala, e.humor, e.desde)
         if chave != self._gravado or t - self._gravado_t >= VIDA_S:
-            gravar(e, self.nome, self.rastreador.ultima_fala, self.caminho, t)
+            gravar(e, self.nome, self.rastreador.ultima_fala, self.caminho, t, depois=True)
             self._gravado, self._gravado_t = chave, t
         self.atual = e
         return e

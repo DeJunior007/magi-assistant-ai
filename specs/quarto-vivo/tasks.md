@@ -30,6 +30,9 @@
 | T9b | os pets reagem aos enfeites | `enfeites_pets.py` (novo), `pet_vivo.py`, `pikachu_rotina.py`, `pets_witcher.py` | testes e GIF |
 | T10 | torre LEGO que cresce com o tempo de jogo | `santuario_generos.py`, `enfeites_niveis.py` (novo), montador fora do repo | níveis recortados da torre aprovada; teste |
 | N1 | notícias zeradas no PC | `magi/news/`, `magi/common/secrets.py`, `deploy/` | **feito, sem código:** já estava resolvido desde 20/12 (`04606f6`); a nota de estado é que estava velha |
+| N2 | ela não dorme mais no chão: ninho com guardiões, que muda por cenário (pedido de 30/12) | `santuario_ninho.py` (novo), `rotinas_vida.py`, `diretor.py`, `condessa_ator.py` | ela sobe e desce do ninho sem pulo; santuário com fadinhas; Night City na cama dela; Lumiose com um bichão de pelúcia |
+| A1 | cartaz da Ayanami por jogo: ela redesenhada inteira, sem corpo colado na cabeça de sempre (pedido de 30/12) | arte fora do repo | 17 cartazes novos; onde a interface muda (Cyberpunk, Pokémon), tela de neon e tela de celular no lugar do pergaminho |
+| A2 | a cara do celular no Pokémon: sai a aba mal feita, entra o Plugue, espírito elétrico original | arte fora do repo, `santuario_molduras.py` (canais) | encaixe conferido ampliado, piscada e faísca |
 
 **Contrato entre T9a, T9b e T10.** `santuario_enfeites.Enfeite` (dona: T9a) ganha `tocar(tag, mono) -> bool` (toca uma vez uma tag da
 folha, se existir e ele estiver parado no lugar) e `ocupado_por: str | None` (`"ela"`, `"pet"` ou ninguém). Quem usa lê

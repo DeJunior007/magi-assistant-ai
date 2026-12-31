@@ -38,6 +38,7 @@ ACTIVE_MIN = 10
 WINDOW_H = 5
 TZ = ZoneInfo("America/Sao_Paulo")
 FOLGA_MTIME_S = 3600.0  # folga do mtime contra o horário das linhas (relógio ajustado, gravação atrasada)
+CAUDA_B = 1 << 20  # fim do registro em que toda linha é lida (última hora e pasta da sessão)
 
 
 @dataclass(slots=True)
@@ -121,6 +122,27 @@ class UsageReader:
             return []
         return self.root.glob("*/*.jsonl")
 
+    def _linhas(self, path: Path, start: int, size: int) -> Iterable[bytes]:
+        """As linhas completas de ``path`` entre ``start`` e ``size``, uma por vez, e anota até onde leu.
+
+        Um registro passa de 600 MB: lido inteiro, com a cópia das linhas, o HUD batia 1,2 GB e não devolvia.
+        Linha sem ``"usage"`` só serve para a última hora e a pasta da sessão: basta o fim do arquivo."""
+        pos = start
+        try:
+            with path.open("rb") as f:
+                f.seek(start)
+                while pos < size:
+                    raw = f.readline()
+                    if not raw.endswith(b"\n"):  # pela metade: fica para a próxima
+                        break
+                    pos += len(raw)
+                    if b'"usage"' in raw or pos > size - CAUDA_B:
+                        yield raw
+        except OSError:
+            return
+        finally:
+            self._offsets[path] = pos
+
     def _read(self, path: Path, day: str, piso: float | None = None) -> None:
         start = self._offsets.get(path, 0)
         try:
@@ -132,15 +154,10 @@ class UsageReader:
                 start = 0
             if size == start:
                 return
-            with path.open("rb") as f:
-                f.seek(start)
-                chunk = f.read(size - start)
         except OSError:
             return
-        end = chunk.rfind(b"\n") + 1  # só linhas completas; o resto fica para a próxima
-        self._offsets[path] = start + end
         sess = self._sessions.setdefault(path.stem, Session(path.stem, path.parent.name))
-        for raw in chunk[:end].splitlines():
+        for raw in self._linhas(path, start, size):
             try:
                 d = json.loads(raw)
             except ValueError:

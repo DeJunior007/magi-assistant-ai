@@ -13,11 +13,10 @@ O FPS não entra: ele zera de propósito quando o jogo fecha.
 from __future__ import annotations
 
 import json
-import logging
 import os
 from pathlib import Path
 
-log = logging.getLogger(__name__)
+from . import gravador
 
 ENV = "MAGI_HUD_GRAFICOS"
 GRAVAR_S = 60.0
@@ -33,23 +32,20 @@ def _num(v):
     return None if v is None else round(float(v), 3)
 
 
-def gravar(history, net, wall: float, caminho: Path | None = None) -> bool:
+def gravar(history, net, wall: float, caminho: Path | None = None, depois: bool = False) -> bool:
     """Grava as séries de ``history`` (``LoadHistory``) e ``net`` (``NetRate``). ``wall``: o instante do
-    último ponto da rede (o poll de 1 s). Erro de disco não derruba o HUD: devolve False."""
+    último ponto da rede (o poll de 1 s). Erro de disco não derruba o HUD: devolve False. ``depois``: quem
+    escreve é a thread do ``gravador`` (de minuto em minuto, sem parar a interface)."""
     caminho = caminho or caminho_padrao()
     d = {"versao": VERSAO, "t": wall,
          "historico": {"intervalo": history.interval,
                        "pontos": [[p[0], *(_num(v) for v in p[1:])] for p in history.points]},
          "rede": {"down": [_num(v) for v in net.down_series], "up": [_num(v) for v in net.up_series]}}
-    try:
-        caminho.parent.mkdir(parents=True, exist_ok=True)
-        tmp = caminho.with_name(f"{caminho.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
-        os.replace(tmp, caminho)
+    texto = json.dumps(d, separators=(",", ":"))
+    if depois:
+        gravador.depois(caminho, texto)
         return True
-    except OSError as e:
-        log.debug("graficos_estado: não gravou (%s)", e)
-        return False
+    return gravador.agora(caminho, texto)
 
 
 def carregar(history, net, wall: float, caminho: Path | None = None) -> bool:

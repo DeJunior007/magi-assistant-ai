@@ -268,3 +268,22 @@ def test_passagem_com_a_gata(cartao):
                         gata=og.da_entrada(og.folha(), pose, apoio, kx, ky, og.quarto(viva)))
     assert entra.dur > om.ENTRADA_S and entra.dur == entra.gata.fim
     assert _opacos(_quadro(entra, viva.imagem(), entra.dur)) == _opacos(viva.imagem())
+
+
+def test_o_sigterm_acorda_o_laco_sem_timer():
+    """O sinal chega ao Python com o laço do Qt parado e nenhum timer batendo."""
+    import subprocess
+    import sys
+    codigo = f"""
+import os, signal, sys, threading
+sys.path.insert(0, {str(HUD_DIR)!r})
+from PySide6.QtCore import QCoreApplication
+import condessa_overlay as co
+app = QCoreApplication([])
+guarda = co.acordar_com_sinais()
+signal.signal(signal.SIGTERM, lambda *_: app.exit(7))
+threading.Timer(0.3, os.kill, args=(os.getpid(), signal.SIGTERM)).start()
+sys.exit(app.exec())
+"""
+    r = subprocess.run([sys.executable, "-B", "-c", codigo], timeout=20, capture_output=True, text=True)
+    assert r.returncode == 7, r.stderr[-500:]

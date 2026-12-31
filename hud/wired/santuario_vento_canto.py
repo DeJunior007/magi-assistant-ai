@@ -90,6 +90,7 @@ class Canto:
             self.arte = linhas[:, : 4 * w].reshape(h, w, 4).copy()
         elif self.dono is None:
             log.info("vento do canto: sem %s", sv.MAPA_CANTO)
+        self._degrau: int | None = None  # o degrau já olhado: dentro dele nada muda de lugar
         self._visto: tuple | None = None  # o deslocamento por linha de cada peça (None = parado/desligado)
         self._img: QImage | None = None
         self._buf: np.ndarray | None = None
@@ -117,15 +118,20 @@ class Canto:
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
         if not self.ativo:
-            mudou, self._visto, self._img = self._visto is not None, None, None
+            mudou, self._visto, self._img, self._degrau = self._visto is not None, None, None, None
             return mudou, mono + 5.0
+        n = math.floor(mono * PASSOS_S)
+        prazo = (n + 1) / PASSOS_S
+        if n == self._degrau:  # o palco chama ~4 vezes por degrau (as pétalas, ela)
+            return False, prazo
+        self._degrau = n
         v = self.linhas(mono)
         if not any(any(ls) for ls in v):
             v = None
         mudou = v != self._visto
         if mudou:
             self._visto, self._img = v, None
-        return mudou, (math.floor(mono * PASSOS_S) + 1) / PASSOS_S
+        return mudou, prazo
 
     def rects(self) -> list[QRectF]:
         x, y, w, h = sv.CANTO

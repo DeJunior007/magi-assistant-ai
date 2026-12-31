@@ -148,3 +148,25 @@ def test_piso_tem_folga_e_respeita_o_dia_local(tmp_path):
     r = cu.UsageReader(tmp_path, now=lambda: noite, running_cwds=set)
     r.summary()
     assert f in r._offsets  # 30 min < FOLGA_MTIME_S: lido (a linha cai fora do dia, mas ele foi aberto)
+
+
+def test_registro_enorme_e_lido_linha_a_linha(tmp_path):
+    """(2026-12-30) um registro de 620 MB lido inteiro deixava o HUD com quase 1 GB no swap."""
+    import tracemalloc
+
+    proj = tmp_path / "-home-x-magi"
+    proj.mkdir()
+    s = proj / "s1.jsonl"
+    lixo = json.dumps({"timestamp": "2026-10-06T21:00:00Z", "cwd": "/home/x/magi", "t": "a" * 4000}) + "\n"
+    with s.open("w") as f:
+        f.write(line("2026-10-06T21:00:00Z", "/home/x/magi", U))
+        for _ in range(5000):  # ~20 MB
+            f.write(lixo)
+        f.write(line("2026-10-06T21:58:00Z", "/home/x/magi", U))
+    r = UsageReader(tmp_path, now=lambda: NOW, running_cwds=lambda: {"/home/x/magi"})
+    tracemalloc.start()
+    try:
+        assert r.summary().tokens.replies == 2
+        assert tracemalloc.get_traced_memory()[1] < 5_000_000
+    finally:
+        tracemalloc.stop()

@@ -38,6 +38,7 @@ CABELO_VAIVEM_MS = 160  # o passo do cabelo num quadro segurado além do tempo d
 
 class FolhaViva:
     CACHE_MB = 8  # quadros prontos (com luz e boca) guardados: o laço dela dormindo × os níveis da chama
+    CACHE_Z_MB = 3  # os que saíram dali, comprimidos (uns 6 KB cada): abrir custa 1/10 de refazer
     CACHE_PX = 12  # quadros crus abertos
 
     def __init__(self, json_path: Path, apoio: tuple[int, int], tags: tuple[str, ...], derivadas: dict,
@@ -85,6 +86,8 @@ class FolhaViva:
         self._abertos: OrderedDict = OrderedDict()
         self._prontos: OrderedDict = OrderedDict()
         self._bytes = 0
+        self._guardados: OrderedDict = OrderedDict()  # chave → (w, h, zlib dos pixels, x, y)
+        self._bytes_z = 0
         self.corte = (x0, y0)  # onde o recorte daqui começa no canvas da folha
         self._bocas: dict[int, tuple[np.ndarray, int, int]] = {}
         self._rosto: dict[int, int] = {}
@@ -185,6 +188,20 @@ class FolhaViva:
         if got is not None:
             self._prontos.move_to_end(chave)
             return got
+        got = self._reabrir(chave)
+        if got is None:
+            got = self._montar(q, k, boca, cabelo, iluminar)
+        self._prontos[chave] = got
+        self._bytes += got[0].sizeInBytes()
+        while self._bytes > self.CACHE_MB * 2**20 * max(1.0, k):
+            velha, (img, pos) = self._prontos.popitem(last=False)
+            self._bytes -= img.sizeInBytes()
+            self._guardar(velha, img, pos)
+        return got
+
+    def _montar(self, q, k: float, boca: int, cabelo: int,
+                iluminar: Callable[[np.ndarray], np.ndarray] | None) -> tuple[QImage, QPoint]:
+        """A conta inteira de um quadro: abrir, cabelo, boca, luz e ampliação."""
         a = self.pixels(q, boca, cabelo, iluminar)
         if isinstance(q, tuple):
             iluminar = None  # os dois lados já vieram na luz
@@ -201,11 +218,29 @@ class FolhaViva:
                 img = img.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
                                  Qt.TransformationMode.FastTransformation)
             got = (img, QPoint(ox, oy))
-        self._prontos[chave] = got
-        self._bytes += got[0].sizeInBytes()
-        while self._bytes > self.CACHE_MB * 2**20 * max(1.0, k):
-            self._bytes -= self._prontos.popitem(last=False)[1][0].sizeInBytes()
         return got
+
+    def _guardar(self, chave: tuple, img: QImage, pos: QPoint) -> None:
+        """O quadro que saiu do cache aberto fica comprimido: o laço dela volta nele com a mesma luz."""
+        if chave in self._guardados:
+            self._guardados.move_to_end(chave)
+            return
+        if img.isNull():
+            return
+        z = zlib.compress(img.constBits(), 1)
+        self._guardados[chave] = (img.width(), img.height(), z, pos.x(), pos.y())
+        self._bytes_z += len(z)
+        while self._bytes_z > self.CACHE_Z_MB * 2**20:
+            self._bytes_z -= len(self._guardados.popitem(last=False)[1][2])
+
+    def _reabrir(self, chave: tuple) -> tuple[QImage, QPoint] | None:
+        g = self._guardados.get(chave)
+        if g is None:
+            return None
+        self._guardados.move_to_end(chave)
+        w, h, z, x, y = g
+        img = QImage(zlib.decompress(z), w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
+        return img, QPoint(x, y)
 
     def imagem(self, tag: str, i: int, kx: float, ky: float) -> tuple[QImage, QPoint]:
         return self.pronta(self.quadros[tag][i][0], kx)
@@ -275,6 +310,7 @@ class AtorVivo(tb.Ator):
         self.gesto_atual: str | None = None
         self.cabelo = -1  # o mapa do cabelo solto na tela (``FolhaViva.cabelo_em``)
         self._cabelo_t = float("-inf")  # quando ele mudou
+        self._cabelo_prox = float("-inf")  # quando muda de novo (nunca antes da carona)
         self.luz: tuple | None = None  # chave da luz e a conta (``tela_cartao`` põe)
         self.iluminar: Callable[[np.ndarray], np.ndarray] | None = None
 
@@ -358,11 +394,12 @@ class AtorVivo(tb.Ator):
                 self.cabelo = self.folha.cabelo_em(de, 0.0, self.folha.dur(de))[0]
             return fim
         if self.q == antes and 0 <= mono - self._cabelo_t < CABELO_CARONA_S - 0.005:
-            return min(fim, self._cabelo_t + CABELO_CARONA_S)  # acabou de mudar: a boca ou a chama acordou
+            return min(fim, self._cabelo_prox)  # acabou de mudar: a boca ou a chama acordou
         n, falta = self.folha.cabelo_em(self.q, (dur - max(0.0, fim - mono)) * 1000, dur * 1000)
         if n != self.cabelo or self.q != antes:
             self.cabelo, self._cabelo_t = n, mono
-        return min(fim, mono + max(CABELO_CARONA_S, falta / 1000))
+        self._cabelo_prox = max(self._cabelo_t + CABELO_CARONA_S, mono + falta / 1000)
+        return min(fim, self._cabelo_prox)
 
     def tick(self, mono: float) -> tuple[bool, float]:
         antes = (self.q, self.cabelo)

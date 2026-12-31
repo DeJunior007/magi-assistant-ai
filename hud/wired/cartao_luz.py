@@ -265,12 +265,11 @@ def _degrau_do_corpo(m: np.ndarray, fundo: int, eixo: int, n: int) -> np.ndarray
     return tab[s]
 
 
-def ator(px: np.ndarray, t: Tom, nivel: int, forca: float, ceu: float = 1.0) -> np.ndarray:
-    """O quadro (h, w, 4 RGBA) na luz do quarto. ``forca``: quanto da lanterna chega nele; o lado virado para
-    ela (o esquerdo) pega mais e ganha o fio quente; em cima, o fio do céu.
-
-    Roda a cada sílaba, mecha e piscada da chama: como a luz é em degraus, a cor sai de ``_tabela``."""
-    m = px[..., 3] > 0
+@lru_cache(maxsize=48)
+def _corpo(alfa: bytes, w: int) -> tuple[np.ndarray, np.ndarray]:
+    """Do contorno do corpo (``px[..., 3] > 0``): onde ele está e o começo de cada pixel na ``_tabela``. A
+    boca e a chama não mexem no contorno, então na fala isto quase sempre já está pronto."""
+    m = np.frombuffer(alfa, bool).reshape(-1, w)
     classe = _degrau_do_corpo(m, FUNDO_ALTO, 0, N_ALTO) * (N_LADO + 1) + _degrau_do_corpo(
         m, FUNDO_LADO, 1, N_LADO)
     fio = m.copy()
@@ -278,8 +277,16 @@ def ator(px: np.ndarray, t: Tom, nivel: int, forca: float, ceu: float = 1.0) -> 
     classe = classe * 2 + fio
     fio = m.copy()
     fio[:, 1:] &= ~m[:, :-1]
-    onde = np.flatnonzero(m)
-    base = (classe * 2 + fio).ravel()[onde] * 256
+    onde = np.flatnonzero(m).astype(np.int32)
+    return onde, ((classe * 2 + fio).ravel()[onde] * 256).astype(np.int32)
+
+
+def ator(px: np.ndarray, t: Tom, nivel: int, forca: float, ceu: float = 1.0) -> np.ndarray:
+    """O quadro (h, w, 4 RGBA) na luz do quarto. ``forca``: quanto da lanterna chega nele; o lado virado para
+    ela (o esquerdo) pega mais e ganha o fio quente; em cima, o fio do céu.
+
+    Roda a cada sílaba, mecha e piscada da chama: como a luz é em degraus, a cor sai de ``_tabela``."""
+    onde, base = _corpo((px[..., 3] > 0).tobytes(), px.shape[1])
     de = px.reshape(-1, 4)[onde]
     para = de.copy()
     for k, tab in enumerate(_tabela(t, nivel, forca, ceu)):

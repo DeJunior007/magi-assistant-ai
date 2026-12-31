@@ -35,8 +35,10 @@ from __future__ import annotations
 
 import fcntl
 import logging
+import math
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -45,7 +47,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any
 
-from PySide6.QtCore import QFileSystemWatcher, QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QFileSystemWatcher, QPoint, QRect, QRectF, QSocketNotifier, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPainterPath, QPixmap, QRegion
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -87,7 +89,6 @@ ANIM_S = 0.18  # O4.2: do ponto solto até a âncora
 ANIM_MS = 16
 MAGIA_MS = 16  # a saída/entrada com magia (``overlay_magia``): ~60 quadros/s, só durante ela
 CARTAO_ACESO = 0.9  # na entrada, quanto do cartão já aparece quando a caixa de fala pode abrir
-PULSO_MS = 100  # o Python atende o SIGTERM em até isto (a saída começa logo)
 VIGIA_SAIDA_S = 1.0  # depois do prazo da saída (``Passagem.prazo``, 2,4 s): o processo sai à força
 ROTULO_ANCORA = {"sup_esq": "Canto superior esquerdo", "sup_meio": "Meio de cima",
                  "sup_dir": "Canto superior direito", "meio_esq": "Meio da esquerda",
@@ -329,6 +330,7 @@ class OverlayWindow(QWidget):
             bridge.speech.connect(self.caixa.on_speech)
 
         self._t_quadro = self._timer(True, self.quadro)
+        self._t_quadro.setTimerType(Qt.TimerType.PreciseTimer)  # o comum pode adiantar 5 %: acordar em vão
         self._t_boca = self._timer(True, self._passo_boca)
         self._t_laco = self._timer(False, self.passo, LACO_MS)
         self._t_lugar = self._timer(False, self.checar_lugar, LUGAR_MS)
@@ -408,12 +410,20 @@ class OverlayWindow(QWidget):
             if self.isVisible():
                 for r in rects:
                     self.update(r)
-            self._t_quadro.start(max(5, min(1000, round((prazo - now) * 1000))))
+            self._agendar_quadro(prazo - now)
             return
         mudou, prazo = self.portrait.tick(now)
         if mudou and self.isVisible():
             self.update()
-        self._t_quadro.start(max(5, min(1000, round((prazo - now) * 1000))))
+        self._agendar_quadro(prazo - now)
+
+    def _agendar_quadro(self, falta: float) -> None:
+        """Nunca antes do prazo: meio milissegundo antes nada mudou, e o quadro só viria na volta seguinte.
+        Escondida, a cena não anda (o ``showEvent`` retoma)."""
+        if self.isVisible():
+            self._t_quadro.start(max(5, min(1000, math.ceil(falta * 1000 - 0.01))))
+        else:
+            self._t_quadro.stop()
 
     def passo(self) -> None:
         """Laço de 1 Hz: snapshot leve → ``Reactor`` → rosto (design §3, passo 3)."""
@@ -837,6 +847,7 @@ class OverlayWindow(QWidget):
     def showEvent(self, ev) -> None:  # noqa: N802
         super().showEvent(ev)
         self.remascarar(forcar=True)
+        self.quadro()  # a cena parou enquanto ela estava escondida: acerta antes de pintar
         self._caixa_ve()
         if self.encaixe:
             self._reafirma_fila = list(REAFIRMA_MS)
@@ -844,6 +855,7 @@ class OverlayWindow(QWidget):
 
     def hideEvent(self, ev) -> None:  # noqa: N802
         super().hideEvent(ev)
+        self._t_quadro.stop()
         if self.caixa is not None:
             self.caixa.parar()
 
@@ -1240,6 +1252,18 @@ def vigia_da_saida(prazo: float, sair: Callable[[int], Any] = os._exit) -> threa
     return t
 
 
+def acordar_com_sinais() -> tuple[socket.socket, socket.socket, QSocketNotifier]:
+    """O laço do Qt não deixa o Python atender os sinais; o byte que o ``set_wakeup_fd`` escreve acorda o laço
+    só quando chega um (antes era um timer de 100 ms, o dia todo). Quem chama guarda o que volta."""
+    le, escreve = socket.socketpair()
+    le.setblocking(False)
+    escreve.setblocking(False)
+    signal.set_wakeup_fd(escreve.fileno(), warn_on_full_buffer=False)
+    aviso = QSocketNotifier(le.fileno(), QSocketNotifier.Type.Read)
+    aviso.activated.connect(lambda *_: le.recv(64))
+    return le, escreve, aviso
+
+
 def main(argv: list[str] | None = None) -> int:
     """Sobe o overlay. Sai com 0 se desligado, sem arte em partes (R1.2) ou já rodando."""
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
@@ -1296,9 +1320,7 @@ def main(argv: list[str] | None = None) -> int:
     win.saindo.connect(lambda prazo: vigia_da_saida(prazo + VIGIA_SAIDA_S))
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: win.close())  # close() → a saída com magia → fecha
-    pulso = QTimer()  # deixa o Python atender os sinais com o laço do Qt rodando
-    pulso.timeout.connect(lambda: None)
-    pulso.start(PULSO_MS)
+    acorda = acordar_com_sinais()  # noqa: F841 - vive enquanto o app roda
     telas = [(s.name(), s.availableGeometry()) for s in QGuiApplication.screens()]
     win.iniciar(overlay.ler_posicao(),  # sem encaixe: o x,y do último arraste (O4.1)
                 ancora=overlay.ler_ancora(telas, tamanho_quadro(cfg), cfg.margem))  # O4.2
