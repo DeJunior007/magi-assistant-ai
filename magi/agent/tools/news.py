@@ -132,7 +132,7 @@ NARRATE_PROMPT = (
     "Conte a notícia abaixo em 2 ou 3 frases curtas, naturais para falar em "
     "voz alta: traduza, diga o principal (o quê, de qual obra, quando) e nada além do que está no "
     "texto, sem opinião nem comentário seu. Sem links, sem listas, sem markdown, sem cumprimentar e "
-    "sem perguntar nada no fim."
+    "sem perguntar nada no fim: a última frase é a última informação da notícia, sem fecho."
 )
 
 
