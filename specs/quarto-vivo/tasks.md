@@ -29,7 +29,7 @@
 | T9a | o enfeite chega pela mão dela, e ela usa os enfeites | `santuario_enfeites.py`, `enfeites_uso.py` (novo), `rotinas_vida.py`, `diretor.py` | testes e GIF, com as poses que já existem |
 | T9b | os pets reagem aos enfeites | `enfeites_pets.py` (novo), `pet_vivo.py`, `pikachu_rotina.py`, `pets_witcher.py` | testes e GIF |
 | T10 | torre LEGO que cresce com o tempo de jogo | `santuario_generos.py`, `enfeites_niveis.py` (novo), montador fora do repo | níveis recortados da torre aprovada; teste |
-| N1 | notícias zeradas no PC | `magi/news/`, `magi/common/secrets.py`, `deploy/` | causa confirmada no node2 (só leitura) e código corrigido com teste; deploy é do orquestrador |
+| N1 | notícias zeradas no PC | `magi/news/`, `magi/common/secrets.py`, `deploy/` | **feito, sem código:** já estava resolvido desde 20/12 (`04606f6`); a nota de estado é que estava velha |
 
 **Contrato entre T9a, T9b e T10.** `santuario_enfeites.Enfeite` (dona: T9a) ganha `tocar(tag, mono) -> bool` (toca uma vez uma tag da
 folha, se existir e ele estiver parado no lugar) e `ocupado_por: str | None` (`"ela"`, `"pet"` ou ninguém). Quem usa lê

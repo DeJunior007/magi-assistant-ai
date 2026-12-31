@@ -25,4 +25,4 @@ atualizado: 2026-12-20
 - **Tarefa:** `magi/common/secrets.py`, `magi/news/repo.py`, `magi/common/contracts.py`, `magi/news/cluster.py`,
   `ayanami/workers/noticias.py`, testes; `/opt/ayanami/ayanami.toml` e `.env` no node2; deploy pelo CI.
 - **Pronto quando:** depois do deploy, `news_items` > 0 no node2 e o `magi-news-sync` do PC traz itens.
-- **Resultado:** _(preencher)_
+- **Resultado:** no ar desde 20/12 (`04606f6`). Conferido em 30/12: 1.451 itens no node2, todos classificados e com embedding, nenhuma crua das últimas 72 h sem grupo; o PC recebeu 33 itens às 21:01.
