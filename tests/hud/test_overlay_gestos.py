@@ -29,8 +29,8 @@ def test_simples_sai_so_quando_vence_a_espera():
     r.g.release(1.1)
     r.g.tick(1.2)
     assert r.eventos == []  # ainda na espera do duplo
-    r.g.tick(1.1 + 0.25)
-    assert r.eventos == [("click", "face", 1.35)]
+    r.g.tick(1.1 + 0.4)
+    assert r.eventos == [("click", "face", 1.5)]
     r.g.tick(2.0)
     assert r.nomes() == ["click:face"]  # uma vez só
 
@@ -65,7 +65,7 @@ def test_longo():
 
 def test_toque_igual_ao_do_hud():
     # O4.4: longo e duplo = FACE_LONG_S/FACE_DBL_MS do gamerhud
-    assert (Gestos.LONG_S, Gestos.DBL_MS) == (0.8, 250)
+    assert (Gestos.LONG_S, Gestos.DBL_MS) == (0.8, 400)
     r = Rec()
     r.g.press(10, 10, True, 1.0)
     r.g.release(1.7)  # 0,7 s: antes (0,6) era longo; agora é simples

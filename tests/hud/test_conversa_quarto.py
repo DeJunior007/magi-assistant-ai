@@ -204,6 +204,8 @@ def test_a_caixa_pinta_e_some_da_tela(hud, conv):  # noqa: F811
 def test_maozinha_na_opcao(hud, conv):  # noqa: F811
     conv.abrir_menu()
     andar(hud)
+    hud.adiante += 1.0  # as teclas novas ficam mudas um instante (o clique que abriu não escolhe nada)
+    hud.wired.main.scene_tick(time.monotonic(), SIZE)
     c = hud.wired.main.caixa
     mover(hud, QPointF(c._planta.teclas[0].translated(c._r.topLeft()).center()))
     assert hud.cursor().shape() == Qt.CursorShape.PointingHandCursor

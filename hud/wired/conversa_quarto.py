@@ -75,6 +75,9 @@ class ConversaQuarto:
     def abrir_menu(self) -> bool:
         """O clique duplo nela. ``False`` = agora não dá (ela diz a fala do clique)."""
         if self._ocupada() or self.aberta:
+            w = self.hud.wired
+            log.info("conversa: o menu não abriu (aberta=%s jogo=%s à vista=%s voz=%s legenda=%s)", self.aberta,
+                     self.hud.jogando(), self.hud.a_vista(), w.magui_state, w.caption is not None)
             return self.aberta
         self._convite = None
         self.conversa = None

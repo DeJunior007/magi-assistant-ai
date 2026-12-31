@@ -362,7 +362,7 @@ class Gestos:
     (``lado``, px reais) e mais leve, com piso contra tremida do clique — ver ``limiar_arraste``.
     """
 
-    DBL_MS = 250  # = FACE_DBL_MS do gamerhud
+    DBL_MS = 400  # = FACE_DBL_MS do gamerhud
     LONG_S = 0.8  # = FACE_LONG_S do gamerhud (segurou ≥ isso = "long")
     DRAG_MIN_PX = 12  # piso: abaixo disso uma tremida do clique viraria arraste
     DRAG_FRAC = 0.075  # metade da proporção do HUD (40/272 ≈ 0,147): no card o arraste move a janela

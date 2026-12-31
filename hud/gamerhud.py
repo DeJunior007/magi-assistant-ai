@@ -1874,7 +1874,8 @@ class HUD(QWidget):
         super().leaveEvent(e)
 
     # ---------- retrato (R2.A, spec §6 A; D1 = a) ----------
-    FACE_DBL_MS = 250     # espera o 2º clique; 2º clique antes disso = duplo (69), senão simples
+    FACE_DBL_MS = 400     # espera o 2º clique (o do sistema); antes disso = duplo (69), senão simples
+    FACE_TRI_MS = 250     # depois do duplo, espera o 3º clique: daí é rajada
     FACE_LONG_S = 0.8     # segurou ≥ isso = 70
     FACE_DRAG = 40        # px (base 1920) de arrasto na metade de cima = 67
 
@@ -1997,7 +1998,7 @@ class HUD(QWidget):
             if self.duplo_timer.isActive():
                 self.duplo_timer.stop()
                 self.cliques.clique(self.face_parte, self.situacao())   # o 2º, que esperava para ser duplo
-            self.face_rajada = agora + self.FACE_DBL_MS / 1000
+            self.face_rajada = agora + self.FACE_TRI_MS / 1000
             self.face_press = None
             self.wired_click("face")
             self.responder(self.cliques.clique(self.face_parte, self.situacao()), "clique:rajada")
@@ -2006,7 +2007,7 @@ class HUD(QWidget):
             self.face_ptt_timer.stop()
             self.face_press = None
             self.wired.on_hover("dbl", self.mono())
-            self.duplo_timer.start(self.FACE_DBL_MS)
+            self.duplo_timer.start(self.FACE_TRI_MS)
             return
         r, _ = self.face_rect()
         self.face_press = (agora, QPointF(pos), pos.y() < r.center().y(), False)
