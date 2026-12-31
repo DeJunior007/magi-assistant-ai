@@ -49,7 +49,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion, QTransform
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 
 from . import carinho, palco
 from . import geometria as _geo
@@ -101,6 +101,7 @@ GATA_VEL = 45.0  # base 1920 por segundo andando (só sem a folha de 8 fases: co
 GATA_CEDE_S = 3.0  # (R12) a Condessa parada em cima dela esse tempo, sem licença pedida: ela cede sozinha
 GATA_VOLTA_S = 300.0  # (D8) em casa esse tempo sem sair: a gata volta da vaga ``geo.gata_fica``
 GATA_VOLTA_JOGADA_S = 5.0  # jogada longe da Condessa: senta e, passado esse tempo, volta andando
+GIRO_PASSO = 6  # graus entre um desenho e outro do giro no ar
 GATA_MEIO = 32  # px do sprite dos pés ao meio do corpo, em volta do qual ela gira no ar
 GATA_SAIDA = 0.09  # sentada e deitada: de todo quadro que muda até isso (do 1º) ela já pode sair do loop
 GATA_PARA = 0.2  # silhueta: o quadro do andar que muda até isso para o 1º do ``parar``
@@ -619,6 +620,39 @@ def _andar_de_4(m: Montador, T, em_pe, em_pe_l) -> None:
     m.add_tag("gato:virar-d", ponte(andar[0], vira(andar)[0], 2, 80))
 
 
+def _raio(q) -> int:
+    """Metade do lado do quadrado em que o quadro ``q`` cabe girado em volta do meio do corpo."""
+    mx, my = q.ref[0], q.ref[1] - GATA_MEIO
+    return math.ceil(max(math.hypot(x - mx, y - my) for x in (0, q.w) for y in (0, q.h)))
+
+
+def _dobrar(a: np.ndarray) -> np.ndarray:
+    """O dobro do tamanho com os cantos seguindo a diagonal do desenho (Scale2x): só cores que já estão nele."""
+    b = np.pad(a, 1)
+    c, cima, baixo, esq, dir_ = b[1:-1, 1:-1], b[:-2, 1:-1], b[2:, 1:-1], b[1:-1, :-2], b[1:-1, 2:]
+    out = np.repeat(np.repeat(a, 2, 0), 2, 1)
+    vale = (cima != baixo) & (esq != dir_)
+    for (i, j), u, v in (((0, 0), cima, esq), ((0, 1), cima, dir_), ((1, 0), baixo, esq), ((1, 1), baixo, dir_)):
+        out[i::2, j::2] = np.where(vale & (u == v), u, c)
+    return out
+
+
+def girar(img: QImage, q, graus: float) -> QImage:
+    """O quadro girado ``graus`` (sentido do relógio) em volta do meio do corpo, sem borrar: gira o desenho
+    ampliado e colhe um pixel dele para cada pixel do resultado, sem misturar cores."""
+    img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+    a = np.frombuffer(img.constBits(), np.uint32).reshape(img.height(), img.bytesPerLine() // 4)[:, :img.width()]
+    g, r = _dobrar(_dobrar(a)), _raio(q)
+    c, s = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+    y, x = np.mgrid[0:2 * r, 0:2 * r] + 0.5 - r
+    sx = np.floor((x * c + y * s + q.ref[0]) * 4).astype(int)
+    sy = np.floor((y * c - x * s + q.ref[1] - GATA_MEIO) * 4).astype(int)
+    dentro = (sx >= 0) & (sy >= 0) & (sx < g.shape[1]) & (sy < g.shape[0])
+    out = np.zeros((2 * r, 2 * r), np.uint32)
+    out[dentro] = g[sy[dentro], sx[dentro]]
+    return QImage(out.tobytes(), 2 * r, 2 * r, 8 * r, QImage.Format.Format_ARGB32_Premultiplied).copy()
+
+
 def _no_ar(m: Montador, T, em_pe) -> None:
     """(``voo``) Pega e jogada pelo mouse, só com os desenhos que ela já tem: pendurada de frente (o meio do
     giro), esticada no ar (a passada mais longa) e o pouso agachado. ``-d``: jogada para a direita."""
@@ -628,8 +662,8 @@ def _no_ar(m: Montador, T, em_pe) -> None:
         return
     desvio = desvio_do_corpo(andar)
     ar = [com_dur(andar[5], 1000)]
-    pouso = [com_dur(lev[2], 60), com_dur(dei[1], 130), com_dur(lev[2], 90)]
-    m.add_tag("gato:pendurada", [com_dur(virar[2], 260), com_dur(virar[3], 200)])
+    pouso = [com_dur(lev[2], 90), com_dur(dei[1], 220), com_dur(lev[2], 140)]
+    m.add_tag("gato:pendurada", [com_dur(virar[2], 420), com_dur(virar[3], 340)])
     m.add_tag("gato:no-ar", ar)
     m.add_tag("gato:pousar", pouso + [com_dur(em_pe, 160)])
     m.add_tag("gato:no-ar-d", [espelhar_no_corpo(q, desvio) for q in ar])
@@ -848,6 +882,7 @@ class Gata(Passeio, ComLicenca):
         self.voo: Voo | None = None  # na mão dele ou no ar (``pegar``)
         self.ao_pousar = None  # chamado com o ``Voo`` quando ela cai de pé
         self._pulou = False
+        self._giradas: dict[tuple[int, int], QImage] = {}
         self._volta_em = float("inf")  # jogada longe: a hora de voltar andando para perto da Condessa
         self._t_mono: float | None = None
         #: (folha com ``meta.magi.vida``) o rabo, as orelhas, o pelo e a piscada em todos os quadros
@@ -931,6 +966,19 @@ class Gata(Passeio, ComLicenca):
         alto = self.folha.quadros[self.player.indice].ref[1] * self.ator.escala_inteira(s) / s
         self.voo = Voo(self.geo, self.x, self.geo.pisos[self.piso], alto, mono, gira=True)
         return True
+
+    @property
+    def _giro(self) -> int:
+        """Quanto ela está girada no ar, em passos de ``GIRO_PASSO`` graus."""
+        return 0 if self.voo is None else round(self.voo.angulo / GIRO_PASSO) % (360 // GIRO_PASSO)
+
+    def _girada(self) -> QImage:
+        i, n = self.player.indice, self._giro
+        if (i, n) not in self._giradas:
+            if len(self._giradas) >= 80:
+                self._giradas.clear()
+            self._giradas[i, n] = girar(self.quadros.imagem(i), self.folha.quadros[i], n * GIRO_PASSO)
+        return self._giradas[i, n]
 
     def _voar(self, mono: float) -> None:
         v, p, ms = self.voo, self.player, mono * 1000.0
@@ -1329,11 +1377,9 @@ class Gata(Passeio, ComLicenca):
         if self.voo is not None:
             y = self.voo.y
         px, py = disp(self.x, y, s, o)
-        if self.voo is not None and self.voo.quarto:  # girada em volta do meio do corpo, que fica no lugar
-            n, (mx, my) = self.voo.quarto, (q.ref[0], q.ref[1] - GATA_MEIO)
-            gx, gy = ((q.h - my, mx), (q.w - mx, q.h - my), (my, q.w - mx))[n - 1]
-            w, h = (q.w, q.h) if n == 2 else (q.h, q.w)
-            return QRect(px - gx * k, py - (GATA_MEIO + gy) * k, w * k, h * k)
+        if self._giro:  # girada em volta do meio do corpo, que fica no lugar
+            r = _raio(q)
+            return QRect(px - r * k, py - (GATA_MEIO + r) * k, 2 * r * k, 2 * r * k)
         return QRect(px - q.ref[0] * k, py - q.ref[1] * k, q.w * k, q.h * k)
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
@@ -1358,7 +1404,7 @@ class Gata(Passeio, ComLicenca):
             vida_ate = self.vida.tick(mono, self.player.indice, fase_do_andar(self.player, self.PARAR))
         visto = (self.player.indice, round(self.x, 2), self.piso, self.vida and self.vida.e,
                  self._subida and round(self._subida["y"], 2),
-                 self.voo and (round(self.voo.y, 2), self.voo.quarto))
+                 self.voo and (round(self.voo.y, 2), self._giro))
         mudou = visto != self._visto
         self._visto = visto
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
@@ -1387,10 +1433,7 @@ class Gata(Passeio, ComLicenca):
     def paint(self, p: QPainter, mono: float, sky) -> None:
         s, o = _sem_transformar(p)
         dst = self.disp(s, o)
-        img = self._imagem()
-        if self.voo is not None and self.voo.quarto:   # de quarto em quarto: nenhum pixel muda
-            img = img.transformed(QTransform().rotate(90 * self.voo.quarto))
-        _desenhar(p, img, dst)
+        _desenhar(p, self._girada() if self._giro else self._imagem(), dst)
         if self.voo is not None and self.voo.na_mao:   # na mão dele, na frente de tudo
             p.restore()
             return

@@ -12,9 +12,11 @@ e ir levando ela a algum lugar legal também, com ela reagindo".
   ou de casa, faz o que se faz ali; no meio do nada, volta sozinha. Só de pé, livre e acordada.
 - **Jogar para cima** (`wired/voo.py`, `companhia/jogar.py`; pedidos do Pedro: "quero poder jogar a gata pra cima e
   ela ter física, mas sempre cair de pé" e "tenho que poder mandar a Condessa pra cima também"). Uma física só para as
-  duas: a velocidade é a do mouse ao soltar, com peso, parede, teto e os dois pisos (quem passa do de cima cai nele).
-  - **A gata:** pega por qualquer parte. Gira em quartos de volta (nenhum pixel do desenho muda) e termina de pé antes
-    do chão. Caindo em cima da Condessa ou de um móvel, dá um pulinho para o lado; depois volta andando.
+  duas: a velocidade vem do mouse ao soltar, com peso, parede, teto e os dois pisos (quem passa do de cima cai nele).
+  Tudo em curva (Pedro: "ficou muito rápida, tinha que ser bem mais soft, com curvas de velocidade, não dura"): sai
+  acelerando, flutua no alto, cai com limite e freia antes do chão; na mão, uma mola.
+  - **A gata:** pega por qualquer parte. Dá uma volta contínua (devagar, depressa, devagar), prevista para acabar antes do
+    chão; o giro só usa as cores do desenho dela. Caindo em cima da Condessa ou de um móvel, dá um pulinho para o lado; depois volta andando.
   - **A Condessa:** puxar para cima pelo corpo, ombro, botas ou mão. O corpo dela **não gira** (regra de `subidas.md`):
     cara de susto na mão, braços para cima no ar. No rosto e no cabelo, arrastar continua sendo carinho.
   - Durante o carinho da Condessa, a gata não sai da mão dela.
@@ -24,4 +26,6 @@ e ir levando ela a algum lugar legal também, com ela reagindo".
 ## Falta
 - A pose dela de braço esticado sendo levada (hoje é o andar de sempre). Pede folha nova do AI Studio e o ok do
   Pedro antes de entrar.
+- Os desenhos dela sendo segurada e no ar ("novas imagens e frames pra ela sendo segurada era bom também"): hoje são
+  a `surpresa` e o `pulinho`. Na fila de arte (`FILA.md` do condessa-pet); o Pedro vê antes de entrar.
 - O mesmo no overlay (com jogo aberto).

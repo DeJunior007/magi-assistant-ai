@@ -158,6 +158,7 @@ _FMT = QImage.Format.Format_ARGB32_Premultiplied
 #: andar: px do sprite por quadro do ``andar`` (o pé de apoio quase não escorrega; medido nas botas)
 PASSO_ANDAR = 14
 VOO_FORCA = 0.85  # ela pesa mais que a gata: o mesmo empurrão a joga menos alto
+VOO_QUEDA = 520.0  # e desce mais devagar: a capa segura o ar
 VOO_SUSTO, VOO_BRACOS = (4, 13), (6, 12)  # os quadros da ``surpresa`` e do ``pulinho`` que valem no ar
 NO_CHAO = ("idle",)  # de pé e de frente: daqui dá para ser pega
 LEVAR_ENCURTA = 0.45  # pela mão, o passo do fim encurta até esta fração para ela parar perto do mouse
@@ -1518,7 +1519,7 @@ class CondessaAtor:
         self._sv_ida, self.player.ritmo = False, {}
         self.player.limpar_fila()
         self.voo = Voo(self.geo, self._x, self._y_pes(), self._altura * self.escala_inteira(self._escala)
-                       / self._escala, mono, forca=VOO_FORCA)
+                       / self._escala, mono, forca=VOO_FORCA, queda=VOO_QUEDA)
         self._voo_de = self._piso
         self._voo_quadro(mono * 1000.0)
         return True

@@ -28,7 +28,7 @@ def lancar(vx, vy, *, x=1000.0, y=BAIXO, gira=True, fps=60, alto=60.0):
     while t < 6:
         t += 1 / fps
         piso = v.passo(t)
-        estados.append((t, v.x, v.y, v.quarto))
+        estados.append((t, v.x, v.y, v.angulo))
         if piso:
             return v, piso, estados
     raise AssertionError("nunca pousou")
@@ -42,22 +42,43 @@ def test_a_gata_sempre_cai_de_pe(fps):
         v, piso, es = lancar(rng.uniform(-2500, 2500), rng.uniform(-2500, 600), x=rng.uniform(650, 1410),
                              y=rng.uniform(150, BAIXO), fps=fps)
         fim = es[-1][0]
-        assert v.quarto == 0 and v.y == SANTUARIO.pisos[piso]
-        assert all(q == 0 for t, *_, q in es if fim - t < 0.05), "chegou ao chão ainda girando"
-        giraram += any(q for *_, q in es)
+        assert v.angulo == 0 and v.y == SANTUARIO.pisos[piso]
+        assert all(min(q, 360 - q) < 3 for t, *_, q in es if fim - t < 0.1), "chegou ao chão ainda girando"
+        giraram += any(90 < q < 270 for *_, q in es)
     assert giraram > 100
 
 
-def test_sobe_com_peso_e_desce_na_mesma_altura():
-    v, piso, es = lancar(0, -1000, gira=False)
-    alto = BAIXO - min(y for _, _, y, _ in es)
-    assert alto == pytest.approx(1000 ** 2 / (2 * V.PESO), rel=0.05)
-    assert es[-1][0] == pytest.approx(2 * 1000 / V.PESO, abs=0.04)
-    assert piso == "baixo" and v.maior == pytest.approx(alto, rel=0.05)
+def test_e_macio_do_comeco_ao_fim():
+    """Sai acelerando aos poucos, flutua no alto, cai com limite e freia antes do chão."""
+    v, piso, es = lancar(0, -800, gira=False)
+    ys = [y for _, _, y, _ in es]
+    vel = [(b - a) * 60 for a, b in zip([BAIXO, *ys], ys, strict=False)]
+    assert piso == "baixo" and 200 < BAIXO - min(ys) < SANTUARIO.pisos["baixo"] - CIMA
+    assert 1.4 < es[-1][0] < 2.6
+    assert max(abs(b - a) for a, b in zip(vel, vel[1:-1], strict=False)) < 160, "a velocidade muda aos poucos"
+    assert sum(abs(x) < 120 for x in vel) / 60 > 0.25, "flutua no alto"
+    assert max(vel) <= V.QUEDA and vel[-2] < 0.95 * max(vel), "chega ao chão já freando"
+
+
+def test_o_voo_e_o_mesmo_em_qualquer_taxa_de_quadros():
+    a, b = lancar(400, -900, fps=20)[0], lancar(400, -900, fps=60)[0]
+    assert a.x == pytest.approx(b.x, abs=1) and a.maior == pytest.approx(b.maior, abs=1)
+
+
+def test_na_mao_vai_atras_do_mouse_sem_tranco_e_sem_passar_dele():
+    v = V.Voo(SANTUARIO, 1000, 700, 60, 0.0)
+    v.seguir(1200, 500, 0.0)
+    xs = [v.x]
+    for i in range(1, 61):
+        v.passo(i / 60)
+        xs.append(v.x)
+    passos = [b - a for a, b in zip(xs, xs[1:], strict=False)]
+    assert passos[0] < max(passos) / 2 and min(passos) >= 0
+    assert max(xs) <= 1200.01 and xs[-1] == pytest.approx(1200, abs=1)
 
 
 def test_forte_passa_do_andar_de_cima_e_cai_nele():
-    assert lancar(0, -1000)[1] == "baixo"
+    assert lancar(0, -600)[1] == "baixo"
     assert lancar(0, -1600)[1] == "cima"
 
 
@@ -71,7 +92,8 @@ def test_paredes_e_teto_seguram():
     for vx in (-2100, 2100):
         v, _p, es = lancar(vx, -1200)
         assert all(lo <= x <= hi for _, x, *_ in es)
-        assert (v.vx > 0) == (vx < 0), "a parede devolve"
+        lado = lo if vx < 0 else hi
+        assert min(abs(x - lado) for _, x, *_ in es) < 12 and abs(es[-1][1] - lado) > 15, "a parede devolve"
     assert min(y for _, _, y, _ in lancar(0, -2100)[2]) >= V.TETO + 60
 
 
@@ -80,16 +102,17 @@ def test_soltar_parado_so_deixa_cair():
     for i in range(10):
         v.seguir(1000 + 30 * i, 600 - 30 * i, i / 100)
     v.soltar(0.1)
-    assert v.vy < -1000 and v.vx > 1000
+    assert v._falta_impulso[1] < -500 and v._falta_impulso[0] > 500
     v = V.Voo(SANTUARIO, 1000, 600, 60, 0.0)
     v.seguir(1000, 300, 0.0)
     v.seguir(1000, 200, 0.05)
     v.soltar(0.5)
-    assert (v.vx, v.vy) == (0, 0)
+    assert v._falta_impulso == (0, 0)
 
 
 def test_o_que_conta_como_puxar_para_cima():
-    assert J.para_cima(5, -30) and not any(J.para_cima(*d) for d in ((30, -20), (0, 30), (0, -5)))
+    assert J.para_cima(5, -30)
+    assert not any(J.para_cima(*d) for d in ((30, -20), (0, 30), (0, -5)))
     r = J.Rastro()
     assert not any(r.subiu(100, 500 - 5 * i, i / 10) for i in range(10)), "devagar é passeio"
     r = J.Rastro()
@@ -169,13 +192,13 @@ def test_jogar_a_gata_com_o_mouse(mesa):
     mesa.arrastar(_na_gata(mesa), 40, -130)
     assert g.voo is not None and not g.voo.na_mao and g.camada == "cima" and g.parada() is None
     voltas, alto = set(), math.inf
-    for _ in range(200):
+    for _ in range(400):
         mesa.andar(1 / 60, fps=60)
         if g.voo is None:
             break
-        voltas.add(g.voo.quarto)
+        voltas.add(g._giro)
         alto = min(alto, g.voo.y)
-    assert g.voo is None and len(voltas) == 4 and alto < g.geo.pisos["baixo"] - 150
+    assert g.voo is None and len(voltas) > 12 and alto < g.geo.pisos["baixo"] - 150
     assert g.player.tag.startswith("gato:pousar") and g.x != x0
     QTest.qWait(1)
     assert mesa.w.gestos == ["surpresa"] and len(mesa.falas) == 1
@@ -197,7 +220,7 @@ def test_a_gata_volta_a_viver_de_onde_quer_que_seja_pega(mesa):
         mesa.andar(4)
         assert g.pegar(mesa.t), estado
         g.voo.lancar(-300, -1500, mesa.t)
-        mesa.andar(4, fps=60)
+        mesa.andar(5, fps=60)
         assert g.voo is None
         mesa.andar(80)
         assert g.aqui() is not None and not g.andando and g.estado != "gato:pendurada", estado
@@ -208,7 +231,7 @@ def test_caindo_em_cima_da_condessa_a_gata_pula_para_o_lado(mesa):
     assert g.pegar(mesa.t)
     g.voo.x, g.voo.y = mesa.a.posicao[0], 600
     g.voo.lancar(0, 0, mesa.t)
-    mesa.andar(3, fps=60)
+    mesa.andar(5, fps=60)
     lo, hi = g.geo.faixa("gata", g.x)
     a, b = g.geo.faixa("ela", mesa.a.posicao[0], mesa.a.lugar)
     assert g.voo is None and (hi <= a or lo >= b)
@@ -226,11 +249,11 @@ def test_puxar_a_condessa_para_cima_pelo_corpo_joga_ela(mesa):
     mesa.arrastar(na_tela(mesa.w, 60, 190), 30, -110)
     assert a.voo is not None and not a.voo.na_mao and a.ocupado and a.lugar is None
     alto = math.inf
-    for _ in range(300):
+    for _ in range(400):
         mesa.andar(1 / 60, fps=60)
         if a.voo is None:
             break
-        assert a.voo.quarto == 0, "o corpo dela não gira"
+        assert a.voo.angulo == 0, "o corpo dela não gira"
         assert a.player.tag == "pulinho"
         alto = min(alto, a._y_pes())
     assert a.voo is None and alto < BAIXO - 60 and a.posicao[1] == "baixo" and a.posicao[0] != x0
@@ -242,7 +265,7 @@ def test_puxar_a_condessa_para_cima_pelo_corpo_joga_ela(mesa):
 def test_jogada_forte_a_condessa_vai_para_o_andar_de_cima_e_depois_volta(mesa):
     a = mesa.a
     mesa.arrastar(na_tela(mesa.w, 60, 190), 0, -260)
-    mesa.andar(3, fps=60)
+    mesa.andar(5, fps=60)
     assert a.voo is None and a.posicao[1] == "cima"
     QTest.qWait(1)
     assert mesa.falas[-1] in _falas("andar")
@@ -270,7 +293,7 @@ def test_segurar_no_alto_ela_reclama_e_acompanha_o_mouse(mesa):
     mesa.w.mao_tick()
     assert mesa.falas and mesa.falas[-1] in _falas("pega")
     QTest.mouseRelease(mesa.w, ESQ, SEM, (de + QPointF(60, -300)).toPoint())
-    mesa.andar(2, fps=60)
+    mesa.andar(4, fps=60)
     assert a.voo is None and mesa.w.pega is None and not mesa.w.mao_timer.isActive()
 
 

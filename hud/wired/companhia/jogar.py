@@ -1,9 +1,9 @@
-"""Pegar com o mouse e jogar para cima (Pedro, 2026-12-31): a gata por qualquer parte; a Condessa pelo corpo ou pela
-mão, puxando para cima. O peso, as paredes e o cair de pé são do ``voo``; aqui ficam o que conta como "puxou para
-cima", a distância de onde ele pegou e o que a Condessa comenta.
+"""Pegar com o mouse e jogar para cima (Pedro, 2026-12-31): a gata por qualquer parte; a Condessa pelo corpo ou
+pela mão, puxando para cima. O peso, as paredes e o cair de pé são do ``voo``; aqui ficam o que conta como
+"puxou para cima", a distância de onde ele pegou e o que a Condessa comenta.
 
-``quem``: a ``condessa_pontos.Gata`` ou o ``condessa_ator.CondessaAtor`` (os dois têm ``pegar`` e ``voo``). ``x`` e
-``y`` são do mouse na base 1920.
+``quem``: a ``condessa_pontos.Gata`` ou o ``condessa_ator.CondessaAtor`` (os dois têm ``pegar`` e ``voo``).
+``x`` e ``y`` são do mouse na base 1920.
 """
 
 from __future__ import annotations
