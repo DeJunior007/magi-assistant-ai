@@ -1,0 +1,61 @@
+# Jogar a gata e a Condessa para cima (Pedro, 2026-12-31).
+[c14]
+nome = "Jogar para cima"
+gesto = "surpresa"
+gata = [
+  "Caiu de pé. Ela ensaia isso quando ninguém olha.",
+  "A gata voou. Eu vi, ela viu, ninguém comenta.",
+  "Pousou melhor do que eu desço da escada.",
+  "Coitada. Quer dizer, ela gostou, mas coitada.",
+  "Isso no focinho dela é orgulho ferido.",
+  "Gato não cai, gato chega.",
+  "Tinha um teto ali, sabia? Ela também não.",
+  "Anotei o voo no diário de bordo da gata.",
+  "Eu avisei a física. A física não me ouve.",
+  "As patas acharam o chão. Cadê a sua desculpa?",
+]
+"gata@rainha" = ["No meu reino, gato voador tinha título e pensão."]
+"gata@experimento" = ["Repeti a conta e ela sempre cai de pé. Isso me assusta."]
+"gata@trilha" = ["Subiu no agudo, pousou no grave. Linda."]
+gata-2 = [
+  "De novo? Ela já está pedindo milhas.",
+  "Deixa a gata aterrissar um minuto, por favor.",
+  "Ela está contando. E gato não esquece.",
+  "Hoje à noite ela dorme na sua cara. Merecido.",
+  "Vou pôr um capacete nela e um processo em você.",
+  "Isso virou companhia aérea e eu não fui avisada.",
+]
+pega = [
+  "Ei, aquele chão estava ótimo.",
+  "Me põe no chão. Com cuidado. Com muito cuidado.",
+  "Daqui de cima eu vejo a poeira do armário.",
+  "Se você me soltar, eu conto para a gata.",
+  "Eu sou leve, mas a capa não é.",
+  "Não me joga. Eu conheço essa sua cara.",
+  "Meus pés sumiram do chão. Devolve.",
+  "Altura não combina com essa bota.",
+]
+"pega@rainha" = ["Assim se carrega uma coroa, não a dona dela."]
+"pega@experimento" = ["Já me levantaram assim num laboratório. Não acabou bem."]
+"pega@trilha" = ["Se é para voar, quero vento e violino."]
+voa = [
+  "Caí de pé. A gata que me ensinou.",
+  "Meu estômago ainda está lá em cima.",
+  "Nota máxima no pouso. Zero para o piloto.",
+  "O cabelo chegou depois. Sempre chega.",
+  "Faz isso de novo e eu escondo o seu mouse.",
+  "Por um segundo eu fui pipa.",
+  "Gritei por dentro, com muita classe.",
+  "Tá, foi divertido. Não conta para ninguém.",
+]
+"voa@rainha" = ["Uma rainha não cai. Ela desce com pressa."]
+"voa@experimento" = ["A gravidade daqui é igual à de lá. Bom saber."]
+"voa@trilha" = ["Subida, silêncio, queda. Faltou o prato no final."]
+andar = [
+  "Existe escada, sabia?",
+  "Entrega no andar de cima. Assina aqui.",
+  "Elevador humano. Barulhento, mas funciona.",
+  "Cheguei. A vista paga o susto.",
+  "Pulei a escada inteira e a dignidade também.",
+  "Agora desce você para buscar meu chá.",
+]

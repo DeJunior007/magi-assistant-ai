@@ -135,6 +135,7 @@ from .geometria import (
     ponto_na_trilha,
 )
 from .sprites import LOOPS, REGRAS, Folha, Player, Regra, equivalencias
+from .voo import QUADRO_S, Voo
 
 log = logging.getLogger(__name__)
 
@@ -156,6 +157,9 @@ _FMT = QImage.Format.Format_ARGB32_Premultiplied
 
 #: andar: px do sprite por quadro do ``andar`` (o pé de apoio quase não escorrega; medido nas botas)
 PASSO_ANDAR = 14
+VOO_FORCA = 0.85  # ela pesa mais que a gata: o mesmo empurrão a joga menos alto
+VOO_SUSTO, VOO_BRACOS = (4, 13), (6, 12)  # os quadros da ``surpresa`` e do ``pulinho`` que valem no ar
+NO_CHAO = ("idle",)  # de pé e de frente: daqui dá para ser pega
 LEVAR_ENCURTA = 0.45  # pela mão, o passo do fim encurta até esta fração para ela parar perto do mouse
 #: quanto cada quadro do começar/andar/parar anda (fração de um quadro do andar)
 PESOS = {"comecar": [0, 0, 0, 0.25, 0.5, 0.75, 1.0], "andar": [1.0] * 8,
@@ -711,6 +715,9 @@ class CondessaAtor:
         self._plano: list | None = None  # pernas da caminhada em curso
         self._passo: dict | None = None  # a perna em curso
         self._escada: dict | None = None  # o lance de escada em curso (``_iniciar_escada``)
+        self.voo: Voo | None = None  # na mão dele ou no ar (``pegar``)
+        self.ao_pousar = None  # chamado com o ``Voo`` e o piso de onde saiu, quando ela cai de pé
+        self._voo_de = ""
         self._y_degrau: float | None = None  # (I10b) nos degraus: o y dos pés (base 1920) no lugar do piso
         #: (I10b) o sorteio da areia ou da escada a cada ida (``Teletransporte.chance``)
         self.rng_troca = random.Random()
@@ -900,6 +907,8 @@ class CondessaAtor:
     @property
     def piso_frente(self) -> str:
         """O piso cuja frente vai por cima dela: na escada, a da troca (a viga de cima)."""
+        if self.voo is not None and self.voo.na_mao:
+            return ""  # na mão dele, na frente de tudo
         t = self.geo.troca
         if self._escada is not None and self._escada_ponto(self._escala, self._origem) is not None \
                 and isinstance(t, TrocaEscada) and t.frente:
@@ -1434,6 +1443,8 @@ class CondessaAtor:
             tp, ponto, *_ = self._teleporte
             self._x, self._piso = self.geo.pontos[ponto]
             self._teleporte, self._plano = None, None
+        if self.voo is not None:   # no ar: pousa já, a areia a leva
+            self.voo = self._plano = None
         s, o = self._escala, self._origem
         k = self.escala_inteira(s)
         lugar = None if self._plano is not None else self.lugar
@@ -1492,6 +1503,50 @@ class CondessaAtor:
         x, y = round(o[0]) + qd.x * k, round(o[1]) + qd.y * k
         x0, y0, x1, y1 = qd.caixa
         return QRect(x + x0 * k, y + y0 * k, max(1, (x1 - x0) * k), max(1, (y1 - y0) * k))
+
+    # ---------------------------------------------------------------- jogada para cima (``voo``)
+
+    def pegar(self, mono: float) -> bool:
+        """Ele a tirou do chão com o mouse (Pedro, 2026-12-31). Só de pé e solta; no meio de uma caminhada
+        também vale. No ar ela fica sempre de pé: o corpo dela não gira."""
+        if (self.voo is not None or self._teleporte is not None or self._escada is not None
+                or self._pose is not None or self.nos_degraus
+                or self._passo is None and self.player.loop_final not in NO_CHAO):
+            return False
+        self._passo, self._plano = None, []  # ocupada e fora de qualquer ponto até pousar
+        self._sv_cortar()
+        self._sv_ida, self.player.ritmo = False, {}
+        self.player.limpar_fila()
+        self.voo = Voo(self.geo, self._x, self._y_pes(), self._altura * self.escala_inteira(self._escala)
+                       / self._escala, mono, forca=VOO_FORCA)
+        self._voo_de = self._piso
+        self._voo_quadro(mono * 1000.0)
+        return True
+
+    def _voo_quadro(self, ms: float) -> None:
+        """Na mão, a cara de susto; solta, os braços para cima. Os dois ficam no meio da expressão."""
+        p, na_mao = self.player, self.voo.na_mao
+        tag, (de, ate) = ("expr2:surpresa", VOO_SUSTO) if na_mao else ("pulinho", VOO_BRACOS)
+        if not p.tem(tag):
+            tag, (de, ate) = "pulinho", VOO_BRACOS
+        if p.tag != tag:
+            p.tocar(tag, ms, loop=False, destino="idle", pos=0 if na_mao else 2)
+        elif p.pos_na_tag > ate:
+            p.tocar(tag, ms, loop=False, destino="idle", pos=de)
+
+    def _voo_tick(self, mono: float) -> None:
+        v = self.voo
+        if v is None:
+            return
+        pousou = v.passo(mono)
+        self._x, self._piso = v.x, pousou or v.piso_embaixo()
+        if pousou is None:
+            self._voo_quadro(mono * 1000.0)
+            return
+        self.voo = self._plano = None
+        self.player.tocar("pulinho", mono * 1000.0, loop=False, destino="idle", pos=VOO_BRACOS[1] + 1)
+        if self.ao_pousar is not None:
+            self.ao_pousar(v, self._voo_de)
 
     def levar(self, x: float) -> bool:
         """(``companhia.mao``) Pela mão: anda até ``x`` no piso em que está. Pode ser chamado a cada quadro:
@@ -1594,7 +1649,9 @@ class CondessaAtor:
         return self._passo is not None and "trilha" in self._passo
 
     def _y_pes(self) -> float:
-        """O y dos pés (base 1920): o do piso, ou o do degrau em que ela está (I10b)."""
+        """O y dos pés (base 1920): o do piso, o do degrau em que ela está (I10b) ou o do voo."""
+        if self.voo is not None:
+            return self.voo.y
         return self.geo.pisos[self._piso] if self._y_degrau is None else self._y_degrau
 
     def _fim_perna(self) -> None:
@@ -2346,6 +2403,7 @@ class CondessaAtor:
                 self.aplicar(self._pedidos(mono))
             p = self.player
             p.avancar(ms)
+            self._voo_tick(mono)
             if p.segurando and self._boca is not None:  # acabou de entrar na pose: a boca já sai certa
                 p.pose(self._boca)
             self._assento_tick()
@@ -2373,6 +2431,8 @@ class CondessaAtor:
             prazo = min(prazo, self._pulso.prazo(mono))
         if self._teleporte is not None:
             prazo = min(prazo, self._teleporte[0].prazo(mono))
+        if self.voo is not None:
+            prazo = min(prazo, mono + QUADRO_S)
         if self._queda is not None:
             prazo = min(prazo, self._queda[1].prazo(mono))
         if self._pontas is not None:
@@ -2407,7 +2467,8 @@ class CondessaAtor:
         p = None if self._magia is not None else self._pulso
         pulso = None if p is None else p.estado(self._vivo_mono)
         return (self.player.indice, None if b is None else (b[0].cacheKey(), b[1], b[2]),
-                round(self._x * self._escala), (self._piso, self.cama.altura.px),
+                round(self._x * self._escala), (self._piso, self.cama.altura.px,
+                                                self.voo and round(self.voo.y * self._escala)),
                 self._escada is not None, acc, id(self._visual),
                 None if self._magia is None else (id(self._magia), self._magia.quadro(self._magia_mono)),
                 self._vivo_estado(self._vivo_mono), pulso,

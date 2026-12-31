@@ -49,7 +49,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion, QTransform
 
 from . import carinho, palco
 from . import geometria as _geo
@@ -69,6 +69,7 @@ from .pet_vivo import (
     tags_da_marcha,
 )
 from .sprites import Folha, Regra
+from .voo import QUADRO_S, Voo
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +100,8 @@ GATA_DEGRAU_S = 0.32
 GATA_VEL = 45.0  # base 1920 por segundo andando (só sem a folha de 8 fases: com ela, quem manda é o ``avanco``)
 GATA_CEDE_S = 3.0  # (R12) a Condessa parada em cima dela esse tempo, sem licença pedida: ela cede sozinha
 GATA_VOLTA_S = 300.0  # (D8) em casa esse tempo sem sair: a gata volta da vaga ``geo.gata_fica``
+GATA_VOLTA_JOGADA_S = 5.0  # jogada longe da Condessa: senta e, passado esse tempo, volta andando
+GATA_MEIO = 32  # px do sprite dos pés ao meio do corpo, em volta do qual ela gira no ar
 GATA_SAIDA = 0.09  # sentada e deitada: de todo quadro que muda até isso (do 1º) ela já pode sair do loop
 GATA_PARA = 0.2  # silhueta: o quadro do andar que muda até isso para o 1º do ``parar``
 LICENCA_ESPERA_S = 8.0  # o quanto o diretor espera o caminho livre antes de desistir da ação
@@ -616,6 +619,24 @@ def _andar_de_4(m: Montador, T, em_pe, em_pe_l) -> None:
     m.add_tag("gato:virar-d", ponte(andar[0], vira(andar)[0], 2, 80))
 
 
+def _no_ar(m: Montador, T, em_pe) -> None:
+    """(``voo``) Pega e jogada pelo mouse, só com os desenhos que ela já tem: pendurada de frente (o meio do
+    giro), esticada no ar (a passada mais longa) e o pouso agachado. ``-d``: jogada para a direita."""
+    virar, andar = T("gato-virar"), T("gato-andar")
+    lev, dei = T("gato-levantar"), T("gato-deitar")
+    if len(virar) < 4 or len(andar) < 6 or len(lev) < 3 or len(dei) < 2:
+        return
+    desvio = desvio_do_corpo(andar)
+    ar = [com_dur(andar[5], 1000)]
+    pouso = [com_dur(lev[2], 60), com_dur(dei[1], 130), com_dur(lev[2], 90)]
+    m.add_tag("gato:pendurada", [com_dur(virar[2], 260), com_dur(virar[3], 200)])
+    m.add_tag("gato:no-ar", ar)
+    m.add_tag("gato:pousar", pouso + [com_dur(em_pe, 160)])
+    m.add_tag("gato:no-ar-d", [espelhar_no_corpo(q, desvio) for q in ar])
+    # caiu olhando para a direita: levanta e vira para a esquerda, o lado de todas as poses paradas
+    m.add_tag("gato:pousar-d", [espelhar_no_corpo(q, desvio) for q in pouso] + T("gato:virar"))
+
+
 def _folha_gato(json_path: Path, extra_json: Path | None = None,
                 marcha: Marcha | None = None) -> tuple[Folha, dict[str, Regra], set[str]]:
     """``marcha``: a folha de 8 fases, com o partir, o parar e o giro desenhados (nenhum dissolve para andar e
@@ -649,6 +670,8 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None,
         tags_da_marcha(m, "gato", "gato", marcha.eixo, "chegar")
     else:
         _andar_de_4(m, T, em_pe, em_pe_l)
+    if marcha:
+        _no_ar(m, T, em_pe)
     regras = {
         "gato:sentar": Regra(de={"gato:em-pe": "gato:sentado"}, quadro_entrada=0, quadro_saida=0),
         "gato:levantar": Regra(de={"gato:sentado": "gato:em-pe-l"}, quadro_entrada=0, quadro_saida=0),
@@ -822,6 +845,10 @@ class Gata(Passeio, ComLicenca):
         self._degraus = geo.degraus if self.borda.tipo == "degraus" else None
         self._para_degraus = False  # andando até o pé (ou o alto) da escada para trocar de andar
         self._subida: dict | None = None  # na escada: o caminho, o piso aonde vai e quando começou
+        self.voo: Voo | None = None  # na mão dele ou no ar (``pegar``)
+        self.ao_pousar = None  # chamado com o ``Voo`` quando ela cai de pé
+        self._pulou = False
+        self._volta_em = float("inf")  # jogada longe: a hora de voltar andando para perto da Condessa
         self._t_mono: float | None = None
         #: (folha com ``meta.magi.vida``) o rabo, as orelhas, o pelo e a piscada em todos os quadros
         self.vida = ler_vida(json_path, self.folha, random.Random())
@@ -845,7 +872,7 @@ class Gata(Passeio, ComLicenca):
     def camada(self) -> str:
         _, piso_dela = self.ator.posicao
         pisos = self.geo.pisos
-        return "cima" if pisos[self.piso] > pisos[piso_dela] + 0.5 else "frente"
+        return "cima" if self.voo is not None or pisos[self.piso] > pisos[piso_dela] + 0.5 else "frente"
 
     @property
     def estado(self) -> str:
@@ -861,13 +888,69 @@ class Gata(Passeio, ComLicenca):
         return None if p.loop_final == "gato:fora" and not p.ocupado() else (self.x, self.piso)
 
     def parada(self) -> tuple[float, str] | None:
-        if (self.estado == "gato:fora" or self._pela_borda or self._saindo_pela_borda
+        if (self.voo is not None or self.estado == "gato:fora" or self._pela_borda or self._saindo_pela_borda
                 or self._para_degraus or self._subida is not None):
             return None
         for x in (self._alvo_x, self._andar_ate):
             if x is not None:
                 return x, self.piso
         return self.x, self.piso
+
+    # -- na mão dele e no ar (``voo``)
+
+    def toca(self, x: float, y: float) -> bool:
+        """O ponto (base 1920) cai nela? Vale um pouco em volta do desenho: ela é pequena."""
+        if self.aqui() is None:
+            return False
+        s, o = self.ator.escala_atual
+        d, k = self.disp(s, o), self.ator.escala_inteira(s)
+        px, py = disp(x, y, s, o)
+        cx, cy = (px - d.x()) // k, (py - d.y()) // k
+        img = self.quadros.imagem(self.player.indice)
+        return any(img.rect().contains(cx + i, cy + j) and img.pixel(cx + i, cy + j) >> 24
+                   for i in (0, -4, 4) for j in (0, -4, 4))
+
+    def pode_pegar(self) -> bool:
+        """No quarto, à vista e fora da mão da Condessa (no carinho, a gata é dela)."""
+        lo, hi = self.geo.limites.get(self.piso, (self.x, self.x))
+        return (self.voo is None and self.player.tem("gato:pousar") and self.aqui() is not None
+                and self._subida is None and lo - 1 <= self.x <= hi + 1
+                and self.ator.player.tag not in (carinho.AGACHAR, carinho.CARINHO))
+
+    def pegar(self, mono: float) -> bool:
+        if not self.pode_pegar():
+            return False
+        self._alvo_x = self._andar_ate = self._longe_desde = None
+        self._pela_borda = self._para_degraus = self._fora_pela_borda = self._pulou = False
+        self.cancelar_licenca()
+        self._frear()
+        self.marcha.alvo, self.marcha.sumiu = None, False
+        self.player.limpar_fila()
+        self.player.tocar("gato:pendurada", mono * 1000.0, loop=True)
+        s = self.ator.escala_atual[0]
+        alto = self.folha.quadros[self.player.indice].ref[1] * self.ator.escala_inteira(s) / s
+        self.voo = Voo(self.geo, self.x, self.geo.pisos[self.piso], alto, mono, gira=True)
+        return True
+
+    def _voar(self, mono: float) -> None:
+        v, p, ms = self.voo, self.player, mono * 1000.0
+        pousou = v.passo(mono)
+        self.x, self.piso = v.x, pousou or v.piso_embaixo()
+        d = "-d" if v.lado > 0 else ""
+        if pousou is None:
+            if not v.na_mao and p.tag != f"gato:no-ar{d}":
+                p.tocar(f"gato:no-ar{d}", ms, loop=True)
+            return
+        livre = self._livre((self.x, self.piso))[0]
+        if abs(livre - self.x) > 3 and not self._pulou:  # em cima de alguém ou de um móvel: pula
+            self._pulou = True
+            v.pular_para(livre, mono)
+            return
+        self.voo = None
+        p.tocar(f"gato:pousar{d}", ms, loop=False, destino="gato:em-pe")
+        self._prox, self._volta_em = mono, mono + GATA_VOLTA_JOGADA_S
+        if self.ao_pousar is not None:
+            self.ao_pousar(v)
 
     # -- o carinho (``carinho``): com a licença pedida ela vem para baixo da mão da Condessa e se deita
 
@@ -1186,6 +1269,13 @@ class Gata(Passeio, ComLicenca):
             self._pela_borda, self._longe_desde = True, None
             self._ir("gato:em-pe-l")  # (acorda, ergue,) levanta
             return
+        if mono >= self._volta_em and lugar in gp:  # jogada longe: volta andando, com calma
+            self._volta_em = float("inf")
+            alvo = self._livre(gp[lugar])
+            if alvo[1] == self.piso and abs(alvo[0] - self.x) > 2:
+                self._andar_ate = alvo[0]
+                self._ir("gato:em-pe-l", pressa=True)
+                return
         longe = piso_dela != self.piso or abs(x_dela - self.x) > GATA_LONGE
         if longe and lugar is not None and lugar in gp and self._livre(gp[lugar]) != (self.x, self.piso):
             if self._longe_desde is None:
@@ -1236,7 +1326,14 @@ class Gata(Passeio, ComLicenca):
         k = self.ator.escala_inteira(s)
         q = self.folha.quadros[self.player.indice]
         y = self.geo.pisos[self.piso] if self._subida is None else self._subida["y"]
+        if self.voo is not None:
+            y = self.voo.y
         px, py = disp(self.x, y, s, o)
+        if self.voo is not None and self.voo.quarto:  # girada em volta do meio do corpo, que fica no lugar
+            n, (mx, my) = self.voo.quarto, (q.ref[0], q.ref[1] - GATA_MEIO)
+            gx, gy = ((q.h - my, mx), (q.w - mx, q.h - my), (my, q.w - mx))[n - 1]
+            w, h = (q.w, q.h) if n == 2 else (q.h, q.w)
+            return QRect(px - gx * k, py - (GATA_MEIO + gy) * k, w * k, h * k)
         return QRect(px - q.ref[0] * k, py - q.ref[1] * k, q.w * k, q.h * k)
 
     def tick(self, mono: float, sky) -> tuple[bool, float]:
@@ -1248,8 +1345,11 @@ class Gata(Passeio, ComLicenca):
             self._iniciado = True
             self.player.iniciar(ms)
             self._prox = mono + self.rng.uniform(30, 90)
-        self._cerebro(mono)
-        self._mover(mono, dt)
+        if self.voo is not None:
+            self._voar(mono)
+        else:
+            self._cerebro(mono)
+            self._mover(mono, dt)
         self.player.avancar(ms)
         s, o = self.ator.escala_atual
         r = rect_base(self.disp(s, o), s, o)
@@ -1257,7 +1357,8 @@ class Gata(Passeio, ComLicenca):
         if self.vida is not None and self.aqui() is not None:
             vida_ate = self.vida.tick(mono, self.player.indice, fase_do_andar(self.player, self.PARAR))
         visto = (self.player.indice, round(self.x, 2), self.piso, self.vida and self.vida.e,
-                 self._subida and round(self._subida["y"], 2))
+                 self._subida and round(self._subida["y"], 2),
+                 self.voo and (round(self.voo.y, 2), self.voo.quarto))
         mudou = visto != self._visto
         self._visto = visto
         self._rects = [r] if self._rect_antes is None or self._rect_antes == r else [self._rect_antes, r]
@@ -1265,6 +1366,8 @@ class Gata(Passeio, ComLicenca):
         prazo = min(self.player.proximo_ms() / 1000.0, mono + 1.0, vida_ate)
         if self._alvo_x is not None or self._subida is not None:
             prazo = min(prazo, mono + 1 / 30)  # andando: ~30 quadros por segundo de posição
+        if self.voo is not None:
+            prazo = min(prazo, mono + QUADRO_S)
         return mudou, prazo
 
     def rects(self) -> list[QRectF]:
@@ -1284,7 +1387,13 @@ class Gata(Passeio, ComLicenca):
     def paint(self, p: QPainter, mono: float, sky) -> None:
         s, o = _sem_transformar(p)
         dst = self.disp(s, o)
-        _desenhar(p, self._imagem(), dst)
+        img = self._imagem()
+        if self.voo is not None and self.voo.quarto:   # de quarto em quarto: nenhum pixel muda
+            img = img.transformed(QTransform().rotate(90 * self.voo.quarto))
+        _desenhar(p, img, dst)
+        if self.voo is not None and self.voo.na_mao:   # na mão dele, na frente de tudo
+            p.restore()
+            return
         # no santuário, o guarda-corpo de cima; atrás dela no mesmo piso, o pedaço sob ela fica para ela
         if self.piso in self.geo.frentes:
             _, piso_dela = self.ator.posicao

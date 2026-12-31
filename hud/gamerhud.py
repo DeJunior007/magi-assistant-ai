@@ -60,6 +60,7 @@ from wired import santuario_gato as wgato  # noqa: E402
 from wired import santuario_pecas as wpecas  # noqa: E402
 from wired import sono_hud as wsono  # noqa: E402
 from wired.companhia import cliques as wcliques  # noqa: E402
+from wired.companhia import jogar as wjogar  # noqa: E402
 from wired.companhia import mao as wmao  # noqa: E402
 from wired.conversa_quarto import SEGURA_S, ConversaQuarto  # noqa: E402
 from wired.data import ClaudeStats  # noqa: E402
@@ -1303,6 +1304,8 @@ class HUD(QWidget):
         self.parado_timer = QTimer(self, timeout=self.face_parado)
         self.mao_timer = QTimer(self, interval=66, timeout=self.mao_tick)   # levando ela pela mão
         self.mao_em = self.passeio = None   # onde apertou a mão dela; o passeio em curso
+        self.gata_em = self.pega = None   # onde apertou a gata; quem está na mão dele (``jogar``)
+        self.mao_rastro, self.voos = wjogar.Rastro(), wjogar.Comentarios()
         for t in (self.long_timer, self.duplo_timer, self.parado_timer):
             t.setSingleShot(True)
         # legenda que se escreve conforme ela fala: timer próprio, só enquanto revela
@@ -1876,6 +1879,9 @@ class HUD(QWidget):
         if self.no_gato(e.position()):   # segurar o gato do canto liga e desliga a luz (2026-12-29)
             self.gato_timer.start(round(wgato.SEGURAR_S * 1000))
             return
+        if self.na_gata(e.position()):   # a gata: puxar e jogar
+            self.gata_em = QPointF(e.position())
+            return
         target = self.clickable(e.position())
         if self.wired and target == "face":
             self.face_down(e.position())
@@ -1896,6 +1902,9 @@ class HUD(QWidget):
         self.sono.viram()
         if self.gato_timer.isActive() and not self.no_gato(e.position()):
             self.gato_timer.stop()   # arrastou para fora: não era para ligar
+        if self.pega is not None or self.gata_em is not None:
+            self.pega_move(e.position())
+            return
         if (c := self.caixa()) is not None:
             antes = c._sobre
             clicavel = c.sobre(e.position())
@@ -1908,6 +1917,8 @@ class HUD(QWidget):
 
     def mouseReleaseEvent(self, e):
         self.gato_timer.stop()
+        if e.button() == Qt.LeftButton and self.pega_solta():
+            return
         if e.button() == Qt.LeftButton and (c := self.caixa()) is not None:
             self.caixa_resposta(c.soltar(e.position(), time.monotonic()))
             return
@@ -2060,6 +2071,7 @@ class HUD(QWidget):
         r, _ = self.face_rect()
         if self.face_parte == "mao" and self.da_a_mao():   # segurar a mão e puxar: ela vem junto
             self.mao_em = self.mao_pos = QPointF(pos)
+            self.mao_rastro = wjogar.Rastro()
             self.face_press = (agora, QPointF(pos), False, False)
             return
         self.face_press = (agora, QPointF(pos), pos.y() < r.center().y(), False)
@@ -2077,11 +2089,16 @@ class HUD(QWidget):
     def mao_move(self, pos):
         """O mouse andou com a mão dela segura."""
         self.mao_pos = QPointF(pos)
+        base = self.wired.main.na_base(pos, self.size())
+        if self.mao_rastro.subiu(*base, self.mono()) and self.erguer(pos):
+            return   # puxou rápido para cima: não é passeio, é voo
         if self.passeio is not None:
             return
         _, s = self.face_rect()
         d = pos - self.mao_em
         if math.hypot(d.x(), d.y()) < self.MAO_PUXA * s:
+            return
+        if wjogar.para_cima(d.x() / s, d.y() / s) and self.erguer(self.mao_em, pos):
             return
         self.face_press = None
         self.setCursor(Qt.ClosedHandCursor)
@@ -2089,7 +2106,106 @@ class HUD(QWidget):
         self.mao_diz(self.passeio.comecar(*self.wired.main.na_base(pos, self.size())))
         self.mao_timer.start()
 
+    # ---------- pegar e jogar para cima: a gata e ela (Pedro, 2026-12-31; ``companhia.jogar``) ----------
+    def gata(self):
+        """A gata do quarto, se a tela é a dele."""
+        scr = self.tela()
+        if scr is None or not hasattr(scr, "na_base"):
+            return None
+        return next((e for e in scr.palco.elementos if getattr(e, "NOME", "") == "gata"), None)
+
+    def na_gata(self, pos):
+        g = self.gata()
+        if g is None or not g.toca(*self.wired.main.na_base(pos, self.size())) or not g.pode_pegar():
+            return False
+        alvo = self.clickable(pos)
+        return alvo is None or alvo == "face" and g.camada == "cima"   # onde a Condessa está na frente, é ela
+
+    def pegar(self, quem, de, pos):
+        """Começa a levar ``quem``, segura no ponto ``de``."""
+        agora = self.mono()
+        if not quem.pegar(agora):
+            return False
+        na_base = self.wired.main.na_base
+        self.pega = wjogar.Pega(quem, *na_base(de, self.size()), agora)
+        self.pega.seguir(*na_base(pos, self.size()), agora)
+        self.setCursor(Qt.ClosedHandCursor)
+        self.mao_timer.start()
+        self.face_tick()
+        return True
+
+    def erguer(self, de, pos=None):
+        """Ela sai do chão."""
+        w = self.wired
+        a, d = w.main.palco.ator, w.condessa_diretor
+        if (self.tela() is None or not hasattr(a, "pegar") or self.cliques.brava or self.jogando()
+                or w.magui_state in ("listening", "thinking", "speaking")
+                or self.passeio is None and not wmao.Passeio.pode(a, d)):
+            return False
+        d.segurar(wmao.SEGURA_S)
+        if not self.pegar(a, de, pos or de):
+            return False
+        self.passeio = self.mao_em = self.face_press = None
+        self.long_timer.stop()
+        a.ao_pousar = lambda v, piso: QTimer.singleShot(0, lambda: self.ela_pousou(v, piso))
+        return True
+
+    def pega_move(self, pos):
+        if self.pega is not None:
+            self.pega.seguir(*self.wired.main.na_base(pos, self.size()), self.mono())
+            return
+        _, s = self.face_rect()
+        d = pos - self.gata_em
+        g = self.gata()
+        if g is None or math.hypot(d.x(), d.y()) < wjogar.PUXA / 2 * s:
+            return
+        g.ao_pousar = lambda v: QTimer.singleShot(0, lambda: self.gata_pousou(v))
+        if not self.pegar(g, self.gata_em, pos):
+            self.gata_em = None
+
+    def pega_solta(self):
+        """Abriu a mão. ``True`` se havia alguém nela (ou só um toque na gata)."""
+        p, self.pega = self.pega, None
+        na_gata, self.gata_em = self.gata_em is not None, None
+        if p is None:
+            return na_gata
+        self.mao_timer.stop()
+        self.unsetCursor()
+        p.soltar(self.mono())
+        self.face_tick()
+        return True
+
+    def comentar(self, chave, gesto=None):
+        modo = self.situacao().modo
+        if chave and modo != "dormindo" and not self.jogando() and not self.cliques.brava:
+            self.responder(self.cliques.levada(chave, gesto if modo == "acordada" else None), "clique:jogar")
+
+    def gata_pousou(self, v):
+        self.comentar(self.voos.gata(v.maior, self.mono()), "surpresa")
+
+    def ela_pousou(self, v, piso_de):
+        a, d = self.wired.main.palco.ator, self.wired.condessa_diretor
+        d.voltar_depois()
+        pisos = a.geo.pisos
+        subiu = pisos[a.posicao[1]] < pisos.get(piso_de, math.inf) - 1
+        self.comentar(self.voos.ela(v.maior, subiu, self.mono()))
+
+    def pega_tick(self):
+        p, w = self.pega, self.wired
+        ela = p.quem is w.main.palco.ator
+        if p.quem.voo is None or self.jogando() or self.tela() is None \
+                or ela and w.magui_state in ("listening", "speaking"):
+            self.pega_solta()   # abriu jogo, trocou de tela ou chamou por voz: solta onde está
+            return
+        self.sono.viram()
+        if ela:
+            w.condessa_diretor.segurar(wmao.SEGURA_S)
+            self.comentar(self.voos.na_mao(p, self.mono()))
+
     def mao_tick(self):
+        if self.pega is not None:
+            self.pega_tick()
+            return
         if self.passeio is None:
             self.mao_timer.stop()
             return
@@ -2148,8 +2264,9 @@ class HUD(QWidget):
         if hasattr(scr, "realcar"):
             for r in scr.realcar(alvo, pos, self.size()):
                 self.update(r)
-        if (alvo is not None) != (self.cursor().shape() == Qt.PointingHandCursor):
-            self.setCursor(Qt.PointingHandCursor) if alvo is not None else self.unsetCursor()
+        mao = alvo is not None or pos is not None and self.na_gata(pos)
+        if mao != (self.cursor().shape() == Qt.PointingHandCursor):
+            self.setCursor(Qt.PointingHandCursor) if mao else self.unsetCursor()
         return alvo
 
     def clique_direito(self, pos):
@@ -2211,10 +2328,15 @@ class HUD(QWidget):
         elif inside:
             self.wired.on_hover("move", self.mono())
         p = self.face_press
-        if p is None or pos is None or p[3] or not p[2]:
+        if p is None or pos is None or p[3]:
             return
         _, s = self.face_rect()
         d = pos - p[1]
+        if self.face_parte in ("corpo", "ombro", "botas") and wjogar.para_cima(d.x() / s, d.y() / s) \
+                and self.erguer(p[1], pos):   # puxou para cima pelo corpo: ela sai do chão
+            return
+        if not p[2]:
+            return
         if math.hypot(d.x(), d.y()) >= self.FACE_DRAG * s:
             self.face_press = (*p[:3], True)
             self.long_timer.stop()

@@ -62,6 +62,11 @@ FALAS: dict[str, tuple[str, ...]] = {
     "leva-varanda": ("A vista daqui presta. Fica um pouco.",),
     "leva-casa": ("De volta ao meu lugar. E eu com fome.",),
     "leva-solta": ("Pronto? Era só isso o passeio?",),
+    "gata": ("Caiu de pé. Ela ensaia isso quando ninguém olha.",),
+    "gata-2": ("De novo? Ela já está pedindo milhas.",),
+    "pega": ("Ei, aquele chão estava ótimo.",),
+    "voa": ("Caí de pé. A gata que me ensinou.",),
+    "andar": ("Existe escada, sabia?",),
     "carinho": ("Isso não muda sua nota.", "Hm. Pode continuar. Não, para.", "Bagunçou minha franja."),
     "sono": ("Zz... cinco minutos...", "Quem morreu?"),
     "acorda": ("Isso é hora?",),
@@ -87,6 +92,7 @@ BARALHO = {"um": ("c1", "um"), "tres": ("c1", "tres"), "dez": ("c1", "dez"), "pa
            **{k: ("c13", k.partition("-")[2] or "leva") for k in (
                "leva", "leva-puxa", "leva-parede", "leva-piso", "leva-pc", "leva-gata", "leva-fogo",
                "leva-varanda", "leva-casa", "leva-solta")},
+           **{k: ("c14", k) for k in ("gata", "gata-2", "pega", "voa", "andar")},
            "carinho": ("c3", None), "sono": ("c5", None), "pc": ("c6", None), "comendo": ("c7", None),
            "gelo": ("c8", "brava"), "desculpa": ("c8", "desculpa"), "flagra": ("c10", None),
            "flagra-musica": ("c10", "musica"), "chaveiro": ("c11", None), "origem": ("c12", None)}
@@ -405,12 +411,12 @@ class Cliques:
         fala = self._tirar("corpo") if self.rng.random() < 0.5 else None
         return Resposta(gesto, fala or self._tirar("um"))
 
-    def levada(self, chave: str) -> Resposta:
-        """Uma fala do passeio pela mão (``mao.Passeio``)."""
+    def levada(self, chave: str, gesto: str | None = None) -> Resposta:
+        """Uma fala do passeio pela mão (``mao.Passeio``) ou de quem foi jogada para cima (``jogar``)."""
         self._n = 0
         fala = self._tirar(chave)
         self._gravar()
-        return Resposta(None, fala)
+        return Resposta(gesto, fala)
 
     def _dez(self) -> Resposta:
         self._n = 0
