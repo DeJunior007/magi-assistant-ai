@@ -1,0 +1,45 @@
+# As falas de fora das cenas. PROVISÓRIAS: o Conselho escreve as de verdade.
+# Condições que só existem aqui: comeco, meio, fim (onde ele estava) e curta (até 2 respostas), longa (4 ou mais).
+# Sair não custa nada: despedida não pergunta, não cobra e não pede para ficar.
+
+botao = [
+  "Tchau -> tchau",
+  "[meio fim] Vou nessa -> tchau",
+  "[fim] Até mais -> tchau",
+  "[comeco meio] Fica pra depois -> agora_nao",
+  "[comeco] Agora não -> agora_nao",
+]
+
+tchau = [
+  "Até mais. O quarto fica comigo. @acenar",
+  "[comeco] Passou só pra dar oi. Aceito. @acenar",
+  "[meio] Paramos numa parte boa. Pode ir. @acenar",
+  "[fim] Conversa encerrada com honras. Até. @orgulhosa",
+  "[fim longa] Você aguentou até o final. Vai pro registro. @piscadinha",
+  "[rainha] Audiência encerrada. Pode se retirar com estilo. @orgulhosa",
+  "[experimento] Anotei o horário. Fim da coleta de hoje. @pensando",
+  "[trilha] Entra a música de créditos. Até a próxima fase. @acenar",
+]
+
+agora_nao = [
+  "Tá bom, também tenho o que fazer. @cha",
+  "Sem problema. Volto pro meu chá. @cha",
+  "[rainha] A corte entra em recesso. @orgulhosa",
+  "[experimento] Amostra adiada, sem prejuízo. @pensando",
+  "[trilha] Pausa no menu. Tudo certo. @acenar",
+]
+
+# aqui ela não fala: só o gesto de quem segue a vida (em fechou e interrompida, pode nem ter)
+ignorou = ["@sentar", "@cha", "@digitar"]
+
+# ele abriu a conversa e tem marca-página
+volta = [
+  "Deixei a página marcada. Por onde a gente vai?",
+  "Aquela conversa ficou no meio. Você escolhe.",
+]
+
+# o balão dela, quando a cena não traz o próprio convite (até 70 letras)
+convite = [
+  "Tenho um assunto. Não é urgente, é só bom.",
+  "Se tiver um minuto, eu tenho uma história.",
+]
