@@ -192,6 +192,35 @@ TODAS: tuple[Def, ...] = tuple(
 DEFS: dict[str | tuple[str, str], Def] = {
     (d.chave if d.variante is None else (d.chave, d.variante)): d for d in TODAS
 }
+# -- condessa-companhia v1 a v21 (``det_claude_codigo``): fora da planilha; os limites são do detector, a
+# fala é do baralho (a mesma chave) e o gesto está em ``det_claude_codigo.GESTOS``
+_LINHAS_CODE: tuple = (
+    ("v1", "Terminou, vem ver", "B4 C10 1000 | B5 C5 1500", {_E}),
+    ("v2", "Tem pergunta te esperando", "F7 C1 1000 | B1 C7 D4 2000", {_E}),
+    ("v3", "Chefe da operação", "B4 C10 1000 | F7 C8 1500", {_E}),
+    ("v4", "Bateu o limite do Claude", "B9 C7 D5 800 | B2 C9 1500", {_E}),
+    ("v5", "A cota voltou", "B13 C7 600 | B4 C6 1500", {_E}),
+    ("v6", "Espera comprida", "B7 C9 1500 | B14 C1 2500", {_E}),
+    ("v7", "Voltou e já tinha acabado", "B4 C10 1000 | B5 C5 1500", {_E}),
+    ("v8", "Vermelho, depois verde", "B13 C7 600 | B4 C6 tails 1500", {_E}),
+    ("v9", "Travado no mesmo erro", "B10 C9 1000 | B1 C1 P10 1800", {_E}),
+    ("v10", "Subiu para produção", "B4 C10 1000 | B5 C5 1500", {_E}),
+    ("v11", "A CI quebrou depois do push", "B9 C7 D4 800 | B10 C9 1500", {_E}),
+    ("v12", "A CI nem começou", "B6 C8 D8 1800", {_E}),
+    ("v13", "Commit em qualquer projeto", "B4 C6 1200", {_E}),
+    ("v14", "Commit de madrugada", "B2 C9 1200 | B14 C1 1500", {_E}),
+    ("v15", "Push direto na main", "B9 C7 D5 800 | B16 C10 1200", {_E, _ZOE}),
+    ("v16", "Bancada aberta", "B1 C10 1000 | F7 C1 1500", {_E}),
+    ("v17", "Onde a gente parou", "B1 C10 1500", {_E}),
+    ("v18", "Projeto parado que voltou", "B9 C7 600 | B4 C6 1500", {_E}),
+    ("v19", "Pulando entre projetos", "B9 C7 D4 800 | B4 C10 1200", {_E, _ZOE}),
+    ("v20", "Concentração protegida", "F7 C1 2000", {_E}),
+    ("v21", "Fechamento do dia de trabalho", "B4 C10 1000 | B5 C5 1500", {_E}),
+)
+CODE: tuple[Def, ...] = tuple(Def(k, k, nome, _passos(seq), frozenset(cls), cooldown_s=0.0)
+                              for k, nome, seq, cls in _LINHAS_CODE)
+DEFS.update({d.chave: d for d in CODE})
+# -- fim do bloco v1 a v21
 # sinal que é só a arte existir: sinal → arquivo na pasta do retrato (o mesmo que o retrato desenha)
 ARTE: dict[str, str] = {"P13": "extra/P13.png"}
 

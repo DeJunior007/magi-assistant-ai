@@ -13,7 +13,7 @@ from wired.reacoes.contratos import EFEITO, Classe, Def, Disparo, Passo
 from wired.reactions import REACTIONS, Reaction
 
 DETS = ("det_tempo", "det_musica", "det_sistema", "det_claude", "det_entrada", "det_conversa",
-        "det_volume", "det_notif", "det_extras")
+        "det_volume", "det_notif", "det_extras", "det_claude_codigo")
 STUBS = DETS + ("passivas", "humor", "atividade", "governador", "registro", "catalogo")
 
 

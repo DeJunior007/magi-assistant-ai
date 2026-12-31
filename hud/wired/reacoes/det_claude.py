@@ -21,14 +21,19 @@ Estado próprio no ``ctx`` (chaves ``_claude_*``): ``_claude_desde`` (monotônic
 rodada ou None), ``_claude_feitos`` (set do que já saiu nesta rodada), ``_claude_cpu_desde``
 (início da CPU ≥ 70%), ``_claude_head`` (último HEAD visto), ``_claude_ev_t`` (epoch do último
 evento de hook consumido), ``_claude_espera_t`` (epoch do ``notify`` em aberto ou None).
+
+Com o hook novo instalado (``ctx["claude_ligado"]``, ``det_claude_codigo``) as reações v1 a v21 tomam o lugar
+de 53, 54, 55, 56, 75 e 90, que mediam processo aberto; aqui ficam só a 82 e a causa "esperando".
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from ..companhia.claude_sessoes import Estado
 from .contratos import Disparo
 
+TROCADAS = frozenset({"claude_terminou", "claude_erro", "claude_espera", "ideia"})  # as que o hook novo troca
 TERMINOU_S = 120.0  # 53: rodou pelo menos isso
 DEMORANDO_S = 15 * 60.0  # 56/90
 CPU_PESADO = 70.0  # 90
@@ -111,6 +116,14 @@ def _esperando(snap: Any, ctx: dict) -> None:
 
 def detectar(anterior: Any, snap: Any, ctx: dict) -> list[Disparo]:
     """Compara o Snapshot ``anterior`` com ``snap`` e devolve os disparos deste tick."""
+    out = _antigas(anterior, snap, ctx)
+    if not ctx.get("claude_ligado"):
+        return out
+    ctx["claude_esperando"] = bool(ctx["claude_sessoes"].em(Estado.ESPERANDO))
+    return [d for d in out if d.chave not in TROCADAS and d.variante not in ("demorando", "pesado")]
+
+
+def _antigas(anterior: Any, snap: Any, ctx: dict) -> list[Disparo]:
     agora = float(ctx.get("agora", 0.0))
     out: list[Disparo] = _hook(snap, ctx)
     out += _terminou(snap, ctx, agora)
