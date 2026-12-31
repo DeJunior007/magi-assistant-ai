@@ -19,6 +19,7 @@ from wired import geometria_tema as gt  # noqa: E402
 from wired import rotinas_vida as rv  # noqa: E402
 from wired import santuario_generos as sg  # noqa: E402
 from wired import subida_carta as sc  # noqa: E402
+from wired import subidas  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -73,7 +74,7 @@ def test_a_escada_continua(arte):
         a = _ator(genero=genero)
         assert a.ir("varanda") and not a.teleportando and a._plano
     a = _ator()
-    a.rng_troca.random = lambda: sc.SUBIDAS["cartas"]
+    a.rng_troca.random = lambda: subidas.SUBIDAS["cartas"]
     assert a.ir("varanda") and not a.teleportando
     a = _ator()
     a.quieto = lambda: True
