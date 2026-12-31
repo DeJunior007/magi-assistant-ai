@@ -750,8 +750,12 @@ class ClaudeStats:
                     log.debug("claude: leitura falhou: %s", e)
                 if time.monotonic() - inicio >= LEITURA_PESADA_S:  # ao abrir e na virada do dia
                     devolver_memoria()
-                while not self._stop.wait(EVENTOS_A_CADA_S) and time.monotonic() - inicio < self.every:
-                    self.events()
+                passo = min(EVENTOS_A_CADA_S, self.every)
+                while not self._stop.wait(passo) and time.monotonic() - inicio < self.every:
+                    try:
+                        self.events()
+                    except Exception as e:  # uma linha estranha não derruba a leitura
+                        log.debug("claude: eventos: %s", e)
 
         self._thread = threading.Thread(target=loop, name="claude-stats", daemon=True)
         self._thread.start()
