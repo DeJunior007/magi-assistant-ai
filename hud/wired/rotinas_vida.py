@@ -13,7 +13,9 @@ Quem toca é o ``diretor``: aqui só saem **listas de passos**. Os tipos:
 - ``("assento", bool)`` (M4): o assento do PC surge (e ela espera ficar pronto; se não der, vai para a marca
   ``"some"``) ou some sozinho;
 - ``("acao", nome)`` e ``("ate", s)`` (M4): uma ação dentro da visita ao PC começou; no repouso até ``s``
-  segundos depois desse começo.
+  segundos depois desse começo;
+- ``("faz", fn, marca, espera)`` (T9a): chama ``fn(agora)``: ``True`` segue já (o passo seguinte sai no mesmo
+  tick), ``None`` tenta de novo por até ``espera`` s, ``False`` (ou a espera vencida) pula para a ``marca``.
 
 **Visita ao PC** (M4, ``visita``): com a folha ``pcsentada`` e um assento: chega ao ``teclado``, vira de
 costas, a cadeira surge, senta, 2 a 4 ações sem repetir (a 1ª é ``teclar``), levanta, a cadeira some, volta.
@@ -85,6 +87,8 @@ class Contexto:
     #: (netrunner) rotina → a pose do cenário para ela vale agora (``CondessaAtor.poses``); declarada e sem
     #: valer (sem a roupa do jogo), a rotina sai do sorteio: o lugar dela é da pose
     poses: Mapping[str, bool] = field(default_factory=dict)
+    #: (T9a) os enfeites do gênero que ela pode usar agora (``enfeites_uso.Candidato``)
+    enfeites: tuple = ()
 
 
 # ---------------------------------------------------------------- passos
@@ -228,6 +232,11 @@ def gesto(c: Contexto) -> list:
     return [("t", c.rng.choice(c.gestos), "idle")]
 
 
+def enfeite(c: Contexto) -> list:
+    """(T9a) Ela vai até um dos enfeites do jogo aberto e mexe nele (``enfeites_uso``)."""
+    return c.rng.choice(c.enfeites).passos(c) if c.enfeites else []
+
+
 def noite(c: Contexto, resto: float | None = None, sentada: bool = False) -> list:
     """A noite na fogueira. ``resto``: a volta de uma vigília, com os segundos que ela ainda fica acordada
     junto do fogo (``None`` = a noite de sempre). ``sentada``: com jogo aberto ela não deita, porque é o
@@ -300,6 +309,7 @@ ACOES: tuple[Acao, ...] = (
     Acao("petala", 2, petala, lambda c: c.dia),
     Acao("onigiri", 1, onigiri, lambda c: not c.noite),
     Acao("cha", 2, cha, lambda c: c.tarde),
+    Acao("enfeite", 3, enfeite, lambda c: bool(c.enfeites), folha="", lugar=False),
     Acao("olhar", 2, olhar, reserva=True, folha="", lugar=False),
     Acao("gesto", 1, gesto, lambda c: bool(c.gestos), reserva=True, folha="", lugar=False),
 )
