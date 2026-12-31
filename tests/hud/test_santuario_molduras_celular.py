@@ -287,6 +287,19 @@ def test_t1_recusa_luz_solta_e_moldura_meio_transparente_no_canal(tmp_path):
         assert res[pc.MOLDURAS].resultado == "falha" and any(palavra in a for a in avisos), avisos
 
 
+def test_t1_deixa_o_personagem_subir_da_borda_so_na_caixa_dele(tmp_path):
+    x0, y0, x1, y1 = sm.VIVOS[TEMA].sobe
+    for dx, passa in ((0, True), (-120, False)):
+        arte = _arte(tmp_path / str(passa))
+        arq = arte / "graficos" / "molduras.png"
+        mold = np.asarray(Image.open(arq)).copy()
+        mold[y0 + 20:y1, x0 + 20 + dx:x1 - 20 + dx] = (158, 220, 184, 255)
+        Image.fromarray(mold).save(arq)
+        prontas, res = t1.preparar(arte, None)
+        avisos = t1.conferir_conjunto(TEMA, [tmp_path / "nada"], prontas, res)
+        assert (res[pc.MOLDURAS].resultado != "falha") is passa, avisos
+
+
 # ---------------------------------------------------------------- as cores: a capa e as barras de vida
 
 

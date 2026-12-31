@@ -226,11 +226,16 @@ def comparar_alfa(alfa: np.ndarray, ref: np.ndarray, zona: np.ndarray | None = N
     return out
 
 
-def conferir_molduras(alfa: np.ndarray, ref: np.ndarray, fita: np.ndarray | None = None) -> list[str]:
+def conferir_molduras(alfa: np.ndarray, ref: np.ndarray, fita: np.ndarray | None = None,
+                      sobe: tuple[int, int, int, int] | None = None) -> list[str]:
     """(§12.7) As molduras de um tema: nenhuma abertura do ``ref`` (o alfa de hoje) tampada, nem pela fita, e
-    nenhuma caixa de texto descoberta (alfa abaixo de ``OPACO``: o texto ficaria solto no cenário)."""
+    nenhuma caixa de texto descoberta (alfa abaixo de ``OPACO``: o texto ficaria solto no cenário). ``sobe``:
+    a caixa em que o personagem do tema passa da borda de propósito (``Vivo.sobe``); fora dela, nada muda."""
     k = np.ones((3, 3), bool)
     fora = ndimage.binary_erosion(ref <= 25, k, FOLGA, border_value=1)
+    if sobe is not None:
+        x0, y0, x1, y1 = sobe
+        fora[y0:y1, x0:x1] = False
     caixas = np.zeros(ref.shape, bool)
     for c in lay.CAIXAS.values():
         x0, y0, x1, y1 = lay.caixa_tela(c, ref.shape[1], ref.shape[0])
@@ -608,7 +613,8 @@ def conferir_conjunto(nome: str, raizes: list[Path], prontas: dict, res: dict,
         out.append("cenário: pilha incompleta (fica o quarto de sempre)")
     if pc.MOLDURAS in prontas:
         fita = prontas[pc.LED][..., 3] if pc.LED in prontas else None
-        erros = conferir_molduras(prontas[pc.MOLDURAS][..., 3], mold, fita)
+        detalhe = sm.vivo(nome)
+        erros = conferir_molduras(prontas[pc.MOLDURAS][..., 3], mold, fita, detalhe.sobe if detalhe else None)
         erros += conferir_canais_vivos(nome, prontas[pc.MOLDURAS][..., 3], fita)
         if erros:
             res[pc.MOLDURAS].falha("as molduras tampam o cenário ou deixam texto descoberto")

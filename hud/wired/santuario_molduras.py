@@ -251,12 +251,14 @@ class Vivo:
     dupla: float = 0.25
     raio: tuple[float, float] = (40.0, 90.0)
     com_jogo: bool = True
+    sobe: tuple[int, int, int, int] | None = None  # onde o personagem passa da borda, por cima do cenário
 
 
 #: a cara no topo do NOW PLAYING (entre os textos, dentro do recorte das molduras de hoje) e os dois bracinhos
 #: dos lados do player (o da direita é fino: o recorte de hoje acaba em 2544)
 VIVOS: dict[str, Vivo] = {
-    "capa-laranja": Vivo(canais=((2266, 196, 2362, 242), (2068, 350, 2092, 410), (2530, 350, 2544, 410))),
+    "capa-laranja": Vivo(canais=((2266, 196, 2362, 242), (2068, 350, 2092, 410), (2530, 350, 2544, 410)),
+                         sobe=(2256, 154, 2394, 206)),   # o Plugue espia por cima do NOW PLAYING
 }
 
 
