@@ -652,7 +652,7 @@ PIKACHU_SANTUARIO: Mapping[str, tuple[float, str]] = MappingProxyType({
 #: deitada e dormindo; o Pikachu nas quatro poses paradas)
 LARGURAS_SANTUARIO: Mapping[str, Mapping[str, tuple[float, float]]] = MappingProxyType({
     "ela": {"*": (66, 66), "parapeito": (55, 87), "terminal": (77, 68), "braseiro": (91, 88),
-            "carinho": (66, 98),
+            "carinho": (76, 98),  # agachada, com a mão na gata
             "teclado": (92, 118)},  # medido na folha ``pcsentada`` (sentada, teclar e espreguicar)
     "gata": {"*": (38, 35)},  # dormindo (sentada: 31/28)
     "pikachu": {"*": (30, 57)},  # deitado (em pé: 30/40)
