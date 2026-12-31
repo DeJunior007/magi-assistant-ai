@@ -127,7 +127,8 @@ def test_54_erro_so_repetido_no_mesmo_projeto():
     assert not any(erro(1000.0 + 60 * i, f"p{i}") for i in range(9))  # um de cada
     assert not any(erro(3000.0 + 400 * i, "a") for i in range(9))  # espalhados
     assert [erro(9000.0 + 30 * i, "b") for i in range(20)].count(True) == 1  # rajada: uma vez, e descansa
-    assert [erro(9000.0 + det_claude.ERRO_DESCANSO_S + 100 + 30 * i, "b") for i in range(3)] == [False, False, True]
+    depois = 9000.0 + det_claude.ERRO_DESCANSO_S + 100
+    assert [erro(depois + 30 * i, "b") for i in range(3)] == [False, False, True]
 
 
 def test_54_55_ativas():

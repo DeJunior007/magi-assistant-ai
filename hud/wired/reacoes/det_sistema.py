@@ -11,7 +11,8 @@ Estado entre ticks, só em chaves ``_sistema_*`` do ``ctx``:
 ``_sistema_quente`` (histerese 85/78 °C; alívio só após ≥ 60 s quente),
 ``_sistema_hot_em`` (monotônico do último 34), ``_sistema_avisei`` (84 já saiu p/ esse 34),
 ``_sistema_fps_baixo`` (leituras seguidas abaixo de 60% da média), ``_sistema_fps_bom``
-(desde quando está bom depois de uma queda), ``_sistema_fps_ref`` (a média de antes dela), ``_sistema_caiu_fps`` (queda aberta),
+(desde quando está bom depois de uma queda), ``_sistema_fps_ref`` (a média de antes
+dela), ``_sistema_caiu_fps`` (queda aberta),
 ``_sistema_quedas`` (quedas na sessão de jogo), ``_sistema_jogo_desde``, ``_sistema_tropeco``
 (I6 já saiu ou houve queda), ``_sistema_teve_ip``, ``_sistema_sem_ip_desde``,
 ``_sistema_rede_caiu``, ``_sistema_pesado_desde``, ``_sistema_pesado`` (≥ 60 s acima de 5 MB/s),

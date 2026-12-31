@@ -1,4 +1,4 @@
-"""Condessa companhia (A1): um bom dia por dia (b3) e o nome certo do jogo (b6)."""
+"""Condessa companhia (A1): um bom dia por dia (b3), presença real (b5) e o nome certo do jogo (b6)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,10 @@ import time
 
 import gamerhud
 from wired import condessa_estado
-from wired.reacoes import atividade
+from wired.main_screen import Snapshot
+from wired.reacoes import atividade, det_tempo
 from wired.reacoes.atividade import Atividade
+from wired.reactions import Reactor
 
 
 def em(h: float, dia: int = 5) -> float:
@@ -39,11 +41,52 @@ def test_migra_a_data_do_arquivo_antigo(tmp_path):
 
 def test_migra_do_registro_quando_o_antigo_ja_foi_pisado(tmp_path):
     (tmp_path / atividade.ANTIGO).write_text(json.dumps({"atividade": "acordada", "t": em(10)}))
-    linhas = [{"t": em(8), "chave": "bom_dia"}, {"t": em(9), "chave": "hot"}, {"t": em(8, 20), "chave": "bom_dia"}]
+    linhas = [{"t": em(8), "chave": "bom_dia"}, {"t": em(9), "chave": "hot"},
+              {"t": em(8, 20), "chave": "bom_dia"}]
     (tmp_path / atividade.REGISTRO).write_text("\n".join(json.dumps(x) for x in linhas) + "\n{quebrada")
     novo = tmp_path / atividade.ESTADO_FILE.name
     assert not Atividade(novo).evento(em(10), "clique")  # o de data futura não vale
     assert Atividade(tmp_path / "outro.json").evento(em(10), "clique")  # só o arquivo do HUD migra
+
+
+def test_presenca_pelo_mouse_e_teclado(tmp_path):
+    """Mexendo no PC sem clicar no HUD ele está aqui; ocioso, conta desde a última mexida."""
+    a = Atividade(tmp_path / atividade.ESTADO_FILE.name)
+    assert a.mexendo(em(9), True) == (True, None)
+    gravado = a.caminho.stat().st_mtime_ns
+    for i in range(300):  # sem escrever em disco a cada leitura
+        assert a.parado_s(em(10) + i) == 0.0 and a.mexendo(em(10) + i, True) is None
+    assert a.caminho.stat().st_mtime_ns == gravado
+    a.mexendo(em(12), False, ocioso_s=300.0)
+    assert a.parado_s(em(12)) == 300.0 and a.parado_s(em(13)) == 3900.0
+    assert a.mexendo(em(14), True) == (False, 7500.0)  # a volta dele, com quanto ficou fora
+    assert a.mexendo(em(15), None) is None and a.parado_s(em(16)) == 3600.0  # sem o sinal: como antes
+    assert Atividade(a.caminho).parado_s(em(16)) == 3600.0
+
+
+def test_presenca_da_o_bom_dia_e_a_volta(tmp_path):
+    relogio = [em(8)]
+    r = Reactor(clock=lambda: relogio[0], atividade=Atividade(tmp_path / "a.json"),
+                detectores=(det_tempo.detectar,), sortear=lambda *a: None, registro_file=tmp_path / "r.jsonl")
+    chaves = []
+    filtrar = r._filtrar
+    r._filtrar = lambda ds, *a: (chaves.extend(d.chave for d, _ in ds), filtrar(ds, *a))[1]
+
+    def tick(t, ocioso):
+        relogio[0] = em(8) + t
+        r.presenca(ocioso, 300.0)
+        r.observe(Snapshot(), 1000.0 + t)
+
+    tick(0, True)
+    tick(1, False)
+    tick(2, False)
+    assert chaves.count("bom_dia") == 1
+    assert r.ctx["inatividade_s"] == 0.0
+    tick(4000, False)
+    assert r.ctx["inatividade_s"] == 0.0  # uma hora trabalhando sem tocar no HUD: presente
+    tick(4001, True)
+    tick(12000, False)
+    assert chaves.count("bom_dia") == 1 and "sentiu_falta" in chaves
 
 
 def _atalhos(raiz, jogos):

@@ -1,6 +1,8 @@
 """Atividade do Pedro: "evento real", último uso e primeiro do dia (spec §5). Dono: R1.4.
 
-Evento real = clique no HUD, faixa nova, Claude Code passou a rodar, Magui ouvindo, jogo abriu.
+Evento real = clique no HUD, faixa nova, Claude Code passou a rodar, Magui ouvindo, jogo abriu e a volta do
+mouse/teclado. Com o sinal do ``magi-ocioso`` (``mexendo``; só "mexeu ou não", nunca o quê), ele mexendo no PC
+é presença, mesmo sem tocar no HUD.
 Estado em ``~/.local/state/magi/condessa-presenca.json`` (até 2026-12 era o ``condessa-atividade.json``, que o
 ``condessa_estado`` regrava a cada 4 s com outro formato: a data sumia e saía um bom dia por HUD aberto):
 
@@ -9,7 +11,8 @@ Estado em ``~/.local/state/magi/condessa-presenca.json`` (até 2026-12 era o ``c
 - ``primeiro_do_dia``: o último evento foi o primeiro do dia depois das 05h.
 
 O caminho é injetável; com ``caminho=None`` vale o ``ESTADO_FILE`` do módulo, lido na hora (os
-testes o trocam). Sem o arquivo novo, a data vem do antigo ou do último ``bom_dia`` do registro. Arquivo ausente ou ruim = estado vazio; falha ao gravar não derruba o HUD.
+testes o trocam). Sem o arquivo novo, a data vem do antigo ou do último ``bom_dia`` do registro.
+Arquivo ausente ou ruim = estado vazio; falha ao gravar não derruba o HUD.
 """
 
 from __future__ import annotations
@@ -71,6 +74,7 @@ class Atividade:
         self.dia: str | None = None
         self.primeiro_do_dia: bool = False
         self.motivo: str | None = None
+        self._mexendo: bool | None = None  # mouse/teclado (None = sem o sinal)
 
     @property
     def caminho(self) -> Path:
@@ -111,8 +115,28 @@ class Atividade:
         self._gravar()
         return primeiro
 
+    def mexendo(self, agora: float, sim: bool | None,
+                ocioso_s: float = 0.0) -> tuple[bool, float | None] | None:
+        """O sinal de mouse/teclado (``None`` = sem ele). Só a mudança conta: na volta, registra o evento e
+        devolve (primeiro do dia, segundos fora); na parada, o último uso foi há ``ocioso_s``."""
+        antes, self._mexendo = self._mexendo, sim
+        if sim == antes:
+            return None
+        if sim:
+            self._mexendo = None  # quanto ele ficou fora se mede sem o sinal
+            fora = self.parado_s(agora)
+            self._mexendo = True
+            return self.evento(agora, "mexeu"), fora
+        if antes:
+            self._ler(agora)
+            self.ultimo = max(self.ultimo or 0.0, agora - (ocioso_s if sim is False else 0.0))
+            self._gravar()
+        return None
+
     def parado_s(self, agora: float) -> float | None:
-        """Segundos desde o último evento real (None = nenhum ainda)."""
+        """Segundos desde o último evento real (None = nenhum ainda); 0 com ele mexendo no PC."""
+        if self._mexendo:
+            return 0.0
         self._ler(agora)
         if self.ultimo is None:
             return None
