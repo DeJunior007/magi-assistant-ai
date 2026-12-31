@@ -51,8 +51,8 @@ import numpy as np
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 
+from . import carinho, palco
 from . import geometria as _geo
-from . import palco
 from .folhas import VAZIO, Montador, Quadros, com_dur, ponte
 from .geometria import Borda, Frente, Geometria, ponto_na_trilha
 from .pet_vivo import (
@@ -635,6 +635,10 @@ def _folha_gato(json_path: Path, extra_json: Path | None = None,
     m.add_tag("gato:fora", [VAZIO])
     for t in ("sentar", "levantar", "deitar", "erguer", "enrolar", "acordar"):
         m.add_tag(f"gato:{t}", T(f"gato-{t}"))
+    # (carinho) de olhos fechados, com a cabeça indo na mão: os quadros do enrolar, sem se enrolar
+    fecha = T("gato-enrolar")
+    m.add_tag("gato:ronrom", [com_dur(fecha[i], ms) for i, ms in
+                              ((1, 700), (3, 260), (1, 900), (2, 500), (3, 300), (1, 800))])
     esp = T("gato-espreguicar")
     # sair: a pata da frente volta (dissolve curto entre as duas poses em pé), espreguiça e some
     m.add_tag("gato:sair", ([] if marcha else ponte(em_pe_l, esp[0], 2, 80)) + esp
@@ -864,6 +868,58 @@ class Gata(Passeio, ComLicenca):
             if x is not None:
                 return x, self.piso
         return self.x, self.piso
+
+    # -- o carinho (``carinho``): com a licença pedida ela vem para baixo da mão da Condessa e se deita
+
+    def _vaga_carinho(self) -> tuple[float, str] | None:
+        """Onde a mão cai nas costas dela: ``carinho.DX`` px do sprite à esquerda da Condessa no ponto."""
+        p = self.geo.pontos.get(carinho.PONTO)
+        if p is None or carinho.PONTO not in self.geo.gata_pontos:
+            return None
+        s = self.ator.escala_atual[0]
+        return p[0] - carinho.DX * self.ator.escala_inteira(s) / s, p[1]
+
+    def _na_vaga_carinho(self) -> bool:
+        v = self._vaga_carinho()
+        return v is not None and not self.andando and v[1] == self.piso and abs(v[0] - self.x) < 1.5
+
+    def vem_ao_carinho(self) -> bool:
+        """Está no lugar do carinho, ou no mesmo piso e acordada (vem andando)."""
+        v = self._vaga_carinho()
+        if v is None or self.parada() is None or self.piso != v[1]:
+            return False
+        return self._na_vaga_carinho() or self.estado != "gato:dormindo"
+
+    def licenca_livre(self, ponto: str) -> bool:
+        if ponto == carinho.PONTO and self._vaga_carinho() is not None:
+            return self._na_vaga_carinho()
+        return super().licenca_livre(ponto)
+
+    def _no_carinho(self, lic: str | None, ms: float) -> bool:
+        """Vai para o lugar do carinho e, com a Condessa ali, deita e fecha os olhos sob a mão dela.
+        ``True``: é isto que ela faz agora."""
+        if lic not in (None, carinho.PONTO) or self.estado == "gato:fora" \
+                or carinho.PONTO not in (lic, self.ator.lugar):
+            return False
+        v = self._vaga_carinho()
+        if v is None or v[1] != self.piso:
+            return False
+        if not self._na_vaga_carinho():
+            self._andar_ate = v[0]
+            self._ir("gato:em-pe-l", pressa=True)
+            return True
+        if self.ator.lugar != carinho.PONTO:   # a Condessa está vindo: espera sentada
+            if self.estado in ("gato:em-pe", "gato:em-pe-l"):
+                self._ir("gato:sentado")
+            return True
+        self._lic_ponto, self._lic_ate = carinho.PONTO, None   # renova: enfeite nenhum a chama dali
+        p = self.ator.player
+        if p.tag == carinho.CARINHO and self.estado == "gato:deitado":
+            self.player.tocar("gato:ronrom", ms, loop=False, destino="gato:deitado")
+        elif self.estado != "gato:deitado" and (p.loop_final == "idle-virada" or p.tag == carinho.CARINHO):
+            self._ir("gato:deitado", pressa=True)
+        self._prox = max(self._prox, ms / 1000.0 + 20)
+        return True
 
     def _noite(self) -> bool:
         d = getattr(self.ator, "diretor", None)
@@ -1104,6 +1160,8 @@ class Gata(Passeio, ComLicenca):
                 self._partir(alvo_x, ms)
             else:
                 self._ir("gato:em-pe-l", pressa=True)
+            return
+        if self._no_carinho(lic, ms):
             return
         # (M2, R12) a Condessa vai para cima dela (licença) ou já está em cima dela: sai andando
         cede = lic or (lugar if parada_ha >= GATA_CEDE_S else None)

@@ -114,15 +114,14 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from . import acessorio_glitch as glitch
 from . import acessorio_magia as magia
 from . import acessorio_vivo as vivo
+from . import carinho, palco, pose_tema, pre_carga, santuario_ninho, subidas
 from . import condessa_pontos as pontos
 from . import glitch_areia as areia
 from . import glitch_salto as salto
-from . import palco, pose_tema, pre_carga, santuario_ninho
 from . import rotinas_vida as rv
 from . import sandevistan as sv
 from . import santuario_pontos as sp
 from . import subida_carta as carta
-from . import subidas
 from .acessorio_camada import Ancoras, CamadaAcessorio, Desenhos, Pontas
 from .diretor import Diretor
 from .folhas import Montador, QuadroM, Quadros, com_dur, espelhar, ponte
@@ -452,6 +451,9 @@ def _regras_temas(m: Montador) -> tuple[dict[str, Regra], set[str], dict[str, li
         R("terreno:pegar-petala", {"idle-virada": "idle-virada"}, 7, 7)
         if tem("virar") and tem("comecar") and len(pe) == PETALA_N:
             _jogar_carta(m, vir7, pe)
+        novas, novos = carinho.instalar(m, vir7)
+        regras |= novas
+        loops |= novos
     if tem("comer:comer-onigiri") and vir7 is not None:
         if not tem(rv.ONIGIRI):  # com o onigiri novo, o antigo nunca toca: as pontes dele só ocupariam memória
             on = T("comer:comer-onigiri")
@@ -631,7 +633,7 @@ class Montagem:
         self.escada_dt = tuple(esc["dt"]) if esc else (0, 0)
         self.escada_beirada = int(esc["beirada_px"]) if esc else 0
         self.folha = m.folha()
-        self.quadros = Quadros(self.folha, cache=CACHE_QUADROS, mapas=m.mapas)
+        self.quadros = carinho.QuadrosDela(self.folha, cache=CACHE_QUADROS, mapas=m.mapas)
         self.regras = {**REGRAS, **_ajustar_saidas(self.folha, self.quadros.chaves, regras)}
         self.loops = set(LOOPS) | loops
         self.equivalentes = equivalencias(self.folha, lambda i: self.quadros.chaves[i], self.loops)
@@ -802,6 +804,8 @@ class CondessaAtor:
             out.add("pc")
         if "terreno:chegar" in t:
             out |= {"parapeito", "petala"}
+        if carinho.CARINHO in t:
+            out.add("carinho")
         if rv.ONIGIRI in t:
             out |= {"onigiri", rv.ONIGIRI}
         if "comer:onigiri" in t:
@@ -2453,8 +2457,15 @@ class CondessaAtor:
 
     def poses(self) -> dict[str, bool]:
         """(o diretor) Rotina → a pose do cenário para ela vale agora? Uma pose que não vale tira a rotina do
-        sorteio (o lugar dela é da pose)."""
-        return {p.rotina: self._pose_vale(p) for p in self.poses_cenario() or ()}
+        sorteio (o lugar dela é da pose). O carinho sem a gata por perto também sai."""
+        out = {p.rotina: self._pose_vale(p) for p in self.poses_cenario() or ()}
+        if self.geo.rotinas.get("parapeito") == carinho.PONTO and not self._gata_vem():
+            out["parapeito"] = False
+        return out
+
+    def _gata_vem(self) -> bool:
+        """Há gata no quarto, e ela está no lugar do carinho ou vai até lá."""
+        return any(e.vem_ao_carinho() for e in self._elementos or () if isinstance(e, pontos.Gata))
 
     def pose_pedir(self, rotina: str) -> bool:
         """Começa a pose da ``rotina`` (o passo ``("pose", rotina)``): só de pé no idle, parada no ponto da

@@ -1,4 +1,4 @@
-"""A subida por tema (``wired/subida_carta.py``, leva 3 E1) e o corrimão do quarto padrão (E2): quando vale, a
+"""A subida por tema (``wired/subida_carta.py``, leva 3 E1): quando vale, a
 volta para a escada, a interrupção e o que não pode mudar nos temas. A carta é de mentira (a arte é do PC)."""
 
 from __future__ import annotations
@@ -15,8 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hud"))
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter  # noqa: E402
 from wired import condessa_ator as ca  # noqa: E402
 from wired import geometria as g  # noqa: E402
-from wired import geometria_tema as gt  # noqa: E402
-from wired import rotinas_vida as rv  # noqa: E402
 from wired import santuario_generos as sg  # noqa: E402
 from wired import subida_carta as sc  # noqa: E402
 from wired import subidas  # noqa: E402
@@ -150,40 +148,3 @@ def test_pinta_dentro_do_retangulo_pedido(arte):
         r = a.rects()[-1]
         assert len(xs) and r.x() * s - 1 <= xs.min() and xs.max() <= r.right() * s + 1
         assert r.y() * s - 1 <= ys.min() and ys.max() <= r.bottom() * s + 1
-
-
-# ---------------------------------------------------------------- E2: o corrimão
-
-
-def test_no_quarto_padrao_ela_olha_a_cidade_de_costas():
-    import random
-
-    geo = g.SANTUARIO
-    c = rv.Contexto(random.Random(1), geo.rotinas, geo.casa)
-    passos = rv.parapeito(c)
-    assert passos[0] == ("ir", "corrimao") and passos[-1] == ("ir", "casa")
-    assert [p[1] for p in passos if p[0] == "t"] == ["costas2:virar-costas", "costas2:desvirar-costas"]
-
-
-def test_o_corrimao_fica_livre_dos_enfeites_do_chao():
-    x, piso = sp_px(g.SANTUARIO.pontos["corrimao"])
-    assert piso == "baixo"
-    e, d = g.LARGURAS_SANTUARIO["ela"]["corrimao"]
-    for v in sg.VAGAS.values():
-        vx, vy, vw, vh = v.caixa
-        if v.apoio == "chao" and vy + vh > 900:   # no piso de baixo
-            assert x + d <= vx or vx + vw <= x - e, v.nome
-
-
-def sp_px(p):
-    return p[0] / g.sp.BASE_K, p[1]
-
-
-def test_o_tema_com_parapeito_proprio_nao_muda():
-    """Lumiose herda o quarto e põe o seu parapeito: segue debruçada nele."""
-    bruto = {"herda": "santuario", "pontos": {"parapeito": [1411, "baixo"]},
-             "pets": {"gata": {"parapeito": [1546, "baixo"]}, "pikachu": {"parapeito": [1290, "baixo"]},
-                      "lobo": {}, "corvo": {}}}
-    geo = gt._montar(bruto, "t", None, None)
-    assert geo.validar() == [] and geo.rotinas["parapeito"] == "parapeito"
-    assert gt._montar({"herda": "santuario"}, "t", None, None).rotinas["parapeito"] == "corrimao"

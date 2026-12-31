@@ -83,7 +83,8 @@ def _acordadas(s: Sim) -> list[tuple[float, float]]:
 
 
 @pytest.mark.parametrize("sem", [frozenset(), TODAS])
-def test_dia_uma_acao_a_cada_1_a_3_min_sem_repetir(sem):
+def test_dia_uma_acao_a_cada_1_a_3_min_sem_repetir(sem, monkeypatch):
+    monkeypatch.setattr(ca.CondessaAtor, "_gata_vem", lambda _a: True)  # a do parapeito é o carinho na gata
     s = Sim(datetime(2026, 12, 2, 8, 0), semente=11, sem=sem)
     s.rodar(5 * 3600)  # até as 13h, sem cochilos
     ac = s.acoes()
